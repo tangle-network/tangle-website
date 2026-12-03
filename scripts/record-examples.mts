@@ -15,6 +15,7 @@
 // names the call, the source sha256 (comments and blank lines excluded) matches, the run exited 0 and the record is under 30 days old.
 import { spawn } from "node:child_process";
 import { sourceDigest } from "./example-digest.mjs";
+import { runFailed } from "./run-failed.mjs";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { hostname, tmpdir } from "node:os";
@@ -32,13 +33,14 @@ const NO_RUN: Record<string, string> = {
   "router/chat": "requires a customer-selected model and a billable inference request",
   "router/security-model": "requires a customer-selected, key-restricted model; no live run recorded",
   "router/review-a-route": "requires a customer-selected Router model; no live run recorded",
+  "fleets/mix-models": "the recorder key allows one model; this example needs a second permitted model (glm-5.3) for its fix task",
   "runtime/any-cloud-e2b": "no credential in vault",
   "runtime/any-cloud-daytona": "the Daytona recording needs a prepared CLI Bridge snapshot and a permitted Router model",
   "runtime/any-cloud-boat": "the Boat recording needs a Boat account and a permitted Router model",
   "runtime/any-cloud-computesdk": "no credential in vault",
 };
-// A call that threw, or returned the SDK's { success: false } turn or a { status: "failed" } run, failed the run even when the process exited 0.
-const failed = (e: Event) => e.kind === "call" && (e.error !== undefined || ((r) => r?.success === false || r?.status === "failed")(e.result as { success?: boolean; status?: string } | undefined));
+// A call that threw, or any result nested in it that is { success: false } or { status: "failed" }, failed the run even when the process exited 0.
+const failed = (e: Event) => runFailed(e);
 const examples = () => readdirSync(EXAMPLES).flatMap((subject) =>
   readdirSync(join(EXAMPLES, subject)).filter((f) => f.endsWith(".mts")).map((f) => `${subject}/${f.slice(0, -4)}`));
 
