@@ -12,11 +12,39 @@ const WINDOW_MS = 7 * 864e5;
 
 const res = await fetch(FACTS_URL);
 if (!res.ok) throw new Error(`${FACTS_URL}: ${res.status}`);
-const facts = await res.json();
+const bytes = Buffer.from(await res.arrayBuffer());
 
-const clean = facts.daily_matrix.runs
-  .flatMap((run) => run.records)
-  .filter((r) => r.target === 'production' && !r.skipped && r.host_agent_runtime_backend !== 'firecracker' && r.tags?.includes('sample:CLEAN'));
+// The feed outgrew one JavaScript string (540 MB on 3 Dec 2026), so it is parsed a member at a time: the top-level fields
+// this script reads, and the daily matrix one run at a time. `members` returns [key, from, to] byte ranges of the direct
+// members of the object or array at `at`; JSON's structural bytes are ASCII, which never occur inside a UTF-8 sequence.
+const blank = (from, to) => { for (let i = from; i < to; i += 1) if (![0x20, 0x09, 0x0a, 0x0d].includes(bytes[i])) return false; return true; };
+const members = (at) => {
+  while (bytes[at] !== 0x7b && bytes[at] !== 0x5b) at += 1;
+  const out = [];
+  let depth = 0, inString = false, escaped = false, key = null, from = at + 1;
+  for (let i = at; i < bytes.length; i += 1) {
+    const c = bytes[i];
+    if (inString) { if (escaped) escaped = false; else if (c === 0x5c) escaped = true; else if (c === 0x22) inString = false; }
+    else if (c === 0x22) inString = true;
+    else if (c === 0x7b || c === 0x5b) depth += 1;
+    else if (c === 0x7d || c === 0x5d) { if ((depth -= 1) === 0) { if (!blank(from, i)) out.push([key, from, i]); return out; } }
+    else if (depth === 1 && c === 0x3a) { key = JSON.parse(bytes.toString('utf8', from, i)); from = i + 1; }
+    else if (depth === 1 && c === 0x2c) { out.push([key, from, i]); from = i + 1; }
+  }
+  throw new Error(`${FACTS_URL}: truncated JSON`);
+};
+const value = ([, from, to]) => JSON.parse(bytes.toString('utf8', from, to));
+const field = (list, name) => list.find(([key]) => key === name) ?? (() => { throw new Error(`${FACTS_URL}: no ${name}`); })();
+const top = members(0);
+const facts = Object.fromEntries(['published_at', 'rate_card', 'lanes'].map((name) => [name, value(field(top, name))]));
+
+// The feed can list one artifact's records under two runs (the workflow's run and the lane's own upload), so a record
+// identical in every field counts once.
+const seen = new Set();
+const counted = (r) => r.target === 'production' && !r.skipped && r.host_agent_runtime_backend !== 'firecracker' && r.tags?.includes('sample:CLEAN');
+const clean = members(field(members(field(top, 'daily_matrix')[1]), 'runs')[1])
+  .flatMap((run) => value(run).records.filter(counted))
+  .filter((r) => { const key = JSON.stringify(r); return !seen.has(key) && seen.add(key); });
 const to = clean.map((r) => r.timestamp).sort().at(-1);
 const from = new Date(Date.parse(to) - WINDOW_MS).toISOString();
 const recent = clean.filter((r) => r.timestamp >= from);
