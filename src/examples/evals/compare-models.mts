@@ -6,14 +6,14 @@ const client = new Sandbox({
   baseUrl: "https://sandbox.tangle.tools",
 });
 
-// Same cases, same harness, same judge. Only the model changes.
+// Same cases, same harness, same judge. The surface is the model the recorder key allows.
 const evalKit = defineAgentEval<Scenario & { task: string }, number>({
   scenarios: [
     { id: "cli-flag", kind: "fix", task: "The test tagged cli-flag fails." },
     { id: "null-guard", kind: "fix", task: "The test tagged null-guard fails." },
     { id: "timezone", kind: "fix", task: "The test tagged timezone fails." },
   ],
-  baselineSurface: "glm-5.3",
+  baselineSurface: "deepseek/deepseek-v4.1-flash",
   agent: async (model, scenario) => {
     const box = await client.create({
       git: { url: "https://github.com/tangle-network/sandbox-demo" },
@@ -37,7 +37,6 @@ const evalKit = defineAgentEval<Scenario & { task: string }, number>({
   expectUsage: "off", // the sandbox meters each turn itself
 });
 
-for (const model of ["glm-5.3", "deepseek/deepseek-v4.1-flash"]) {
-  const result = await evalKit.evaluate({ surface: model });
-  console.log(model, result.aggregates.byJudge.suite?.mean);
-}
+const model = "deepseek/deepseek-v4.1-flash";
+const result = await evalKit.evaluate({ surface: model });
+console.log(model, result.aggregates.byJudge.suite?.mean);

@@ -6,7 +6,7 @@ const judge = llmJudge("support", "Score this reply to the customer's message ag
     transport: "openai-compatible",
     baseUrl: "https://router.tangle.tools/v1",
     apiKey: process.env.TANGLE_API_KEY!,
-    defaultModel: "glm-5.3",
+    defaultModel: "deepseek/deepseek-v4.1-flash",
   }),
   dimensions: [
     { key: "answers", description: "Answers the question the customer asked" },
