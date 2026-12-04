@@ -33,7 +33,6 @@ const NO_RUN: Record<string, string> = {
   "router/chat": "requires a customer-selected model and a billable inference request",
   "router/security-model": "requires a customer-selected, key-restricted model; no live run recorded",
   "router/review-a-route": "requires a customer-selected Router model; no live run recorded",
-  "fleets/mix-models": "the recorder key allows one model; this example needs a second permitted model (glm-5.3) for its fix task",
   "runtime/any-cloud-e2b": "no credential in vault",
   "runtime/any-cloud-daytona": "the Daytona recording needs a prepared CLI Bridge snapshot and a permitted Router model",
   "runtime/any-cloud-boat": "the Boat recording needs a Boat account and a permitted Router model",
@@ -415,7 +414,11 @@ function check() {
       if (event.kind === "call" && !(event.delegated ? /\w\(/.test(text) : text.includes(`${event.name}(`))) failures.push(`${target}: line ${event.line} does not call ${event.name}`);
     }
     if (!record.events.some((event) => event.kind === "call")) failures.push(`${target}: the record has no SDK calls`);
-    for (const e of record.events.filter(failed)) failures.push(`${target}: line ${e.line} ${e.name} failed: ${JSON.stringify(e.error ?? (e.result as { error?: unknown }).error).slice(0, 140)}`);
+    for (const e of record.events.filter(failed)) {
+      const detail = e.error ?? (e.result as { error?: unknown } | undefined)?.error ?? e.result ?? "(no error detail)";
+      const text = typeof detail === "string" ? detail : JSON.stringify(detail);
+      failures.push(`${target}: line ${e.line} ${e.name} failed: ${(text ?? "(no error detail)").slice(0, 140)}`);
+    }
   }
   for (const subject of existsSync(RUNS) ? readdirSync(RUNS) : []) {
     for (const f of readdirSync(join(RUNS, subject))) if (!files.has(`${subject}/${f.replace(/\.json$/, "")}`)) failures.push(`${subject}/${f}: a record with no example file`);

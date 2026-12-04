@@ -18,7 +18,7 @@ const run = await client.run({
   },
   prompt: `Read ${company}. Give three facts a seller should know and one opener.`,
   http: { hosts: [company, `www.${company}`] },
-  model: "glm-5.3",
+  model: "deepseek/deepseek-v4.1-flash",
 });
 console.log(run.placement?.chosen, run.placement?.reason);
 console.log(run.text);

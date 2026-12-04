@@ -17,7 +17,7 @@ const evalKit = defineAgentEval<Scenario & { task: string }, number>({
   agent: async (harness, scenario) => {
     const box = await client.create({
       git: { url: "https://github.com/tangle-network/sandbox-demo" },
-      backend: { type: harness as "claude-code" | "codex", model: { model: "glm-5.3" } },
+      backend: { type: harness as "claude-code" | "codex", model: { model: "deepseek/deepseek-v4.1-flash" } },
     });
     try {
       await box.prompt(`${scenario.task} Fix the cause.`);

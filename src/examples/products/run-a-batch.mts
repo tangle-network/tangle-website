@@ -17,7 +17,7 @@ const batch = await client.runBatch({
     id: `ticket-${i + 1}`,
     message: `Classify this bug report as frontend, backend or email, and name its severity 1-3: ${ticket}`,
   })),
-  backends: [{ id: "glm", type: "opencode", model: { model: "glm-5.3" } }],
+  backends: [{ id: "deepseek", type: "opencode", model: { model: "deepseek/deepseek-v4.1-flash" } }],
 });
 for (const r of batch.results) console.log(r.taskId, r.success ? r.resultSummary : r.error);
 console.log(`${batch.totalSuccess}/${batch.totalTasks} done, ${batch.totalRetries} retries`);

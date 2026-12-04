@@ -8,7 +8,7 @@ const client = new Sandbox({
 // Each turn reports its cost. Price it, pass it on.
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
-  backend: { type: "opencode", model: { model: "glm-5.3" } },
+  backend: { type: "opencode", model: { model: "deepseek/deepseek-v4.1-flash" } },
 });
 try {
   const run = await box.prompt("What does packages/worker/src/queue.js do? Two sentences.");
