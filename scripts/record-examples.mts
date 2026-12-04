@@ -33,7 +33,6 @@ const NO_RUN: Record<string, string> = {
   "router/chat": "requires a customer-selected model and a billable inference request",
   "router/security-model": "requires a customer-selected, key-restricted model; no live run recorded",
   "router/review-a-route": "requires a customer-selected Router model; no live run recorded",
-  "fleets/mix-models": "the recorder key allows one model; this example needs a second permitted model (glm-5.3) for its fix task",
   "runtime/any-cloud-e2b": "no credential in vault",
   "runtime/any-cloud-daytona": "the Daytona recording needs a prepared CLI Bridge snapshot and a permitted Router model",
   "runtime/any-cloud-boat": "the Boat recording needs a Boat account and a permitted Router model",

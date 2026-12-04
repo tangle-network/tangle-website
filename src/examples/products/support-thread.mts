@@ -12,7 +12,7 @@ const instance = await client.instances.ensure({
     version: "support-v1",
     backend: {
       type: "opencode",
-      model: { model: "glm-5.3" },
+      model: { model: "deepseek/deepseek-v4.1-flash" },
       profile: {
         name: "support",
         prompt: { systemPrompt: "You are the support agent for a bike shop. Answer in one sentence." },

@@ -10,7 +10,7 @@ const fleet = await client.fleets.create({
   agents: [
     { agentId: "imports", model: "deepseek/deepseek-v4.1-flash", task: "List unused imports as file:line, or none." },
     { agentId: "docs", model: "deepseek/deepseek-v4.1-flash", task: "Write one paragraph per package into PACKAGES.md." },
-    { agentId: "fix", model: "glm-5.3", task: "The test tagged timezone fails. Fix the cause; keep every other test green." },
+    { agentId: "fix", model: "deepseek/deepseek-v4.1-flash", task: "The test tagged timezone fails. Fix the cause; keep every other test green." },
   ],
   placement: "dedicated",
   defaults: {

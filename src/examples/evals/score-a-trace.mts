@@ -10,7 +10,7 @@ const judge = llmJudge("trace-review", "Score this agent run against its task.",
     transport: "openai-compatible",
     baseUrl: "https://router.tangle.tools/v1",
     apiKey,
-    defaultModel: "glm-5.3",
+    defaultModel: "deepseek/deepseek-v4.1-flash",
   }),
   dimensions: [
     { key: "grounded", description: "Every file and line it names exists" },

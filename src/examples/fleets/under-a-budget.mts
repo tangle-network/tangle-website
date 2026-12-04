@@ -16,7 +16,7 @@ const fleet = await client.fleets.create({
   placement: { agentsPerSandbox: 4 },
   defaults: {
     git: { url: "https://github.com/tangle-network/sandbox-demo" },
-    backend: { type: "opencode", model: { model: "glm-5.3" } },
+    backend: { type: "opencode", model: { model: "deepseek/deepseek-v4.1-flash" } },
     maxLifetimeSeconds: 900,
   },
   budgetUsd: 1, // a charge past this is refused, mid-turn included

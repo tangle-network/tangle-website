@@ -22,7 +22,7 @@ try {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ model: "glm-5.3", messages, tools }),
+      body: JSON.stringify({ model: "deepseek/deepseek-v4.1-flash", messages, tools }),
     });
     const { message } = (await reply.json()).choices[0];
     messages.push(message);
