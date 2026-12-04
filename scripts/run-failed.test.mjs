@@ -19,3 +19,11 @@ test('a runAll whose agents all completed passes', () => {
 test('a call that threw fails the recording', () => {
   assert.equal(runFailed({ kind: 'call', error: { message: 'boom' } }), true);
 });
+
+test('a cancelled agent inside a runAll result is not a failed task', () => {
+  const cancelled = {
+    kind: 'call',
+    result: [{ agentId: 'a', status: 'cancelled', result: { success: false, status: 'cancelled' } }],
+  };
+  assert.equal(runFailed(cancelled), false);
+});
