@@ -1,28 +1,36 @@
 ---
-import recording from '../data/runs/fleets/mix-models.json';
+// The recording is optional: an example with no live run has no file (see NO_RUN in scripts/record-examples.mts).
+const recording = Object.values(import.meta.glob('../data/runs/fleets/mix-models.json', { eager: true, import: 'default' }))[0] as any;
 
-const finished = recording.events.find(event => event.data?.type === 'fleet.finished')?.data?.results;
-if (!finished?.length) throw new Error('Missing mixed-model fleet results');
 const tasks: Record<string, string> = { imports: 'Find unused imports', docs: 'Document the packages', fix: 'Fix the timezone test' };
 const models: Record<string, string> = { 'deepseek/deepseek-v4.1-flash': 'DeepSeek Flash', 'glm-5.3': 'GLM' };
-const start = Math.min(...recording.events.filter(event => event.data?.type === 'agent.started').map(event => event.atMs));
+const events: any[] = recording?.events ?? [];
+const finished: any[] = events.find(event => event.data?.type === 'fleet.finished')?.data?.results ?? [];
+const starts = events.filter(event => event.data?.type === 'agent.started').map(event => event.atMs);
+const start = Math.min(...starts);
+// A task that did not complete is shown as failed, with no bar; it never counts toward the time axis.
 const rows = finished.map(agent => {
-  const label = tasks[agent.agentId];
-  const began = recording.events.find(event => event.data?.type === 'agent.started' && event.data.agentId === agent.agentId);
-  if (!label || !began || agent.status !== 'completed') throw new Error('Fleet task recording is incomplete');
-  return { label, model: models[agent.model] ?? agent.model, offset: began.atMs - start, ms: agent.durationMs };
+  const began = events.find(event => event.data?.type === 'agent.started' && event.data.agentId === agent.agentId);
+  return {
+    label: tasks[agent.agentId] ?? agent.agentId,
+    model: models[agent.model] ?? agent.model,
+    ok: agent.status === 'completed' && !!began,
+    offset: began ? began.atMs - start : 0,
+    ms: agent.durationMs ?? 0,
+  };
 });
-const end = Math.max(...rows.map(row => row.offset + row.ms));
+const end = Math.max(1, ...rows.filter(row => row.ok).map(row => row.offset + row.ms));
 ---
 <figure class="fleet-run" aria-label="Time each agent spent on its task in the recorded run">
   <figcaption>Time per task</figcaption>
-  <ol>
-    {rows.map(row => <li style={`--offset:${100 * row.offset / end}%;--length:${100 * row.ms / end}%;--draw:${1.8 * row.ms / end}s`}>
+  {rows.length ? <ol>
+    {rows.map(row => <li class:list={{ failed: !row.ok }} style={`--offset:${100 * row.offset / end}%;--length:${100 * row.ms / end}%;--draw:${1.8 * row.ms / end}s`}>
       <div class="task"><strong>{row.label}</strong><span>{row.model}</span></div>
-      <div class="track" aria-hidden="true"><i></i></div>
-      <span class="time">{Math.round(row.ms / 1000)} s</span>
+      {row.ok
+        ? <><div class="track" aria-hidden="true"><i></i></div><span class="time">{Math.round(row.ms / 1000)} s</span></>
+        : <span class="outcome">This task failed in the recorded run.</span>}
     </li>)}
-  </ol>
+  </ol> : <p class="none">No live run yet.</p>}
 </figure>
 
 <style>
@@ -33,6 +41,8 @@ const end = Math.max(...rows.map(row => row.offset + row.ms));
   .task { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .25rem .75rem; margin-bottom: .35rem; }
   .task strong { font-weight: 550; }
   .task span, .time { color: var(--text-secondary); font-size: var(--font-size-sm); }
+  .outcome { grid-column: 1 / -1; color: var(--text-secondary); font-size: var(--font-size-sm); }
+  .none { margin: 1.45rem 0 0; color: var(--text-secondary); font-size: var(--font-size-sm); }
   .time { min-width: 3.25em; text-align: right; font-variant-numeric: tabular-nums; }
   .track { height: .45rem; background: var(--border-default); border-radius: 1rem; overflow: hidden; }
   .track i { display: block; margin-left: var(--offset); width: var(--length); height: 100%; background: var(--brand-glow); border-radius: inherit; transform-origin: left; }
