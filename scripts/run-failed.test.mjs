@@ -23,7 +23,7 @@ test('a call that threw fails the recording', () => {
 test('a cancelled agent inside a runAll result is not a failed task', () => {
   const cancelled = {
     kind: 'call',
-    result: [{ agentId: 'a', status: 'cancelled', result: { success: false, status: 'cancelled' } }],
+    result: [{ agentId: 'a', status: 'cancelled', result: { success: false, status: 'failed', error: 'stream ended' } }],
   };
   assert.equal(runFailed(cancelled), false);
 });
