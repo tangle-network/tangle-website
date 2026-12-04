@@ -415,7 +415,11 @@ function check() {
       if (event.kind === "call" && !(event.delegated ? /\w\(/.test(text) : text.includes(`${event.name}(`))) failures.push(`${target}: line ${event.line} does not call ${event.name}`);
     }
     if (!record.events.some((event) => event.kind === "call")) failures.push(`${target}: the record has no SDK calls`);
-    for (const e of record.events.filter(failed)) failures.push(`${target}: line ${e.line} ${e.name} failed: ${JSON.stringify(e.error ?? (e.result as { error?: unknown }).error).slice(0, 140)}`);
+    for (const e of record.events.filter(failed)) {
+      const detail = e.error ?? (e.result as { error?: unknown } | undefined)?.error ?? e.result ?? "(no error detail)";
+      const text = typeof detail === "string" ? detail : JSON.stringify(detail);
+      failures.push(`${target}: line ${e.line} ${e.name} failed: ${(text ?? "(no error detail)").slice(0, 140)}`);
+    }
   }
   for (const subject of existsSync(RUNS) ? readdirSync(RUNS) : []) {
     for (const f of readdirSync(join(RUNS, subject))) if (!files.has(`${subject}/${f.replace(/\.json$/, "")}`)) failures.push(`${subject}/${f}: a record with no example file`);
