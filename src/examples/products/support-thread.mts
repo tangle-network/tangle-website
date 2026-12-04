@@ -7,9 +7,9 @@ const client = new Sandbox({
 
 // One hosted instance per customer. The thread keeps its history across calls and deploys.
 const instance = await client.instances.ensure({
-  key: "customer:4821",
+  key: "customer:4821-deepseek",
   profile: {
-    version: "support-v1",
+    version: "support-v2",
     backend: {
       type: "opencode",
       model: { model: "deepseek/deepseek-v4.1-flash" },
