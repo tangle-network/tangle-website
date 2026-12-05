@@ -31,7 +31,7 @@ let routerKey = process.env.COPY_AUDIT_API_KEY || process.env.TANGLE_API_KEY;
 try { routerKey ||= execSync(`dotenvx get TANGLE_API_KEY -f "${SECRETS_PATH}"`, { encoding: 'utf8' }).trim(); }
 catch { /* no vault: the bridge may still answer */ }
 const ROUTES = [
-  { name: 'cli-bridge', base: 'http://127.0.0.1:3344/v1', model: 'claude/sonnet', key: process.env.BRIDGE_BEARER },
+  { name: 'cli-bridge', base: 'http://127.0.0.1:3344/v1', model: 'claude-code/sonnet', key: process.env.BRIDGE_BEARER },
   { name: 'router-plan', base: ROUTER, model: 'zai/glm-5.3', key: routerKey },
   { name: 'router-free', base: ROUTER, model: 'google/gemma-4-31b-it:free', key: routerKey },
 ];
