@@ -6,9 +6,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import SandboxQuickstart from '../components/SandboxQuickstart.astro';
 import { loadCatalog } from '../data/harness-catalog.mjs';
 import { PLANS, formatUsdCents, planPrice } from '../data/plans.mjs';
+import { formatSpanDuration as time } from '@tangle-network/charts';
+import benchmarks from '../data/benchmarks/sandbox.json';
 
-const pageTitle = 'Cloud infrastructure for long-running AI agents';
-const pageDescription = 'Run AI agents in isolated workspaces. Tangle connects them to models and records their work so you can replay a run and compare results on your own tasks.';
+const pageTitle = 'Cloud sandboxes for coding agents';
+const pageDescription = 'Run Claude Code, Codex, OpenCode and Pi in cloud sandboxes, call models through one OpenAI-compatible key, and benchmark agents on your own repo.';
 const canonicalUrl = 'https://tangle.tools/';
 const organizationJsonLd = {
   '@context': 'https://schema.org',
@@ -62,6 +64,15 @@ const agents: Agent[] = catalog.harnesses;
 const launchable = agents.filter((agent): agent is Agent & { launchHref: string } => Boolean(agent.launchHref));
 const cliAgents = agents.filter((agent) => !agent.launchHref);
 
+// The hero prints the same record /benchmarks is built from, so the two pages cannot disagree.
+const measured = ['New sandbox', 'First agent reply', 'Resume'].map((label) => {
+  const row = benchmarks.headline.find((h) => h.label === label);
+  if (!row?.p95) throw new Error(`Benchmark headline "${label}" is missing from src/data/benchmarks/sandbox.json`);
+  return { label: label === 'First agent reply' ? 'First reply, fastest agent' : label, p50: time(row.p50), p95: time(row.p95) };
+});
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const measuredOver = `p50 and p95 of ${benchmarks.window.samples.toLocaleString('en-US')} test runs against production, ${day(benchmarks.window.from)} to ${day(benchmarks.window.to)}`;
+
 ---
 
 <BaseLayout
@@ -75,9 +86,13 @@ const cliAgents = agents.filter((agent) => !agent.launchHref);
   <section class="hero" data-theme="website" aria-labelledby="hero-title" data-cta-placement="hero">
     <div class="shell hero-spread">
       <div class="hero-copy">
-        <h1 id="hero-title">The cloud for long-running AI agents.</h1>
-        <p>Give an agent a workspace, connect the model you want, and let it work. Come back to see what it changed and whether the result passes your tests.</p>
-        <a class="hero-action" href="/?example=evals%2Fcompare-harnesses#quickstart">Watch two agents tackle the same bug <span aria-hidden="true">↓</span></a>
+        <h1 id="hero-title">Cloud sandboxes for coding agents.</h1>
+        <p>Claude Code, Codex, OpenCode and Pi come installed. Give one a repo and a task, close your laptop, and collect the diff and the test results later.</p>
+        <dl class="hero-proof">
+          {measured.map((m) => <div><dt>{m.label}</dt><dd>{m.p50}<small>p95 {m.p95}</small></dd></div>)}
+        </dl>
+        <a class="hero-proof-source" href="/benchmarks">{measuredOver}</a>
+        <a class="hero-action" href="/?example=sandboxes%2Ffix-a-test#quickstart">Replay Claude Code fixing a failing test <span aria-hidden="true">↓</span></a>
       </div>
       <img class="hero-art" src="/images/agent-workspaces.webp" width="1280" height="640" alt="" fetchpriority="high" />
     </div>
@@ -85,49 +100,11 @@ const cliAgents = agents.filter((agent) => !agent.launchHref);
 
   <SandboxQuickstart />
 
-  <section class="routing" aria-labelledby="routing-title">
-    <div class="shell routing-spread">
-      <FleetRun />
-      <div class="routing-copy">
-        <h2 id="routing-title">Run agents in parallel on your repo.</h2>
-        <p>Choose a model for each task. Agents work in separate checkouts, so they can edit the same files without overwriting each other’s changes.</p>
-        <a class="hero-action" href="/?example=fleets%2Fmix-models#quickstart">See how to split the work <span aria-hidden="true">↑</span></a>
-      </div>
-    </div>
-  </section>
-
-  <section class="run-story" data-theme="website" aria-labelledby="run-story-title">
-    <div class="shell routing-spread">
-      <div class="routing-copy">
-        <h2 id="run-story-title">Benchmark coding agents on your own repo.</h2>
-        <p>Give Claude Code and Codex the same bug report, the same model and separate copies of your repo. Let your test suite grade each fix.</p>
-        <BenchmarkResult />
-        <a class="hero-action" href="/?example=evals%2Fcompare-harnesses#quickstart">Open the recorded comparison <span aria-hidden="true">↑</span></a>
-      </div>
-      <img src="/images/compare-agent-runs.webp" alt="" width="1020" height="680" loading="lazy" decoding="async" />
-    </div>
-  </section>
-
-  <section class="company" id="company" data-theme="website" aria-labelledby="company-title">
-    <div class="shell company-spread">
-      <h2 id="company-title">Why we build Tangle</h2>
-      <div>
-        <p>An agent can write a patch. Putting that agent in someone’s hands takes a computer for their code, access to a model, and a way to tell whether the patch works. We build that infrastructure.</p>
-        <p>Our product team uses it to build apps. Our research team studies what makes agents better. One of our fleet tests once hid three failures. You can replay the corrected run and inspect every exit code.</p>
-        <nav aria-label="Get involved at Tangle">
-          <a href="/?example=fleets%2Fshard-tests#quickstart">Replay the fleet test ↗</a>
-          <a href="/blog/series/the-self-improving-stack">Read our research ↗</a>
-          <a href="https://github.com/tangle-network/agent-app">Build with us on GitHub ↗</a>
-          <a href="mailto:hello@tangle.tools">Contact the team ↗</a>
-        </nav>
-      </div>
-    </div>
-  </section>
-
   <!-- Each agent in the catalog links to its own supported setup. -->
   <section class="rail" data-theme="website" aria-labelledby="rail-title">
     <div class="shell">
-      <h2 id="rail-title">Choose your coding agent.</h2>
+      <h2 id="rail-title">Pick a coding agent. It comes installed.</h2>
+      <p class="rail-lede">Claude Code can sign in with your <a href="https://docs.tangle.tools/sandbox/cloud-agents-claude-code">Claude plan</a> and Codex with your <a href="https://docs.tangle.tools/sandbox/cloud-agents-codex">ChatGPT plan</a>. Your subscription pays for the model, and Tangle bills only the sandbox.</p>
       <div class="rail-grid" aria-label="Launch from the dashboard">
         {launchable.map((agent) => (
           <a class="rail-tile" href={agent.launchHref} aria-label={`Create a sandbox for ${agent.name}`} data-harness={agent.id}>
@@ -137,7 +114,7 @@ const cliAgents = agents.filter((agent) => !agent.launchHref);
         ))}
       </div>
       <div class="rail-more">
-        <h3>Configure with the CLI or API</h3>
+        <h3>Start these from the CLI or API</h3>
         <ul>
           {cliAgents.map((agent) => (
             <li data-harness={agent.id}>
@@ -151,12 +128,52 @@ const cliAgents = agents.filter((agent) => !agent.launchHref);
     </div>
   </section>
 
+  <section class="routing" aria-labelledby="routing-title">
+    <div class="shell routing-spread">
+      <FleetRun />
+      <div class="routing-copy">
+        <h2 id="routing-title">Run agents in parallel on your repo.</h2>
+        <p>Each agent works in its own checkout, so two agents can edit the same file without overwriting each other. Pick a model per task and set one spending cap for the fleet.</p>
+        <a class="hero-action" href="/?example=fleets%2Fmix-models#quickstart">Open the fleet example <span aria-hidden="true">↑</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="run-story" data-theme="website" aria-labelledby="run-story-title">
+    <div class="shell routing-spread">
+      <div class="routing-copy">
+        <h2 id="run-story-title">Benchmark coding agents on your own repo.</h2>
+        <p>Claude Code and Codex get the same bug report, the same model and their own copy of the repo. Your test suite grades each fix.</p>
+        <BenchmarkResult />
+        <a class="hero-action" href="/?example=evals%2Fcompare-harnesses#quickstart">Open the recorded comparison <span aria-hidden="true">↑</span></a>
+      </div>
+      <img src="/images/compare-agent-runs.webp" alt="" width="1020" height="680" loading="lazy" decoding="async" />
+    </div>
+  </section>
+
+  <section class="control" id="security" data-theme="website" aria-labelledby="control-title">
+    <div class="shell control-spread">
+      <h2 id="control-title">Let the agent use your keys without reading them.</h2>
+      <div>
+        <p>The agent holds a placeholder. An egress proxy beside the sandbox adds the real key only to requests for the hosts and paths you declared, and masks it if a response echoes it back.</p>
+        <p>A new sandbox reaches a short list of developer hosts, such as package registries and git hosts. Any other request gets a 403 that names the reason, until you allow the host.</p>
+        <p>Router can hold a request, or your whole team, to providers with verified zero data retention agreements.</p>
+        <nav aria-label="Security documentation">
+          <a href="https://docs.tangle.tools/sandbox/credentials-and-egress">How keys stay out of the sandbox ↗</a>
+          <a href="https://docs.tangle.tools/sandbox/egress">Network access ↗</a>
+          <a href="https://docs.tangle.tools/gateway/zdr">Zero data retention ↗</a>
+          <a href="/security/">Security and SOC 2 ↗</a>
+        </nav>
+      </div>
+    </div>
+  </section>
+
   <section class="pricing" data-theme="website" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
     <div class="shell">
       <div class="pricing-top">
         <div class="pricing-head">
-          <h2 id="pricing-title">Plans and pricing</h2>
-          <p>Use the same API key for sandboxes and model calls. Both draw from your Tangle balance.</p>
+          <h2 id="pricing-title">Pay for the seconds your sandboxes run.</h2>
+          <p>A stopped sandbox keeps its disk and bills nothing. Model calls through Router use the same API key and draw from the same balance.</p>
         </div>
         <dl class="usage-rates">
           <div><dt>Sandbox compute</dt><dd><a href="https://sandbox.tangle.tools/pricing">From {hourlyPrice} per hour</a></dd></div>
@@ -241,21 +258,26 @@ const cliAgents = agents.filter((agent) => !agent.launchHref);
     color: var(--text-primary);
   }
 
-  .hero, .company { background: var(--longform-paper); color: var(--longform-ink); }
-  .hero-spread, .company-spread { display: grid; grid-template-columns: 1fr 1.05fr; align-items: center; gap: clamp(1rem, 4vw, 5rem); }
+  .hero, .control { background: var(--longform-paper); color: var(--longform-ink); }
+  .hero-spread, .control-spread { display: grid; grid-template-columns: 1fr 1.05fr; align-items: center; gap: clamp(1rem, 4vw, 5rem); }
   .hero-spread { min-height: clamp(31rem, 37vw, 43rem); padding-block: clamp(3rem, 5vw, 5rem); }
   .hero-art { display: block; width: 100%; height: auto; }
-  .hero-copy h1, .company h2 { font-family: var(--font-reading); font-weight: 500; letter-spacing: -.05em; line-height: 1.02; }
+  .hero-copy h1, .control h2 { font-family: var(--font-reading); font-weight: 500; letter-spacing: -.05em; line-height: 1.02; }
   .hero-copy h1 { max-width: 13ch; font-size: clamp(3.4rem, 5.4vw, 5.7rem); }
   .hero-copy p { max-width: 34rem; margin: 1.25rem 0 0; font-size: var(--font-size-xl); line-height: 1.5; }
   .hero .hero-action { color: var(--longform-ink); }
-  .company { border-block: 1px solid var(--longform-rule); }
-  .company-spread { align-items: start; padding-block: clamp(3.25rem, 6vw, 6rem); }
-  .company h2 { max-width: 12ch; font-size: clamp(2.6rem, 4vw, 4.4rem); }
-  .company p { margin: 0; max-width: 54ch; font-size: var(--font-size-lg); }
-  .company p + p { margin-top: 1rem; }
-  .company nav { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; margin-top: 1.4rem; }
-  .company nav a { color: inherit; text-decoration: underline; text-underline-offset: .25em; }
+  .hero-proof { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; max-width: 34rem; margin: 1.6rem 0 0; padding-top: 1rem; border-top: 1px solid var(--longform-rule); }
+  .hero-proof dt { color: var(--longform-ink-muted); font-size: var(--font-size-sm); }
+  .hero-proof dd { margin: .3rem 0 0; font-family: var(--font-reading); font-size: clamp(1.7rem, 2.4vw, 2.2rem); line-height: 1; font-variant-numeric: tabular-nums; }
+  .hero-proof small { display: block; margin-top: .35rem; color: var(--longform-ink-muted); font-family: var(--font-sans); font-size: var(--font-size-sm); }
+  .hero-proof-source { display: inline-block; margin-top: .8rem; color: var(--longform-ink-muted); font-size: var(--font-size-sm); text-decoration: underline; text-underline-offset: .22em; }
+  .control { border-block: 1px solid var(--longform-rule); }
+  .control-spread { align-items: start; padding-block: clamp(3.25rem, 6vw, 6rem); }
+  .control h2 { max-width: 14ch; font-size: clamp(2.6rem, 4vw, 4.4rem); }
+  .control p { margin: 0; max-width: 54ch; font-size: var(--font-size-lg); }
+  .control p + p { margin-top: 1rem; }
+  .control nav { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; margin-top: 1.4rem; }
+  .control nav a { color: inherit; text-decoration: underline; text-underline-offset: .25em; }
   .hero-action {
     display: inline-flex;
     align-items: center;
@@ -299,7 +321,9 @@ const cliAgents = agents.filter((agent) => !agent.launchHref);
   @media (max-width: 700px) { .run-story .routing-spread { grid-template-columns: minmax(0, 1fr); } }
   .rail { padding: clamp(3rem, 5vw, 5rem) 0; background: var(--longform-paper); }
   #rail-title { font-family: var(--font-reading); font-weight: 500; color: var(--text-primary); letter-spacing: -0.032em; }
-  .rail-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.7rem; margin-top: 3.2rem; }
+  .rail-lede { max-width: 46rem; margin: 1rem 0 0; color: var(--text-secondary); font-size: var(--font-size-lg); line-height: 1.5; }
+  .rail-lede a { color: var(--text-primary); text-decoration: underline; text-underline-offset: .2em; }
+  .rail-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.7rem; margin-top: 2.4rem; }
   .rail-tile { display: grid; grid-template-columns: 40px 1fr; gap: 0.8rem; align-items: center; padding: 0.9rem 1rem; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-card); text-decoration: none; transition: border-color 0.2s ease, background 0.2s ease; }
   .rail-tile:hover, .rail-tile:focus-visible { border-color: var(--accent-text); background: var(--md3-surface-container-low); }
   .rail-tile:focus-visible { outline: 2px solid var(--brand-glow); outline-offset: 2px; }
@@ -355,7 +379,7 @@ const cliAgents = agents.filter((agent) => !agent.launchHref);
   @media (max-width: 700px) {
     .routing-spread { grid-template-columns: 1fr; gap: 1.5rem; padding-block: 2.75rem; }
     .routing-copy { grid-row: 1; }
-    .hero-spread, .company-spread { grid-template-columns: minmax(0,1fr); gap: 1.5rem; }
+    .hero-spread, .control-spread { grid-template-columns: minmax(0,1fr); gap: 1.5rem; }
     .hero-spread { min-height: 0; padding-block: 2.8rem 1.25rem; }
     .hero-copy h1 { font-size: clamp(2.9rem, 10vw, 3.8rem); }
     .hero-copy p { font-size: var(--font-size-lg); margin-top: 1rem; }

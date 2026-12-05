@@ -11,32 +11,32 @@ interface Props { subjects: ExampleSubject[]; initial: string }
 const introductions: Record<string, { title: string; description: string; link: string; path: string }> = {
   sandboxes: {
     title: 'Give each agent its own machine.',
-    description: 'Run commands, edit files and inspect the changes alongside each step your agent took.',
+    description: 'A Linux sandbox with a shell, git and the agent installed. Stop it and it bills nothing; resume it and every file is still there.',
     link: 'Sandbox SDK reference', path: 'sandbox/sdk-typescript',
   },
   router: {
-    title: 'Choose a model for your request.',
-    description: 'See which models are serving, then send a chat request through Tangle Router.',
+    title: 'Call any model in the catalog with one key.',
+    description: 'Router is OpenAI-compatible, so your SDK only needs a new base URL. A request can require zero data retention or run on your own provider key.',
     link: 'Router quickstart', path: 'gateway/getting-started',
   },
   evals: {
-    title: 'Compare agents on the same task.',
-    description: 'Score answers against a fixed set of cases to see whether a new model or prompt improves them.',
+    title: 'Test a prompt or model change before you ship it.',
+    description: 'Run the shipped and the new version on the same cases with the same judge. The regression gate fails CI when the new one scores lower.',
     link: 'Evaluation guide', path: 'sandbox/evaluation',
   },
   products: {
-    title: 'Put an agent inside your app.',
-    description: 'Connect an email assistant or give each customer a conversation that keeps its history.',
+    title: 'Give each of your customers their own agent.',
+    description: 'Each customer gets a sandbox that keeps their files and conversation between visits. Every turn reports its cost, so you can bill for it.',
     link: 'Agent app examples', path: 'sandbox/examples/products',
   },
   fleets: {
-    title: 'Run agents in parallel on one budget.',
-    description: 'Split a test suite across machines, or give each agent a different package to review.',
+    title: 'Run many agents under one budget.',
+    description: 'Shard a test suite or give each agent one package. Tangle refuses any charge past the budget, mid-turn included.',
     link: 'Fleet guide', path: 'sandbox/agents-fleet',
   },
   runtime: {
     title: 'Run the same agent on another cloud.',
-    description: 'Keep the same agent and task. Choose a provider to see the setup.',
+    description: 'Keep the agent and the task, and change the provider to E2B, Daytona, Boat or ComputeSDK.',
     link: 'Provider guide', path: 'sandbox/other-providers',
   },
 };
