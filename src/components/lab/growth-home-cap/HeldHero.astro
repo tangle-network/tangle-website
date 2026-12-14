@@ -7,6 +7,14 @@
 import held from './held-run.json';
 import { hourlyFrom, SIGN_UP } from './price';
 
+interface Props { title?: string; why?: string; clock?: boolean; quiet?: boolean }
+const {
+  clock = true,
+  quiet = true,
+  title = "Tangle never bills a customer's agents past their cap.",
+  why = 'Every model call and every machine second draws on it, so a runaway agent costs you its cap and never your margin.',
+} = Astro.props;
+
 const hourly = await hourlyFrom();
 const requests = held.requests as { i: number; endMs: number; state: string }[];
 const charged = requests.filter((r) => r.state === 'charged').length;
@@ -17,35 +25,38 @@ const endMs = Math.max(held.lastChargeMs, ...machines.map((m) => m.stopMs ?? 0))
 const day = new Date(held.firedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const usd5 = (v: number) => `$${(Math.floor(v * 1e5) / 1e5).toFixed(5)}`;
 const cap = `$${held.capUsd.toFixed(2)}`;
+// The clock is the run's own wall time, so a reader sees when it happened, not a replay counter.
+const fired = Date.parse(held.firedAt);
+const wall = (ms: number) => new Date(fired + ms).toISOString().slice(11, 19);
 const data = {
   requests: requests.map(({ i, endMs, state }) => ({ i, endMs, state })),
   charges: held.charges.map(({ tMs, usd }) => ({ tMs, usd })),
   // When the last model charge reached the ledger: the slow stretch runs until the bill has caught up.
   modelBilledMs: Math.max(...held.charges.filter((c) => c.type !== 'compute').map((c) => c.tMs)),
   machines: machines.map((m) => m.stopMs),
-  lastMs, endMs, capUsd: held.capUsd,
+  lastMs, endMs, capUsd: held.capUsd, fired,
 };
 ---
 <section class="hero lab-shell" aria-labelledby="hero-title">
   <div class="copy">
-    <h1 id="hero-title">Tangle stops each customer's agents at their dollar cap.</h1>
-    <p>Model calls and machines draw on one cap, and nothing past it is charged, even when every agent spends at once.</p>
+    <h1 id="hero-title">{title}</h1>
+    <p>{why}</p>
     <div class="act">
       <a class="lab-cta" href={SIGN_UP}>Create your account</a>
       <span class="lab-price">Machines from {hourly} an hour</span>
     </div>
   </div>
 
-  <figure class="held" data-replay aria-label={`One ${cap} cap. Model calls fired at once: ${charged} charged, ${refused} refused. ${machines.length} machines stopped. Billed ${usd5(held.billedUsd)}.`}>
+  <figure class:list={["held", { quiet }]} data-replay aria-label={`One ${cap} cap. Model calls fired at once: ${charged} charged, ${refused} refused. ${machines.length} machines stopped. Billed ${usd5(held.billedUsd)}.`}>
     <div class="top lab-mono">
-      <span>One {cap} cap</span>
-      <span data-clock>0:00</span>
+      <span>A customer's {cap} cap</span>
+      <span data-clock hidden={!clock}>{wall(0)} UTC</span>
     </div>
-    <div class="row-label lab-mono"><span>Model calls, fired at once</span><span class="counts"><i class="k charged"></i>{charged} charged <i class="k refused"></i>{refused} refused</span></div>
+    <div class="row-label lab-mono"><span>{requests.length} model calls, sent at once</span><span class="counts"><i class="k charged"></i>{charged} charged <i class="k refused"></i>{refused} refused</span></div>
     <ol class="grid" aria-hidden="true">
       {requests.map((r) => <li data-i={r.i} data-state={r.state}></li>)}
     </ol>
-    <div class="row-label lab-mono"><span>Machines</span><span data-mstate>running</span></div>
+    <div class="row-label lab-mono"><span>{machines.length} machines</span><span data-mstate>running</span></div>
     <ol class="machines" aria-hidden="true">
       {machines.map((_, k) => <li data-m={k}><i></i></li>)}
     </ol>
@@ -55,13 +66,12 @@ const data = {
       <span class="of lab-mono">of {cap}</span>
     </div>
     <div class="bar" aria-hidden="true"><i data-bar></i></div>
-    <figcaption class="lab-source">Production test, {day}. Amounts from the Platform ledger.</figcaption>
+    <figcaption class="lab-source">Production test, <span data-day>{day}</span>. Amounts from the Platform ledger.</figcaption>
   </figure>
 </section>
 <script type="application/json" id="held-data" set:html={JSON.stringify(data)} />
 
 <script>
-  import { clock } from './replay';
   const root = document.querySelector<HTMLElement>('[data-replay]')!;
   const data = JSON.parse(document.getElementById('held-data')!.textContent!);
   const cells = new Map([...root.querySelectorAll<HTMLElement>('[data-i]')].map((el) => [Number(el.dataset.i), el]));
@@ -70,6 +80,9 @@ const data = {
   const billed = root.querySelector<HTMLElement>('[data-billed]')!;
   const bar = root.querySelector<HTMLElement>('[data-bar]')!;
   const time = root.querySelector<HTMLElement>('[data-clock]')!;
+  // The run's date and clock in the reader's own zone: in UTC it can read as tomorrow's date.
+  const local = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'short' });
+  root.querySelector<HTMLElement>('[data-day]')!.textContent = new Date(data.fired).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   const LOOP = 8000;
   // Real time on a piecewise clock: the refusals slowly, the quiet minute fast, the charges slowly,
   // then the machines' last minutes fast until the bill reaches the cap and they stop.
@@ -90,7 +103,7 @@ const data = {
     for (const c of data.charges) { if (c.tMs > t) break; total += c.usd; }
     billed.textContent = fmt(total);
     bar.style.transform = `scaleX(${Math.min(1, total / data.capUsd)})`;
-    time.textContent = clock(t);
+    time.textContent = local.format(data.fired + t);
     const done = data.requests.filter((r: any) => r.endMs <= t);
     const stopped = data.machines.filter((s: number | null) => s != null && s <= t).length;
     const key = `${done.length}:${stopped}`;
@@ -138,12 +151,16 @@ const data = {
   .grid li[data-state="refused"].in { border-color: var(--longform-ink-muted); }
   .grid li[data-state="refused"].in::before, .grid li[data-state="refused"].in::after { content: ''; position: absolute; left: 22%; right: 22%; top: 50%; height: 1.5px; background: var(--longform-ink-muted); transform: rotate(45deg); }
   .grid li[data-state="refused"].in::after { transform: rotate(-45deg); }
+  /* Quiet: a refused call is a pale cell with a small mark, so the charged block reads first. */
+  .quiet .grid li[data-state="refused"].in, .quiet .k.refused { background: var(--longform-rule); border-color: var(--longform-rule); }
+  .quiet .grid li[data-state="refused"].in::before, .quiet .grid li[data-state="refused"].in::after { left: 34%; right: 34%; height: 1px; }
   .machines { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .4rem; margin: .55rem 0 1.3rem; padding: 0; list-style: none; }
   .machines li { display: grid; place-items: center; height: 1.6rem; border-radius: .28rem; border: 1.5px solid var(--brand-glow); background: color-mix(in srgb, var(--brand-glow) 10%, transparent); transition: background-color .3s ease, border-color .3s ease; }
   .machines li i { position: relative; width: .4rem; height: .4rem; border-radius: 50%; background: var(--brand-glow); }
   .machines li i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--brand-glow); animation: beat 1.6s ease-out infinite; will-change: transform, opacity; }
-  .machines li.off { background: transparent; border-color: var(--longform-rule); }
-  .machines li.off i { background: var(--longform-rule); }
+  /* A stopped machine is solid ink with a stop square, so it reads as stopped, not as an empty slot. */
+  .machines li.off { background: var(--longform-ink); border-color: var(--longform-ink); }
+  .machines li.off i { width: .45rem; height: .45rem; border-radius: 1px; background: var(--longform-paper); }
   .machines li.off i::after { display: none; }
   @keyframes beat { from { transform: scale(1); opacity: .6; } to { transform: scale(2.8); opacity: 0; } }
   [data-state="paused"] .machines li i::after { animation-play-state: paused; }
