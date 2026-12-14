@@ -54,6 +54,13 @@ const agents = [
       </div>
     </div>
   </div>
+  <script is:inline>
+    (() => {
+      const root = document.currentScript.closest('section');
+      if (!('IntersectionObserver' in window)) return root.classList.add('in');
+      new IntersectionObserver(([e]) => root.classList.toggle('in', e.isIntersecting)).observe(root);
+    })();
+  </script>
 </section>
 
 <style>
@@ -78,12 +85,14 @@ const agents = [
   }
 
   /* Three machines: Claude Code in front, OpenCode and Pi turned in either side of it. */
-  .stage { position: relative; z-index: 1; height: clamp(270px, 23vw, 350px); margin-top: var(--s5); perspective: 1900px; }
-  .cam { position: relative; height: 100%; transform-style: preserve-3d; transform-origin: 50% 6%; transition: transform 2.6s var(--ease) .8s; }
-  .slot { position: absolute; top: 0; left: 50%; width: min(40vw, 560px); margin-left: calc(min(40vw, 560px) / -2); transform-style: preserve-3d; }
-  .s0 { transform: translate3d(-80%, 7%, -180px) rotateY(14deg); }
+  /* Flat rig: the camera is one will-change layer and every window inside it is 2D, so the pull-back scales one
+     bitmap. (Angled 3D side windows cost the pull 15 to 30 fps on a CPU renderer.) */
+  .stage { position: relative; z-index: 1; height: clamp(270px, 23vw, 350px); margin-top: var(--s5); }
+  .cam { position: relative; height: 100%; transform-origin: 50% 6%; transition: transform 2.6s var(--ease) .8s; will-change: transform; }
+  .slot { position: absolute; top: 0; left: 50%; width: min(40vw, 560px); margin-left: calc(min(40vw, 560px) / -2); }
+  .s0 { transform: translate(-78%, 6%) scale(.9); }
   .s1 { z-index: 2; }
-  .s2 { transform: translate3d(80%, 7%, -180px) rotateY(-14deg); }
+  .s2 { transform: translate(78%, 6%) scale(.9); }
   .slot::after { content: ''; position: absolute; z-index: -1; left: -6%; right: -6%; bottom: -26%; height: 40%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 62%, transparent), transparent); }
 
   /* The one detail of each address bar, enlarged over its window. */
@@ -112,26 +121,20 @@ const agents = [
   .s2 .page { grid-template-columns: 1fr auto; justify-items: end; text-align: right; }
   .s2 .page img { order: 2; }
 
-  /* Choreography: open close on the centre address bar, pull back, then keep moving round the three machines. */
+  /* Choreography: open close on the centre address bar and pull back to the three machines, once. The only loop is
+     each machine's live dot, and it runs only while the section is on screen (.in, set by the script below). */
   :global(.motion) .ports:not(.on) .cam { transform: scale(2.6); }
   :global(.motion) .ports:not(.on) .lens { opacity: 0; transform: translateY(12px) rotate(-2deg) scale(.9); }
-  :global(.motion) .ports.on .cam { animation: ports-orbit 11s ease-in-out 3.4s infinite alternate; }
-  :global(.motion) .ports.on .giant { animation: ports-drift 11s ease-in-out 3.4s infinite alternate; }
-  :global(.motion) .ports.on .live::after { animation: ports-ping 2s var(--ease) infinite; animation-delay: calc(var(--i) * .5s); }
-  :global(.motion) .ports.on .slot::after { animation: ports-pool 4s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -1.3s); }
-  @keyframes ports-orbit { 0% { transform: none; } 50% { transform: rotateY(-5deg) translateX(1%); } 100% { transform: rotateY(5deg) translateX(-1%); } }
-  @keyframes ports-drift { 0% { transform: none; } 50% { transform: translateX(1.2%); } 100% { transform: translateX(-1.2%); } }
+  :global(.motion) .ports.on.in .live::after { animation: ports-ping 2s var(--ease) infinite; animation-delay: calc(var(--i) * .5s); }
   @keyframes ports-ping { 0% { transform: scale(1); opacity: .7; } 80%, 100% { transform: scale(3.2); opacity: 0; } }
-  @keyframes ports-pool { from { opacity: .55; } to { opacity: 1; } }
 
   /* Phones: the three windows overlap down the screen; the camera stays put. */
   @media (max-width: 760px) {
     .ports { padding: var(--s5) var(--s2); }
     .giant { width: 100%; }
     .stage { height: auto; margin-top: var(--s5); perspective: none; }
-    .cam { transition: none; }
+    .cam { transition: none; will-change: auto; }
     :global(.motion) .ports:not(.on) .cam { transform: none; }
-    :global(.motion) .ports.on .cam { animation: none; }
     .cam .slot { position: relative; top: auto; left: auto; width: 88%; margin-left: 0; transform: none; transition: transform var(--t3) var(--ease); transition-delay: calc(var(--i) * 90ms); }
     :global(.motion) .ports:not(.on) .cam .slot { transform: translateY(calc(var(--i) * -10%)); }
     .cam .slot + .slot { margin-top: -12%; }
@@ -150,6 +153,6 @@ const agents = [
   @media (prefers-reduced-motion: reduce) {
     .ports *, .ports *::before, .ports *::after { animation: none !important; transition: none !important; }
     :global(.motion) .ports:not(.on) .cam, :global(.motion) .ports:not(.on) .cam .slot { transform: none; }
-    :global(.motion) .ports:not(.on) .lens { opacity: 1; transform: rotate(-2deg); }
+    :global(.motion) .ports:not(.on) .lens, :global(.motion) .ports:not(.on) .cam .slot { opacity: 1; }
   }
 </style>

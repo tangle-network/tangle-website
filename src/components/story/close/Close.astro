@@ -2,9 +2,10 @@
 // The close: the nine agents of run wall5 sit on one "now" line, each its own machine, and their real steps stream
 // out of them as light across the whole screen, on one clock: nine at once, the page's opening paid off. A tenth place
 // on the line is open, dashed: the reader's next agent. The field leans back in depth on wide screens. The run is
-// drawn from 5 s (the first step) to 32 s, before any lane finishes, so no lane is ever shown ending. Motion is one
-// transform loop per lane (CSS); a small script reads that loop's clock and names, beside each agent, the command on
-// the now line. Without scripts or with reduced motion the field rests, full, each agent naming its command at rest.
+// drawn from 5 s (the first step) to 32 s, before any lane finishes, so no lane is ever shown ending. With scripts the
+// field is one canvas, drawn in the lean each frame while on screen (a 3D rig of moving layers held a GPU-less renderer
+// to 28 fps; the canvas holds 60), and the same clock names, beside each agent, the command on the now line. Without
+// scripts the SVG field rests in its CSS lean; with reduced motion the canvas draws one still frame.
 import { hourlyFrom, SIGN_UP } from '../../home/price';
 import wall5 from '../../hero-run/wall5-run.json';
 
@@ -49,6 +50,7 @@ const lanes = wall5.agents.map((a, i) => {
     glow: a.harness === 'codex' ? 'var(--peri-2)' : COLOR[a.harness],
     logo: LOGO[a.harness],
     marks: xs.map((v) => `M${Math.round(v * 10) / 10} 8V32`).join(''),
+    xs: xs.map((v) => Math.round(v * 10) / 10),
     cmds,
     rest: cmds.filter((c) => c[0] <= REST).at(-1)?.[1] ?? cmds[0]?.[1] ?? '',
   };
@@ -59,15 +61,16 @@ const lanes = wall5.agents.map((a, i) => {
   <div class="stage" aria-hidden="true">
     <div class="field">
       {lanes.map((l) => (
-        <div class="row" style={`--c: ${l.color}; --g: ${l.glow}`}>
+        <div class="row" style={`--c: ${l.color}; --g: ${l.glow}; --i: ${l.i}`}>
           <svg class="rail" viewBox={`0 0 ${W} 40`} preserveAspectRatio="none"><path d={`M0 20H${W}`} /></svg>
           <div class="belt">
-            {[0, 1].map(() => <svg viewBox={`0 0 ${W} 40`} preserveAspectRatio="none"><path d={l.marks} /></svg>)}
+            {[0, 1].map(() => <svg viewBox={`0 0 ${W} 40`} preserveAspectRatio="none"><path class="halo" d={l.marks} /><path class="halo h2" d={l.marks} /><path d={l.marks} /></svg>)}
           </div>
         </div>
       ))}
-      <div class="row open"><svg class="rail" viewBox={`0 0 ${W} 40`} preserveAspectRatio="none"><path d={`M0 20H${W}`} /></svg></div>
+      <div class="row open" style="--i: 9"><svg class="rail" viewBox={`0 0 ${W} 40`} preserveAspectRatio="none"><path d={`M0 20H${W}`} /></svg></div>
     </div>
+    <canvas class="cv-field" data-lanes={JSON.stringify(lanes.map((l) => ({ xs: l.xs, color: l.color, glow: l.glow })))}></canvas>
     <div class="agents">
       {lanes.map((l) => (
         <span style={`--c: ${l.color}; --i: ${l.i}`}>
@@ -87,18 +90,87 @@ const lanes = wall5.agents.map((a, i) => {
   </div>
   <script is:inline>
     (() => {
-      // Read the belt's clock and name, beside each agent, the command whose mark is on the now line.
+      // The field as one canvas: the nine lanes and their marks drawn in the same lean the SVG field has without
+      // scripts (perspective 1400 px, turned 14 degrees), about the now line so the lanes meet the agents. A 3D rig of
+      // moving layers costs a GPU-less renderer every frame; a few dozen strokes per lane do not. Then, beside each
+      // agent, the command whose mark is on the now line.
       const root = document.currentScript.closest('section');
-      if (!root.closest('.motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const FROM = 5, TO = 32, W = 1200;
-      const belt = root.querySelector('.belt');
+      const canvas = root.querySelector('.cv-field');
+      const ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx) return;
+      root.classList.add('cv');
+      const FROM = 5, TO = 32, W = 1200, CYCLE = 13500, P = 1400, TH = (-14 * Math.PI) / 180;
+      const lanes = JSON.parse(canvas.dataset.lanes);
+      const paint = (v) => { canvas.style.color = v; const c = getComputedStyle(canvas).color; canvas.style.color = ''; return c; };
+      for (const l of lanes) { l.c = paint(l.color); l.g = paint(l.glow); }
+      const peri = paint('var(--peri)');
+      const phone = matchMedia('(max-width: 640px)');
+      let w = 0, h = 0, dpr = 1;
+      const size = () => {
+        dpr = Math.min(2, devicePixelRatio || 1); w = canvas.clientWidth; h = canvas.clientHeight;
+        canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      };
+      function draw(p) {
+        const flat = phone.matches, now = flat ? 0.86 : 0.8, gap = flat ? 4 : 6, x0 = w * now;
+        const proj = (X) => { if (flat) return [X, 1]; const x = X - x0, s = P / (P + x * Math.sin(TH)); return [x0 + x * Math.cos(TH) * s, s]; };
+        const yAt = (Y, s) => h / 2 + (Y - h / 2) * s;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.clearRect(0, 0, w, h);
+        ctx.lineCap = 'round';
+        const rh = (h - gap * 9) / 10, cut = w * (now + (flat ? 0.02 : 0.015));
+        const widths = flat ? [13, 8, 3] : [19, 11, 5], alphas = [0.11, 0.28, 1];
+        for (let i = 0; i < 10; i++) {
+          const top = i * (rh + gap), cy = top + rh / 2, lane = lanes[i];
+          const [ax, as] = proj(0), [bx, bs] = proj(w);
+          ctx.beginPath(); ctx.moveTo(ax, yAt(cy, as)); ctx.lineTo(bx, yAt(cy, bs));
+          ctx.lineWidth = 2; ctx.globalAlpha = lane ? 0.4 : 0.5; ctx.strokeStyle = lane ? lane.c : peri;
+          ctx.setLineDash(lane ? [] : [6, 10]); ctx.stroke(); ctx.setLineDash([]);
+          if (!lane) continue;
+          const segs = [];
+          for (let k = 0; k < 2; k++) for (const u of lane.xs) {
+            const X = (k + u / W - p) * w;
+            if (X < -20 || X > cut + 20) continue;
+            const [sx, s] = proj(X);
+            segs.push(sx, yAt(top + rh * 0.2, s), yAt(top + rh * 0.8, s));
+          }
+          for (let j = 0; j < 3; j++) {
+            ctx.beginPath();
+            for (let q = 0; q < segs.length; q += 3) { ctx.moveTo(segs[q], segs[q + 1]); ctx.lineTo(segs[q], segs[q + 2]); }
+            ctx.lineWidth = widths[j]; ctx.globalAlpha = alphas[j]; ctx.strokeStyle = j < 2 ? lane.g : lane.c; ctx.stroke();
+          }
+        }
+        // The field's fade: faint under the words, full toward the agents, nothing past the now line.
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'destination-in';
+        const stops = flat ? [[0, 1], [now - 0.01, 1], [now + 0.02, 0]] : [[0, 0.14], [0.32, 0.34], [0.58, 1], [now - 0.005, 1], [now + 0.015, 0]];
+        const grad = ctx.createLinearGradient(0, 0, w, 0);
+        for (const [f, a] of stops) grad.addColorStop(Math.min(1, Math.max(0, proj(f * w)[0] / w)), `rgba(0,0,0,${a})`);
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+      }
+      size();
+      const still = !root.closest('.motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      addEventListener('resize', () => { size(); if (still) draw(0); }, { passive: true });
+      if (still) { draw(0); return; }
+      // The loops run only while the section is on screen.
+      let seen = false, raf = 0, t0 = 0, held = 0, phase = 0;
       const els = [...root.querySelectorAll('.cmd')].map((el) => ({ el, list: JSON.parse(el.dataset.cmds || '[]'), shown: el.textContent }));
+      const frame = (ts) => {
+        raf = 0;
+        if (!seen) { held = ts; return; }
+        if (!t0) t0 = ts;
+        if (held) { t0 += ts - held; held = 0; }
+        phase = root.classList.contains('on') ? ((ts - t0) % CYCLE) / CYCLE : 0;
+        draw(phase);
+        raf = requestAnimationFrame(frame);
+      };
+      draw(0);
+      new IntersectionObserver(([e]) => {
+        seen = e.isIntersecting; root.classList.toggle('off', !seen);
+        if (seen && !raf) raf = requestAnimationFrame(frame);
+      }).observe(root);
       setInterval(() => {
-        if (!root.classList.contains('on')) return;
-        const a = belt.getAnimations()[0];
-        if (!a || a.currentTime == null) return;
-        const d = a.effect.getTiming().duration;
-        const f = (0.8 + (a.currentTime % d) / d) % 1;
+        if (!seen || !root.classList.contains('on')) return;
+        const f = (0.8 + phase) % 1;
         const t = FROM + ((f * W - 8) / (W - 16)) * (TO - FROM);
         for (const c of els) {
           let cur = c.list[c.list.length - 1];
@@ -147,7 +219,12 @@ const lanes = wall5.agents.map((a, i) => {
 
   /* The field: nine lanes, one per machine, each its agent's steps as marks of light. The future (right of the now
      line) is masked; the marks fade under the words. */
-  .stage { position: absolute; inset: var(--s5) 0; z-index: 1; transform: perspective(1400px) rotateY(-14deg); transform-origin: 100% 50%; }
+  .stage { position: absolute; inset: var(--s5) 0; z-index: 1; }
+  /* Without scripts the SVG field rests in its lean; with them the canvas draws the same field, moving. */
+  .close:not(.cv) .stage { transform: perspective(1400px) rotateY(-14deg); transform-origin: 100% 50%; }
+  .cv-field { display: none; }
+  .cv .cv-field { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  .cv .field { display: none; }
   .stage::after { content: ''; position: absolute; z-index: 1; top: -10%; bottom: -10%; left: var(--now); width: 220px; margin-left: -110px; pointer-events: none; background: radial-gradient(closest-side, rgb(201 204 255 / .14), transparent); }
   .field {
     position: absolute; inset: 0; display: grid; grid-template-rows: repeat(10, minmax(0, 1fr)); gap: var(--gap);
@@ -159,9 +236,11 @@ const lanes = wall5.agents.map((a, i) => {
   .rail path { stroke: var(--c); stroke-width: 2; opacity: .4; vector-effect: non-scaling-stroke; }
   .belt { position: absolute; top: 0; bottom: 0; left: 0; width: 200%; display: flex; }
   .belt svg { flex: none; width: 50%; height: 100%; }
-  .belt path { stroke: var(--c); stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 8px var(--g, var(--c))); }
-  :global(.motion) .close.on .belt { animation: belt 13.5s linear infinite; }
-  @keyframes belt { to { transform: translateX(-50%); } }
+  .belt path { stroke: var(--c); stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  /* The marks' glow is drawn, not filtered: two wide, faint strokes under each mark, painted once with the belt. */
+  .belt .halo { stroke: var(--g, var(--c)); stroke-width: 11; stroke-opacity: .28; }
+  .belt .h2 { stroke-width: 19; stroke-opacity: .11; }
+  .close.off .agents img, .close.off .agents i { animation-play-state: paused; }
 
   /* The nine agents on the now line, each trailing its colour. */
   .agents { position: absolute; z-index: 2; top: 0; bottom: 0; left: var(--now); width: 0; display: grid; grid-template-rows: repeat(10, minmax(0, 1fr)); gap: var(--gap); pointer-events: none; }
@@ -173,7 +252,7 @@ const lanes = wall5.agents.map((a, i) => {
   /* What each agent is running at the second on the now line, in its terminal's face and its colour. */
   .cmd {
     position: absolute; z-index: 1; top: 50%; left: calc(50% + var(--chip) / 2 + 14px); transform: translateY(-50%);
-    max-width: calc(20vw - var(--chip) / 2 - 48px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    width: calc(20vw - var(--chip) / 2 - 48px); height: 1.2em; contain: layout paint; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font: 400 var(--mono)/1.2 var(--font-mono); font-style: normal; color: color-mix(in oklab, var(--c) 75%, #fff);
   }
 
@@ -193,10 +272,12 @@ const lanes = wall5.agents.map((a, i) => {
   @media (max-width: 640px) {
     .close { --now: 86%; --chip: 24px; --gap: 4px; display: flex; flex-direction: column; min-height: 0; padding-block: var(--s5); }
     .words { order: 1; gap: var(--s3); }
-    .stage { order: 2; position: relative; inset: auto; height: 460px; margin-top: var(--s4); transform: none; }
+    .close:not(.cv) .stage, .stage { order: 2; position: relative; inset: auto; height: 460px; margin-top: var(--s4); transform: none; }
     .agents b { font-size: var(--small); border-width: 1.5px; border-radius: 7px; }
     /* Narrow, a burst of marks sits closer than a wide stroke: thinner strokes keep each step its own mark. */
-    .belt path { stroke-width: 3; filter: drop-shadow(0 0 6px var(--g, var(--c))); }
+    .belt path { stroke-width: 3; }
+    .belt .halo { stroke-width: 8; }
+    .belt .h2 { stroke-width: 13; }
     .field {
       -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(var(--now) - 1%), transparent calc(var(--now) + 2%));
       mask-image: linear-gradient(90deg, #000 0%, #000 calc(var(--now) - 1%), transparent calc(var(--now) + 2%));
