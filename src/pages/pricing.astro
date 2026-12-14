@@ -1,0 +1,140 @@
+---
+// The pricing page. Rates come from the live Sandbox price list at build time, plans from the identity
+// service's list (src/data/plans.mjs, checked before every deploy), and the two pictures are real records:
+// the billing ledger of a twelve-customer production run and a production cap test on one key.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Plans from '../components/home/Plans.astro';
+import Ledger from '../components/home/Ledger.astro';
+import cap from '../components/home/runs/cap-receipt.json';
+import fleet from '../components/home/runs/fleet-12.json';
+import { PLANS } from '../data/plans.mjs';
+import '../components/home/site.css';
+
+const res = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
+if (!res.ok) throw new Error(`Sandbox pricing returned ${res.status}`);
+const pool = (await res.json()).pools.general;
+const usd = (n: number, digits = 4) => `$${n.toFixed(digits)}`;
+const perSec = (h: number) => `$${(h / 3600).toFixed(8).replace(/0+$/, '')}`;
+const rates = [
+  { what: 'CPU', unit: 'per vCPU', hour: pool.cpuCoreHourUsd },
+  { what: 'Memory', unit: 'per GB', hour: pool.memoryGBHourUsd },
+  { what: 'Disk', unit: 'per GB', hour: pool.diskGBHourUsd },
+];
+const minimum = usd(pool.minChargeHourUsd, 2);
+const twoByFour = 2 * pool.cpuCoreHourUsd + 4 * pool.memoryGBHourUsd;
+const model = fleet.rows.reduce((s: number, r: any) => s + r.modelUsd, 0);
+const machine = fleet.rows.reduce((s: number, r: any) => s + r.machineUsd, 0);
+const capWhen = new Date(cap.firedAt);
+const paid = cap.outcomes['model:200'];
+const refusedFirst = cap.modelCalls - paid;
+const followUps = cap.outcomes['model:402:key_budget_exhausted'] - refusedFirst;
+const payGo = PLANS.find((p) => p.monthlyPriceCents === 0)?.name ?? 'Pay as you go';
+const faq = [
+  ['What happens when a customer reaches their cap?', 'Tangle refuses any model call or machine charge that would take them past it. Each model call reserves its worst case before it starts, so calls that arrive together cannot overshoot. A machine stops when its own next charge is refused.'],
+  ['What does a stopped machine cost?', 'Nothing. Its disk stays, and it resumes where it left off.'],
+  ['Are model calls billed separately?', 'They draw from the same balance as machines and appear as their own lines in the ledger, one per machine.'],
+  [`What happens past the ${payGo} plan’s egress?`, 'Traffic past 100 GiB in a month is refused, never charged. Pro and Team include 2 TB, then bill per GB.'],
+  ['Can I see every charge?', 'Every charge is a ledger line with its machine, its type and its amount, like the table above.'],
+];
+---
+<BaseLayout title="Pricing" description="Pay for the seconds your machines run. Plans, per-second rates, and what a cap does.">
+  <div class="site">
+  <section class="head wrap" aria-labelledby="title">
+    <h1 id="title" class="t-display">Pay for the seconds your machines run.</h1>
+    <p class="t-lead">A machine bills by its CPU, memory and disk while it runs and nothing while it is stopped. Model calls draw from the same balance, and each customer's key can carry a cap.</p>
+  </section>
+
+  <section class="wrap block" aria-label="Plans"><Plans /></section>
+
+  <section class="band wrap" aria-labelledby="rates-title">
+    <div class="split">
+      <div class="text">
+        <h2 id="rates-title" class="t-h2">Machine rates</h2>
+        <p class="t-lead">A 2 vCPU, 4 GB machine costs {usd(twoByFour)} an hour before disk, billed by the second, with a minimum of {minimum} an hour.</p>
+        <a class="lab-source" href="https://docs.tangle.tools/sandbox/cost">How a machine's cost is counted</a>
+      </div>
+      <div class="panel">
+        <figure class="console rates">
+          <header><span class="dot"></span><span>Price list · general pool</span></header>
+          <table>
+            <thead><tr><th>Resource</th><th class="num">Per hour</th><th class="num">Per second</th></tr></thead>
+            <tbody>
+              {rates.map((r) => <tr><td>{r.what} <small>{r.unit}</small></td><td class="num mono">{usd(r.hour, 6)}</td><td class="num mono">{perSec(r.hour)}</td></tr>)}
+              <tr><td>Minimum <small>per machine</small></td><td class="num mono">{minimum}</td><td class="num mono">{perSec(pool.minChargeHourUsd)}</td></tr>
+            </tbody>
+          </table>
+          <footer><span>Read from sandbox.tangle.tools/v1/pricing/sandboxes when this page was built</span></footer>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="band wrap" aria-labelledby="ledger-title">
+    <div class="split">
+      <div class="text">
+        <h2 id="ledger-title" class="t-h2">What a real run cost</h2>
+        <p class="t-lead">Twelve customers' agents, each fixing a task in its own machine. The machines came to {usd(machine)} and the model calls to {usd(model, 3)}.</p>
+        <dl class="facts">
+          <div><dt>{Math.round((model / (model + machine)) * 100)}%</dt><dd>of the bill was the model</dd></div>
+          <div><dt>{usd(machine / fleet.rows.length, 5)}</dt><dd>per machine, on average</dd></div>
+        </dl>
+      </div>
+      <div class="panel"><Ledger /></div>
+    </div>
+  </section>
+
+  <section class="band wrap" aria-labelledby="cap-title">
+    <div class="split">
+      <div class="text">
+        <h2 id="cap-title" class="t-h2">A cap for every customer</h2>
+        <p class="t-lead">Set a dollar cap on a customer's key. Tangle refuses any charge that would go past it, even when many calls arrive at once.</p>
+        <a class="lab-source" href="/#cap-title">Watch this test replayed</a>
+      </div>
+      <div class="panel">
+        <figure class="console receipt" aria-label="A production cap test on one key">
+          <header><span class="dot"></span><span>Cap test, production</span><span class="clock"><time datetime={cap.firedAt}>{capWhen.toISOString().slice(0, 16).replace('T', ' ')} UTC</time></span></header>
+          <dl>
+            <div><dt>Cap</dt><dd class="mono">{usd(cap.capUsd, 2)}</dd></div>
+            <div><dt>Sent at once</dt><dd class="mono">{cap.modelCalls} model calls · {cap.machines} machines</dd></div>
+            <div><dt>Charged</dt><dd class="mono">{usd(cap.chargedUsd, 6)}</dd></div>
+            <div><dt>Charged past the cap</dt><dd class="mono pass">{usd(cap.overshootUsd, 2)}</dd></div>
+            <div><dt>Model calls paid</dt><dd class="mono">{paid}</dd></div>
+            <div><dt>Refused at the cap</dt><dd class="mono">{followUps > 0 ? `${refusedFirst}, then all ${followUps} follow-up calls` : refusedFirst}</dd></div>
+            {cap.machinesStopped != null && <div><dt>Machines stopped at the cap</dt><dd class="mono">{cap.machinesStopped} of {cap.machines}</dd></div>}
+          </dl>
+          <footer><span>Amounts from the Platform ledger, read after the test</span></footer>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="band wrap" aria-labelledby="faq-title">
+    <h2 id="faq-title" class="t-h2">Questions</h2>
+    <dl class="faq">{faq.map(([q, a]) => <div><dt class="t-h3">{q}</dt><dd>{a}</dd></div>)}</dl>
+  </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .head { display: grid; gap: 20px; padding-top: clamp(48px, 8vw, 112px); }
+  .head h1 { max-width: 14em; }
+  .head .t-lead { max-width: 38em; }
+  /* Padding, not margin: the system's .site .wrap rule sets margin: 0 auto and outranks a scoped margin. */
+  .block { padding-top: clamp(40px, 5vw, 64px); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--ink-3); font: 400 11px/16px var(--font-mono); text-align: left; }
+  td { padding: 12px 16px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); color: var(--ink-2); }
+  td:first-child { color: var(--ink); }
+  td small { display: block; color: var(--ink-3); font-size: 12px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.mono { font-family: var(--font-mono); font-size: 13px; color: var(--ink); }
+  .receipt dl { display: grid; margin: 0; }
+  .receipt dl div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 16px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+  .receipt dt { color: var(--ink-2); font-size: 14px; }
+  .receipt dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .receipt dd.pass { color: var(--pass); }
+  .faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px var(--gap); margin: 32px 0 0; }
+  .faq div { display: grid; align-content: start; gap: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .faq dd { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 22px; }
+  @media (max-width: 760px) { .faq { grid-template-columns: 1fr; } th, td { padding-inline: 12px; } }
+</style>

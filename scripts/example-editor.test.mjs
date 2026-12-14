@@ -270,18 +270,27 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         }
       }
     }
-    const optionalTelemetry = error => {
-      const failedScripts = requestFailures.filter(request => request.method === 'GET' && request.type === 'script' && Math.abs(request.at - error.at) < 1000);
-      const knownTelemetry = request => {
-        const { origin, pathname } = new URL(request.url);
-        return (origin === 'https://id.tangle.tools' && pathname === '/journey.js') ||
-          (origin === 'https://www.googletagmanager.com' && pathname === '/gtag/js') ||
-          (origin === 'https://static.cloudflareinsights.com' && /^\/beacon\.min\.js(?:\/|$)/.test(pathname));
-      };
-      return error.message === 'Cross-origin script load denied by Cross-Origin Resource Sharing policy.' && failedScripts.length > 0 && failedScripts.every(knownTelemetry);
+    const knownTelemetry = request => {
+      const { origin, pathname } = new URL(request.url);
+      return (origin === 'https://id.tangle.tools' && pathname === '/journey.js') ||
+        (origin === 'https://www.googletagmanager.com' && pathname === '/gtag/js') ||
+        (origin === 'https://static.cloudflareinsights.com' && /^\/beacon\.min\.js(?:\/|$)/.test(pathname));
     };
-    item.optionalTelemetryErrors = item.errorDetails.filter(optionalTelemetry);
-    item.appErrors = item.errorDetails.filter(error => !optionalTelemetry(error));
+    // WebKit reports a refused telemetry script as a page error with no URL, some time after the request fails.
+    // On a loaded gate host that gap passed a fixed 1 s window (1220 and 1369 ms in two runs), so each denial is
+    // paired with its own earlier telemetry failure instead, and only when no other script failed around it.
+    const denial = 'Cross-origin script load denied by Cross-Origin Resource Sharing policy.';
+    const failedScripts = requestFailures.filter(request => request.method === 'GET' && request.type === 'script');
+    const unpaired = failedScripts.filter(knownTelemetry).map(request => request.at);
+    const telemetryDenials = new Set();
+    for (const error of [...item.errorDetails].sort((a, b) => a.at - b.at)) {
+      if (error.message !== denial) continue;
+      const near = failedScripts.filter(request => request.at <= error.at + 1000 && error.at - request.at < 10000);
+      const pair = unpaired.findIndex(at => at <= error.at + 1000 && error.at - at < 10000);
+      if (near.every(knownTelemetry) && pair >= 0) { unpaired.splice(pair, 1); telemetryDenials.add(error); }
+    }
+    item.optionalTelemetryErrors = item.errorDetails.filter(error => telemetryDenials.has(error));
+    item.appErrors = item.errorDetails.filter(error => !telemetryDenials.has(error));
     check(item.appErrors.length === 0, 'Browser application errors', item);
   } catch (error) { report.failures.push({ case: name, message: String(error) }); }
   await page.close(); await context.close(); await browser.close();
