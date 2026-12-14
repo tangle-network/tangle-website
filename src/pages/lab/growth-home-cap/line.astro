@@ -1,0 +1,130 @@
+---
+// Variant "line": one chart, the fleet's real spend climbing to the line its owner drew, then the stop.
+import LabLayout from '../../../components/lab/growth-home-cap/LabLayout.astro';
+import { run, CAP_USD, caption, captionHref, stopMs } from '../../../components/lab/growth-home-cap/run';
+import { hourlyFrom, SIGN_UP } from '../../../components/lab/growth-home-cap/price';
+
+const hourly = await hourlyFrom();
+const W = 1000, H = 340, PAD_L = 58, PAD_B = 34, PAD_T = 18, PAD_R = 24;
+const maxT = 80000, maxUsd = 0.25;
+const x = (t: number) => PAD_L + (W - PAD_L - PAD_R) * t / maxT;
+const y = (usd: number) => PAD_T + (H - PAD_T - PAD_B) * (1 - usd / maxUsd);
+const path = run.samples.map((s, i) => `${i ? 'L' : 'M'}${x(s.t).toFixed(1)},${y(s.usd).toFixed(1)}`).join('');
+const area = `${path}L${x(run.samples.at(-1)!.t).toFixed(1)},${y(0)}L${x(0)},${y(0)}Z`;
+const yTicks = [0, 0.1, 0.2];
+const xTicks = [0, 30000, 60000];
+const data = { samples: run.samples, cancelAt: run.cancelAt, stopAt: run.stopAt, agents: run.agents.map(({ id, stopAt }) => ({ id, stopAt })), geo: { W, H, PAD_L, PAD_R, PAD_T, PAD_B, maxT, maxUsd } };
+---
+<LabLayout title="Stop your agents at your price" description="Tangle stops a fleet of agent machines at the dollar line you set.">
+  <section class="hero lab-shell" aria-labelledby="hero-title">
+    <div class="copy">
+      <h1 id="hero-title">Tangle stops your agents at your price.</h1>
+      <div class="side">
+        <p class="cap-now">Give each customer an agent machine, watch what it costs as it works, and stop every machine in under a second.</p>
+        <p class="cap-platform">Give each customer an agent machine with a hard dollar cap, and know the most any of them can cost you.</p>
+        <div class="act">
+          <a class="lab-cta" href={SIGN_UP}>Create your account</a>
+          <span class="lab-price">Machines from {hourly} an hour</span>
+        </div>
+      </div>
+    </div>
+
+    <figure class="chart" data-replay aria-label="Recorded fleet spend climbing to a $0.20 line, then stopping">
+      <div class="plot">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-hidden="true" preserveAspectRatio="none">
+        <defs>
+          <clipPath id="drawn"><rect data-clip x="0" y="0" width={PAD_L} height={H} /></clipPath>
+          <linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--brand-glow)" stop-opacity=".22" /><stop offset="1" stop-color="var(--brand-glow)" stop-opacity="0" /></linearGradient>
+        </defs>
+        {yTicks.map((v) => <line class="grid" x1={PAD_L} x2={W - PAD_R} y1={y(v)} y2={y(v)} />)}
+        <line class="cap" x1={PAD_L} x2={W - PAD_R} y1={y(CAP_USD)} y2={y(CAP_USD)} />
+        <g clip-path="url(#drawn)">
+          <path class="area" d={area} />
+          <path class="curve" d={path} />
+        </g>
+        <line class="stop" data-stopline x1={x(run.cancelAt)} x2={x(run.cancelAt)} y1={PAD_T} y2={H - PAD_B} />
+      </svg>
+      <div class="labels" aria-hidden="true">
+        {yTicks.map((v) => <span class="ytick lab-mono" style={`top:${100 * y(v) / H}%`}>${v.toFixed(2)}</span>)}
+        {xTicks.map((t) => <span class="xtick lab-mono" style={`left:${100 * x(t) / W}%`}>{`${Math.floor(t / 60000)}:${String((t / 1000) % 60).padStart(2, '0')}`}</span>)}
+        <span class="caplabel lab-mono" style={`top:${100 * y(CAP_USD) / H}%`}>your line ${CAP_USD.toFixed(2)}</span>
+        <i class="head" data-head style={`left:${100 * x(0) / W}%;top:${100 * y(0) / H}%`}></i>
+        <span class="readout lab-mono" data-readout style={`left:${100 * x(0) / W}%;top:${100 * y(0) / H}%`}><b data-spent>$0.000</b><span data-clock>0:00</span></span>
+        <span class="stopped lab-mono" style={`left:${100 * x(run.cancelAt) / W}%`}>all stopped in {stopMs} ms</span>
+      </div>
+      </div>
+      <figcaption>
+        <a class="lab-source" href={captionHref}>{caption}</a>
+      </figcaption>
+    </figure>
+  </section>
+  <script type="application/json" id="run-data" set:html={JSON.stringify(data)} />
+</LabLayout>
+
+<script>
+  import { play, clock } from '../../../components/lab/growth-home-cap/replay';
+  const root = document.querySelector<HTMLElement>('[data-replay]')!;
+  const data = JSON.parse(document.getElementById('run-data')!.textContent!);
+  const { W, H, PAD_L, PAD_R, PAD_T, PAD_B, maxT, maxUsd } = data.geo;
+  const x = (t: number) => PAD_L + (W - PAD_L - PAD_R) * t / maxT;
+  const y = (usd: number) => PAD_T + (H - PAD_T - PAD_B) * (1 - usd / maxUsd);
+  const clip = root.querySelector<SVGRectElement>('[data-clip]')!;
+  const head = root.querySelector<HTMLElement>('[data-head]')!;
+  const readout = root.querySelector<HTMLElement>('[data-readout]')!;
+  const spent = root.querySelector<HTMLElement>('[data-spent]')!;
+  const time = root.querySelector<HTMLElement>('[data-clock]')!;
+  let stopping: boolean | undefined;
+  play(root, data, (frame) => {
+    const t = Math.min(frame.t, data.samples.at(-1).t);
+    const px = x(t), py = y(frame.usd);
+    clip.setAttribute('width', String(px));
+    head.style.left = `${100 * px / W}%`;
+    head.style.top = `${100 * py / H}%`;
+    readout.style.left = `${100 * px / W}%`;
+    readout.style.top = `${100 * py / H}%`;
+    spent.textContent = `$${frame.usd.toFixed(3)}`;
+    time.textContent = clock(frame.t);
+    if (stopping !== frame.stopping) { stopping = frame.stopping; root.classList.toggle('stopping', stopping); }
+  });
+</script>
+
+<style>
+  .hero { display: flex; flex-direction: column; gap: clamp(1.2rem, 3vw, 2.4rem); min-height: calc(100vh - 4.5rem); max-height: 60rem; padding-block: clamp(1rem, 3vw, 2.5rem) clamp(1.5rem, 3vw, 3rem); box-sizing: border-box; }
+  .copy { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 4rem); align-items: end; }
+  h1 { margin: 0; font-family: var(--font-reading); font-weight: 500; font-size: clamp(2.5rem, 5.4vw, 5.2rem); line-height: 1.02; letter-spacing: -.05em; max-width: 12ch; }
+  .side p { margin: 0; font-size: 1.15rem; line-height: 1.5; color: var(--longform-ink-muted); }
+  .act { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; margin-top: 1.4rem; }
+
+  .chart { position: relative; flex: 1; min-height: 16rem; margin: 0; display: flex; flex-direction: column; }
+  .plot { position: relative; flex: 1; min-height: 14rem; }
+  .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .grid { stroke: var(--longform-rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .cap { stroke: var(--longform-ink); stroke-width: 1.5; stroke-dasharray: 6 6; vector-effect: non-scaling-stroke; }
+  .curve { fill: none; stroke: var(--brand-glow); stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .area { fill: url(#fill); }
+  .head { position: absolute; width: .8rem; height: .8rem; margin: -.4rem 0 0 -.4rem; border-radius: 50%; background: var(--brand-glow); box-shadow: 0 0 0 3px var(--longform-paper); will-change: left, top; }
+  .stop { stroke: var(--longform-ink); stroke-width: 2; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity .25s ease; }
+  .stopping .stop { opacity: 1; }
+  .stopping .head { background: var(--longform-ink); border-radius: 2px; }
+  .labels { position: absolute; inset: 0; pointer-events: none; }
+  .ytick, .caplabel { position: absolute; left: 0; transform: translateY(-120%); font-size: .78rem; color: var(--longform-ink-muted); }
+  .caplabel { left: 24%; color: var(--longform-ink); font-weight: 500; }
+  .xtick { position: absolute; bottom: -.2rem; transform: translateX(-50%); font-size: .78rem; color: var(--longform-ink-muted); }
+  .readout { position: absolute; display: flex; flex-direction: column; align-items: flex-end; transform: translate(-115%, -120%); white-space: nowrap; will-change: left, top; }
+  .readout b { font-size: clamp(1.3rem, 2.4vw, 2rem); font-weight: 500; color: var(--longform-ink); letter-spacing: -.02em; }
+  .readout span { font-size: .8rem; color: var(--longform-ink-muted); }
+  .stopped { position: absolute; bottom: 1.5rem; transform: translateX(-104%); font-size: .82rem; color: var(--longform-ink); opacity: 0; transition: opacity .25s ease; white-space: nowrap; }
+  .stopping .stopped { opacity: 1; }
+  figcaption { margin-top: .6rem; }
+
+  @media (max-width: 760px) {
+    .hero { min-height: 0; max-height: none; gap: 1rem; padding-block: .5rem 2rem; }
+    .copy { grid-template-columns: 1fr; gap: .8rem; }
+    h1 { font-size: 2.6rem; }
+    .side p { font-size: 1.02rem; }
+    .act { margin-top: 1rem; }
+    .chart { min-height: 15rem; }
+    .plot { min-height: 13rem; height: 13rem; flex: none; }
+    .readout b { font-size: 1.2rem; }
+  }
+</style>

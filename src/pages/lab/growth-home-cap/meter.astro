@@ -1,0 +1,117 @@
+---
+// Variant "meter": the fleet itself, each machine with its own line, one meter climbing to the cap.
+import LabLayout from '../../../components/lab/growth-home-cap/LabLayout.astro';
+import { run, CAP_USD, caption, captionHref } from '../../../components/lab/growth-home-cap/run';
+import { hourlyFrom, SIGN_UP } from '../../../components/lab/growth-home-cap/price';
+
+const hourly = await hourlyFrom();
+const scaleUsd = 0.25;
+const data = { samples: run.samples, cancelAt: run.cancelAt, stopAt: run.stopAt, agents: run.agents.map(({ id, stopAt }) => ({ id, stopAt })) };
+---
+<LabLayout title="An agent machine for every customer" description="Tangle gives each customer their own agent machine, with a meter on every one.">
+  <section class="hero lab-shell" aria-labelledby="hero-title">
+    <div class="copy">
+      <h1 id="hero-title">Tangle gives each customer their own agent machine, with a meter running.</h1>
+      <p class="cap-now">You see what every agent costs while it works, and one call stops them all in under a second.</p>
+      <p class="cap-platform">Every fleet has a hard dollar cap, so one customer's agent never spends your margin.</p>
+      <div class="act">
+        <a class="lab-cta" href={SIGN_UP}>Create your account</a>
+        <span class="lab-price">Machines from {hourly} an hour</span>
+      </div>
+    </div>
+
+    <figure class="fleet" data-replay aria-label="Replay of a recorded production fleet stopping at its dollar cap">
+      <div class="meter">
+        <div class="meter-top">
+          <span class="lab-mono spent" data-spent>$0.000</span>
+          <span class="lab-mono clock" data-clock>0:00</span>
+        </div>
+        <div class="bar" aria-hidden="true">
+          <i data-bar></i>
+          <b style={`left:${100 * CAP_USD / scaleUsd}%`}><span>cap ${CAP_USD.toFixed(2)}</span></b>
+        </div>
+      </div>
+      <ol class="machines">
+        {run.agents.map((agent) => (
+          <li data-agent={agent.id}>
+            <span class="idea">{agent.idea}</span>
+            <span class="state lab-mono"><i aria-hidden="true"></i><span class="working">working</span><span class="cost">${agent.usd.toFixed(4)}</span></span>
+            <span class="last">{agent.last}</span>
+          </li>
+        ))}
+      </ol>
+      <figcaption>
+        <a class="lab-source" href={captionHref}>{caption}</a>
+      </figcaption>
+    </figure>
+  </section>
+  <script type="application/json" id="run-data" set:html={JSON.stringify({ ...data, scaleUsd })} />
+</LabLayout>
+
+<script>
+  import { play, clock } from '../../../components/lab/growth-home-cap/replay';
+  const root = document.querySelector<HTMLElement>('[data-replay]')!;
+  const data = JSON.parse(document.getElementById('run-data')!.textContent!);
+  const spent = root.querySelector<HTMLElement>('[data-spent]')!;
+  const time = root.querySelector<HTMLElement>('[data-clock]')!;
+  const bar = root.querySelector<HTMLElement>('[data-bar]')!;
+  const rows = new Map([...root.querySelectorAll<HTMLElement>('[data-agent]')].map((row) => [row.dataset.agent!, row]));
+  let shown = '';
+  play(root, data, (frame) => {
+    spent.textContent = `$${frame.usd.toFixed(3)}`;
+    time.textContent = clock(frame.t);
+    bar.style.transform = `scaleX(${Math.min(1, frame.usd / data.scaleUsd)})`;
+    const key = [...frame.done].join() + frame.stopping;
+    if (key === shown) return;
+    shown = key;
+    root.classList.toggle('stopping', frame.stopping);
+    for (const [id, row] of rows) row.classList.toggle('done', frame.done.has(id));
+  });
+</script>
+
+<style>
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(1.5rem, 5vw, 5rem); align-items: center; min-height: calc(100vh - 4.5rem); max-height: 60rem; padding-block: clamp(1rem, 3vw, 3rem) clamp(2rem, 4vw, 4rem); box-sizing: border-box; }
+  h1 { margin: 0; max-width: 15ch; font-family: var(--font-reading); font-weight: 500; font-size: clamp(2.4rem, 4.6vw, 4.4rem); line-height: 1.04; letter-spacing: -.045em; }
+  .copy p { max-width: 32rem; margin: 1.3rem 0 0; font-size: 1.2rem; line-height: 1.5; color: var(--longform-ink-muted); }
+  .act { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; margin-top: 2rem; }
+
+  .fleet { margin: 0; padding: clamp(1rem, 2.2vw, 1.6rem); background: var(--longform-figure); border: 1px solid var(--longform-rule); border-radius: 1rem; box-shadow: 0 24px 60px -36px rgb(30 29 37 / .35); }
+  .meter-top { display: flex; justify-content: space-between; align-items: baseline; }
+  .spent { font-size: clamp(2rem, 3.4vw, 2.8rem); font-weight: 500; letter-spacing: -.03em; }
+  .clock { color: var(--longform-ink-muted); font-size: .95rem; }
+  .bar { position: relative; height: .55rem; margin: .9rem 0 1.6rem; background: var(--longform-rule); border-radius: 1rem; }
+  .bar i { position: absolute; inset: 0; border-radius: inherit; background: var(--brand-glow); transform: scaleX(0); transform-origin: left; will-change: transform; }
+  .bar b { position: absolute; top: -.35rem; bottom: -.35rem; width: 2px; background: var(--longform-ink); }
+  .bar b span { position: absolute; top: 1.3rem; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 500 .78rem var(--font-mono); color: var(--longform-ink); }
+  .stopping .bar i { background: var(--longform-ink); }
+
+  .machines { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--longform-rule); }
+  .machines li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding: .7rem 0; border-bottom: 1px solid var(--longform-rule); }
+  .idea { font-size: 1rem; font-weight: 500; }
+  .state { display: inline-flex; align-items: center; gap: .5rem; font-size: .9rem; color: var(--longform-ink-muted); }
+  .state i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--brand-glow); }
+  .last { grid-column: 1 / -1; overflow: hidden; max-height: 0; white-space: nowrap; text-overflow: ellipsis; font: .8rem var(--font-mono); color: var(--longform-ink-muted); opacity: 0; transition: opacity .3s ease, max-height .3s ease; }
+  .cost { display: none; color: var(--longform-ink); font-weight: 600; }
+  .done .working { display: none; }
+  .done .cost { display: inline; }
+  .done .state i { background: var(--longform-ink); border-radius: 1px; }
+  .done .last { max-height: 1.4rem; margin-top: .25rem; opacity: 1; }
+  figcaption { margin-top: 1rem; }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-state="playing"] li:not(.done) .state i { animation: pulse 1.1s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .25; } }
+  }
+
+  @media (max-width: 760px) {
+    .hero { grid-template-columns: 1fr; min-height: 0; max-height: none; gap: 1.4rem; padding-block: .5rem 2rem; }
+    h1 { font-size: 2.15rem; max-width: 18ch; }
+    .copy p { font-size: 1.05rem; margin-top: .8rem; }
+    .act { margin-top: 1.1rem; }
+    .fleet { padding: .9rem 1rem; }
+    .spent { font-size: 1.7rem; }
+    .bar { margin: .6rem 0 1.4rem; }
+    .machines li { padding: .45rem 0; }
+    .idea { font-size: .92rem; }
+    .last { display: none; }
+  }
+</style>
