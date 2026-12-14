@@ -31,9 +31,19 @@ const SOURCES: { key: string; run: Run; agent: string; logo: string; prompt: str
 ];
 
 const short = (path: string) => path.replace(/^\/home\/agent\/(sandbox-demo\/)?/, '');
+// A long line is cut at a word or token boundary, never inside one.
 const firstLine = (s: string, max = 96) => {
   const line = s.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+  if (line.length <= max) return line;
+  const cut = line.slice(0, max - 1);
+  const at = cut.lastIndexOf(' ');
+  // A dangling shell operator reads as broken; end on the last whole command part.
+  return `${(at > max / 2 ? cut.slice(0, at) : cut).replace(/\s*(?:&&|\|\||;|\|)\s*$/, '')} …`;
+};
+// The agent's words: its first sentence, whole. Every first sentence in these runs is 103 characters or fewer.
+const firstSentence = (s: string) => {
+  const line = firstLine(s, 400);
+  return firstLine(line.match(/^.+?[.!?:](?=\s|$)/)?.[0] ?? line, 140);
 };
 const plain = (s: string) => s.replace(/\*\*|`/g, '');
 // Codex wraps each command as /bin/bash -lc "cd <repo> && <command>"; show the command.
@@ -59,7 +69,7 @@ function toTape(src: (typeof SOURCES)[number]): Tape {
     if (!part) continue;
     if (part.type === 'text' && part.text) {
       const existing = byPart.get(part.id);
-      const s = firstLine(plain(part.text), 110);
+      const s = firstSentence(plain(part.text));
       if (existing) existing.s = s;
       else { const l: TapeLine = { t: at, k: 'say', s }; byPart.set(part.id, l); lines.push(l); }
       lastAgentAt = at;
