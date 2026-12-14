@@ -70,15 +70,19 @@ function project(p: Wall['panes'][number], costUsd: number | undefined): KitSess
   const capped = p.end.reason === 'stopped-by-budget';
   const r = p.result as any;
   // A refusal shows the platform's own 402 sentence; the key id is already scrubbed from the copy.
-  const detail = failed
-    ? clip(p.end.detail.replace(/^"|"$/g, '').replace(/^.*?(This key's remaining budget)/, '$1'), capped ? 150 : 90)
-    : `${r.testsAfter.pass} of ${r.testsAfter.pass + r.testsAfter.fail} tests passing · ${r.diffStat}`;
-  const label = capped ? 'Refused at the limit' : failed ? 'Stopped with an error' : 'Done';
-  const tone = capped ? 'warning' : failed ? 'error' : 'success';
+  const why = failed && !capped ? reason(p.end.detail) : '';
+  // A stop reads in the reader's words, in a neutral card: the harness's own error text is for its logs.
+  const detail = capped
+    ? clip(p.end.detail.replace(/^"|"$/g, '').replace(/^.*?(This key's remaining budget)/, '$1'), 150)
+    : failed
+      ? (why === 'reply cut off' ? "The model's reply reached its length limit before any answer came back." : clip(p.end.detail.replace(/^"|"$/g, ''), 90))
+      : `${r.testsAfter.pass} of ${r.testsAfter.pass + r.testsAfter.fail} tests passing · ${r.diffStat}`;
+  const label = capped ? 'Refused at the limit' : failed ? `Stopped: ${why}` : 'Done';
+  const tone = capped ? 'warning' : failed ? 'neutral' : 'success';
   steps.push({ t: p.end.t, item: { id: 'end', kind: 'status', label, detail, tone } });
   steps.sort((a, b) => a.t - b.t);
   const prompt = p.prompt.replace(/\/home\/agent\/(p\d+\/)?/, '');
-  const outcome: Outcome = capped ? { kind: 'refused', costUsd } : failed ? { kind: 'error', reason: reason(p.end.detail), costUsd } : { kind: 'done', pass: r.testsAfter.pass, total: r.testsAfter.pass + r.testsAfter.fail, diff: r.diffStat, costUsd };
+  const outcome: Outcome = capped ? { kind: 'refused', costUsd } : failed ? { kind: 'error', reason: why, costUsd } : { kind: 'done', pass: r.testsAfter.pass, total: r.testsAfter.pass + r.testsAfter.fail, diff: r.diffStat, costUsd };
   // The counter starts from the suite as it was handed over (measured before the run) and climbs with each whole-suite run.
   const tests: Tests[] = [{ t: 0, pass: r.testsBefore.pass, total: r.testsBefore.pass + r.testsBefore.fail }, ...((p as any).tests ?? [])];
   seen.sort((a, b) => a.t - b.t);
