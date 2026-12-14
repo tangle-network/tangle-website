@@ -1,5 +1,5 @@
-// Nine agents given one task at once, replayed in the product's own AgentTimeline (@tangle-network/ui/chat),
-// in one of three compositions. Time is the recording's; the meter sums the ledger's own rows. The first frame
+// Two agents given the same bug at once, replayed side by side in the product's own AgentTimeline
+// (@tangle-network/ui/chat). Time is the recording's; the meter sums the ledger's own rows. The first frame
 // is the finished run; the replay starts when the reader scrolls it into view or presses Replay, pauses off
 // screen and in a hidden tab, and never starts under reduced motion.
 import { AgentTimeline } from '@tangle-network/ui/chat';
@@ -8,8 +8,6 @@ import './kit.css';
 import type { KitRun, KitSession } from './kit-sessions';
 
 const at = <T extends { t: number }>(xs: T[], t: number) => { let cur: T | undefined; for (const x of xs) if (x.t <= t) cur = x; return cur; };
-
-type Layout = 'wall' | 'pair' | 'focus';
 
 function itemsAt(s: KitSession, t: number, keep: number) {
   const byId = new Map<string, any>();
@@ -55,14 +53,8 @@ function Pane({ s, t, keep, big, ask = true }: { s: KitSession; t: number; keep:
   );
 }
 
-// The pair and the focus read Claude Code and Codex on the same task; both finished with every test passing.
-// A two-agent run (pair1) shows its own two.
-const PAIR = ['p9', 'p6'];
-const FOCUS = 'p9';
-
-export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }) {
+export default function KitWall({ run }: { run: KitRun }) {
   const { sessions, task, charges, recorded, capUsd, limitAt } = run;
-  const two = sessions.length === 2 ? sessions : PAIR.map((k) => sessions.find((s) => s.key === k)!);
   // When every agent got the same task, it is shown once under the bar instead of in every pane.
   const shared = sessions.every((s) => s.prompt === sessions[0].prompt);
   const end = Math.max(...sessions.map((s) => s.end));
@@ -128,7 +120,7 @@ export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }
     </div>
   );
   return (
-    <div ref={ref} className="kit" data-layout={layout} aria-label={`Agents given the same task at once on one repository, recorded on production ${recorded}, replayed in Tangle's own session view at real speed.`}>
+    <div ref={ref} className="kit" aria-label={`Agents given the same task at once on one repository, recorded on production ${recorded}, replayed in Tangle's own session view at real speed.`}>
       {bar}
       {shared && (
         <details className="kit-task">
@@ -136,19 +128,7 @@ export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }
           <p>{sessions[0].prompt}</p>
         </details>
       )}
-      {layout === 'wall' && <div className="kit-grid">{sessions.map((s) => <Pane key={s.key} s={s} t={t} keep={4} ask={!shared} />)}</div>}
-      {layout === 'pair' && (
-        <>
-          <div className="kit-two">{two.map((s) => <Pane key={s.key} s={s} t={t} keep={6} big ask={!shared} />)}</div>
-          {sessions.length > 2 && <div className="kit-rest">{sessions.filter((s) => !two.includes(s)).map((s) => <Pane key={s.key} s={s} t={t} keep={1} ask={!shared} />)}</div>}
-        </>
-      )}
-      {layout === 'focus' && (
-        <div className="kit-focus">
-          <Pane s={sessions.find((s) => s.key === FOCUS)!} t={t} keep={9} big ask={!shared} />
-          <div className="kit-side">{sessions.filter((s) => s.key !== FOCUS).map((s) => <Pane key={s.key} s={s} t={t} keep={1} ask={!shared} />)}</div>
-        </div>
-      )}
+      <div className="kit-two">{sessions.map((s) => <Pane key={s.key} s={s} t={t} keep={6} big ask={!shared} />)}</div>
       <p className="kit-src mono">
         Production run, {recorded}: every agent got the same task at the same moment, each in its own copy of the repository. Replayed at real speed; spend comes from the billing ledger.
         {reached && ' Each model call reserves the most its answer could cost, so the key refused new calls once the reserved amount would pass the limit. Nothing was charged past it, and the machines kept running.'}
