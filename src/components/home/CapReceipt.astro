@@ -65,7 +65,7 @@ const data = {
     </ol>
     <div class="bill">
       <span class="label">Billed</span>
-      <b class="lab-mono" data-billed>$0.00000</b>
+      <b class="lab-mono" data-billed>{usd5(held.billedUsd)}</b>
       <span class="of lab-mono">of {cap}</span>
     </div>
     <div class="bar" aria-hidden="true"><i data-bar></i></div>
@@ -122,18 +122,33 @@ const data = {
     }
     root.classList.toggle('settled', t >= data.endMs);
   };
+  // The replay cuts in two seconds before the first model call is charged: the refusals are marked, the admitted
+  // calls are held and the machines' first charges are on the bill, so the first frame is never an empty grid at
+  // $0. It plays once each time the figure arrives in view and holds the settled cap; it never loops back to zero.
+  const START = knots[3][0], END = knots[5][0];
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { render(LOOP - 1); root.dataset.state = 'still'; }
   else {
-    let visible = false, raf = 0, elapsed = 0, last = 0;
-    const tick = (now: number) => { if (last) elapsed = (elapsed + now - last) % LOOP; last = now; render(elapsed); raf = requestAnimationFrame(tick); };
+    let visible = false, raf = 0, elapsed = START, last = 0;
+    const tick = (now: number) => {
+      if (last) elapsed = Math.min(END, elapsed + now - last);
+      last = now;
+      render(elapsed);
+      raf = elapsed < END ? requestAnimationFrame(tick) : 0;
+      if (!raf) root.dataset.state = 'held';
+    };
     const sync = () => {
-      const run = visible && !document.hidden;
+      const run = visible && !document.hidden && elapsed < END;
       if (run && !raf) { last = 0; raf = requestAnimationFrame(tick); }
       if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
-      root.dataset.state = run ? 'playing' : 'paused';
+      root.dataset.state = run ? 'playing' : elapsed < END ? 'paused' : 'held';
     };
-    render(0);
-    new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }, { threshold: .15 }).observe(root);
+    render(START);
+    new IntersectionObserver(([e]) => {
+      // A new arrival after the run settled plays it again from the cut-in; leaving mid-play pauses it in place.
+      if (e.isIntersecting && !visible && elapsed >= END) elapsed = START;
+      visible = e.isIntersecting;
+      sync();
+    }, { threshold: .15 }).observe(root);
     document.addEventListener('visibilitychange', sync);
   }
 </script>
