@@ -15,9 +15,12 @@ const steps = tools.filter((e) => { const id = e.data.part.id + e.data.part.stat
   return { t: e.atMs - t0, s: cmd.length > 72 ? `${cmd.slice(0, 71)}…` : cmd, fail: e.data.part.state.status === 'failed', out: String(e.data.part.state.output ?? ''), input: String(e.data.part.state.input?.command ?? '') };
 });
 // The file before: what the agent printed when it first read it. After: what it wrote.
-const readStep = steps.find((s) => s.input.includes('cat packages/shared/src/format.js;'))!;
-const before = readStep.out.split('=== run test ===')[0].trim().split('\n');
+// The agent's own read of the file (a plain cat, with or without a command after it); the record is
+// re-recorded every 30 days, so the match is on what any recording does, not on one recording's exact line.
+const readStep = steps.find((s) => /cat packages\/shared\/src\/format\.js(?=[;'"\s]|$)/.test(s.input) && !/cat > packages/.test(s.input))!;
 const writeStep = steps.find((s) => s.input.includes("cat > packages/shared/src/format.js <<'EOF'") && !s.fail)!;
+if (!readStep || !writeStep) throw new Error('fix-and-commit record: no read or write of packages/shared/src/format.js; the diff cannot be drawn');
+const before = readStep.out.split('=== run test ===')[0].trim().split('\n');
 const after = writeStep.input.split("<<'EOF'\n")[1].split('\nEOF')[0].replace(/\\([\\"$`])/g, '$1').trim().split('\n');
 // Line diff (longest common subsequence), short enough to compute at build.
 const dp = before.map(() => after.map(() => 0));
