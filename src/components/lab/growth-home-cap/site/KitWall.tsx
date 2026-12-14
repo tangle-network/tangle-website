@@ -89,7 +89,7 @@ export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }
   const bar = (
     <div className="kit-bar mono">
       <span>{sessions.length === 2 ? 'The same bug, two agents' : `${sessions.length} agents at once`} · tangle-network/sandbox-demo</span>
-      <span className="meter" aria-hidden="true"><i style={{ transform: `scaleX(${total ? spent / total : 0})` }} /></span>
+      <span className="meter" aria-hidden="true"><i style={{ transform: `scaleX(${total ? Math.min(1, spent / total) : 0})` }} /></span>
       <span>spent <b>${spent.toFixed(4)}</b>{capUsd != null && <> of ${capUsd.toFixed(2)} limit</>}</span>
       {limitAt != null && <span className={`kit-limit${limited ? ' on' : ''}`}>{limited ? `refusing from ${limitAt.toFixed(1)} s` : 'under the limit'}</span>}
       <span className="clock">{t.toFixed(1)} s</span>
