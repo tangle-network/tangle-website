@@ -1,0 +1,129 @@
+---
+// Everything below the first screen. One reader: a startup that gives each of its customers an agent
+// machine. Each band answers one of that reader's fears with a proof beside it; one action, at the price.
+import { hourlyFrom, SIGN_UP } from './price';
+import { PLANS, formatUsdCents, planPrice } from '../../../data/plans.mjs';
+import { formatSpanDuration as time } from '@tangle-network/charts';
+import benchmarks from '../../../data/benchmarks/sandbox.json';
+import budgetSource from '../../../examples/fleets/under-a-budget.mts?raw';
+import budgetRun from '../../../data/runs/fleets/under-a-budget.json';
+
+const hourly = await hourlyFrom();
+const bench = (label: string) => {
+  const row = benchmarks.headline.find((h) => h.label === label);
+  if (!row) throw new Error(`Benchmark "${label}" is missing`);
+  return { p50: time(row.p50), p95: time(row.p95) };
+};
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const measuredOver = `p50 and p95 of ${benchmarks.window.samples.toLocaleString('en-US')} runs against production, ${day(benchmarks.window.from)} to ${day(benchmarks.window.to)}`;
+const created = bench('New sandbox');
+const resumed = bench('Resume');
+
+// The code shown is the example file itself; the line that sets the cap is marked.
+const codeLines = budgetSource.trim().split('\n');
+const events = (budgetRun as any).events as any[];
+const spend = events.find((e) => e.kind === 'call' && e.name === 'spend')?.result;
+const finished = events.find((e) => e.data?.type === 'fleet.finished')?.data?.results ?? [];
+const budgetDay = day((budgetRun as any).run.recordedAt);
+---
+
+  <section class="fears lab-shell" aria-label="What else a customer's agent needs">
+    <article>
+      <h2>Each customer's agent gets its own machine.</h2>
+      <p>A Linux machine with the agent installed, ready in about a second.</p>
+      <dl class="lab-mono"><div><dt>New machine</dt><dd>{created.p50}<small>p95 {created.p95}</small></dd></div></dl>
+      <a class="lab-source" href="/benchmarks">{measuredOver}</a>
+    </article>
+    <article>
+      <h2>The agent never holds your keys.</h2>
+      <p>It sees a placeholder. Tangle adds the real key on the way out, only for the hosts you allow, and refuses every other host.</p>
+      <a class="lab-source" href="https://docs.tangle.tools/sandbox/credentials-and-egress">The boundary test, step by step</a>
+    </article>
+    <article>
+      <h2>A stopped machine keeps its work.</h2>
+      <p>Its disk stays, it bills nothing while stopped, and it resumes where it left off.</p>
+      <dl class="lab-mono"><div><dt>Resume</dt><dd>{resumed.p50}<small>p95 {resumed.p95}</small></dd></div></dl>
+      <a class="lab-source" href="/benchmarks">{measuredOver}</a>
+    </article>
+  </section>
+
+  <section class="code lab-shell" aria-labelledby="code-title">
+    <div class="code-copy">
+      <h2 id="code-title">The cap is one line.</h2>
+      <p>Set it when you create the fleet. Every machine and every model call in that fleet counts against it.</p>
+      <dl class="result lab-mono">
+        {finished.map((r: any) => <div><dt>{r.agentId}</dt><dd>{r.status}</dd></div>)}
+        {spend && <div class="sum"><dt>spent of ${spend.capUsd}</dt><dd>${spend.spentUsd.toFixed(4)}</dd></div>}
+      </dl>
+      <a class="lab-source" href="/?example=fleets%2Funder-a-budget#quickstart">The run this code printed on production, {budgetDay}</a>
+    </div>
+    <pre class="lab-mono" aria-label="under-a-budget.mts"><code>{codeLines.map((line) => <span class:list={['ln', { mark: line.includes('budgetUsd') }]}>{line || ' '}</span>)}</code></pre>
+  </section>
+
+  <section class="price lab-shell" aria-labelledby="price-title">
+    <h2 id="price-title">Pay for the seconds your machines run.</h2>
+    <p class="lead">Machines from {hourly} an hour. Model calls draw from the same balance.</p>
+    <div class="plans">
+      {PLANS.map((plan) => (
+        <div class="plan">
+          <h3>{plan.name}</h3>
+          <p class="amount">{planPrice(plan)}{plan.monthlyPriceCents > 0 && <small> / month</small>}</p>
+          <p>{plan.creditsPerMonth > 0 ? `${formatUsdCents(plan.creditsPerMonth)} of usage included each month` : 'Pay only for what you run'}</p>
+        </div>
+      ))}
+    </div>
+    <a class="lab-cta" href={SIGN_UP}>Create your account</a>
+  </section>
+
+  <footer class="foot lab-shell">
+    <span>© 2026 Tangle</span>
+    <a href="/security/">Security</a>
+    <a href="/privacy-policy">Privacy</a>
+    <a href="/terms-of-service">Terms</a>
+  </footer>
+
+
+<style>
+  h2 { margin: 0; font-family: var(--font-reading); font-weight: 500; letter-spacing: -.035em; line-height: 1.1; }
+  .fears { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.5rem, 4vw, 4rem); padding-block: clamp(3.5rem, 7vw, 7rem); border-top: 1px solid var(--longform-rule); }
+  .fears h2 { font-size: clamp(1.6rem, 2.2vw, 2rem); }
+  .fears p { margin: .9rem 0 0; color: var(--longform-ink-muted); font-size: 1.05rem; line-height: 1.55; }
+  .fears dl { margin: 1.4rem 0 .5rem; }
+  .fears dt { color: var(--longform-ink-muted); font-size: .8rem; font-family: var(--font-sans); }
+  .fears dd { margin: .2rem 0 0; font-size: 2.2rem; letter-spacing: -.03em; }
+  .fears dd small { margin-left: .6rem; font-size: .85rem; color: var(--longform-ink-muted); letter-spacing: 0; }
+  .fears article > .lab-source { display: inline-block; margin-top: .8rem; }
+
+  .code { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(1.5rem, 5vw, 5rem); align-items: start; padding-block: clamp(3.5rem, 7vw, 7rem); border-top: 1px solid var(--longform-rule); }
+  .code h2 { font-size: clamp(2rem, 3.4vw, 3.2rem); }
+  .code-copy p { margin: 1rem 0 0; color: var(--longform-ink-muted); font-size: 1.1rem; line-height: 1.55; }
+  .result { margin: 1.6rem 0 .8rem; border-top: 1px solid var(--longform-rule); font-size: .9rem; }
+  .result div { display: flex; justify-content: space-between; padding: .45rem 0; border-bottom: 1px solid var(--longform-rule); }
+  .result dt { color: var(--longform-ink-muted); }
+  .result .sum dd { font-weight: 600; }
+  pre { margin: 0; padding: 1.3rem 1.4rem; overflow-x: auto; background: var(--longform-figure); border: 1px solid var(--longform-rule); border-radius: .8rem; font-size: .82rem; line-height: 1.6; color: var(--longform-ink); }
+  pre code { display: block; min-width: max-content; }
+  pre .ln { display: block; }
+  pre .mark { margin: 0 -1.4rem; padding: 0 1.4rem; background: color-mix(in srgb, var(--brand-glow) 14%, transparent); font-weight: 600; }
+
+  .price { padding-block: clamp(3.5rem, 7vw, 7rem) clamp(3rem, 6vw, 5rem); border-top: 1px solid var(--longform-rule); }
+  .price h2 { font-size: clamp(2rem, 3.4vw, 3.2rem); max-width: 18ch; }
+  .price .lead { margin: 1rem 0 0; color: var(--longform-ink-muted); font-size: 1.1rem; }
+  .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 2.2rem 0 2.4rem; }
+  .plan { padding: 1.2rem 1.3rem; border: 1px solid var(--longform-rule); border-radius: .8rem; background: var(--longform-figure); }
+  .plan h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+  .plan .amount { margin: .5rem 0 0; font-family: var(--font-reading); font-size: 2.2rem; letter-spacing: -.03em; color: var(--longform-ink); }
+  .plan .amount small { font-family: var(--font-sans); font-size: .9rem; color: var(--longform-ink-muted); letter-spacing: 0; }
+  .plan p { margin: .4rem 0 0; color: var(--longform-ink-muted); font-size: .92rem; }
+
+  .foot { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; padding-block: 2rem 3rem; border-top: 1px solid var(--longform-rule); color: var(--longform-ink-muted); font-size: .85rem; }
+  .foot a { color: inherit; }
+
+  @media (max-width: 760px) {
+    .fears, .code, .plans { grid-template-columns: 1fr; }
+    .fears { gap: 2.4rem; padding-block: 3rem; }
+    .code, .price { padding-block: 3rem; }
+    pre { font-size: .72rem; padding: 1rem; }
+    pre .mark { margin: 0 -1rem; padding: 0 1rem; }
+  }
+</style>
