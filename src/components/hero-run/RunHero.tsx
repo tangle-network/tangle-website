@@ -73,6 +73,15 @@ function sessionItems(a: Agent, t: number): AgentTimelineItem[] {
   return items;
 }
 
+// Inline code never breaks inside an identifier (run-hero.css), so a line breaks between chips instead. A chip
+// longer than its whole line has nowhere else to break; it alone becomes a box that wraps inside itself.
+function markLongChips(root: HTMLElement) {
+  for (const c of root.querySelectorAll<HTMLElement>('.tangle-prose :not(pre) > code:not([data-long])')) {
+    const block = c.closest('p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote');
+    if (block && c.getBoundingClientRect().right > block.getBoundingClientRect().right + 0.5) c.dataset.long = '';
+  }
+}
+
 // The open session follows the newest step while the agent works. Once it has finished, it opens at the top of
 // the agent's final answer (the step before its result), so the first line is a whole sentence. A reader who
 // scrolls takes over until the session changes.
@@ -80,8 +89,16 @@ const Session = memo(function Session({ a, items, done, running }: { a: Agent; s
   const body = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const shown = useRef('');
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => markLongChips(el));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useLayoutEffect(() => {
     const el = body.current;
+    if (el) markLongChips(el);
     // A new agent, or the same agent moving between working and finished, starts following again.
     const key = `${a.key}:${done}`;
     if (shown.current !== key) { shown.current = key; follow.current = true; }
