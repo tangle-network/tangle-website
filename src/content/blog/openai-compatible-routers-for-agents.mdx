@@ -2,9 +2,9 @@
 title: 'Is your LLM router safe for agents?'
 slug: openai-compatible-routers-for-agents
 summary: >-
-  A router between your agent and the model providers keeps your code working and quietly decides which model
-  answers, what reaches it, how often a failure is retried and what a key can spend. Here is what to check on
-  OpenRouter, LiteLLM, Portkey or Tangle Router, and the settings that make each one fail loudly.
+  A router between your agent and the model providers quietly decides which model answers, what reaches it,
+  how often a failure is retried and what a key can spend. Tangle Router names the model that answered,
+  refuses substitutes unless you allow them, and caps what a key can spend.
 date: '2026-06-20'
 updated: '2026-11-17'
 author: Drew Stone
@@ -36,7 +36,7 @@ Researchers ran a coding agent through 428 routers bought from resellers or coll
 
 ## Check which model answered, on every call
 
-OpenRouter names the served model in the body ([model fallbacks](https://openrouter.ai/docs/guides/routing/model-fallbacks)); a LiteLLM proxy names the serving deployment in a header ([reliability](https://docs.litellm.ai/docs/proxy/reliability)). Tangle Router uses headers on non-streaming chat responses:
+Tangle Router names the model that answered in headers on non-streaming chat responses:
 
 ```text
 POST /v1/chat/completions  {"model": "openai/gpt-4o-mini", ...}
@@ -60,7 +60,7 @@ On a stream, the first data event names the model that answers, and so does ever
 
 ## Make substitution an error you can see
 
-OpenRouter, Portkey, LiteLLM and Tangle Router all accept your own fallback list and return its answer as a success. On Tangle Router that list is the `models` field, tried in order. Router-picked substitutes, which caused our August incident, are off on Tangle Router unless you turn them on. Require-model refuses every model the router picks on its own.
+Tangle Router takes your own fallback list in the `models` field, tries it in order and returns its answer as a success. Router-picked substitutes, which caused our August incident, are off on Tangle Router unless you turn them on. Require-model refuses every model the router picks on its own.
 
 ```js
 // Request fields, not a file we ran.
@@ -76,9 +76,7 @@ OpenRouter, Portkey, LiteLLM and Tangle Router all accept your own fallback list
 }
 ```
 
-OpenRouter falls back between providers of one model by default, the easiest swap to miss ([provider routing](https://openrouter.ai/docs/guides/routing/provider-selection)). Its own measurements found tool-call accuracy varies by provider.[^exacto]
-
-Tangle Router does too, for some maker-named models, Anthropic's among them. When the direct provider fails on its side, the request goes once to OpenRouter, pinned to the maker's endpoint. Substitution switches do not stop that hop; ignoring OpenRouter, a price ceiling, data residency or your own provider key does.
+One same-model hop stays on by default, for some maker-named models, Anthropic's among them. When the direct provider fails on its side, the request goes once to OpenRouter, pinned to the maker's endpoint. Substitution switches do not stop that hop; ignoring OpenRouter, a price ceiling, data residency or your own provider key does.
 
 A fallback we asked for, on a stream, before the fix (17 Nov, 20:10 UTC):
 
@@ -110,14 +108,9 @@ If a dropped field would change your result, turn on require-parameters: it refu
 
 ## Fail over only on errors that are safe to repeat
 
-A fallback is a retry on another model, safe for an agent only after a transient failure on a call that has returned no output and run no tool. A wrong key, empty budget, refusal or malformed request fails the same way on the next model, or succeeds there and hides the bug. Routers differ most here:
+A fallback is a retry on another model, safe for an agent only after a transient failure on a call that has returned no output and run no tool. A wrong key, empty budget, refusal or malformed request fails the same way on the next model, or succeeds there and hides the bug.
 
-| Router | Fails over on |
-|---|---|
-| [OpenRouter](https://openrouter.ai/docs/guides/routing/model-fallbacks) | Any error by default, context-length validation and moderation flags included |
-| [Portkey](https://portkey.ai/docs/product/ai-gateway/fallbacks) | Any non-2xx status unless you list codes |
-| [LiteLLM proxy](https://docs.litellm.ai/docs/proxy/reliability) | Error class, with separate context-window and content-policy lists |
-| Tangle Router | Connection, server and rate-limit errors, its own provider account failing, silent streams at the first-token deadline |
+Tangle Router fails over only on connection, server and rate-limit errors, its own provider account failing, and silent streams at the first-token deadline.
 
 Tangle Router does not fail over on errors your request caused or with your own provider key (check 4 below). A stream switches models only before any text reaches you; after that, failures arrive as error events. The API reference does not list these classes yet; that gap is ours, so test the ones your agent depends on.
 
@@ -133,9 +126,9 @@ A provider switch carries no session state, and the router cannot know which too
 
 ## Cap a key before a leak or a loop spends it
 
-Tangle Router spends prepaid credit only, with no subscription required and no free credit. A key from the [setup skill](https://router.tangle.tools/agent-setup.md) has a lifetime cap of $1 to $1,000 across every product it may use; the [account manifest](https://id.tangle.tools/.well-known/tangle-agent.json) sets the default. One revocation under [Keys](https://id.tangle.tools/app/keys) stops it everywhere. Keys made there can add a monthly budget, a per-minute request limit, an expiry and a model allow-list, which also drops fallbacks outside it.
+Tangle Router spends prepaid credit from your Tangle balance; there is no free credit. A key from the [setup skill](https://router.tangle.tools/agent-setup.md) has a lifetime cap of $1 to $1,000 across every product it may use; the [account manifest](https://id.tangle.tools/.well-known/tangle-agent.json) sets the default. One revocation under [Keys](https://id.tangle.tools/app/keys) stops it everywhere. Keys made there can add a monthly budget, a per-minute request limit, an expiry and a model allow-list, which also drops fallbacks outside it.
 
-A per-request price ceiling, in dollars per million tokens, refuses routes above it, as on OpenRouter (check 5 below). It bounds the rate you are billed: the list price times our markup, the rate the response's price headers report. Until the router's fix on 17 November it was compared with the list price, so a ceiling between the two let a request through at a higher rate.[^ceiling]
+A per-request price ceiling, in dollars per million tokens, refuses routes above it (check 5 below). It bounds the rate you are billed: the list price times our markup, the rate the response's price headers report. Until the router's fix on 17 November it was compared with the list price, so a ceiling between the two let a request through at a higher rate.[^ceiling]
 
 <Figure n={2} figure={ceiling} kicker="Tangle Router · openai/gpt-4o-mini" headline="Before the fix, a $0.155 ceiling passed a $0.15825 input rate; after it, the same ceiling is refused" />
 
@@ -143,7 +136,7 @@ We asked the router's maintainers which price the ceiling should bound, and the 
 
 ## Read the cost from the response
 
-Tangle Router bills per token: the [model catalog](https://router.tangle.tools/models)'s list price times a platform markup, 1.055 when we tested. Non-streaming chat responses carry the rates and cost in headers. A stream carries its cost in the usage chunk, the last before `[DONE]`, as `usage.cost`, the field OpenRouter uses; it is left out when any part of the charge is estimated. The streams we recorded before the fix had usage but no cost. OpenRouter bills inference at list price and takes its fee, 5.5% on its Standard plan, when you buy credits ([pricing](https://openrouter.ai/pricing)). Self-hosted LiteLLM has no per-token fee, only the machine and its upkeep.
+Tangle Router bills per token: the [model catalog](https://router.tangle.tools/models)'s list price times a platform markup, 1.055 when we tested. Non-streaming chat responses carry the rates and cost in headers. A stream carries its cost in the usage chunk, the last before `[DONE]`, as `usage.cost`; it is left out when any part of the charge is estimated. The streams we recorded before the fix had usage but no cost.
 
 ## Decide who else reads the prompt
 
@@ -214,11 +207,9 @@ Against Tangle Router on 17 November, before the fixes (check 5 now quotes the b
 5 max_price $0.01/M: 400, error: Provider "openai" model "openai/gpt-4o-mini" prompt price $0.15/M exceeds provider.max_price.prompt $0.01/M.
 ```
 
-## Which router fits your agent
+## Why Tangle Router
 
-If nobody else may sit between your agent and the provider, host LiteLLM; ours is hosted only. Prompts still reach the providers, and the proxy holds every provider key in one process, which has had its own security advisories ([Crosley's list](https://blakecrosley.com/blog/your-agent-has-a-middleman)). For the widest catalog and provider choice, use OpenRouter, with Exacto endpoints when tool-call accuracy matters more than price. For governance across many teams, look at [Portkey](https://portkey.ai/alternatives/openrouter-alternatives).
-
-We think Tangle Router fits an agent that should fail loudly: on chat responses it names what served, what it cost and what it refused, with substitution off by default. One capped key also runs Tangle sandboxes.
+Tangle Router fails loudly: on chat responses it names what served, what it cost and what it refused, with substitution off by default. One capped key also runs Tangle sandboxes.
 
 ## Switching an agent to Tangle Router
 
@@ -257,8 +248,6 @@ Start with one self-contained, read-only step, then widen what the agent does.
 
 [^ceiling]: A chat completion for `openai/gpt-4o-mini` with `provider.max_price` of 0.155 prompt and 0.62 completion (dollars per million tokens) answered 200, and its `x-tangle-price-input` header reported 1.5825e-7 per token ($0.15825/M). We compared response headers, not a ledger debit, so this is not an observed charge above the ceiling. Figure 2's notes give the same request after the fix.
 
-[^exacto]: OpenRouter's measurements found tool-call accuracy varied "between providers significantly more than the standard benchmarking would suggest" ([Exacto](https://openrouter.ai/blog/announcements/provider-variance-introducing-exacto/)).
-
 [^anthropic]: We tested one Anthropic model, `claude-haiku-4-5`. Three requests for it were refused with 503. The others named it only to test a field, a key header or a fallback, and were refused with 400 or 401.
 
 ## How we tested
@@ -277,6 +266,6 @@ The first round of live requests ran on 17 November 2026 between 20:04 and 20:20
 - **Anthropic.** We tested one Anthropic model, `claude-haiku-4-5`. Three requests (chat, logprobs and tools) were each refused with 503; the two 400s for unsupported parameters and `previous_response_id` under Fields were also requests for it.
 - **Anthropic SDK.** `/v1/messages` with `x-api-key` answered 401 `invalid_credentials` twice; with `Authorization: Bearer` it answered 200, served by `gpt-4o-mini` in Anthropic's response shape. After the fix the Anthropic Python SDK 0.66.0 with `api_key=` (which sends `x-api-key`) answered 200, served by `gpt-4o-mini` (`gen_01M7NZPS16MQJP1RSGHF8GN01P`); the same key in `x-api-key` with a different Bearer key answered 401 `conflicting_credentials`; after the key was revoked, the same call and a Bearer call each answered 401 `invalid_key` with `reason: key_revoked` (00:28 UTC).
 - **The August incident.** Recorded in the router's source beside the substitution check: a `gpt-5.5` request returned 200 with `body.model` `gemini-2.5-flash` because an OpenAI project had hit its enforced spend limit; a catalog check and a status check both read clean. The fix made router-picked substitution require `provider.allow_fallbacks: true`. How long the swap lasted is not recorded.
-- **Other routers.** OpenRouter, LiteLLM, Portkey and OpenAI SDK behavior is quoted from their public documentation and pricing pages as fetched on 17 November 2026; we did not send them requests.
+- **OpenAI SDK.** Its retry behavior is quoted from its public documentation as fetched on 17 November 2026.
 
 <FigureNotes figures={routerFigures} />

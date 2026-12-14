@@ -73,21 +73,9 @@ Must include:
 - Browser Agent manifest/package link.
 - CTA: install `bad` CLI and run one goal.
 
-### 5. Tangle Browser Agent vs Browserbase vs Browser Use
+### 5. Retired: Tangle Browser Agent vs Browserbase vs Browser Use
 
-Slug: `tangle-browser-agent-vs-browserbase-browser-use`
-
-Primary query: `browserbase alternative`
-
-Secondary queries: `browser use alternative`, `ai browser testing`
-
-Angle: compare categories, not brand attacks. Browserbase is hosted browser infrastructure. Browser Use is an agent loop library. Tangle Browser Agent is package and CLI for browser execution evidence.
-
-Must include:
-
-- Fair comparison table: hosted browsers, agent loop, CLI, SDK, testing workflow, evidence artifacts, pricing model if public.
-- Safe discovery commands: `bad --help` and `bad run --help`.
-- CTA: use Browser Agent for CLI-first automation with screenshots and DOM proof.
+Retired 2026-12-14 under Drew's 2026-11-23 rule: nothing we publish tells a buyer when to pick a rival, praises one or links its pricing. The old slug redirects to `/blog/ai-e2e-testing-browser-agents/`. Do not write a browser-agent comparison post; posts about routers or browsers sell Tangle and name no rival as a choice.
 
 ### 6. Natural Language E2E Testing For Wallet Apps
 
