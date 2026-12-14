@@ -1,7 +1,8 @@
 ---
-// A draft of the home page told as a story: one claim per screen in big type, each followed by one recording or
-// one painting. The claims are the lines of our ads; every command, number and result below is a recording's or a
-// ledger row's, with its source line under it. Scrolling a section into view plays it. Lab pages are noindex.
+// A draft of the home page told as a story: one claim per screen, each with one thing to look at. The claims are the
+// lines of our ads. The pictures are drawn here, in code, from production records: run wall5's nine agents (every
+// step's second), its ledger rows, run pair1's two agents, and the recordings behind the ads. Nothing is a stock or
+// generated image. Lab pages are noindex.
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { hourlyFrom, SIGN_UP } from '../../components/home/price';
 import wall5 from '../../components/hero-run/wall5-run.json';
@@ -9,12 +10,47 @@ import pair1 from '../../components/home/runs/pair1.json';
 import '../../components/home/site.css';
 
 const hourly = await hourlyFrom();
+const r1 = (n: number) => Math.round(n * 10) / 10;
 
-// Run wall5: nine agents on one bug, each on its own machine. Its bill is every machine and model call in the ledger.
-const nineBill = `${Math.round(wall5.chargedUsd * 100)}\u00a0cents`;
+// Run wall5, drawn as nine lanes: one per machine, each step a mark at the second it happened. A tool call is a
+// stroke, a message a dot. Lanes carry no names or outcomes: the drawing shows nine machines working at once.
+type Lane = { end: number; tools: number[]; says: number[] };
+const lanes: Lane[] = wall5.agents.map((a) => ({
+  end: a.end,
+  tools: a.steps.filter((s) => s.item.kind !== 'message').map((s) => s.t),
+  says: a.steps.filter((s) => s.item.kind === 'message').map((s) => s.t),
+}));
+function laneArt(lane: Lane, y: number, x: (t: number) => number, w: number, tick: number) {
+  const stop = Math.min(x(lane.end), w);
+  return {
+    line: `M${x(0)} ${y}H${r1(stop)}`,
+    tools: lane.tools.filter((t) => x(t) <= w).map((t) => `M${r1(x(t))} ${y - tick}V${y + tick}`).join(''),
+    says: lane.says.filter((t) => x(t) <= w).map((t) => `M${r1(x(t)) - 3} ${y}a3 3 0 1 0 6 0a3 3 0 1 0 -6 0`).join(''),
+    endAt: x(lane.end) <= w ? r1(x(lane.end)) : null,
+  };
+}
+// The first screen: the first 100 seconds of all nine, one lane under another.
+const HERO_W = 1200;
+const heroX = (t: number) => 24 + t * 11.5;
+const hero = lanes.map((lane, i) => ({ ...laneArt(lane, 20 + i * 34, heroX, HERO_W - 8, 8), y: 20 + i * 34 }));
+const HERO_H = 20 + 8 * 34 + 20;
 
-// Run pair1: Claude Code and Codex given the same bug at once. Each card is that agent's own record: its test count
-// before and after, the second its passing run came back, its diff and its machine's billing rows.
+// The camera: one agent's lane alone (the longest, 4 min 40 s), then the other eight join it at the same scale.
+const FOCUS = wall5.agents.reduce((best, a, i) => (a.end > wall5.agents[best].end ? i : best), 0);
+const focus = wall5.agents[FOCUS];
+const CAM_W = 1200;
+const camX = (t: number) => 16 + t * ((CAM_W - 40) / Math.ceil(focus.end / 10) / 10);
+const camOrder = [FOCUS, ...lanes.map((_, i) => i).filter((i) => i !== FOCUS)];
+const cam = camOrder.map((i, k) => ({ ...laneArt(lanes[i], 22, camX, CAM_W, 10), k }));
+const focusSteps = focus.steps.length;
+const focusTime = `${Math.floor(focus.end / 60)} min ${Math.round(focus.end % 60)} s`;
+
+// The bill: wall5's nine machines in the ledger, each one's machine and model rows, summing to chargedUsd.
+const bill = wall5.agents.map((a) => a.costUsd);
+const billTotal = wall5.chargedUsd;
+const cents = Math.round(billTotal * 100);
+
+// Run pair1: Claude Code and Codex given one bug at once, both passing. Each card is that agent's record.
 const LOGOS: Record<string, string> = { 'claude-code': '/images/harness/claude-code.svg', codex: '/images/harness/codex.png' };
 const SPEED = 10;
 const pair = pair1.panes.map((p) => {
@@ -24,159 +60,208 @@ const pair = pair1.panes.map((p) => {
     agent: p.agent,
     logo: LOGOS[p.harness],
     before: p.result.testsBefore.pass,
-    total: passed.total,
     after: passed.pass,
+    total: passed.total,
     seconds: Math.round(p.end.t),
     usd: `$${usd.toFixed(4)}`,
     diff: p.result.diffStat,
-    // The card turns green when the agent's passing test run came back, replayed at SPEED times real time.
     at: `${(passed.t / SPEED).toFixed(2)}s`,
   };
 });
 const pairDay = new Date(pair1.recordedAt);
-const pairWhen = `${pairDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${pairDay.toISOString().slice(11, 16)} UTC`;
+const pairWhen = `Dec ${pairDay.getUTCDate()}, ${pairDay.toISOString().slice(11, 16)} UTC`;
+const wallDay = new Date(wall5.recordedAt);
+const wallWhen = `Dec ${wallDay.getUTCDate()}, ${wallDay.toISOString().slice(11, 16)} UTC`;
 
-// Run ports1: three agents each started a dev server on port 3000, each on its own machine and preview link.
+// Run ports1: three agents each started a dev server on port 3000; each preview page named the agent that served it.
 const ports = [
-  { host: 'sandbox-3a6d481b743f-3000.tangle.sh', agent: 'Claude Code', logo: '/images/harness/claude-code.svg' },
-  { host: 'sandbox-f235254c92bc-3000.tangle.sh', agent: 'OpenCode', logo: '/images/harness/opencode.svg' },
-  { host: 'sandbox-4d2090864b2b-3000.tangle.sh', agent: 'Pi', logo: '/images/harness/pi.svg' },
+  { host: 'sandbox-3a6d481b743f-3000.tangle.sh', said: 'This page is served by Claude Code' },
+  { host: 'sandbox-f235254c92bc-3000.tangle.sh', said: 'Served by OpenCode' },
+  { host: 'sandbox-4d2090864b2b-3000.tangle.sh', said: 'Served by Pi' },
 ];
 ---
 
 <BaseLayout
   title="Run many coding agents at once, each on its own machine"
-  description="Give Claude Code, Codex, OpenCode and Pi the same task at once, each on its own cloud machine with your repo, and get back each one's tests, diff and cost."
+  description="Give Claude Code, Codex, OpenCode and Pi the same task at once, each on its own cloud machine with your repo, and get back each one’s tests, diff and cost."
   bodyClass="company-home"
   companyHome
   robots="noindex,nofollow"
 >
-  <Fragment slot="head">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500&display=swap" />
-  </Fragment>
-
   <div class="site story">
-    {/* Hide what scrolling will play only once this runs, so the page reads in full without scripts. */}
+    {/* Choreography runs only once this has run; without scripts every section shows its finished state. */}
     <script is:inline>document.currentScript.parentElement.classList.add('motion');</script>
 
     <section class="hero wrap" aria-labelledby="hero-title" data-play data-cta-placement="hero">
       <div class="claim">
-        <h1 id="hero-title" class="big rise">Put more agents on your repo than your laptop can hold.</h1>
-        <p class="lead rise" style="--d: .12s">Claude Code, Codex, OpenCode and Pi, a machine each.</p>
-        <div class="acts rise" style="--d: .24s">
-          <a class="btn" href={SIGN_UP} data-cta="hero-start">Create account</a>
-          <code class="cmd mono">npm i @tangle-network/sandbox</code>
-          <span class="price">From {hourly} a machine-hour</span>
+        <h1 id="hero-title" class="display">Put more agents on your repo than your laptop can hold.</h1>
+        <p class="body">Claude Code, Codex, OpenCode and Pi, a machine each.</p>
+        <div class="acts">
+          <a class="btn-primary" href={SIGN_UP} data-cta="hero-start">Create account</a>
+          <button class="btn-copy" type="button" data-copy="npm i @tangle-network/sandbox" aria-label="Copy the install command">
+            <code>npm i @tangle-network/sandbox</code><span class="copied" aria-hidden="true">Copied</span>
+          </button>
         </div>
+        <p class="caption">From {hourly} a machine-hour, billed by the second.</p>
       </div>
-      <img class="machine" src="/images/router-workshop.webp" width="1080" height="720" alt="A painted machine opened up: inside it, a lit workbench with its own tools." fetchpriority="high" />
+      <figure class="lanes-art" aria-label={`Nine lanes, one per machine, with a mark for every step its agent took in the first 100 seconds of a production run.`}>
+        <div class="art-frame">
+          <svg viewBox={`0 0 ${HERO_W} ${HERO_H}`} role="presentation">
+            <defs>
+              <linearGradient id="edge" x1="0" x2="1"><stop offset=".9" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
+              <mask id="edge-mask"><rect width={HERO_W} height={HERO_H} fill="url(#edge)" /></mask>
+            </defs>
+            <g mask="url(#edge-mask)">
+              {hero.map((l) => <path class="lane" d={l.line} />)}
+              <path class="tool" d={hero.map((l) => l.tools).join('')} />
+              <path class="say" d={hero.map((l) => l.says).join('')} />
+              {hero.map((l) => l.endAt !== null && <circle class="end" cx={l.endAt} cy={l.y} r="5" />)}
+              {hero.map((l) => <circle class="start" cx={heroX(0)} cy={l.y} r="4" />)}
+            </g>
+          </svg>
+          <div class="veil" aria-hidden="true"></div>
+        </div>
+        <figcaption class="caption">Nine agents on one repo, a machine each. Every mark is a step one of them took: a stroke for a command, a dot for a message. First 100 seconds of a production run, {wallWhen}.</figcaption>
+      </figure>
     </section>
 
-    <section class="screen wrap words" aria-labelledby="tension-title" data-play>
-      <h2 id="tension-title" class="big rise">Stop watching one agent think.</h2>
-      <p class="lead rise" style="--d: .2s">On your laptop it is one agent at a time, and it runs as you.</p>
-    </section>
-
-    <section class="yard" aria-labelledby="yard-title" data-play>
-      <picture>
-        <source media="(max-width: 640px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
-        <img src="/images/company-switchyard.webp" width="1654" height="923" alt="A switchyard at night: one hall feeds a row of lit rooms, each with a desk and a lamp." loading="lazy" decoding="async" />
-      </picture>
-      <div class="night" aria-hidden="true"></div>
-      <div class="yard-words wrap">
-        <h2 id="yard-title" class="big rise">Watch nine.</h2>
-        <p class="lead rise" style="--d: .3s">Each works in a room of its own.</p>
+    <section class="camera" aria-labelledby="one-title">
+      <div class="cam-stage wrap">
+        <div class="cam-words">
+          <div class="cam-say one">
+            <h2 id="one-title" class="display">Stop watching one agent think.</h2>
+            <p class="body">On your laptop it is one agent at a time, and it runs as you.</p>
+          </div>
+          <div class="cam-say nine">
+            <h2 class="display">Watch nine.</h2>
+            <p class="body">Each on its own machine, on the same repo, at the same moment.</p>
+          </div>
+        </div>
+        <ol class="cam-lanes" aria-label="The same run: one agent’s lane, then all nine.">
+          {cam.map((l) => (
+            <li class="cam-lane" style={`--i: ${l.k}`}>
+              <svg viewBox={`0 0 ${CAM_W} 44`} role="presentation">
+                <path class="lane" d={l.line} />
+                <path class="tool" d={l.tools} />
+                <path class="say" d={l.says} />
+                {l.endAt !== null && <circle class="end" cx={l.endAt} cy="22" r="5" />}
+                <circle class="start" cx={camX(0)} cy="22" r="4" />
+              </svg>
+            </li>
+          ))}
+        </ol>
+        <p class="caption cam-note"><span class="one">One agent: {focusSteps} steps over {focusTime}.</span><span class="nine">Nine agents, nine machines, started together. Production run, {wallWhen}.</span></p>
       </div>
     </section>
 
     <section class="screen wrap" aria-labelledby="whoami-title" data-play>
-      <h2 id="whoami-title" class="big rise">Run whoami.</h2>
-      <p class="lead rise" style="--d: .12s">On your laptop, your agent is you. On its own machine, it is <code class="mono">agent</code>.</p>
-      <div class="term mono"><span class="ln" style="--d: .5s"><i>12:00:53</i> <em># the same command, on the agent's machine</em></span>
-<span class="ln" style="--d: 1s"><i>12:00:54</i> <b>machine $</b> whoami</span>
-<span class="ln out" style="--d: 1.6s">agent</span></div>
-      <p class="src rise" style="--d: 2s">Recorded Dec 14, 12:00 UTC, on machine sandbox-66f6720b8aee.</p>
+      <h2 id="whoami-title" class="display">Run whoami.</h2>
+      <p class="body">On your laptop, your agent is you. On its own machine, it is not.</p>
+      <div class="rec">
+        <div class="term" role="img" aria-label="Recording: on the agent’s machine, whoami prints agent.">
+          <span class="ln"><i>12:00:53</i> # the same command, on the agent’s machine</span>
+          <span class="ln"><i>12:00:54</i> <b>machine $</b> whoami</span>
+          <span class="ln out"><mark class="hit">agent</mark></span>
+        </div>
+        <p class="note n-agent"><span>Its own user, on its own machine. Your files, keys and logins are not there.</span></p>
+      </div>
+      <p class="caption">Recorded Dec 14, 12:00 UTC, on machine sandbox-66f6720b8aee.</p>
     </section>
 
     <section class="screen wrap" aria-labelledby="key-title" data-play>
-      <h2 id="key-title" class="big rise">It can use the key. Not read it.</h2>
-      <p class="lead rise" style="--d: .12s">Its machine has no ~/.ssh and no ~/.aws. The model key it sees is a placeholder, and a call made with it still returns 200.</p>
-      <div class="term mono"><span class="ln" style="--d: .5s"><i>10:46:37</i> <b>agent $</b> ls .ssh .aws</span>
-<span class="ln dim" style="--d: .9s">ls: cannot access '.ssh': No such file or directory</span>
-<span class="ln dim" style="--d: 1s">ls: cannot access '.aws': No such file or directory</span>
-<span class="ln" style="--d: 1.5s"><i>10:46:40</i> <b>agent $</b> echo $TANGLE_API_KEY | cut -c1-6</span>
-<span class="ln out" style="--d: 1.9s">proxy-</span>
-<span class="ln" style="--d: 2.5s"><i>10:46:43</i> <b>agent $</b> curl -so /dev/null -w "%&#123;http_code&#125;\n" --json @p.json -H "Authorization: Bearer $TANGLE_API_KEY" $TANGLE_ROUTER_BASE_URL/chat/completions</span>
-<span class="ln out ok" style="--d: 3.1s">200</span></div>
-      <p class="src rise" style="--d: 3.4s">Recorded Dec 14, 10:46 UTC, on machine sandbox-cecaa83dc73f.</p>
+      <h2 id="key-title" class="display">It can use the key. Not read it.</h2>
+      <p class="body">No ~/.ssh, no ~/.aws. The model key in its environment is a stand-in that still works.</p>
+      <div class="rec">
+        <div class="term" role="img" aria-label="Recording: no ssh or aws folders; the key starts with proxy-; a model call with it returns 200.">
+          <span class="ln"><i>10:46:37</i> <b>agent $</b> ls .ssh .aws</span>
+          <span class="ln dim">ls: cannot access '.ssh': No such file or directory</span>
+          <span class="ln dim">ls: cannot access '.aws': No such file or directory</span>
+          <span class="ln"><i>10:46:40</i> <b>agent $</b> echo $TANGLE_API_KEY | cut -c1-6</span>
+          <span class="ln out"><mark class="hit">proxy-</mark></span>
+          <span class="ln"><i>10:46:43</i> <b>agent $</b> curl -so /dev/null -w "%&#123;http_code&#125;\n" --json @p.json -H "Authorization: Bearer $TANGLE_API_KEY" $TANGLE_ROUTER_BASE_URL/chat/completions</span>
+          <span class="ln out"><mark class="hit ok">200</mark></span>
+        </div>
+        <p class="note n-key"><span>A placeholder. The real key never enters the machine.</span></p>
+        <p class="note n-200"><span>The model answered anyway.</span></p>
+      </div>
+      <p class="caption">Recorded Dec 14, 10:46 UTC, on machine sandbox-cecaa83dc73f.</p>
     </section>
 
     <section class="screen wrap" aria-labelledby="ports-title" data-play>
-      <h2 id="ports-title" class="big rise">Every agent gets its own :3000.</h2>
-      <p class="lead rise" style="--d: .12s">Three agents each started a dev server on port 3000. Each got its own machine and its own preview link.</p>
-      <div class="ports rise" style="--d: .3s">
-        <p class="ports-head mono">3 agents · 3 machines · 24 s · $0.0405 billed</p>
-        <ol>
-          {ports.map((p, i) => (
-            <li class="port" style={`--d: ${(1.1 + i * 0.35).toFixed(2)}s`}>
-              <span class="host mono">{p.host}</span>
-              <span class="state mono"><span class="wait">starting</span><span class="up">200 · loaded at 23 s</span></span>
-              <span class="served"><img src={p.logo} width="28" height="28" alt="" loading="lazy" /> Served by {p.agent}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <p class="src rise" style="--d: 2.4s">Recorded Dec 14, 10:12 UTC. Each page names the agent that served it; the bill is the ledger's.</p>
-    </section>
-
-    <section class="screen wrap bill" aria-labelledby="bill-title" data-play>
-      <div class="bill-words">
-        <h2 id="bill-title" class="big rise">Nine agents on one bug. {nineBill} on the bill.</h2>
-        <p class="src rise" style="--d: .3s">Production run, Dec 14, 08:53 UTC: nine agents on tangle-network/sandbox-demo, each on its own machine. ${wall5.chargedUsd.toFixed(3)} billed for all nine machines and their model calls.</p>
-      </div>
-      <img class="plate rise" style="--d: .2s" src="/images/compare-agent-runs.webp" width="1020" height="680" alt="Two blue plotting machines side by side, each drawing its own line on its own tape, with a brass ruler laid across both." loading="lazy" decoding="async" />
-    </section>
-
-    <section class="screen wrap" aria-labelledby="pair-title" data-play>
-      <h2 id="pair-title" class="big rise">Compare the fixes. Keep the best.</h2>
-      <p class="lead rise" style="--d: .12s">Hand one bug to two agents. Each fix comes back with its tests, its diff and what it cost.</p>
-      <ol class="pair rise" style="--d: .3s">
-        {pair.map((p) => (
-          <li class="card" style={`--at: ${p.at}`}>
-            <span class="who"><img src={p.logo} width="24" height="24" alt="" loading="lazy" /> {p.agent}</span>
-            <span class="tests"><span class="was">{p.before} of {p.total} passing</span><span class="now">✓ {p.after} of {p.total} passing</span></span>
-            <span class="meta mono">{p.seconds} s · {p.usd}</span>
-            <span class="meta mono">{p.diff}</span>
+      <h2 id="ports-title" class="display">Every agent gets its own :3000.</h2>
+      <p class="body">Three agents each started a dev server on port 3000. Each got its own machine and its own link.</p>
+      <ol class="windows">
+        {ports.map((p, i) => (
+          <li class="window" style={`--i: ${i}`}>
+            <span class="bar"><span class="dots" aria-hidden="true"></span><span class="url">{p.host}</span><span class="status">200</span></span>
+            <span class="page">{p.said}</span>
           </li>
         ))}
       </ol>
-      <p class="src rise" style="--d: 3.4s">Production run, {pairWhen}, on tangle-network/sandbox-demo, replayed at {SPEED}× speed. Costs are each machine's billing rows.</p>
+      <p class="caption">Recorded Dec 14, 10:12 UTC: three agents on three machines, each page loaded at 23 s, $0.0405 billed for all three.</p>
+    </section>
+
+    <section class="screen wrap bill" aria-labelledby="bill-title" data-play>
+      <h2 id="bill-title" class="display">Nine agents on one bug. {cents}&nbsp;cents on the bill.</h2>
+      <figure class="ledger" aria-label={`Nine machines’ ledger rows, end to end: $${billTotal.toFixed(3)} in all.`}>
+        <div class="segs">
+          {bill.map((usd, i) => <span class="seg" style={`--w: ${(usd / billTotal * 100).toFixed(2)}%; --i: ${i}`} title={`Machine ${i + 1}: $${usd.toFixed(4)}`}></span>)}
+        </div>
+        <div class="seg-scale"><span>$0</span><span class="sum">${billTotal.toFixed(3)}</span></div>
+        <figcaption class="caption">Each block is one machine: its compute and its model calls, from the billing ledger. Production run, {wallWhen}, on tangle-network/sandbox-demo.</figcaption>
+      </figure>
+    </section>
+
+    <section class="screen wrap" aria-labelledby="pair-title" data-play>
+      <h2 id="pair-title" class="display">Compare the fixes. Keep the best.</h2>
+      <p class="body">Hand one bug to two agents. Each fix comes back with its tests, its diff and what it cost.</p>
+      <ol class="pair">
+        {pair.map((p) => (
+          <li class="card" style={`--at: ${p.at}`}>
+            <span class="who"><img src={p.logo} width="28" height="28" alt="" loading="lazy" />{p.agent}</span>
+            <span class="tests"><span class="was">{p.before} of {p.total}</span><span class="now">{p.after} of {p.total}</span></span>
+            <span class="tests-label">tests passing</span>
+            <dl class="facts">
+              <div><dt>Time</dt><dd>{p.seconds} s</dd></div>
+              <div><dt>Cost</dt><dd>{p.usd}</dd></div>
+              <div><dt>Change</dt><dd>{p.diff}</dd></div>
+            </dl>
+          </li>
+        ))}
+      </ol>
+      <p class="caption">Production run, {pairWhen}, on tangle-network/sandbox-demo, replayed at {SPEED}× speed. Costs are each machine’s billing rows.</p>
     </section>
 
     <section class="screen wrap" aria-labelledby="code-title" data-play>
-      <h2 id="code-title" class="big rise">Or run it from your code.</h2>
-      <p class="lead rise" style="--d: .12s">Create a machine with your repo and an agent, prompt it, and run the tests yourself.</p>
-      <pre class="code mono rise" style="--d: .3s"><b>const</b> box = <b>await</b> client.create(&#123;
+      <h2 id="code-title" class="display">Or run it from your code.</h2>
+      <div class="code-wrap">
+        <pre class="code"><span class="cl c1"><b>const</b> box = <b>await</b> client.create(&#123;
   git: &#123; url: <s>"https://github.com/tangle-network/sandbox-demo"</s> &#125;,
   backend: &#123; type: <s>"claude-code"</s> &#125;, <i>// or "codex", "opencode", "pi"</i>
-&#125;);
-<b>const</b> run = <b>await</b> box.prompt(<s>"`npm test` fails. Find the cause and fix it."</s>);
-<b>const</b> tests = <b>await</b> box.exec(<s>"npm test"</s>);</pre>
-      <p class="src rise" style="--d: .5s"><a href="/?example=sandboxes%2Ffix-a-test#quickstart">The whole file and its recorded run</a></p>
+&#125;);</span>
+<span class="cl c2"><b>const</b> run = <b>await</b> box.prompt(<s>"`npm test` fails. Find the cause and fix it."</s>);</span>
+<span class="cl c3"><b>const</b> tests = <b>await</b> box.exec(<s>"npm test"</s>);</span></pre>
+        <ol class="callouts">
+          <li class="co" style="--i: 0">A machine with your repo and the agent you chose.</li>
+          <li class="co" style="--i: 1">The agent works there, not on your laptop.</li>
+          <li class="co" style="--i: 2">You check the result yourself.</li>
+        </ol>
+      </div>
+      <p class="caption"><a href="/?example=sandboxes%2Ffix-a-test#quickstart">The whole file and its recorded run</a></p>
     </section>
 
     <section class="close wrap" aria-labelledby="close-title" data-play>
-      <img class="rooms rise" src="/images/agent-workspaces.webp" width="1280" height="640" alt="Three lit workrooms side by side, each with its own desk and lamp, one with someone at work." loading="lazy" decoding="async" />
-      <h2 id="close-title" class="big rise" style="--d: .15s">Put your next agent on its own machine.</h2>
-      <div class="acts rise" style="--d: .3s">
-        <a class="btn" href={SIGN_UP} data-cta="close-start">Create account</a>
-        <span class="price">From {hourly} a machine-hour</span>
+      <h2 id="close-title" class="display">Put your next agent on its own machine.</h2>
+      <div class="acts">
+        <a class="btn-primary" href={SIGN_UP} data-cta="close-start">Create account</a>
       </div>
+      <p class="caption">From {hourly} a machine-hour, billed by the second.</p>
     </section>
 
-    {/* Each section plays once, when it is a fifth on screen. Inline, so the page never waits on a module to show. */}
     <script is:inline>
       (() => {
+        const story = document.querySelector('.story');
+        // Each section plays once, when a fifth of it is on screen.
         const io = new IntersectionObserver((entries) => {
           for (const entry of entries) {
             if (!entry.isIntersecting) continue;
@@ -184,159 +269,217 @@ const ports = [
             io.unobserve(entry.target);
           }
         }, { threshold: 0.2 });
-        document.querySelectorAll('.story [data-play]').forEach((section) => io.observe(section));
+        story.querySelectorAll('[data-play]').forEach((el) => io.observe(el));
+        // The camera section is scroll-linked: its progress, 0 to 1, drives which lanes and words show.
+        const cam = story.querySelector('.camera');
+        let queued = false;
+        const update = () => {
+          queued = false;
+          const box = cam.getBoundingClientRect();
+          const p = Math.min(1, Math.max(0, -box.top / (box.height - innerHeight)));
+          cam.style.setProperty('--p', p.toFixed(3));
+        };
+        addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+        update();
+        // The install command copies on click and says so.
+        story.querySelectorAll('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(button.dataset.copy); button.classList.add('done'); setTimeout(() => button.classList.remove('done'), 1600); } catch {}
+        }));
       })();
     </script>
   </div>
-
 </BaseLayout>
 
 <style>
-  .story { --big: clamp(40px, 6.2vw, 92px); --lead: clamp(18px, 1.6vw, 22px); --warm: #f4b86a; }
+  /* One family for words (Inter), one for code (Geist Mono). One display size, one body size, one caption size.
+     One easing and three durations for every movement on the page. */
+  .story {
+    --display: clamp(40px, 5.4vw, 80px);
+    --body: clamp(17px, 1.45vw, 20px);
+    --caption: 13px;
+    --ease: cubic-bezier(.2, .7, .2, 1);
+    --t1: .24s; --t2: .6s; --t3: 1.2s;
+    --lane: rgb(148 155 255 / .38);
+    --mark: #b9bdff;
+    --warm: #f2b56b;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+  .story ::selection { background: rgb(148 155 255 / .38); color: #fff; }
   .story .wrap { max-width: calc(1200px + 2 * var(--edge)); }
-  .big {
-    margin: 0; max-width: 13em; font: 500 var(--big)/1.02 'Outfit', var(--font-display);
-    letter-spacing: -.03em; color: var(--ink); text-wrap: balance;
+  .display {
+    margin: 0; max-width: 14em; font: 600 var(--display)/1.02 var(--font-sans); letter-spacing: -.035em; color: var(--ink);
+    text-wrap: balance;
   }
-  .lead { margin: 0; max-width: 34em; font-size: var(--lead); line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
-  .lead code { font-size: .9em; color: var(--ink); }
-  .src { margin: 0; max-width: 60em; font-size: 13px; line-height: 20px; color: var(--ink-3); }
-  .src a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+  .body { margin: 0; max-width: 36em; font-size: var(--body); line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+  .caption { margin: 0; max-width: 62em; font-size: var(--caption); line-height: 20px; color: var(--ink-3); text-wrap: pretty; }
+  .caption a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+  .story a:focus-visible, .story button:focus-visible { outline: 2px solid var(--mark); outline-offset: 3px; border-radius: 10px; }
 
-  /* First screen: the claim, its action and the painted machine, nothing else. */
-  .hero {
-    display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: var(--gap);
-    min-height: min(calc(100svh - 64px), 860px); padding-block: 48px;
+  /* Actions: two buttons of one height and radius; the price under them as a caption. */
+  .acts { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn-primary, .btn-copy {
+    display: inline-flex; align-items: center; height: 48px; padding: 0 20px; border-radius: 10px; font-size: 16px;
+    font-weight: 500; transition: background var(--t1) var(--ease), border-color var(--t1) var(--ease), transform var(--t1) var(--ease);
   }
-  .claim { display: grid; gap: 28px; }
-  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-  .cmd { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r); font-size: 14px; color: var(--ink); }
-  .price { font-size: 15px; color: var(--ink-2); }
-  .machine {
-    width: 118%; max-width: none; height: auto; margin-left: -6%;
-    -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
-    mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
+  .btn-primary { background: #5b54e0; color: #fff; text-decoration: none; }
+  .btn-primary:hover { background: #6b64f0; }
+  .btn-primary:active, .btn-copy:active { transform: scale(.98); }
+  .btn-copy { position: relative; gap: 10px; border: 1px solid var(--line); background: rgb(255 255 255 / .03); color: var(--ink); cursor: pointer; }
+  .btn-copy:hover { border-color: rgb(148 155 255 / .5); background: rgb(255 255 255 / .06); }
+  .btn-copy code { font: 14px/1 var(--font-mono); }
+  .copied { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 10px; background: #1d1b3a; font-size: 14px; opacity: 0; transition: opacity var(--t1) var(--ease); }
+  .btn-copy.done .copied { opacity: 1; }
+
+  /* First screen: the claim, then the run drawn across the full width. */
+  .hero { display: grid; gap: clamp(28px, 4vw, 48px); padding-block: clamp(40px, 6vw, 88px) clamp(56px, 7vw, 104px); }
+  .claim { display: grid; gap: 20px; justify-items: start; }
+  .claim .caption { margin-top: -4px; }
+  .lanes-art { display: grid; gap: 14px; margin: 0; }
+  .art-frame { position: relative; overflow: hidden; }
+  .art-frame svg, .cam-lane svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .lane { stroke: var(--lane); stroke-width: 1.5; fill: none; }
+  .tool { stroke: var(--mark); stroke-width: 1.6; stroke-linecap: round; fill: none; }
+  .say { fill: var(--warm); }
+  .start { fill: var(--ink); }
+  .end { fill: var(--ground); stroke: var(--mark); stroke-width: 1.6; }
+  /* The replay: a veil that dims the drawing slides off it at ten times real speed, so every mark lights in the
+     order and at the moment it happened. The drawing is whole from the first frame. */
+  .veil {
+    position: absolute; inset: 0 -12% 0 0; pointer-events: none; transform: translateX(105%);
+    background: linear-gradient(90deg, rgb(148 155 255 / .9) 0 1px, rgb(11 11 28 / .55) 1px, rgb(11 11 28 / .78) 40%);
+  }
+  .motion .veil { transform: translateX(0); }
+  .motion .on .veil { transform: translateX(105%); transition: transform 10s linear .4s; }
+
+  /* The camera: pinned while it scrolls; one lane, then eight more join it. --p runs 0 to 1. */
+  .camera { position: relative; }
+  .cam-stage { display: grid; gap: 28px; align-content: center; padding-block: clamp(72px, 9vw, 128px); }
+  .cam-words { display: grid; }
+  .cam-say { display: grid; gap: 16px; grid-area: 1 / 1; }
+  .cam-lanes { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  .cam-note { display: grid; }
+  .cam-note > span { grid-area: 1 / 1; }
+  .story:not(.motion) .cam-say.one, .story:not(.motion) .cam-note .one { visibility: hidden; }
+  .motion .camera { height: 260vh; }
+  .motion .cam-stage { position: sticky; top: 64px; min-height: calc(100svh - 64px); padding-block: 24px; }
+  .motion .cam-say.one, .motion .cam-note .one { opacity: clamp(0, (.42 - var(--p, 0)) * 10, 1); }
+  .motion .cam-say.nine, .motion .cam-note .nine { opacity: clamp(0, (var(--p, 0) - .42) * 10, 1); }
+  .motion .cam-say.one { transform: translateY(calc(clamp(0, (var(--p, 0) - .32) * 10, 1) * -16px)); }
+  .motion .cam-say.nine { transform: translateY(calc((1 - clamp(0, (var(--p, 0) - .42) * 10, 1)) * 16px)); }
+  .motion .cam-lane:not(:first-child) {
+    --lp: clamp(0, (var(--p, 0) - .44 - var(--i) * .045) * 9, 1);
+    opacity: var(--lp); transform: translateY(calc((1 - var(--lp)) * 28px));
   }
 
-  /* A claim screen: the line, one sentence under it, then its recording. */
-  .screen { display: grid; gap: 28px; align-content: center; min-height: min(100svh, 960px); padding-block: clamp(96px, 12vw, 176px); }
-  .words { gap: 32px; }
-  .words .big { max-width: 9em; font-size: clamp(48px, 8.4vw, 128px); }
-
-  /* The switchyard: night first, its rooms lit as the section plays; the claim set in its sky. */
-  .yard { position: relative; overflow: hidden; margin-block: clamp(32px, 6vw, 96px); }
-  .yard img {
-    display: block; width: 100%; height: auto;
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 84%, transparent);
-    mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 84%, transparent);
-  }
-  .night {
-    position: absolute; inset: 0 auto 0 -100%; width: 200%; pointer-events: none; transform: translateX(62%);
-    background: linear-gradient(90deg, transparent 0 38%, rgb(6 7 22 / .78) 50% 100%);
-  }
-  .yard-words { position: absolute; inset: clamp(16px, 3vw, 48px) 0 auto; display: grid; gap: 12px; }
-  .yard-words .big { font-size: clamp(48px, 6.4vw, 96px); text-shadow: 0 2px 32px rgb(5 6 20 / .7); }
-  .yard-words .lead { color: var(--ink); text-shadow: 0 1px 18px rgb(5 6 20 / .8); }
-
-  /* A recording, as type: no window, the commands and what came back, large enough to read on a phone. */
-  .term {
-    margin: 12px 0 0; padding: 0; background: none; border: 0;
-    font-size: clamp(14px, 1.45vw, 21px); line-height: 1.7; color: var(--ink); overflow-wrap: anywhere;
-  }
+  /* A claim screen: its line, one sentence, then the recording, set large and annotated. */
+  .screen { display: grid; gap: 24px; align-content: center; padding-block: clamp(72px, 9vw, 136px); }
+  .rec { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18em); gap: 12px 48px; align-items: end; margin-top: 16px; }
+  .term { grid-column: 1; grid-row: 1 / span 3; display: grid; gap: 2px; font: clamp(14px, 1.5vw, 21px)/1.7 var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
   .term .ln { display: block; white-space: pre-wrap; }
   .term i { font-style: normal; color: var(--ink-3); }
-  .term em { font-style: normal; color: var(--ink-3); }
-  .term b { font-weight: 500; color: var(--accent); }
-  .term .out { color: var(--ink); font-size: 1.25em; }
+  .term b { font-weight: 500; color: var(--mark); }
   .term .dim { color: var(--ink-2); }
-  .term .ok { color: var(--pass); }
+  .term .out { font-size: 1.5em; line-height: 1.4; }
+  .hit { padding: 0 .18em; border-radius: 6px; background: rgb(242 181 107 / .16); color: var(--warm); box-shadow: inset 0 0 0 1px rgb(242 181 107 / .4); }
+  .hit.ok { background: rgb(110 231 183 / .12); color: var(--pass); box-shadow: inset 0 0 0 1px rgb(110 231 183 / .35); }
+  .note { grid-column: 2; margin: 0; font-size: 15px; line-height: 1.45; color: var(--ink); }
+  .note span { display: block; padding-left: 16px; border-left: 2px solid var(--warm); }
+  .n-200 span { border-color: var(--pass); }
 
-  /* Three preview links: each starts, answers 200 and shows the page its agent served. */
-  .ports { display: grid; gap: 14px; margin-top: 12px; }
-  .ports-head { margin: 0; font-size: 13px; color: var(--ink-2); }
-  .ports ol, .pair { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
-  .port, .card {
-    display: grid; gap: 14px; align-content: start; padding: 22px; border: 1px solid var(--line); border-radius: 14px;
-    background: var(--surface);
-  }
-  .host { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
-  .state { display: grid; font-size: 15px; }
-  .state > span, .tests > span { grid-area: 1 / 1; }
-  .up { color: var(--pass); }
-  .served { display: flex; align-items: center; gap: 12px; font: 500 clamp(20px, 1.8vw, 26px)/1.2 'Outfit', var(--font-display); color: var(--ink); }
-  .served img { width: 28px; height: 28px; }
+  /* Three previews, one per machine, fanned like windows on one desk. */
+  .windows { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 16px 0 0; padding: 0; list-style: none; }
+  .window { display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #f6f4ef; box-shadow: 0 24px 60px -24px rgb(0 0 0 / .6); }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #e9e6de; color: #3b3a46; font-size: 12px; }
+  .dots { width: 34px; height: 8px; flex: none; background: radial-gradient(circle at 4px 4px, #d1cec6 3.5px, transparent 4px) 0 0 / 13px 8px repeat-x; }
+  .url { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status { padding: 1px 7px; border-radius: 99px; background: #d6efe0; color: #1f6b43; font-weight: 600; }
+  .page { display: grid; align-content: center; min-height: clamp(120px, 12vw, 180px); padding: 24px; color: #16151f; font: 600 clamp(20px, 2vw, 28px)/1.15 var(--font-sans); letter-spacing: -.02em; }
 
-  /* The bill beside the painting of two machines drawing their runs side by side. */
-  .bill { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: center; gap: clamp(32px, 5vw, 80px); }
-  .bill-words { display: grid; gap: 24px; }
-  .plate {
-    display: block; width: 100%; height: auto; border-radius: 16px;
-    box-shadow: 0 0 0 1px rgb(255 236 210 / .08), 0 40px 96px -40px rgb(244 184 106 / .38);
-  }
+  /* The bill, drawn from the ledger: nine machines end to end. */
+  .ledger { display: grid; gap: 12px; margin: 24px 0 0; }
+  .segs { display: flex; gap: 3px; height: clamp(56px, 7vw, 96px); }
+  .seg { flex: 0 0 calc(var(--w) - 3px); border-radius: 6px; background: linear-gradient(180deg, #8d93ff, #5b54e0); }
+  .seg-scale { display: flex; justify-content: space-between; font-size: var(--caption); color: var(--ink-2); }
+  .seg-scale .sum { color: var(--ink); font-weight: 600; }
 
-  /* Two agents, one bug: each card turns green at the second its passing test run came back. */
-  .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 880px; margin-top: 12px; }
-  .who { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--ink); }
-  .who img { width: 24px; height: 24px; }
-  .tests { display: grid; font: 500 clamp(24px, 2.4vw, 34px)/1.15 'Outfit', var(--font-display); }
-  .was { color: var(--ink-2); }
+  /* Two agents, one bug: the count turns at the second each passing test run came back. */
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 920px; margin: 16px 0 0; padding: 0; list-style: none; }
+  .card { display: grid; gap: 6px; padding: clamp(20px, 2.4vw, 32px); border: 1px solid var(--line); border-radius: 14px; background: rgb(255 255 255 / .025); transition: border-color var(--t2) var(--ease); }
+  .who { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 16px; font-weight: 500; color: var(--ink); }
+  .who img { width: 28px; height: 28px; }
+  .tests { display: grid; font: 600 var(--display)/1 var(--font-sans); letter-spacing: -.035em; }
+  .tests > span { grid-area: 1 / 1; }
+  .was { color: var(--ink-3); }
   .now { color: var(--pass); }
-  .meta { font-size: 14px; color: var(--ink-2); }
+  .tests-label { font-size: 15px; color: var(--ink-2); }
+  .facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 4px 28px; margin: 18px 0 0; }
+  .facts div { display: grid; gap: 2px; }
+  .facts dt { font-size: var(--caption); color: var(--ink-3); }
+  .facts dd { margin: 0; font-size: 15px; color: var(--ink); }
 
-  .code {
-    margin: 12px 0 0; padding: 24px 28px; max-width: 880px; border: 1px solid var(--line); border-radius: 14px;
-    background: var(--surface); font-size: clamp(12px, 1.1vw, 15px); line-height: 1.7; color: var(--ink);
-    white-space: pre-wrap; overflow-wrap: anywhere;
-  }
-  .code b { font-weight: 500; color: var(--accent); }
+  /* The code, with what each part does beside it. */
+  .code-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 17em); gap: 16px 40px; align-items: start; margin-top: 16px; }
+  .code { margin: 0; padding: 24px 28px; border: 1px solid var(--line); border-radius: 14px; background: rgb(255 255 255 / .025); font: clamp(12px, 1.05vw, 15px)/1.75 var(--font-mono); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .code b { font-weight: 500; color: var(--mark); }
   .code s { text-decoration: none; color: var(--warm); }
   .code i { font-style: normal; color: var(--ink-3); }
+  .callouts { display: grid; gap: 28px; margin: 24px 0 0; padding: 0; list-style: none; counter-reset: co; }
+  .co { position: relative; padding-left: 40px; font-size: 15px; line-height: 1.45; color: var(--ink); counter-increment: co; }
+  .co::before { content: counter(co); position: absolute; left: 0; top: -1px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgb(148 155 255 / .16); color: var(--mark); font-size: 13px; font-weight: 600; }
 
-  /* The close: back in the painted world, with one action. */
-  .close { display: grid; justify-items: center; gap: 32px; padding-block: clamp(48px, 8vw, 128px) clamp(120px, 14vw, 200px); text-align: center; }
-  .close .big { max-width: 12em; }
-  .close .acts { justify-content: center; }
-  .rooms { width: min(100%, 880px); height: auto; filter: drop-shadow(0 40px 60px rgb(244 184 106 / .16)); }
+  .close { display: grid; justify-items: center; gap: 24px; padding-block: clamp(80px, 10vw, 152px) clamp(96px, 12vw, 176px); text-align: center; }
+  .close .display { max-width: 12em; }
 
-  /* Motion: only opacity and transform, each section once, when it scrolls into view. */
-  .motion .rise, .motion .ln, .motion .port { opacity: 0; transform: translateY(18px); }
-  .motion .on .rise, .motion .on.rise, .motion .on .ln, .motion .on .port {
-    opacity: 1; transform: none;
-    transition: opacity .7s cubic-bezier(.2, .7, .2, 1) var(--d, 0s), transform .7s cubic-bezier(.2, .7, .2, 1) var(--d, 0s);
+  /* Choreography: each section's parts arrive in order, from a finished-looking first frame: the words are there;
+     the recording's later lines, the notes and the turns follow. Opacity and transform only. */
+  .motion [data-play] .ln + .ln, .motion [data-play] .note, .motion [data-play] .window, .motion [data-play] .seg, .motion [data-play] .co {
+    opacity: .14; transform: translateY(10px);
   }
-  .motion .night { transform: none; }
-  .motion .on .night { transform: translateX(62%); transition: transform 2.6s cubic-bezier(.3, .1, .2, 1) .2s; }
-  .up, .now { opacity: 0; }
-  .wait, .was { opacity: 1; }
-  .motion .on .up { opacity: 1; transition: opacity .4s ease calc(var(--d) + .6s); }
-  .motion .on .wait { opacity: 0; transition: opacity .2s ease calc(var(--d) + .6s); }
-  .motion .on .now { opacity: 1; transition: opacity .4s ease calc(.3s + var(--at)); }
-  .motion .on .was { opacity: 0; transition: opacity .2s ease calc(.3s + var(--at)); }
-  .card { transition: border-color .4s ease; }
-  .motion .on .card { border-color: color-mix(in srgb, var(--pass) 45%, var(--line)); transition-delay: calc(.3s + var(--at)); }
-  /* Without scripts or with reduced motion, every section shows its end state. */
-  .story:not(.motion) .up, .story:not(.motion) .now { opacity: 1; }
-  .story:not(.motion) .wait, .story:not(.motion) .was { opacity: 0; }
+  .motion [data-play] .window { transform: translateY(18px) rotate(calc((var(--i) - 1) * 1.6deg)); }
+  .motion [data-play].on .ln + .ln, .motion [data-play].on .note, .motion [data-play].on .window, .motion [data-play].on .seg, .motion [data-play].on .co {
+    opacity: 1; transform: none; transition: opacity var(--t2) var(--ease), transform var(--t2) var(--ease);
+  }
+  .motion .on .ln:nth-child(2) { transition-delay: .35s; }
+  .motion .on .ln:nth-child(3) { transition-delay: .7s; }
+  .motion .on .ln:nth-child(4) { transition-delay: 1.05s; }
+  .motion .on .ln:nth-child(5) { transition-delay: 1.4s; }
+  .motion .on .ln:nth-child(6) { transition-delay: 1.75s; }
+  .motion .on .ln:nth-child(7) { transition-delay: 2.1s; }
+  .motion .on .n-agent { transition-delay: 1.1s; }
+  .motion .on .n-key { transition-delay: 1.8s; }
+  .motion .on .n-200 { transition-delay: 2.5s; }
+  .motion .on .window { transition-delay: calc(.15s + var(--i) * .18s); }
+  .motion .on .seg { transition-delay: calc(.1s + var(--i) * .09s); }
+  .motion .on .co { transition-delay: calc(.3s + var(--i) * .25s); }
+  .now { opacity: 0; }
+  .story:not(.motion) .now { opacity: 1; }
+  .story:not(.motion) .was { opacity: 0; }
+  .motion .on .now { opacity: 1; transition: opacity var(--t2) var(--ease) calc(.3s + var(--at)); }
+  .motion .on .was { opacity: 0; transition: opacity var(--t1) var(--ease) calc(.3s + var(--at)); }
+  .motion .on .card { border-color: rgb(110 231 183 / .45); transition-delay: calc(.3s + var(--at)); }
   @media (prefers-reduced-motion: reduce) {
-    .motion .rise, .motion .ln, .motion .port { opacity: 1; transform: none; }
-    .motion .night { transform: translateX(62%); }
-    .up, .now { opacity: 1; }
-    .wait, .was { opacity: 0; }
+    .motion .veil { transform: translateX(105%); }
+    .motion [data-play] .ln + .ln, .motion [data-play] .note, .motion [data-play] .window, .motion [data-play] .seg, .motion [data-play] .co { opacity: 1; transform: none; }
+    .now { opacity: 1; }
+    .was { opacity: 0; }
+    .motion .camera { height: auto; }
+    .motion .cam-stage { position: static; }
+    .motion .cam-say.one, .motion .cam-note .one { display: none; }
+    .motion .cam-say.nine, .motion .cam-note .nine, .motion .cam-lane:not(:first-child) { opacity: 1; transform: none; }
   }
 
   @media (max-width: 900px) {
-    .hero { grid-template-columns: 1fr; min-height: 0; padding-block: 32px 64px; }
-    .machine { order: -1; width: calc(100% + 2 * var(--edge)); margin: -16px calc(-1 * var(--edge)) -24px; }
-    .bill { grid-template-columns: 1fr; }
-    .ports ol { grid-template-columns: 1fr; }
+    .rec, .code-wrap { grid-template-columns: 1fr; }
+    .term { grid-row: auto; }
+    .note { grid-column: 1; }
+    .windows { grid-template-columns: 1fr; gap: 14px; }
   }
   @media (max-width: 640px) {
-    .hero .cmd { display: none; }
-    /* Code keeps its lines on a phone and scrolls inside its own box. */
-    .code { white-space: pre; overflow-x: auto; padding: 18px 20px; font-size: 13px; }
-    .screen { min-height: 0; }
+    .btn-copy { display: none; }
     .pair { grid-template-columns: 1fr; }
-    .yard-words { position: static; padding-top: 8px; }
-    .yard-words .big { text-shadow: none; }
+    .facts { gap: 4px 20px; }
+    .code { white-space: pre; overflow-x: auto; padding: 18px 20px; font-size: 13px; }
+    .motion .camera { height: 220vh; }
   }
 </style>
