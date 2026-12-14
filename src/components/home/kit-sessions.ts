@@ -1,11 +1,10 @@
-// Projects a production recording (runs/wall5.json: nine agents given one task at once, a machine each, on
+// Projects a production recording (runs/pair1.json: two agents given one bug at once, a machine each, on
 // tangle-network/sandbox-demo, Dec 14) into AgentTimeline items from @tangle-network/ui/chat, each
 // stamped with the second it arrived. The kit renders them; nothing here draws a terminal. Every
 // command, path, sentence, status, result and ledger row is the recording's.
 import pair1 from './runs/pair1.json';
-import wall5 from './runs/wall5.json';
 
-type Wall = Omit<typeof wall5, 'capUsd' | 'limitAt'> & { capUsd?: number | null; limitAt?: number | null };
+type Wall = Omit<typeof pair1, 'capUsd' | 'limitAt'> & { capUsd?: number | null; limitAt?: number | null };
 
 export type Step = { t: number; item: any };
 export type Outcome = { kind: 'done' | 'error' | 'refused'; pass?: number; total?: number; diff?: string; reason?: string; costUsd?: number };
@@ -96,12 +95,11 @@ export type KitRun = { sessions: KitSession[]; task: string; charges: { t: numbe
 
 // The task in one line; the full prompt every agent got sits behind the Task disclosure.
 const TASK: Record<string, string> = {
-  wall5: 'Fix the failing tests, then add the missing ones.',
   pair1: 'Fix the failing tests.',
 };
 
-// pair1: Claude Code and Codex on the same bug, a machine each. wall5: run 1's task and mix, a machine each, $5 key never reached.
-const RUNS = { wall5, pair1 } as unknown as Record<string, Wall>;
+// pair1: Claude Code and Codex on the same bug, a machine each.
+const RUNS = { pair1 } as unknown as Record<string, Wall>;
 
 // The ledger bills by machine, so an agent's own cost is known only when no other agent shared its machine.
 function ownCost(wall: Wall, p: Wall['panes'][number]) {
@@ -109,7 +107,7 @@ function ownCost(wall: Wall, p: Wall['panes'][number]) {
   return wall.charges.filter((c) => c.sandboxId === p.sandboxId).reduce((sum, c) => sum + c.usd, 0);
 }
 
-export type RunName = 'wall5' | 'pair1';
+export type RunName = 'pair1';
 
 export function kitRun(name: RunName): KitRun {
   const wall = RUNS[name];

@@ -104,4 +104,6 @@ export const tapes: Tape[] = SOURCES.map(toTape);
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const dates = tapes.map((t) => t.recordedAt).sort();
-export const recordedSpan = `${day(dates[0])} to ${day(dates.at(-1)!)}`;
+const [from, to] = [day(dates[0]), day(dates.at(-1)!)];
+// One day when every tape was recorded on it: the served caption read "recorded Dec 14 to Dec 14".
+export const recordedSpan = from === to ? from : `${from} to ${to}`;
