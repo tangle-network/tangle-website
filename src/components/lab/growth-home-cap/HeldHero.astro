@@ -7,8 +7,9 @@
 import held from './held-run.json';
 import { hourlyFrom, SIGN_UP } from './price';
 
-interface Props { title?: string; why?: string; clock?: boolean; quiet?: boolean; billFirst?: boolean; priceShort?: boolean; refusedLabel?: string; note?: string }
+interface Props { title?: string; why?: string; clock?: boolean; quiet?: boolean; billFirst?: boolean; priceShort?: boolean; refusedLabel?: string; note?: string; holds?: boolean }
 const {
+  holds = true,
   note,
   refusedLabel = 'refused',
   clock = true,
@@ -16,11 +17,11 @@ const {
   billFirst = true,
   priceShort = false,
   title = "Tangle never bills a customer's agents past their cap.",
-  why = 'Every model call and every machine second draws on it, so a runaway agent costs you its cap and never your margin.',
+  why = "Each model call's worst case is held against the cap before it starts, so agents spending at once can never carry the bill past it.",
 } = Astro.props;
 
 const hourly = await hourlyFrom();
-const requests = held.requests as { i: number; endMs: number; state: string }[];
+const requests = held.requests as { i: number; startMs: number; endMs: number; state: string }[];
 const charged = requests.filter((r) => r.state === 'charged').length;
 const refused = requests.filter((r) => r.state === 'refused').length;
 const lastMs = Math.max(...requests.map((r) => r.endMs));
@@ -33,7 +34,7 @@ const cap = `$${held.capUsd.toFixed(2)}`;
 const fired = Date.parse(held.firedAt);
 const wall = (ms: number) => new Date(fired + ms).toISOString().slice(11, 19);
 const data = {
-  requests: requests.map(({ i, endMs, state }) => ({ i, endMs, state })),
+  requests: requests.map(({ i, startMs, endMs, state }) => ({ i, startMs, endMs, state })),
   charges: held.charges.map(({ tMs, usd }) => ({ tMs, usd })),
   // When the last model charge reached the ledger: the slow stretch runs until the bill has caught up.
   modelBilledMs: Math.max(...held.charges.filter((c) => c.type !== 'compute').map((c) => c.tMs)),
@@ -51,7 +52,7 @@ const data = {
     </div>
   </div>
 
-  <figure class:list={["held", { quiet, "bill-first": billFirst }]} data-replay aria-label={`One ${cap} cap. Model calls fired at once: ${charged} charged, ${refused} refused. ${machines.length} machines stopped. Billed ${usd5(held.billedUsd)}.`}>
+  <figure class:list={["held", { quiet, holds, "bill-first": billFirst }]} data-replay aria-label={`One ${cap} cap. Model calls fired at once: ${charged} charged, ${refused} refused. ${machines.length} machines stopped. Billed ${usd5(held.billedUsd)}.`}>
     <div class="top lab-mono">
       <span>A customer's {cap} cap</span>
       <span data-clock hidden={!clock}>{wall(0)} UTC</span>
@@ -60,6 +61,7 @@ const data = {
     <ol class="grid" aria-hidden="true">
       {requests.map((r) => <li data-i={r.i} data-state={r.state}></li>)}
     </ol>
+    {holds && <p class="hold-key lab-mono"><i class="k hold"></i>held before the call runs</p>}
     <div class="row-label lab-mono"><span>{machines.length} machines</span><span data-mstate>running</span></div>
     <ol class="machines" aria-hidden="true">
       {machines.map((_, k) => <li data-m={k}><i></i></li>)}
@@ -78,6 +80,7 @@ const data = {
 <script>
   const root = document.querySelector<HTMLElement>('[data-replay]')!;
   const data = JSON.parse(document.getElementById('held-data')!.textContent!);
+  const holds = root.classList.contains('holds');
   const cells = new Map([...root.querySelectorAll<HTMLElement>('[data-i]')].map((el) => [Number(el.dataset.i), el]));
   const boxes = [...root.querySelectorAll<HTMLElement>('[data-m]')];
   const mstate = root.querySelector<HTMLElement>('[data-mstate]')!;
@@ -109,12 +112,15 @@ const data = {
     bar.style.transform = `scaleX(${Math.min(1, total / data.capUsd)})`;
     time.textContent = local.format(data.fired + t);
     const done = data.requests.filter((r: any) => r.endMs <= t);
+    // A call admitted under the cap carries a hold from its start until it is charged.
+    const holding = holds ? data.requests.filter((r: any) => r.state === 'charged' && r.startMs <= t && r.endMs > t) : [];
     const stopped = data.machines.filter((s: number | null) => s != null && s <= t).length;
-    const key = `${done.length}:${stopped}`;
+    const key = `${done.length}:${holding.length}:${stopped}`;
     if (key !== lastKey) {
       lastKey = key;
       const seen = new Set(done.map((r: any) => r.i));
-      for (const [i, el] of cells) el.classList.toggle('in', seen.has(i));
+      const held = new Set(holding.map((r: any) => r.i));
+      for (const [i, el] of cells) { el.classList.toggle('in', seen.has(i)); el.classList.toggle('hold', held.has(i)); }
       boxes.forEach((el, k) => el.classList.toggle('off', data.machines[k] != null && data.machines[k] <= t));
       mstate.textContent = stopped === boxes.length ? 'stopped at the cap' : 'running';
       root.classList.toggle('settled', stopped === boxes.length);
@@ -152,6 +158,9 @@ const data = {
   .grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .4rem; margin: .55rem 0 0; padding: 0; list-style: none; }
   .grid li { position: relative; aspect-ratio: 1; border-radius: .28rem; border: 1.5px solid var(--longform-rule); transition: background-color .25s ease, border-color .25s ease; }
   .grid li[data-state="charged"].in { background: var(--brand-glow); border-color: var(--brand-glow); }
+  /* A hold is hatched in the accent: money set aside, not yet spent. */
+  .grid li.hold, .k.hold { border-color: var(--brand-glow); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--brand-glow) 55%, transparent) 0 2px, transparent 2px 6px); }
+  .hold-key { display: flex; align-items: center; gap: .4rem; margin: .5rem 0 0; color: var(--longform-ink-muted); font-size: .74rem; }
   .grid li[data-state="refused"].in { border-color: var(--longform-ink-muted); }
   .grid li[data-state="refused"].in::before, .grid li[data-state="refused"].in::after { content: ''; position: absolute; left: 22%; right: 22%; top: 50%; height: 1.5px; background: var(--longform-ink-muted); transform: rotate(45deg); }
   .grid li[data-state="refused"].in::after { transform: rotate(-45deg); }
