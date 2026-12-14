@@ -3,8 +3,8 @@
 // stamped with the second it arrived. The kit renders them; nothing here draws a terminal. Every
 // command, path, sentence, status, result and ledger row is the recording's.
 import wall2 from './wall2/wall2.json';
-import wall3 from './wall3/wall3.json';
 import pair1 from './pair1/pair1.json';
+import wall5 from './wall5/wall5.json';
 
 type Wall = Omit<typeof wall2, 'capUsd' | 'limitAt'> & { capUsd?: number | null; limitAt?: number | null };
 
@@ -67,9 +67,9 @@ function project(p: Wall['panes'][number], costUsd: number | undefined): KitSess
 
 export type KitRun = { sessions: KitSession[]; charges: { t: number; usd: number }[]; recorded: string; capUsd: number | null; limitAt: number | null };
 
-// wall2: nine agents at once on three machines, no cap. wall3: nine machines under one key capped at $0.13.
-// pair1: Claude Code and Codex on the same bug, a machine each.
-const RUNS = { wall2, wall3, pair1 } as unknown as Record<string, Wall>;
+// wall2: nine agents at once on three machines, no cap.
+// pair1: Claude Code and Codex on the same bug, a machine each. wall5: run 1's task and mix, a machine each, $5 key never reached.
+const RUNS = { wall2, wall5, pair1 } as unknown as Record<string, Wall>;
 
 // The ledger bills by machine, so an agent's own cost is known only when no other agent shared its machine.
 function ownCost(wall: Wall, p: Wall['panes'][number]) {
@@ -77,7 +77,9 @@ function ownCost(wall: Wall, p: Wall['panes'][number]) {
   return wall.charges.filter((c) => c.sandboxId === p.sandboxId).reduce((sum, c) => sum + c.usd, 0);
 }
 
-export function kitRun(name: 'wall2' | 'wall3' | 'pair1'): KitRun {
+export type RunName = 'wall2' | 'wall5' | 'pair1';
+
+export function kitRun(name: RunName): KitRun {
   const wall = RUNS[name];
   const at = new Date(wall.recordedAt);
   return {

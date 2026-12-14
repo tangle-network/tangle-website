@@ -69,8 +69,8 @@ export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }
     // The poster is the finished wall: hold it for a moment on first view, then replay from the first output.
     let raf = 0, last = 0, elapsed = -2500, visible = false;
     const LOOP = (end - start) * 1000 + 3000;
-    // The clock reads in tenths, so state changes ten times a second at most.
-    const tick = (n: number) => { if (last) elapsed = elapsed < 0 ? elapsed + n - last : (elapsed + n - last) % LOOP; last = n; const next = elapsed < 0 ? end : Math.min(end, Math.floor((start * 1000 + elapsed) / 100) / 10); setT((cur) => (cur === next ? cur : next)); raf = requestAnimationFrame(tick); };
+    // State moves in fifths of a second (five renders a second at most); a step still lands within 0.2 s of its recorded time.
+    const tick = (n: number) => { if (last) elapsed = elapsed < 0 ? elapsed + n - last : (elapsed + n - last) % LOOP; last = n; const next = elapsed < 0 ? end : Math.min(end, Math.floor((start * 1000 + elapsed) / 200) / 5); setT((cur) => (cur === next ? cur : next)); raf = requestAnimationFrame(tick); };
     const sync = () => {
       const run = visible && !document.hidden;
       if (run && !raf) { last = 0; raf = requestAnimationFrame(tick); }
@@ -83,14 +83,16 @@ export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }
     return () => { io.disconnect(); document.removeEventListener('visibilitychange', sync); cancelAnimationFrame(raf); };
   }, [start, end]);
   const spent = charges.reduce((sum, c) => sum + (c.t <= t ? c.usd : 0), 0);
-  // Under a cap the meter is the cap; without one it fills to what the run spent.
-  const total = capUsd ?? charges.reduce((sum, c) => sum + (c.t <= end ? c.usd : 0), 0);
+  // The meter's track is the cap only when the run reached it; otherwise it fills to what the run spent.
+  // An unreached cap is not shown: the limit stays off the first screen (lead, 09:02).
+  const reached = capUsd != null && limitAt != null;
+  const total = reached ? capUsd : charges.reduce((sum, c) => sum + (c.t <= end ? c.usd : 0), 0);
   const limited = limitAt != null && t >= limitAt;
   const bar = (
     <div className="kit-bar mono">
       <span>{sessions.length === 2 ? 'The same bug, two agents' : `${sessions.length} agents at once`} · tangle-network/sandbox-demo</span>
       <span className="meter" aria-hidden="true"><i style={{ transform: `scaleX(${total ? Math.min(1, spent / total) : 0})` }} /></span>
-      <span>spent <b>${spent.toFixed(4)}</b>{capUsd != null && <> of ${capUsd.toFixed(2)} limit</>}</span>
+      <span>spent <b>${spent.toFixed(4)}</b>{reached && <> of ${capUsd!.toFixed(2)} limit</>}</span>
       {limitAt != null && <span className={`kit-limit${limited ? ' on' : ''}`}>{limited ? `refusing from ${limitAt.toFixed(1)} s` : 'under the limit'}</span>}
       <span className="clock">{t.toFixed(1)} s</span>
     </div>
@@ -114,7 +116,7 @@ export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }
       )}
       <p className="kit-src mono">
         Production run recorded {recorded}: every agent got the same task at the same moment, each in its own copy of the repository, replayed at real speed in Tangle's own session view. Spend is the billing ledger's own rows.
-        {capUsd != null && ' Each model call reserves the most its answer could cost, so the key refused new calls once the reserved amount would pass the limit. Nothing was charged past it, and the machines kept running.'}
+        {reached && ' Each model call reserves the most its answer could cost, so the key refused new calls once the reserved amount would pass the limit. Nothing was charged past it, and the machines kept running.'}
       </p>
     </div>
   );
