@@ -21,21 +21,21 @@ const when = new Date(fleet.recordedAt).toLocaleString('en-US', { month: 'short'
 const data = { rows: rows.map(({ start, end, tools, usd, model, machine }) => ({ start, end, tools, usd, model, machine })), totalMs: fleet.totalMs, speed: SPEED };
 ---
 <figure class="fleet console" data-fleet={JSON.stringify(data)} aria-label={`Twelve customers' agents, each in its own machine, recorded on production ${when} UTC. All finished; the model cost ${(modelUsd / machineUsd).toFixed(0)} times the machines.`}>
-  <header><span class="dot"></span><span>12 customers · one machine each</span><span class="clock" data-clock>0.0 s</span></header>
+  <header><span class="dot"></span><span>12 customers · one machine each</span><span class="clock" data-clock>{(fleet.totalMs / 1000).toFixed(1)} s</span></header>
   <ol class="cells">
     {rows.map((r, k) => (
       <li data-k={k}>
         <div class="top mono"><span>customer {r.n}</span><span>{r.agent}</span></div>
         <p>{r.task}</p>
         <div class="ticks" aria-hidden="true">{r.tools.map(() => <i></i>)}</div>
-        <div class="end mono"><span class="result">{r.answer ? 'answered' : <>tests {before}<span class="to">→</span>{r.after}</>}</span><span data-usd>$0.0000</span></div>
+        <div class="end mono"><span class="result">{r.answer ? 'answered' : <>tests {before}<span class="to">→</span>{r.after}</>}</span><span data-usd>${r.usd.toFixed(4)}</span></div>
       </li>
     ))}
   </ol>
   <footer>
     <span class="meter" aria-hidden="true"><i data-model></i><i data-machine></i></span>
-    <span>model <b data-model-usd>$0.000</b></span>
-    <span>machines <b data-machine-usd>$0.0000</b></span>
+    <span>model <b data-model-usd>${modelUsd.toFixed(3)}</b></span>
+    <span>machines <b data-machine-usd>${machineUsd.toFixed(4)}</b></span>
   </footer>
 </figure>
 
@@ -68,16 +68,31 @@ const data = { rows: rows.map(({ start, end, tools, usd, model, machine }) => ({
       cBar.style.transform = `translateX(${(model / all) * 100}%) scaleX(${machine / all})`;
     };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { render(LOOP); root.dataset.state = 'still'; continue; }
-    let visible = false, raf = 0, elapsed = 0, last = 0;
-    const tick = (now: number) => { if (last) elapsed = (elapsed + now - last) % LOOP; last = now; render(elapsed); raf = requestAnimationFrame(tick); };
+    // The replay cuts in when the first customer's ledger lines are written: every machine is working and the totals
+    // already hold real amounts, so the first frame is never a grid of zeros. It plays once each time the console
+    // arrives in view and holds the finished run; it never loops back to zero.
+    const START = Math.min(...data.rows.map((r: any) => r.end)) / data.speed;
+    let visible = false, raf = 0, elapsed = START, last = 0;
+    const tick = (now: number) => {
+      if (last) elapsed = Math.min(LOOP, elapsed + now - last);
+      last = now;
+      render(elapsed);
+      raf = elapsed < LOOP ? requestAnimationFrame(tick) : 0;
+      if (!raf) root.dataset.state = 'held';
+    };
     const sync = () => {
-      const run = visible && !document.hidden;
+      const run = visible && !document.hidden && elapsed < LOOP;
       if (run && !raf) { last = 0; raf = requestAnimationFrame(tick); }
       if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
-      root.dataset.state = run ? 'playing' : 'paused';
+      root.dataset.state = run ? 'playing' : elapsed < LOOP ? 'paused' : 'held';
     };
-    render(LOOP); // poster: the finished run until the console scrolls into view
-    new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }, { threshold: .1 }).observe(root);
+    render(START);
+    new IntersectionObserver(([e]) => {
+      // A new arrival after the run finished plays it again from the cut-in; leaving mid-play pauses it in place.
+      if (e.isIntersecting && !visible && elapsed >= LOOP) elapsed = START;
+      visible = e.isIntersecting;
+      sync();
+    }, { threshold: .1 }).observe(root);
     document.addEventListener('visibilitychange', sync);
   }
 </script>
