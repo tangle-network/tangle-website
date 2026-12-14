@@ -1,6 +1,6 @@
 // Turns the production runs the site already records (src/data/runs, written by
 // scripts/record-examples.mts) into short tapes a page can replay at real speed.
-// Every line, time, machine id and cost comes from the recording; nothing is made up.
+// Every line, time and cost comes from the recording; nothing is made up.
 import fixATest from '../../data/runs/sandboxes/fix-a-test.json';
 import watchAnAgent from '../../data/runs/sandboxes/watch-an-agent.json';
 import askForAnApp from '../../data/runs/sandboxes/ask-for-an-app.json';
@@ -10,7 +10,6 @@ import fixAndCommit from '../../data/runs/sandboxes/fix-and-commit.json';
 export type TapeLine = { t: number; k: 'prompt' | 'cmd' | 'edit' | 'write' | 'read' | 'say' | 'ok'; s: string; done?: number; fail?: boolean };
 export type Tape = {
   key: string;
-  machine: string;
   agent: string;
   logo: string;
   recordedAt: string;
@@ -56,7 +55,6 @@ const unwrap = (cmd: string) => {
 function toTape(src: (typeof SOURCES)[number]): Tape {
   const { run, events } = src.run;
   const create = events.find((e) => e.kind === 'call' && e.name === 'create');
-  const machine = create?.result?.id ?? run.id ?? '';
   // The clock starts when the machine is running and the agent gets its prompt.
   const t0 = create ? create.atMs + create.durationMs : events[0]?.atMs ?? 0;
   const lines: TapeLine[] = [{ t: 0, k: 'prompt', s: src.prompt }];
@@ -100,7 +98,6 @@ function toTape(src: (typeof SOURCES)[number]): Tape {
   lines.sort((a, b) => a.t - b.t);
   return {
     key: src.key,
-    machine,
     agent: src.agent,
     logo: src.logo,
     recordedAt: run.recordedAt,

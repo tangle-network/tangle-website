@@ -36,7 +36,6 @@ function Pane({ s, t, keep, big, ask = true }: { s: KitSession; t: number; keep:
         <div className="who">
           <img src={s.logo} alt="" width={14} height={14} />
           <b>{s.agent}</b>
-          <span className="mono machine">{s.machine}</span>
         </div>
         {/* The result from the record, large enough to read from across the room; the body below is the real timeline. */}
         <p className={`kit-result ${done ? s.outcome.kind : 'working'}`}>
