@@ -11,7 +11,8 @@ const prompt = 'The test tagged null-guard fails. Fix the cause.';
 const tools = events.filter((e) => e.kind === 'stream' && e.data?.part?.type === 'tool' && ['completed', 'failed'].includes(e.data.part.state?.status));
 const seen = new Set<string>();
 const steps = tools.filter((e) => { const id = e.data.part.id + e.data.part.state.status; if (seen.has(id)) return false; seen.add(id); return true; }).map((e) => {
-  const cmd = String(e.data.part.state.input?.command ?? '').replace(/^\/bin\/bash -lc (['"])([\s\S]*)\1$/, '$2').split('\n')[0];
+  // The agent runs each command as /bin/bash -lc '<cd repo> && <command>'; the row shows the command.
+  const cmd = String(e.data.part.state.input?.command ?? '').replace(/^\/bin\/bash -lc (['"])([\s\S]*)\1$/, '$2').replace(/^cd \S+ && /, '').split('\n')[0];
   return { t: e.atMs - t0, s: cmd.length > 72 ? `${cmd.slice(0, 71)}…` : cmd, fail: e.data.part.state.status === 'failed', out: String(e.data.part.state.output ?? ''), input: String(e.data.part.state.input?.command ?? '') };
 });
 // The file before: what the agent printed when it first read it. After: what it wrote.
