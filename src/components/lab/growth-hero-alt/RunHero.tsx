@@ -44,7 +44,7 @@ function latestLine(a: Agent, t: number): string {
 
 function resultLine(a: Agent) {
   if (a.outcome !== 'done') return 'stopped with an error';
-  return `${a.testsAfter.pass} tests pass · ${a.diffStat.replace(' in 3 files', '')}`;
+  return `npm test ${a.testsAfter.pass} passing · ${a.diffStat}`;
 }
 
 // The open session: the task as the user's message, then the agent's own recorded steps, newest at the bottom.
@@ -80,6 +80,9 @@ const Session = memo(function Session({ a, items, done, running }: { a: Agent; s
 export default function RunHero() {
   const [t, setT] = useState(END);
   const [sel, setSel] = useState(FIRST);
+  // Lab measurement only: ?calm draws running rows without the shimmer and the session without the thinking dots.
+  const [calm, setCalm] = useState(false);
+  useEffect(() => { setCalm(new URLSearchParams(location.search).has('calm')); }, []);
   const picked = useRef(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -123,14 +126,16 @@ export default function RunHero() {
   const a = AGENTS.find((x) => x.key === sel)!;
   const done = t >= a.end;
   const started = (a.steps[0]?.t ?? 0) <= t;
-  const items: AgentTimelineItem[] = [{ id: 'task', kind: 'message', role: 'user', content: TASK } as AgentTimelineItem, ...stepsAt(a, t)];
+  // The newest 16 steps: the pane shows about ten, and a shorter list keeps each update's layout and paint small.
+  const items: AgentTimelineItem[] = [{ id: 'task', kind: 'message', role: 'user', content: TASK } as AgentTimelineItem, ...stepsAt(a, t).slice(-16)];
   if (done) {
     items.push(a.outcome === 'done'
       ? { id: 'result', kind: 'artifact', title: `Changes ready: ${a.diffStat}`, description: `npm test: ${a.testsAfter.pass} passing, ${a.testsAfter.fail} failing`, meta: <span className="rh-mono">{usd(a.costUsd)} · {secs(a.end)}</span>, tone: 'success' }
       : { id: 'result', kind: 'status', label: 'Stopped with an error', detail: a.error, tone: 'error' });
   }
   const sig = items.map((i: any) => `${i.id}:${i.call?.status ?? (i.content?.length ?? i.kind)}`).join('|');
-  const spent = run.agents.reduce((sum, x) => sum + (t >= x.end ? x.costUsd : 0), 0);
+  // The billing ledger's rows as they were written (machine time and model calls); the finished run sums to the bill.
+  const spent = (run.charges as number[][]).reduce((sum, [ct, u]) => sum + (ct <= t ? u : 0), 0);
   const finished = AGENTS.filter((x) => t >= x.end).length;
 
   return (
@@ -151,26 +156,31 @@ export default function RunHero() {
             const status = fin ? (x.outcome === 'done' ? 'success' : 'error') : going ? 'running' : 'idle';
             return (
               <li key={x.key}>
-                <button
-                  type="button"
+                {/* RunRowShell draws its own (disabled) button, and buttons cannot nest, so the row is a div with button semantics. */}
+                <div
+                  role="button"
+                  tabIndex={0}
                   className={`rh-row${x.key === sel ? ' on' : ''}`}
                   aria-pressed={x.key === sel}
                   onClick={() => { picked.current = true; setSel(x.key); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); picked.current = true; setSel(x.key); } }}
                 >
                   <RunRowShell
                     icon={<img src={LOGO[x.harness]} alt="" width={14} height={14} />}
-                    title={going ? <TextShimmer>{x.agent}</TextShimmer> : x.agent}
-                    description={fin ? resultLine(x) : going ? latestLine(x, t) : 'starting'}
-                    descriptionMono
+                    title={going && !calm ? <TextShimmer>{x.agent}</TextShimmer> : x.agent}
                     status={status as any}
-                    actions={<span className="rh-mono rh-row-meta">{fin ? <>{usd(x.costUsd)} · {secs(x.end)}</> : going ? secs(t) : ''}</span>}
+                    actions={fin ? <span className="rh-mono rh-row-meta">{secs(x.end)} · {usd(x.costUsd)}</span> : undefined}
                   />
-                </button>
+                  {/* The agent's latest command while it works; its recorded result once it ends. */}
+                  <span className={`rh-line rh-mono${fin && x.outcome !== 'done' ? ' bad' : ''}${fin && x.outcome === 'done' ? ' ok' : ''}`}>
+                    {fin ? resultLine(x) : going ? latestLine(x, t) : 'starting'}
+                  </span>
+                </div>
               </li>
             );
           })}
         </ol>
-        <Session a={a} sig={sig} items={items} done={done} running={started && !done} />
+        <Session a={a} sig={sig} items={items} done={done} running={started && !done && !calm} />
       </div>
     </div>
   );
