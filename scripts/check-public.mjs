@@ -331,10 +331,11 @@ async function distMode(dir, origin) {
     return { site, origin, route, html: readFileSync(f, 'utf8') };
   });
   const result = await analyse(pages, { voice: site !== 'docs.tangle.tools', outbound: false, internalOk: async (key) => ({ status: resolves(key.split('?')[0]) ? 200 : 404 }) });
-  // A redirect that sends readers to a missing page is a broken internal link too.
+  // A redirect that sends readers to a missing page is a broken internal link too. Its query and
+  // fragment name no file (/pricing -> /#pricing lands on the home page), as for page links above.
   for (const [from, to] of redirects) {
     const target = to.replace(/:splat.*$/, '');
-    if (!/^https?:/.test(to) && !resolves(target.split('?')[0])) result.links.internal.broken.push({ url: to, status: 404, from: [`redirect ${from}`] });
+    if (!/^https?:/.test(to) && !resolves(target.split(/[?#]/)[0])) result.links.internal.broken.push({ url: to, status: 404, from: [`redirect ${from}`] });
   }
   const baselineFile = new URL('./public-baseline.json', import.meta.url);
   const baseline = new Set(existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')).copy : []);
