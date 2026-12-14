@@ -17,10 +17,13 @@ function clockAt(map: [number, number][], t: number): number {
 
 function setup(root: HTMLElement) {
   const cycle = Number(root.dataset.cycle ?? 8000);
-  const steps = [...root.querySelectorAll<HTMLElement>('[data-at]')].map((el) => ({
+  // [data-at] turns an element on; an optional [data-off] turns it off again later in the cycle.
+  const steps = [...root.querySelectorAll<HTMLElement>('[data-at],[data-off]')].map((el) => ({
     el,
-    at: Number(el.dataset.at),
+    at: Number(el.dataset.at ?? 0),
+    off: Number(el.dataset.off ?? Infinity),
     on: false,
+    gone: false,
   }));
   const ticks: Tick[] = [...root.querySelectorAll<HTMLElement>('[data-tick]')].map((el) => ({
     el,
@@ -57,6 +60,11 @@ function setup(root: HTMLElement) {
       if (on !== s.on) {
         s.on = on;
         s.el.classList.toggle('is-on', on);
+      }
+      const gone = t >= s.off;
+      if (gone !== s.gone) {
+        s.gone = gone;
+        s.el.classList.toggle('is-off', gone);
       }
     }
     for (const k of ticks) {

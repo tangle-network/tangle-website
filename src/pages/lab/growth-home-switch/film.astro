@@ -1,0 +1,137 @@
+---
+// Variant "film" (round 10): the grid's production run staged in four parts on one dark identity:
+// the code that ran (abridged from this lane's recorder), the customers' sandboxes starting, their
+// agents working with real tool-call times and test results, then each sandbox's ledger lines.
+import Shell from '../../../components/lab/growth-home-switch/Shell.astro';
+import run from '../../../components/lab/growth-home-switch/runs/fleet-12.json';
+
+type Row = (typeof run.rows)[number];
+const rows = run.rows as Row[];
+const SPAN = Math.max(...rows.map((r) => r.end ?? 0));
+// Stage starts within the 8 s cycle.
+const S1 = 0, S2 = 1500, S3 = 1900, S4 = 6300;
+const at = (ms: number) => Math.round(S2 + 200 + (ms / SPAN) * (S4 - S2 - 300));
+const clock = `${S2 + 200}:0,${S4 - 100}:${SPAN}`;
+const model = rows.reduce((s, r) => s + r.modelUsd, 0);
+const machine = rows.reduce((s, r) => s + r.machineUsd, 0);
+const share = Math.round((machine / (model + machine)) * 100);
+const usd = (n: number, d = 4) => '$' + n.toFixed(d);
+const pad = (n: number) => String(n).padStart(2, '0');
+const base = run.testBaseline.pass;
+const status = (r: Row) => {
+  if (r.answer) return { text: 'Answered', ok: r.outcome === 'success' };
+  const t = r.tests as { pass: number; fail: number };
+  return { text: `Tests ${base}→${t.pass}`, ok: t.pass > base };
+};
+const stages = [
+  { n: '01', label: 'Code', at: S1, off: S2 },
+  { n: '02', label: 'Customers', at: S2, off: S3 },
+  { n: '03', label: 'Agents', at: S3, off: S4 },
+  { n: '04', label: 'Bill', at: S4, off: 99999 },
+];
+const recorded = new Date(run.recordedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+---
+
+<Shell title="Tangle — the whole agent on one bill" description="Tangle bills the whole agent, per customer: the model and the machine it ran on.">
+  <section class="sw-hero" aria-labelledby="h">
+    <div class="sw-copy">
+      <h1 id="h">Tangle bills the whole agent, per customer.</h1>
+      <p>A sandbox bill shows the machine. Across these customers that was {share}% of the cost; the model was the rest.</p>
+      <div class="sw-act">
+        <a class="sw-btn" href="https://sandbox.tangle.tools/dashboard/new">Create a sandbox</a>
+        <span class="sw-price">From $0.04 an hour, billed by the second</span>
+      </div>
+    </div>
+
+    <figure style="margin:0; min-width:0">
+      <div class="fm" data-loop data-cycle="8000">
+        <div class="fm-rail">
+          {stages.map((s, i) => <span class={`fm-stage${i === stages.length - 1 ? ' fm-final' : ''}`} data-at={s.at} data-off={s.off}><b>{s.n}</b> {s.label}</span>)}
+          <span class="fm-clock" data-clock={clock}>{(SPAN / 1000).toFixed(1)} s</span>
+          <button class="sw-pause fm-pause" type="button" data-pause aria-pressed="false">Pause</button>
+        </div>
+        <div class="fm-stagearea">
+          <pre class="fm-code" data-at={S1} data-off={S2}><span class="c">// for each customer, at once</span>
+const box = await client.create({"{"}
+  git: {"{"} url: REPO {"}"},
+  backend: {"{"} type: agent, model: {"{"} model: <span class="s">"deepseek/deepseek-v4.1-flash"</span> {"}"} {"}"},
+{"}"});
+for await (const e of box.streamPrompt(task)) log(e);
+await box.delete();</pre>
+          <div class="fm-grid">
+            {rows.map((r) => {
+              const s = status(r);
+              return (
+                <div class="fm-tile" data-at={at(r.start ?? 0)}>
+                  <div class="fm-top"><b>{pad(r.customer)}</b><span>{r.label}</span></div>
+                  <div class="fm-ticks">{r.tools.map((t) => <i data-at={at(t)}></i>)}</div>
+                  <div class="fm-end">
+                    <span class={`fm-st ${s.ok ? 'ok' : 'no'}`} data-at={at(r.end ?? SPAN)}>{s.text}</span>
+                    <span class="fm-bill" data-at={S4 + r.customer * 25}><span data-tick={r.modelUsd + r.machineUsd} data-tick-at={S4 + r.customer * 25} data-tick-dur="350">{usd(r.modelUsd + r.machineUsd)}</span></span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <div class="fm-split" data-at={S4 + 550}>
+          <div class="fm-bar"><span class="fm-model" style={`flex:${Math.round((model / (model + machine)) * 1000)} 1 0`}></span><span class="fm-machine" style={`flex:${Math.round((machine / (model + machine)) * 1000)} 1 0`}></span></div>
+          <div class="fm-legend"><span><i class="fm-model"></i>Model {usd(model, 3)}</span><span><i class="fm-machine"></i>Machine {usd(machine, 4)}</span></div>
+        </div>
+      </div>
+      <figcaption class="sw-src">Recorded on production {recorded}, one sandbox per customer task, with OpenCode or Claude Code on DeepSeek V4.1 Flash; the code is abridged from the recorder. Each figure is that sandbox’s two lines in the Tangle billing ledger. Tests count the repository’s passing npm tests before and after the agent. The clock is the recording’s.</figcaption>
+    </figure>
+  </section>
+</Shell>
+
+<style is:global>
+  body.sw { --sw-ink: #f4f3fb; --sw-muted: #a19fbd; --sw-rule: #37354d; background: #0b0a13; color: #f4f3fb; }
+  body.sw .sw-copy h1 { color: #f4f3fb; }
+  body.sw .sw-src { color: #8a88a6; }
+</style>
+
+<style>
+  .fm { background: #12111d; border: 1px solid #2a283c; border-radius: 16px; padding: .8rem .9rem 1rem; font-family: var(--font-mono); color: #e9e7f5; }
+  .fm-rail { display: flex; align-items: center; gap: .9rem; font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: #5e5c78; }
+  .fm-stage { transition: color .24s; white-space: nowrap; }
+  .fm-stage b { font-weight: 500; }
+  .js-play .fm-stage.is-on:not(.is-off) { color: #ccc7fd; }
+  .fm-final { color: #ccc7fd; }
+  .js-play .fm-final:not(.is-on) { color: #5e5c78; }
+  .fm-clock { margin-left: auto; color: #a19fbd; font-variant-numeric: tabular-nums; }
+  .fm-pause { color: #a19fbd; border-color: #37354d; }
+  .fm-stagearea { position: relative; margin-top: .75rem; }
+  .fm-code { display: none; }
+  .js-play .fm-code { display: block; position: absolute; inset: 0; z-index: 2; margin: 0; padding: 1rem 1.1rem; background: #12111d; border: 1px solid #37354d; border-radius: 10px; font-size: .82rem; line-height: 1.6; color: #e9e7f5; white-space: pre-wrap; transition: opacity .24s; }
+  .js-play .fm-code.is-off { opacity: 0; pointer-events: none; }
+  .fm-code .c { color: #8a88a6; }
+  .fm-code .s { color: #ccc7fd; }
+  .fm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
+  .fm-tile { background: #191826; border: 1px solid #2f2d44; border-radius: 9px; padding: .5rem .6rem .45rem; display: grid; gap: .32rem; min-width: 0; }
+  .js-play .fm-tile:not(.is-on) { opacity: .25; transform: none; }
+  .fm-top { display: flex; gap: .5rem; align-items: baseline; min-width: 0; font-size: .76rem; }
+  .fm-top b { font-weight: 500; color: #8a88a6; font-size: .66rem; }
+  .fm-top span { font-family: var(--font-sans, inherit); color: #f4f3fb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fm-ticks { display: flex; flex-wrap: wrap; gap: 2px; min-height: 6px; }
+  .fm-ticks i { width: 5px; height: 6px; border-radius: 1px; background: #5f53cc; }
+  .fm-end { display: flex; justify-content: space-between; align-items: baseline; font-size: .64rem; letter-spacing: .05em; text-transform: uppercase; border-top: 1px solid #2a283c; padding-top: .3rem; min-height: 1.3rem; }
+  .fm-st.ok { color: #a6eccf; }
+  .fm-st.no { color: #f9d6d6; }
+  .fm-bill { font-size: .74rem; color: #f4f3fb; font-variant-numeric: tabular-nums; letter-spacing: 0; text-transform: none; }
+  .fm-split { margin-top: .85rem; display: grid; gap: .45rem; }
+  .fm-bar { display: flex; height: .6rem; border-radius: 99px; overflow: hidden; gap: 2px; }
+  .fm-model { background: #5f53cc; }
+  .fm-machine { background: #ccc7fd; min-width: 3px; }
+  .fm-legend { display: flex; justify-content: space-between; font-size: .68rem; letter-spacing: .07em; text-transform: uppercase; color: #c9c6dc; }
+  .fm-legend i { display: inline-block; width: .55rem; height: .55rem; border-radius: 2px; margin-right: .4rem; vertical-align: -1px; }
+  @media (max-width: 900px) {
+    .fm { padding: .65rem .6rem .8rem; }
+    .fm-rail { gap: .55rem; font-size: .56rem; }
+    .fm-clock { display: none; }
+    .fm-pause { margin-left: auto; }
+    .fm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; }
+    .fm-tile { padding: .4rem .45rem .35rem; gap: .25rem; }
+    .fm-top { font-size: .68rem; }
+    .js-play .fm-code { font-size: .62rem; padding: .7rem .75rem; }
+  }
+</style>
