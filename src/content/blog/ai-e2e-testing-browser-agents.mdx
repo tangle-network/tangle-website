@@ -126,7 +126,7 @@ This sketch is typed against the 0.38.3 source ([`TestCase`](https://github.com/
 
 Report three numbers per case: passes, failures and false passes. A false pass needs your independent check to exist, which is one more reason to write it.
 
-One run is not a sample. We ran each flow 5 times, and the bug showed in 4 of 5 checkout runs, not in all of them. If a model grades your runs, expect it to disagree with people: Browser Use reports [87% alignment with human labels](https://browser-use.com/posts/our-browser-agent-evaluation-system) for its `gemini-2.5-flash` judge, which is good and still wrong about one verdict in eight. A deterministic end-state check on an app you control does not have that error rate.
+One run is not a sample. We ran each flow 5 times, and the bug showed in 4 of 5 checkout runs, not in all of them. A model that grades your runs will disagree with people on some verdicts. A deterministic end-state check on an app you control does not.
 
 ### Keep the evidence a reviewer needs
 
@@ -142,20 +142,15 @@ Keep deterministic Playwright tests for stable paths with known selectors. They 
 
 An agent earns its place when the path changes often (copy, layout, conditional steps) and the outcome does not. It should still hand the verdict to a check like the ones above.
 
-What a run costs depends on two meters: browser time, if the browser is hosted, and model tokens per step. Our 15 runs on 0.38.3 used 10,127 to 149,462 input tokens each (median 39,155); multiply by your model's [price per token](https://ai.google.dev/gemini-api/docs/pricing). On the maintainers' benchmark the model spend came to about $0.022 per run. With `--replay` and a persisted memory folder, `bad` replays a route that already passed, and its [CI recipe](https://github.com/tangle-network/browser-agent-driver/blob/main/examples/replay-cache-ci.md) puts those reruns at about 10–20% of a live run's model cost; a replayed step that no longer fits the page falls back to the live agent. Hosted browsers bill by the hour: see [Browserbase pricing](https://www.browserbase.com/pricing) and [Browser Use pricing](https://browser-use.com/pricing) for the current rates. If you run the browser and agent on a [Tangle Sandbox](https://docs.tangle.tools/sandbox) machine instead, compute is billed per core-hour and per GB-hour of memory with a minimum hourly charge; the [rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes) has the current numbers.
+What a run costs depends on two meters: browser time, if the browser is hosted, and model tokens per step. Our 15 runs on 0.38.3 used 10,127 to 149,462 input tokens each (median 39,155); multiply by your model's [price per token](https://ai.google.dev/gemini-api/docs/pricing). On the maintainers' benchmark the model spend came to about $0.022 per run. With `--replay` and a persisted memory folder, `bad` replays a route that already passed, and its [CI recipe](https://github.com/tangle-network/browser-agent-driver/blob/main/examples/replay-cache-ci.md) puts those reruns at about 10–20% of a live run's model cost; a replayed step that no longer fits the page falls back to the live agent. Run the browser and agent on a [Tangle Sandbox](https://docs.tangle.tools/sandbox) machine and compute is billed per core-hour and per GB-hour of memory with a minimum hourly charge; the [rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes) has the current numbers.
 
-## Choosing the browser and the agent
+## Where the browser runs
 
-Two layers are easy to confuse:
+The false-pass problem lives in the agent, not the browser, so the check above goes with you wherever the browser runs. Tangle Browser Agent drives Playwright on your machine, or a browser inside a [Tangle Sandbox](https://docs.tangle.tools/sandbox) next to the coding agent, as in the recording above.
 
-- **Browser infrastructure** runs the browser. [Browserbase](https://www.browserbase.com/) hosts browsers billed by browser time; you bring the agent or use its Stagehand library. Amazon's [Bedrock AgentCore Browser](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/browser-invoke.html) hosts browser sessions and adds the `InvokeBrowser` API for operating-system-level actions, such as native dialogs, that the page's DevTools connection cannot reach.
-- **The agent** decides what to click and when the goal is met. [Browser Use](https://browser-use.com/) is an open-source agent library that also sells cloud browsers. Tangle Browser Agent is an agent that drives any browser through a driver interface: Playwright locally, or a [Steel](https://steel.dev/) cloud browser.
+On the maintainers' own [5-task, 3-repetition corpus](https://github.com/tangle-network/browser-agent-driver#benchmarks) (2026-10-11), `bad` passed 15 of 15. It is a small corpus run by the maintainers, so rerun it on your own flows, with an independent check, before you rely on it.
 
-The false-pass problem lives in the agent layer, so it follows you to whichever browser host you pick.
-
-Our side-by-side comparison is in [Tangle Browser Agent vs Browserbase and Browser Use](/blog/tangle-browser-agent-vs-browserbase-browser-use). Vendor benchmark scores, ours included, come from small or public corpora. The `bad` README reports 15 of 15 against Browser Use's 12 of 15 on the maintainers' own [5-task, 3-repetition corpus](https://github.com/tangle-network/browser-agent-driver#benchmarks) (2026-10-11), at $0.0223 against $0.0126 in model spend per run, about 1.8 times. It is a small corpus run by the maintainers, so rerun it before you rely on it. Published WebVoyager scores cover 15 public sites. Neither predicts your app: run your own flows with an independent check, as above.
-
-Public sites can also block automated browsers, especially from cloud IP ranges, so a benchmark run from a laptop can look better than the same agent in CI. For public sites, `bad` can launch system Chrome with fingerprint hardening, solves common CAPTCHAs by default, takes a proxy through `BAD_PROXY_URL`, or runs on a Steel cloud browser with residential proxies. For your own app, allow the test runner through your bot protection rather than relying on any of that.
+Public sites can block automated browsers, especially from cloud IP ranges, so a run from a laptop can look better than the same agent in CI. For public sites, `bad` can launch system Chrome with fingerprint hardening, solves common CAPTCHAs by default and takes a proxy through `BAD_PROXY_URL`. For your own app, allow the test runner through your bot protection instead.
 
 ## Try it
 

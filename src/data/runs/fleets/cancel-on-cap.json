@@ -4,48 +4,48 @@
   "sha256": "3f8f589abc2ca0ba0e0651d6ec128b50cd798519e0cf59acb54f4581cf8ea4eb"
  },
  "run": {
-  "id": "fleet_db3cca8418444c7cb7b75a49",
-  "recordedAt": "2026-11-18T00:07:18.180Z",
+  "id": "fleet_e2901fd088054a0598a5fa28",
+  "recordedAt": "2026-12-14T06:26:29.400Z",
   "exitCode": 0,
-  "costUsd": 0.2129,
+  "costUsd": 0.2017,
   "sdk": {
    "@tangle-network/sandbox": "1.0.443"
   }
  },
  "events": [
   {
-   "atMs": 743,
+   "atMs": 405,
    "kind": "call",
    "id": 1,
    "line": 11,
    "name": "create",
    "label": "client.fleets.create",
    "assign": "fleet",
-   "durationMs": 4725,
+   "durationMs": 6326,
    "result": {
     "boxes": {},
     "activeRuns": {},
     "warmAgents": {},
     "coldStarts": {},
-    "fleetId": "fleet_db3cca8418444c7cb7b75a49",
+    "fleetId": "fleet_e2901fd088054a0598a5fa28",
     "machines": {},
     "record": {
      "policy": {
       "maxSpendUsd": 2
      },
-     "createdAt": "2026-11-18T00:07:23.587Z"
+     "createdAt": "2026-12-14T06:26:35.839Z"
     }
    }
   },
   {
-   "atMs": 5469,
+   "atMs": 6733,
    "kind": "call",
    "id": 2,
    "line": 34,
    "name": "runAll",
    "label": "fleet.runAll",
    "assign": "results",
-   "durationMs": 76523,
+   "durationMs": 105881,
    "result": [
     {
      "agentId": "agent-0",
@@ -55,33 +55,114 @@
      "result": {
       "success": false,
       "status": "failed",
-      "response": "All 4019 inputs match exactly. Now a full-workload equivalence check and a fair interleaved A/B benchmark.",
+      "response": "Now let me verify equivalence with a differential test against the original implementation, including adversarial edge cases.",
       "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_fee77b9f-4b76-4bcd-9ada-95c656fbde70",
-      "durationMs": 74941,
-      "costUsd": 0.036438507
+      "traceId": "ptid_82720055-0677-4215-8f45-2de27813e41b",
+      "durationMs": 104867,
+      "costUsd": 0.044220226
      },
      "error": "Agent stream ended without a terminal event",
-     "durationMs": 75631,
-     "costUsd": 0.037119454
+     "durationMs": 105390,
+     "costUsd": 0.04514919
     },
     {
      "agentId": "agent-1",
      "harness": "claude-code",
      "model": "deepseek/deepseek-v4.1-flash",
-     "status": "cancelled",
+     "status": "completed",
      "result": {
-      "success": false,
-      "status": "failed",
-      "response": "The real 200k input and chunked streaming match exactly, but pathological inputs diverge from the original regex. I'll add a fallback to the original regex semantics for irregular tokens so behavior stays identical while the hot path stays allocation-light.",
-      "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_5ed32ee8-ca78-41cf-8b76-21e8d495bc79",
-      "durationMs": 74975,
-      "costUsd": 0.04008664
+      "success": true,
+      "status": "success",
+      "response": "The 3 failing tests are exactly the intentional ones documented in the README (`cli-flag`, `null-guard`, `timezone`) — pre-existing and unrelated to the parser. No regressions.\n\n## Result\n\n**`bench/parse.js` is ~3.7× faster.**\n\n| Measurement | Original | Streaming | Speedup |\n|---|---|---|---|\n| Warm `parse()` (median of 15, after warmup) | 533 ms | 143 ms | **3.7×** |\n| End-to-end `npm run bench` | ~880 ms | ~155 ms | ~5.7× |\n\nSame output in every case: `200000 lines, 28572 errors`.\n\n### What changed\nRewrote `parse()` from a split → regex-per-line → clone pipeline into a single-pass character scanner:\n\n- **One linear walk** with a cursor over the buffer instead of `text.split(\"\\n\")` + `String.match(regex)` per line.\n- **No regex, no `field.split(\"=\")` / `rest.join(\"=\")`** per field — keys and values are sliced directly from known offsets.\n- **Dropped the `JSON.parse(JSON.stringify(record))` clone** on every record — it was pure waste (each record is a fresh object already), and was a large chunk of the original cost.\n- Numeric detection uses a hand-rolled `isDigits()` scan instead of allocating a regex + `Number()` on non-numeric values.\n\n### Correctness\nVerified against the original implementation on 15 edge cases (empty lines, `=` inside quotes, unterminated quotes, CRLF, tabs, empty unquoted values, leading zeros, bare tokens) — **15/15 identical**, and the full 200k-line output is byte-identical (`JSON.stringify` equality). The malformed-input behavior (unterminated quote falling back to raw-token parsing) was preserved to match the original exactly.\n\nNote: the README's three intentionally-failing tests remain failing — that's by design, not a side effect of this change.",
+      "toolInvocations": [
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "total 16\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 .\ndrwxr-xr-x 14 agent agent 202 Dec 14 06:26 ..\ndrwxr-xr-x  4 root  root   38 Dec 14 06:26 .claude-code\ndrwxr-xr-x  7 agent agent 162 Dec 14 06:26 .git\ndrwxr-xr-x  3 agent agent  23 Dec 14 06:26 .github\n-rw-r--r--  1 agent agent  13 Dec 14 06:26 .gitignore\n-rw-r--r--  1 agent agent 192 Dec 14 06:26 README.md\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 bench\ndrwxr-xr-x  2 agent agent  84 Dec 14 06:26 ci\n-rw-r--r--  1 agent agent 809 Dec 14 06:26 package-lock.json\n-rw-r--r--  1 agent agent 281 Dec 14 06:26 package.json\ndrwxr-xr-x  7 agent agent  67 Dec 14 06:26 packages\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 src\ndrwxr-xr-x  2 agent agent 114 Dec 14 06:26 test\n---BENCH---\ntotal 4\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 .\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 ..\n-rw-r--r--  1 agent agent 984 Dec 14 06:26 parse.js\n---PKG---\n{\n  \"name\": \"sandbox-demo\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"start\": \"node src/index.js\",\n    \"dev\": \"node src/index.js\",\n    \"test\": \"node --test\",\n    \"bench\": \"node bench/parse.js\"\n  },\n  \"dependencies\": {\n    \"kleur\": \"3.0.3\",\n    \"ms\": \"2.0.0\"\n  }\n}"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "./bench/parse.js\n./src/index.js\n./test/cli.test.js\n./test/dates.test.js\n./test/format.test.js\n./test/primes.test.js\n./test/validate.test.js\n./packages/api/src/server.js\n./packages/api/src/validate.js\n./packages/cli/src/flags.js\n./packages/cli/src/main.js\n./packages/shared/src/config.js\n./packages/shared/src/dates.js\n./packages/shared/src/format.js\n./packages/web/src/client.js\n./packages/worker/src/queue.js\n---\ncbdb899 Fail closed in CI: the check exits non-zero unless passed; the workflow reads the exit code, not the printed text\n---STATUS---\n?? .claude-code/"
+       },
+       {
+        "toolName": "Read",
+        "input": "…",
+        "result": "1\t// Parses 200,000 log lines like: ts=1700000000 level=info msg=\"...\" ms=12\n2\tconst lines = [];\n3\tfor (let i = 0; i < 200_000; i++) {\n4\t  lines.push(`ts=${1_700_000_000 + i} level=${i % 7 ? \"info\" : \"error\"} msg=\"request ${i} done\" ms=${i % 250}`);\n5\t}\n6\tconst input = lines.join(\"\\n\");\n7\t\n8\texport function parse(text) {\n9\t  const records = [];\n10\t  for (const line of text.split(\"\\n\")) {\n11\t    const record = {};\n12\t    for (const field of line.match(/\\w+=(\"[^\"]*\"|\\S+)/g) ?? []) {\n13\t      const [key, ...rest] = field.split(\"=\");\n14\t      let value = rest.join(\"=\");\n15\t      if (value.startsWith('\"')) value = value.slice(1, -1);\n16\t      record[key] = /^\\d+$/.test(value) ? Number(value) : value;\n17\t    }\n18\t    records.push(JSON.parse(JSON.stringify(record)));\n19\t  }\n20\t  return records;\n21\t}\n22\t\n23\tconst start = performance.now();\n24\tconst records = parse(input);\n25\tconst errors = records.filter((r) => r.level === \"error\").length;\n26\tconsole.log(`${records.length} lines, ${errors} errors, ${(performance.now() - start).toFixed(0)} ms`);\n27\t"
+       },
+       {
+        "toolName": "Read",
+        "input": "…",
+        "result": "1\t# sandbox-demo\n2\t\n3\tThe repository the [tangle.tools](https://tangle.tools) examples clone.\n4\tThree tests fail on purpose: `cli-flag`, `null-guard` and `timezone`.\n5\t\n6\t```sh\n7\tnpm test\n8\tnpm run bench\n9\t```\n10\t"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "v22.24.0\n---\ncli.test.js\ndates.test.js\nformat.test.js\nprimes.test.js\nvalidate.test.js\n---RUN BENCH x3---\n200000 lines, 28572 errors, 897 ms\n200000 lines, 28572 errors, 922 ms\n200000 lines, 28572 errors, 831 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "test/cli.test.js:3:import { parseFlags } from \"../packages/cli/src/flags.js\";\ntest/cli.test.js:6:  assert.equal(parseFlags([\"--port\", \"8080\"]).port, 8080);\ntest/cli.test.js:10:  assert.equal(parseFlags([\"--verbose\"]).verbose, true);\nsrc/index.js:4:import { parseFlags } from \"../packages/cli/src/flags.js\";\nsrc/index.js:6:const flags = parseFlags(process.argv.slice(2));\npackages/api/src/server.js:10:  return JSON.parse(raw);\npackages/cli/src/flags.js:2:export function parseFlags(argv) {\npackages/shared/src/config.js:4:  return JSON.parse(await readFile(path, \"utf8\"));"
+       },
+       {
+        "toolName": "Write",
+        "input": "…",
+        "result": "The file /home/agent/sandbox-demo/bench/parse.js has been updated successfully. (file state is current in your context — no need to Read it back)"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 216 ms\nMISMATCH on \"msg=\\\"unterminated x=1\"\n  old: [{\"msg\":\"unterminate\",\"x\":1}]\n  new: [{\"msg\":\"unterminated x=1\"}]\n\n14 passed, 1 failed\nFull 200k input identical: true"
+       },
+       {
+        "toolName": "Edit",
+        "input": "…",
+        "result": "The file /home/agent/sandbox-demo/bench/parse.js has been updated successfully. (file state is current in your context — no need to Read it back)"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 228 ms\n\n15 passed, 0 failed\nFull 200k input identical: true"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 225 ms\nnew: median 142.6 ms, min 131.3 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "old: median 532.7 ms, min 511.8 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 153 ms\n200000 lines, 28572 errors, 151 ms\n200000 lines, 28572 errors, 161 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "# Subtest: a missing field fails\nok 9 - a missing field fails\n  ---\n  duration_ms: 0.180428\n  type: 'test'\n  ...\n1..9\n# tests 9\n# suites 0\n# pass 6\n# fail 3\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1871.081741"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "not ok 1 - [cli-flag] --port takes a number\nnot ok 3 - [timezone] day keys are UTC days\nnot ok 4 - [null-guard] a user without a name is anonymous"
+       }
+      ],
+      "traceId": "ptid_f9678cce-871b-4822-ab60-10a082f5db15",
+      "durationMs": 83740,
+      "usage": {
+       "inputTokens": 164310,
+       "outputTokens": 11619,
+       "cacheReadTokens": 145756,
+       "cacheWriteTokens": 0
+      },
+      "costUsd": 0.032256947
      },
-     "error": "Agent stream ended without a terminal event",
-     "durationMs": 75525,
-     "costUsd": 0.040766365
+     "durationMs": 84300,
+     "costUsd": 0.033191617
     },
     {
      "agentId": "agent-2",
@@ -91,15 +172,15 @@
      "result": {
       "success": false,
       "status": "failed",
-      "response": "Equivalence holds on all edge cases and the real input. Let me run a controlled head-to-head (same process, interleaved, median of several runs).",
+      "response": "Equivalence is confirmed (real input + 41 edge cases + 20,000 fuzz cases all byte-identical). Now let me measure the speedup rigorously with warmup and repeated interleaved runs in a single process.",
       "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_57bec67d-b497-4b6b-951e-042aba79ede1",
-      "durationMs": 74862,
-      "costUsd": 0.033825522
+      "traceId": "ptid_79f060bc-1e14-44b2-a8b9-11774b4009ee",
+      "durationMs": 104855,
+      "costUsd": 0.031207827
      },
      "error": "Agent stream ended without a terminal event",
-     "durationMs": 75584,
-     "costUsd": 0.034504221999999994
+     "durationMs": 105422,
+     "costUsd": 0.032148872
     },
     {
      "agentId": "agent-3",
@@ -109,15 +190,15 @@
      "result": {
       "success": false,
       "status": "failed",
-      "response": "Only 2 cores here — that caps the achievable speedup. Let me measure the pipeline phases precisely to find where the overhead is.",
+      "response": "Load average is ~7.5–10 on a 2-CPU box, so the machine is noisy — I'll report the stable min-based figure. Let me confirm I didn't break anything by running the test suite, and verify the refactored parser matches the original byte-for-byte.",
       "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_dbbd8a97-0e03-488c-873f-4377b4106942",
-      "durationMs": 74899,
-      "costUsd": 0.027684858
+      "traceId": "ptid_01f46734-9268-4de1-8167-a7de8e096979",
+      "durationMs": 104854,
+      "costUsd": 0.027068879
      },
      "error": "Agent stream ended without a terminal event",
-     "durationMs": 75610,
-     "costUsd": 0.028346381
+     "durationMs": 105411,
+     "costUsd": 0.02800029
     },
     {
      "agentId": "agent-4",
@@ -127,38 +208,109 @@
      "result": {
       "success": false,
       "status": "failed",
-      "response": "`rust-lld` exists — clang can link wasm. Let me analyze the CPU profile to find hot spots and test variants.",
+      "response": "I can compile freestanding C to wasm32 (clang 21 + wasm-ld) and run it in Node. Now let me design the WASM parser. First, let me verify the build pipeline end-to-end with a small prototype.",
       "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_a97a9f74-4a49-4828-9892-07efdaf4bf0b",
-      "durationMs": 74920,
-      "costUsd": 0.033413115
+      "traceId": "ptid_8205c855-b42a-42e4-9b49-5ed27c1489f1",
+      "durationMs": 104798,
+      "costUsd": 0.028026508
      },
      "error": "Agent stream ended without a terminal event",
-     "durationMs": 75611,
-     "costUsd": 0.034091015
+     "durationMs": 105407,
+     "costUsd": 0.028960784
     },
     {
      "agentId": "agent-5",
      "harness": "claude-code",
      "model": "deepseek/deepseek-v4.1-flash",
-     "status": "cancelled",
+     "status": "completed",
      "result": {
-      "success": false,
-      "status": "failed",
-      "response": "The verify harness caught three real semantic divergences (regex fallback behavior on malformed input). Let me fix the value tokenizer to match the reference exactly.",
-      "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_0a59a3ff-8abb-4843-acbf-05e5085ec8ae",
-      "durationMs": 74859,
-      "costUsd": 0.03737496
+      "success": true,
+      "status": "success",
+      "response": "Done. I replaced the regex-based `parse` in `bench/parse.js` with a single-pass hand-written tokenizer.\n\n## What changed\n\nThe old `parse` per line did: `text.split(\"\\n\")`, `line.match(/\\w+=(\"[^\"]*\"|\\S+)/g)`, then per field a `split(\"=\")`, a `rest.join(\"=\")`, a `startsWith`, a `slice`, a `/^\\d+$/.test`, plus a `JSON.parse(JSON.stringify(record))` deep-copy round-trip.\n\nThe new tokenizer walks the whole buffer once with `charCodeAt`, slicing only the substrings it actually stores:\n\n- **One pass, no per-line regex** — keys scanned as `[A-Za-z0-9_]`, `=` checked, quoted values read to the closing `\"`, unquoted values run to whitespace.\n- **Numeric detection inlined** — a direct digit loop replaces `/^\\d+$/` + `Number()`.\n- **Dropped the `JSON.parse(JSON.stringify(record))`** — it was a deep copy that is a no-op for these flat string/number records, so it was pure overhead.\n- Preserved the original grammar exactly, including the quirks: a bare word with no `=` isn't a field, `=` with no following value char isn't a field, and unterminated quotes fall back to the `\\S+` branch with the leading/trailing-quote strip.\n\n## Correctness\n\nDifferential-tested the new `parse` against the original on 20 hand-picked edge cases (empty input, blank lines, `a=` empty value, `weird=a=b=c`, unterminated quote, tabs, `msg=\"multi\\nline\"`, emoji, etc.) plus the full 200k-line corpus — **byte-identical JSON output** in every case. The bench output is unchanged: `200000 lines, 28572 errors`.\n\n## Speedup\n\nMeasured with alternating cold processes (what `npm run bench` reports), 9 samples each, median:\n\n| version | median time |\n|---|---|\n| original | ~750 ms |\n| tokenizer | ~192 ms |\n\n**≈ 3.9× faster (~74% less time).** A warmed in-process A/B (7 reps each) gives ~2.7×, and the raw `node bench/parse.js` runs land around 200–350 ms vs the original's 800–1200 ms. The variance is JIT/GC noise; the median cold comparison is the representative figure.\n\nThe change is confined to `bench/parse.js` (exported `parse` signature unchanged); the harness and printed output are untouched.",
+      "toolInvocations": [
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "total 16\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 .\ndrwxr-xr-x 14 agent agent 202 Dec 14 06:26 ..\ndrwxr-xr-x  4 root  root   38 Dec 14 06:26 .claude-code\ndrwxr-xr-x  7 agent agent 162 Dec 14 06:26 .git\ndrwxr-xr-x  3 agent agent  23 Dec 14 06:26 .github\n-rw-r--r--  1 agent agent  13 Dec 14 06:26 .gitignore\n-rw-r--r--  1 agent agent 192 Dec 14 06:26 README.md\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 bench\ndrwxr-xr-x  2 agent agent  84 Dec 14 06:26 ci\n-rw-r--r--  1 agent agent 809 Dec 14 06:26 package-lock.json\n-rw-r--r--  1 agent agent 281 Dec 14 06:26 package.json\ndrwxr-xr-x  7 agent agent  67 Dec 14 06:26 packages\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 src\ndrwxr-xr-x  2 agent agent 114 Dec 14 06:26 test\n---\n{\n  \"name\": \"sandbox-demo\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"start\": \"node src/index.js\",\n    \"dev\": \"node src/index.js\",\n    \"test\": \"node --test\",\n    \"bench\": \"node bench/parse.js\"\n  },\n  \"dependencies\": {\n    \"kleur\": \"3.0.3\",\n    \"ms\": \"2.0.0\"\n  }\n}\n---\ntotal 4\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 .\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 ..\n-rw-r--r--  1 agent agent 984 Dec 14 06:26 parse.js"
+       },
+       {
+        "toolName": "Read",
+        "input": "…",
+        "result": "1\t// Parses 200,000 log lines like: ts=1700000000 level=info msg=\"...\" ms=12\n2\tconst lines = [];\n3\tfor (let i = 0; i < 200_000; i++) {\n4\t  lines.push(`ts=${1_700_000_000 + i} level=${i % 7 ? \"info\" : \"error\"} msg=\"request ${i} done\" ms=${i % 250}`);\n5\t}\n6\tconst input = lines.join(\"\\n\");\n7\t\n8\texport function parse(text) {\n9\t  const records = [];\n10\t  for (const line of text.split(\"\\n\")) {\n11\t    const record = {};\n12\t    for (const field of line.match(/\\w+=(\"[^\"]*\"|\\S+)/g) ?? []) {\n13\t      const [key, ...rest] = field.split(\"=\");\n14\t      let value = rest.join(\"=\");\n15\t      if (value.startsWith('\"')) value = value.slice(1, -1);\n16\t      record[key] = /^\\d+$/.test(value) ? Number(value) : value;\n17\t    }\n18\t    records.push(JSON.parse(JSON.stringify(record)));\n19\t  }\n20\t  return records;\n21\t}\n22\t\n23\tconst start = performance.now();\n24\tconst records = parse(input);\n25\tconst errors = records.filter((r) => r.level === \"error\").length;\n26\tconsole.log(`${records.length} lines, ${errors} errors, ${(performance.now() - start).toFixed(0)} ms`);\n27\t"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "packages/:\ntotal 0\ndrwxr-xr-x  7 agent agent  67 Dec 14 06:26 .\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 ..\ndrwxr-xr-x  3 agent agent  17 Dec 14 06:26 api\ndrwxr-xr-x  3 agent agent  17 Dec 14 06:26 cli\ndrwxr-xr-x  3 agent agent  17 Dec 14 06:26 shared\ndrwxr-xr-x  3 agent agent  17 Dec 14 06:26 web\ndrwxr-xr-x  3 agent agent  17 Dec 14 06:26 worker\n\nsrc/:\ntotal 4\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 .\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 ..\n-rw-r--r--  1 agent agent 391 Dec 14 06:26 index.js\n\ntest/:\ntotal 20\ndrwxr-xr-x  2 agent agent 114 Dec 14 06:26 .\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 ..\n-rw-r--r--  1 agent agent 345 Dec 14 06:26 cli.test.js\n-rw-r--r--  1 agent agent 297 Dec 14 06:26 dates.test.js\n-rw-r--r--  1 agent agent 511 Dec 14 06:26 format.test.js\n-rw-r--r--  1 agent agent 375 Dec 14 06:26 primes.test.js\n-rw-r--r--  1 agent agent 394 Dec 14 06:26 validate.test.js\n---GREP---\ntest/cli.test.js:3:import { parseFlags } from \"../packages/cli/src/flags.js\";\ntest/cli.test.js:6:  assert.equal(parseFlags([\"--port\", \"8080\"]).port, 8080);\ntest/cli.test.js:10:  assert.equal(parseFlags([\"--verbose\"]).verbose, true);\nsrc/index.js:4:import { parseFlags } from \"../packages/cli/src/flags.js\";\nsrc/index.js:6:const flags = parseFlags(process.argv.slice(2));\npackages/api/src/server.js:10:  return JSON.parse(raw);\npackages/cli/src/flags.js:2:export function parseFlags(argv) {\npackages/shared/src/config.js:4:  return JSON.parse(await readFile(path, \"utf8\"));\n---README---\n# sandbox-demo\n\nThe repository the [tangle.tools](https://tangle.tools) examples clone.\nThree tests fail on purpose: `cli-flag`, `null-guard` and `timezone`.\n\n```sh\nnpm test\nnpm run bench\n```"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "v22.24.0\n--- baseline runs ---\n200000 lines, 28572 errors, 1595 ms\n200000 lines, 28572 errors, 1443 ms\n200000 lines, 28572 errors, 1400 ms"
+       },
+       {
+        "toolName": "Edit",
+        "input": "…",
+        "result": "The file /home/agent/sandbox-demo/bench/parse.js has been updated successfully. (file state is current in your context — no need to Read it back)"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 189 ms\nMISMATCH for \"\\n=1 a=\"\n  ref : [{},{}]\n  fast: [{},{\"a\":\"\"}]\nDIFFERENCES FOUND ✗"
+       },
+       {
+        "toolName": "Edit",
+        "input": "…",
+        "result": "The file /home/agent/sandbox-demo/bench/parse.js has been updated successfully. (file state is current in your context — no need to Read it back)"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 238 ms\nALL EQUIVALENT ✓"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "=== optimized (5 runs) ===\n200000 lines, 28572 errors, 272 ms\n200000 lines, 28572 errors, 353 ms\n200000 lines, 28572 errors, 238 ms\n200000 lines, 28572 errors, 227 ms\n200000 lines, 28572 errors, 234 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 201 ms\nreference: 740 ms\ntokenizer: 269 ms\nspeedup:   2.7x  (64% faster)"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "=== alternating cold runs: REF then TOK ===\nref: 200000 lines, 28572 errors, 829 ms\ntok: 200000 lines, 28572 errors, 229 ms\nref: 200000 lines, 28572 errors, 816 ms\ntok: 200000 lines, 28572 errors, 218 ms\nref: 200000 lines, 28572 errors, 995 ms\ntok: 200000 lines, 28572 errors, 217 ms\nref: 200000 lines, 28572 errors, 1241 ms\ntok: 200000 lines, 28572 errors, 322 ms\nref: 200000 lines, 28572 errors, 1183 ms\ntok: 200000 lines, 28572 errors, 329 ms\nref: 200000 lines, 28572 errors, 1145 ms\ntok: 200000 lines, 28572 errors, 203 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "ref cold samples: 965 703 750 764 688 689 719 762 904\ntok cold samples: 286 198 182 170 173 178 259 192 237\nmedian ref=750ms  tok=192ms  speedup=3.9x"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": " bench/parse.js | 119 +++++++++++++++++++++++++++++++++++++++++++++++++++++----\n 1 file changed, 111 insertions(+), 8 deletions(-)\n---"
+       }
+      ],
+      "traceId": "ptid_e7f062ef-fc4f-4532-b31a-0ee9d161e4c7",
+      "durationMs": 100773,
+      "usage": {
+       "inputTokens": 201700,
+       "outputTokens": 11737,
+       "cacheReadTokens": 182006,
+       "cacheWriteTokens": 0
+      },
+      "costUsd": 0.033366438
      },
-     "error": "Agent stream ended without a terminal event",
-     "durationMs": 75583,
-     "costUsd": 0.038037101
+     "durationMs": 101434,
+     "costUsd": 0.034291498
     }
    ]
   },
   {
-   "atMs": 5503,
+   "atMs": 6760,
    "kind": "stream",
    "type": "agent.started",
    "data": {
@@ -166,11 +318,11 @@
     "agentId": "agent-0",
     "harness": "claude-code",
     "model": "deepseek/deepseek-v4.1-flash",
-    "traceId": "ptid_fee77b9f-4b76-4bcd-9ada-95c656fbde70"
+    "traceId": "ptid_82720055-0677-4215-8f45-2de27813e41b"
    }
   },
   {
-   "atMs": 5503,
+   "atMs": 6760,
    "kind": "stream",
    "type": "agent.started",
    "data": {
@@ -178,11 +330,11 @@
     "agentId": "agent-1",
     "harness": "claude-code",
     "model": "deepseek/deepseek-v4.1-flash",
-    "traceId": "ptid_5ed32ee8-ca78-41cf-8b76-21e8d495bc79"
+    "traceId": "ptid_f9678cce-871b-4822-ab60-10a082f5db15"
    }
   },
   {
-   "atMs": 5503,
+   "atMs": 6760,
    "kind": "stream",
    "type": "agent.started",
    "data": {
@@ -190,11 +342,11 @@
     "agentId": "agent-2",
     "harness": "claude-code",
     "model": "deepseek/deepseek-v4.1-flash",
-    "traceId": "ptid_57bec67d-b497-4b6b-951e-042aba79ede1"
+    "traceId": "ptid_79f060bc-1e14-44b2-a8b9-11774b4009ee"
    }
   },
   {
-   "atMs": 5503,
+   "atMs": 6761,
    "kind": "stream",
    "type": "agent.started",
    "data": {
@@ -202,11 +354,11 @@
     "agentId": "agent-3",
     "harness": "claude-code",
     "model": "deepseek/deepseek-v4.1-flash",
-    "traceId": "ptid_dbbd8a97-0e03-488c-873f-4377b4106942"
+    "traceId": "ptid_01f46734-9268-4de1-8167-a7de8e096979"
    }
   },
   {
-   "atMs": 5503,
+   "atMs": 6761,
    "kind": "stream",
    "type": "agent.started",
    "data": {
@@ -214,11 +366,11 @@
     "agentId": "agent-4",
     "harness": "claude-code",
     "model": "deepseek/deepseek-v4.1-flash",
-    "traceId": "ptid_a97a9f74-4a49-4828-9892-07efdaf4bf0b"
+    "traceId": "ptid_8205c855-b42a-42e4-9b49-5ed27c1489f1"
    }
   },
   {
-   "atMs": 5503,
+   "atMs": 6761,
    "kind": "stream",
    "type": "agent.started",
    "data": {
@@ -226,115 +378,30 @@
     "agentId": "agent-5",
     "harness": "claude-code",
     "model": "deepseek/deepseek-v4.1-flash",
-    "traceId": "ptid_0a59a3ff-8abb-4843-acbf-05e5085ec8ae"
+    "traceId": "ptid_e7f062ef-fc4f-4532-b31a-0ee9d161e4c7"
    }
   },
   {
-   "atMs": 10469,
+   "atMs": 11732,
    "kind": "call",
    "id": 3,
    "line": 25,
    "name": "spend",
    "label": "fleet.spend",
    "assign": "{ spentUsd }",
-   "durationMs": 208,
+   "durationMs": 239,
    "result": {
     "capUsd": 2,
-    "spentUsd": 0.030472401,
-    "inFlightUsd": 0.554423891,
+    "spentUsd": 0.034721831,
+    "inFlightUsd": 0.526548944,
     "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.4151037080000002
+    "remainingUsd": 1.4387292250000001
    }
   },
   {
-   "atMs": 15469,
+   "atMs": 16732,
    "kind": "call",
    "id": 4,
-   "line": 25,
-   "name": "spend",
-   "label": "fleet.spend",
-   "assign": "{ spentUsd }",
-   "durationMs": 230,
-   "result": {
-    "capUsd": 2,
-    "spentUsd": 0.039421347,
-    "inFlightUsd": 0.377592202,
-    "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.582986451
-   }
-  },
-  {
-   "atMs": 20470,
-   "kind": "call",
-   "id": 5,
-   "line": 25,
-   "name": "spend",
-   "label": "fleet.spend",
-   "assign": "{ spentUsd }",
-   "durationMs": 224,
-   "result": {
-    "capUsd": 2,
-    "spentUsd": 0.047215053,
-    "inFlightUsd": 0.569701346,
-    "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.383083601
-   }
-  },
-  {
-   "atMs": 25470,
-   "kind": "call",
-   "id": 6,
-   "line": 25,
-   "name": "spend",
-   "label": "fleet.spend",
-   "assign": "{ spentUsd }",
-   "durationMs": 209,
-   "result": {
-    "capUsd": 2,
-    "spentUsd": 0.057079245,
-    "inFlightUsd": 0.384173661,
-    "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.558747094
-   }
-  },
-  {
-   "atMs": 30470,
-   "kind": "call",
-   "id": 7,
-   "line": 25,
-   "name": "spend",
-   "label": "fleet.spend",
-   "assign": "{ spentUsd }",
-   "durationMs": 210,
-   "result": {
-    "capUsd": 2,
-    "spentUsd": 0.058868236,
-    "inFlightUsd": 0.576567655,
-    "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.3645641090000002
-   }
-  },
-  {
-   "atMs": 35469,
-   "kind": "call",
-   "id": 8,
-   "line": 25,
-   "name": "spend",
-   "label": "fleet.spend",
-   "assign": "{ spentUsd }",
-   "durationMs": 244,
-   "result": {
-    "capUsd": 2,
-    "spentUsd": 0.071221326,
-    "inFlightUsd": 0.483169309,
-    "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.445609365
-   }
-  },
-  {
-   "atMs": 40470,
-   "kind": "call",
-   "id": 9,
    "line": 25,
    "name": "spend",
    "label": "fleet.spend",
@@ -342,165 +409,252 @@
    "durationMs": 236,
    "result": {
     "capUsd": 2,
-    "spentUsd": 0.086890717,
-    "inFlightUsd": 0.582069532,
+    "spentUsd": 0.042664684,
+    "inFlightUsd": 0.265075199,
     "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.331039751
+    "remainingUsd": 1.692260117
    }
   },
   {
-   "atMs": 45470,
+   "atMs": 21733,
+   "kind": "call",
+   "id": 5,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 234,
+   "result": {
+    "capUsd": 2,
+    "spentUsd": 0.045153988,
+    "inFlightUsd": 0.453101967,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.501744045
+   }
+  },
+  {
+   "atMs": 26733,
+   "kind": "call",
+   "id": 6,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 226,
+   "result": {
+    "capUsd": 2,
+    "spentUsd": 0.0548093,
+    "inFlightUsd": 0.50985531,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.43533539
+   }
+  },
+  {
+   "atMs": 31734,
+   "kind": "call",
+   "id": 7,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 221,
+   "result": {
+    "capUsd": 2,
+    "spentUsd": 0.060305215,
+    "inFlightUsd": 0.510332434,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.429362351
+   }
+  },
+  {
+   "atMs": 36735,
+   "kind": "call",
+   "id": 8,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 220,
+   "result": {
+    "capUsd": 2,
+    "spentUsd": 0.064624947,
+    "inFlightUsd": 0.513862674,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.4215123790000002
+   }
+  },
+  {
+   "atMs": 41735,
+   "kind": "call",
+   "id": 9,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 232,
+   "result": {
+    "capUsd": 2,
+    "spentUsd": 0.067327509,
+    "inFlightUsd": 0.515314935,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.4173575559999998
+   }
+  },
+  {
+   "atMs": 46736,
    "kind": "call",
    "id": 10,
    "line": 25,
    "name": "spend",
    "label": "fleet.spend",
    "assign": "{ spentUsd }",
-   "durationMs": 237,
+   "durationMs": 227,
    "result": {
     "capUsd": 2,
-    "spentUsd": 0.107851442,
-    "inFlightUsd": 0.488760439,
+    "spentUsd": 0.094915136,
+    "inFlightUsd": 0.248646,
     "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.403388119
+    "remainingUsd": 1.656438864
    }
   },
   {
-   "atMs": 50470,
+   "atMs": 51737,
    "kind": "call",
    "id": 11,
    "line": 25,
    "name": "spend",
    "label": "fleet.spend",
    "assign": "{ spentUsd }",
-   "durationMs": 228,
+   "durationMs": 242,
    "result": {
     "capUsd": 2,
-    "spentUsd": 0.112136896,
-    "inFlightUsd": 0.58890166,
+    "spentUsd": 0.102507642,
+    "inFlightUsd": 0.481622877,
     "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.2989614440000001
+    "remainingUsd": 1.415869481
    }
   },
   {
-   "atMs": 55470,
+   "atMs": 56738,
    "kind": "call",
    "id": 12,
    "line": 25,
    "name": "spend",
    "label": "fleet.spend",
    "assign": "{ spentUsd }",
-   "durationMs": 215,
+   "durationMs": 201,
    "result": {
     "capUsd": 2,
-    "spentUsd": 0.132630059,
-    "inFlightUsd": 0.493826972,
+    "spentUsd": 0.109334566,
+    "inFlightUsd": 0.406103142,
     "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.373542969
+    "remainingUsd": 1.4845622920000001
    }
   },
   {
-   "atMs": 60470,
+   "atMs": 61738,
    "kind": "call",
    "id": 13,
    "line": 25,
    "name": "spend",
    "label": "fleet.spend",
    "assign": "{ spentUsd }",
-   "durationMs": 217,
+   "durationMs": 194,
    "result": {
     "capUsd": 2,
-    "spentUsd": 0.139570886,
-    "inFlightUsd": 0.500326299,
+    "spentUsd": 0.137115665,
+    "inFlightUsd": 0.41149108,
     "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.3601028149999999
+    "remainingUsd": 1.451393255
    }
   },
   {
-   "atMs": 65470,
+   "atMs": 66739,
    "kind": "call",
    "id": 14,
    "line": 25,
    "name": "spend",
    "label": "fleet.spend",
    "assign": "{ spentUsd }",
-   "durationMs": 279,
+   "durationMs": 205,
    "result": {
     "capUsd": 2,
-    "spentUsd": 0.16600506,
-    "inFlightUsd": 0.505081396,
+    "spentUsd": 0.159121164,
+    "inFlightUsd": 0.233627759,
     "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.328913544
+    "remainingUsd": 1.607251077
    }
   },
   {
-   "atMs": 70471,
+   "atMs": 71741,
    "kind": "call",
    "id": 15,
    "line": 25,
    "name": "spend",
    "label": "fleet.spend",
    "assign": "{ spentUsd }",
-   "durationMs": 218,
+   "durationMs": 230,
    "result": {
     "capUsd": 2,
-    "spentUsd": 0.181741523,
-    "inFlightUsd": 0.404908367,
+    "spentUsd": 0.163667123,
+    "inFlightUsd": 0.233043341,
     "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.41335011
+    "remainingUsd": 1.6032895360000001
    }
   },
   {
-   "atMs": 75472,
+   "atMs": 76743,
    "kind": "call",
    "id": 16,
    "line": 25,
    "name": "spend",
    "label": "fleet.spend",
    "assign": "{ spentUsd }",
-   "durationMs": 606,
+   "durationMs": 232,
    "result": {
     "capUsd": 2,
-    "spentUsd": 0.198809451,
-    "inFlightUsd": 0.305463606,
+    "spentUsd": 0.167435841,
+    "inFlightUsd": 0.232965482,
     "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.495726943
+    "remainingUsd": 1.599598677
    }
   },
   {
-   "atMs": 80472,
+   "atMs": 81744,
    "kind": "call",
    "id": 17,
    "line": 25,
    "name": "spend",
    "label": "fleet.spend",
    "assign": "{ spentUsd }",
-   "durationMs": 290,
+   "durationMs": 223,
    "result": {
     "capUsd": 2,
-    "spentUsd": 0.212864538,
-    "inFlightUsd": 0.313139838,
+    "spentUsd": 0.170063354,
+    "inFlightUsd": 0.15556004,
     "reservedForChildrenUsd": 0,
-    "remainingUsd": 1.473995624
+    "remainingUsd": 1.674376606
    }
   },
   {
-   "atMs": 80762,
+   "atMs": 86744,
    "kind": "call",
    "id": 18,
-   "line": 28,
-   "name": "cancel",
-   "label": "fleet.cancel",
-   "assign": "{ interrupted }",
-   "durationMs": 1789,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 229,
    "result": {
-    "interrupted": 6,
-    "children": 0,
-    "failures": []
+    "capUsd": 2,
+    "spentUsd": 0.172798149,
+    "inFlightUsd": 0.313926802,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.5132750489999998
    }
   },
   {
-   "atMs": 81005,
+   "atMs": 91045,
    "kind": "stream",
    "type": "agent.finished",
    "data": {
@@ -509,48 +663,172 @@
      "agentId": "agent-1",
      "harness": "claude-code",
      "model": "deepseek/deepseek-v4.1-flash",
-     "status": "cancelled",
+     "status": "completed",
      "result": {
-      "success": false,
-      "status": "failed",
-      "response": "The real 200k input and chunked streaming match exactly, but pathological inputs diverge from the original regex. I'll add a fallback to the original regex semantics for irregular tokens so behavior stays identical while the hot path stays allocation-light.",
-      "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_5ed32ee8-ca78-41cf-8b76-21e8d495bc79",
-      "durationMs": 74975,
-      "costUsd": 0.04008664
+      "success": true,
+      "status": "success",
+      "response": "The 3 failing tests are exactly the intentional ones documented in the README (`cli-flag`, `null-guard`, `timezone`) — pre-existing and unrelated to the parser. No regressions.\n\n## Result\n\n**`bench/parse.js` is ~3.7× faster.**\n\n| Measurement | Original | Streaming | Speedup |\n|---|---|---|---|\n| Warm `parse()` (median of 15, after warmup) | 533 ms | 143 ms | **3.7×** |\n| End-to-end `npm run bench` | ~880 ms | ~155 ms | ~5.7× |\n\nSame output in every case: `200000 lines, 28572 errors`.\n\n### What changed\nRewrote `parse()` from a split → regex-per-line → clone pipeline into a single-pass character scanner:\n\n- **One linear walk** with a cursor over the buffer instead of `text.split(\"\\n\")` + `String.match(regex)` per line.\n- **No regex, no `field.split(\"=\")` / `rest.join(\"=\")`** per field — keys and values are sliced directly from known offsets.\n- **Dropped the `JSON.parse(JSON.stringify(record))` clone** on every record — it was pure waste (each record is a fresh object already), and was a large chunk of the original cost.\n- Numeric detection uses a hand-rolled `isDigits()` scan instead of allocating a regex + `Number()` on non-numeric values.\n\n### Correctness\nVerified against the original implementation on 15 edge cases (empty lines, `=` inside quotes, unterminated quotes, CRLF, tabs, empty unquoted values, leading zeros, bare tokens) — **15/15 identical**, and the full 200k-line output is byte-identical (`JSON.stringify` equality). The malformed-input behavior (unterminated quote falling back to raw-token parsing) was preserved to match the original exactly.\n\nNote: the README's three intentionally-failing tests remain failing — that's by design, not a side effect of this change.",
+      "toolInvocations": [
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "total 16\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 .\ndrwxr-xr-x 14 agent agent 202 Dec 14 06:26 ..\ndrwxr-xr-x  4 root  root   38 Dec 14 06:26 .claude-code\ndrwxr-xr-x  7 agent agent 162 Dec 14 06:26 .git\ndrwxr-xr-x  3 agent agent  23 Dec 14 06:26 .github\n-rw-r--r--  1 agent agent  13 Dec 14 06:26 .gitignore\n-rw-r--r--  1 agent agent 192 Dec 14 06:26 README.md\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 bench\ndrwxr-xr-x  2 agent agent  84 Dec 14 06:26 ci\n-rw-r--r--  1 agent agent 809 Dec 14 06:26 package-lock.json\n-rw-r--r--  1 agent agent 281 Dec 14 06:26 package.json\ndrwxr-xr-x  7 agent agent  67 Dec 14 06:26 packages\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 src\ndrwxr-xr-x  2 agent agent 114 Dec 14 06:26 test\n---BENCH---\ntotal 4\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 .\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 ..\n-rw-r--r--  1 agent agent 984 Dec 14 06:26 parse.js\n---PKG---\n{\n  \"name\": \"sandbox-demo\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"start\": \"node src/index.js\",\n    \"dev\": \"node src/index.js\",\n    \"test\": \"node --test\",\n    \"bench\": \"node bench/parse.js\"\n  },\n  \"dependencies\": {\n    \"kleur\": \"3.0.3\",\n    \"ms\": \"2.0.0\"\n  }\n}"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "./bench/parse.js\n./src/index.js\n./test/cli.test.js\n./test/dates.test.js\n./test/format.test.js\n./test/primes.test.js\n./test/validate.test.js\n./packages/api/src/server.js\n./packages/api/src/validate.js\n./packages/cli/src/flags.js\n./packages/cli/src/main.js\n./packages/shared/src/config.js\n./packages/shared/src/dates.js\n./packages/shared/src/format.js\n./packages/web/src/client.js\n./packages/worker/src/queue.js\n---\ncbdb899 Fail closed in CI: the check exits non-zero unless passed; the workflow reads the exit code, not the printed text\n---STATUS---\n?? .claude-code/"
+       },
+       {
+        "toolName": "Read",
+        "input": "…",
+        "result": "1\t// Parses 200,000 log lines like: ts=1700000000 level=info msg=\"...\" ms=12\n2\tconst lines = [];\n3\tfor (let i = 0; i < 200_000; i++) {\n4\t  lines.push(`ts=${1_700_000_000 + i} level=${i % 7 ? \"info\" : \"error\"} msg=\"request ${i} done\" ms=${i % 250}`);\n5\t}\n6\tconst input = lines.join(\"\\n\");\n7\t\n8\texport function parse(text) {\n9\t  const records = [];\n10\t  for (const line of text.split(\"\\n\")) {\n11\t    const record = {};\n12\t    for (const field of line.match(/\\w+=(\"[^\"]*\"|\\S+)/g) ?? []) {\n13\t      const [key, ...rest] = field.split(\"=\");\n14\t      let value = rest.join(\"=\");\n15\t      if (value.startsWith('\"')) value = value.slice(1, -1);\n16\t      record[key] = /^\\d+$/.test(value) ? Number(value) : value;\n17\t    }\n18\t    records.push(JSON.parse(JSON.stringify(record)));\n19\t  }\n20\t  return records;\n21\t}\n22\t\n23\tconst start = performance.now();\n24\tconst records = parse(input);\n25\tconst errors = records.filter((r) => r.level === \"error\").length;\n26\tconsole.log(`${records.length} lines, ${errors} errors, ${(performance.now() - start).toFixed(0)} ms`);\n27\t"
+       },
+       {
+        "toolName": "Read",
+        "input": "…",
+        "result": "1\t# sandbox-demo\n2\t\n3\tThe repository the [tangle.tools](https://tangle.tools) examples clone.\n4\tThree tests fail on purpose: `cli-flag`, `null-guard` and `timezone`.\n5\t\n6\t```sh\n7\tnpm test\n8\tnpm run bench\n9\t```\n10\t"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "v22.24.0\n---\ncli.test.js\ndates.test.js\nformat.test.js\nprimes.test.js\nvalidate.test.js\n---RUN BENCH x3---\n200000 lines, 28572 errors, 897 ms\n200000 lines, 28572 errors, 922 ms\n200000 lines, 28572 errors, 831 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "test/cli.test.js:3:import { parseFlags } from \"../packages/cli/src/flags.js\";\ntest/cli.test.js:6:  assert.equal(parseFlags([\"--port\", \"8080\"]).port, 8080);\ntest/cli.test.js:10:  assert.equal(parseFlags([\"--verbose\"]).verbose, true);\nsrc/index.js:4:import { parseFlags } from \"../packages/cli/src/flags.js\";\nsrc/index.js:6:const flags = parseFlags(process.argv.slice(2));\npackages/api/src/server.js:10:  return JSON.parse(raw);\npackages/cli/src/flags.js:2:export function parseFlags(argv) {\npackages/shared/src/config.js:4:  return JSON.parse(await readFile(path, \"utf8\"));"
+       },
+       {
+        "toolName": "Write",
+        "input": "…",
+        "result": "The file /home/agent/sandbox-demo/bench/parse.js has been updated successfully. (file state is current in your context — no need to Read it back)"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 216 ms\nMISMATCH on \"msg=\\\"unterminated x=1\"\n  old: [{\"msg\":\"unterminate\",\"x\":1}]\n  new: [{\"msg\":\"unterminated x=1\"}]\n\n14 passed, 1 failed\nFull 200k input identical: true"
+       },
+       {
+        "toolName": "Edit",
+        "input": "…",
+        "result": "The file /home/agent/sandbox-demo/bench/parse.js has been updated successfully. (file state is current in your context — no need to Read it back)"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 228 ms\n\n15 passed, 0 failed\nFull 200k input identical: true"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 225 ms\nnew: median 142.6 ms, min 131.3 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "old: median 532.7 ms, min 511.8 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 153 ms\n200000 lines, 28572 errors, 151 ms\n200000 lines, 28572 errors, 161 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "# Subtest: a missing field fails\nok 9 - a missing field fails\n  ---\n  duration_ms: 0.180428\n  type: 'test'\n  ...\n1..9\n# tests 9\n# suites 0\n# pass 6\n# fail 3\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1871.081741"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "not ok 1 - [cli-flag] --port takes a number\nnot ok 3 - [timezone] day keys are UTC days\nnot ok 4 - [null-guard] a user without a name is anonymous"
+       }
+      ],
+      "traceId": "ptid_f9678cce-871b-4822-ab60-10a082f5db15",
+      "durationMs": 83740,
+      "usage": {
+       "inputTokens": 164310,
+       "outputTokens": 11619,
+       "cacheReadTokens": 145756,
+       "cacheWriteTokens": 0
+      },
+      "costUsd": 0.032256947
      },
-     "error": "Agent stream ended without a terminal event",
-     "durationMs": 75525
+     "durationMs": 84300
     }
    }
   },
   {
-   "atMs": 81068,
-   "kind": "stream",
-   "type": "agent.finished",
-   "data": {
-    "type": "agent.finished",
-    "result": {
-     "agentId": "agent-2",
-     "harness": "claude-code",
-     "model": "deepseek/deepseek-v4.1-flash",
-     "status": "cancelled",
-     "result": {
-      "success": false,
-      "status": "failed",
-      "response": "Equivalence holds on all edge cases and the real input. Let me run a controlled head-to-head (same process, interleaved, median of several runs).",
-      "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_57bec67d-b497-4b6b-951e-042aba79ede1",
-      "durationMs": 74862,
-      "costUsd": 0.033825522
-     },
-     "error": "Agent stream ended without a terminal event",
-     "durationMs": 75584
-    }
+   "atMs": 91744,
+   "kind": "call",
+   "id": 19,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 225,
+   "result": {
+    "capUsd": 2,
+    "spentUsd": 0.176259532,
+    "inFlightUsd": 0.15556004,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.6681804279999999
    }
   },
   {
-   "atMs": 81080,
+   "atMs": 96746,
+   "kind": "call",
+   "id": 20,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 207,
+   "result": {
+    "capUsd": 2,
+    "spentUsd": 0.176259532,
+    "inFlightUsd": 0.15556004,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.6681804279999999
+   }
+  },
+  {
+   "atMs": 101748,
+   "kind": "call",
+   "id": 21,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 216,
+   "result": {
+    "capUsd": 2,
+    "spentUsd": 0.176259532,
+    "inFlightUsd": 0.15556004,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.6681804279999999
+   }
+  },
+  {
+   "atMs": 106748,
+   "kind": "call",
+   "id": 22,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 213,
+   "result": {
+    "capUsd": 2,
+    "spentUsd": 0.195910327,
+    "inFlightUsd": 0.233488657,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.570601016
+   }
+  },
+  {
+   "atMs": 108189,
    "kind": "stream",
    "type": "agent.finished",
    "data": {
@@ -559,48 +837,126 @@
      "agentId": "agent-5",
      "harness": "claude-code",
      "model": "deepseek/deepseek-v4.1-flash",
-     "status": "cancelled",
+     "status": "completed",
      "result": {
-      "success": false,
-      "status": "failed",
-      "response": "The verify harness caught three real semantic divergences (regex fallback behavior on malformed input). Let me fix the value tokenizer to match the reference exactly.",
-      "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_0a59a3ff-8abb-4843-acbf-05e5085ec8ae",
-      "durationMs": 74859,
-      "costUsd": 0.03737496
+      "success": true,
+      "status": "success",
+      "response": "Done. I replaced the regex-based `parse` in `bench/parse.js` with a single-pass hand-written tokenizer.\n\n## What changed\n\nThe old `parse` per line did: `text.split(\"\\n\")`, `line.match(/\\w+=(\"[^\"]*\"|\\S+)/g)`, then per field a `split(\"=\")`, a `rest.join(\"=\")`, a `startsWith`, a `slice`, a `/^\\d+$/.test`, plus a `JSON.parse(JSON.stringify(record))` deep-copy round-trip.\n\nThe new tokenizer walks the whole buffer once with `charCodeAt`, slicing only the substrings it actually stores:\n\n- **One pass, no per-line regex** — keys scanned as `[A-Za-z0-9_]`, `=` checked, quoted values read to the closing `\"`, unquoted values run to whitespace.\n- **Numeric detection inlined** — a direct digit loop replaces `/^\\d+$/` + `Number()`.\n- **Dropped the `JSON.parse(JSON.stringify(record))`** — it was a deep copy that is a no-op for these flat string/number records, so it was pure overhead.\n- Preserved the original grammar exactly, including the quirks: a bare word with no `=` isn't a field, `=` with no following value char isn't a field, and unterminated quotes fall back to the `\\S+` branch with the leading/trailing-quote strip.\n\n## Correctness\n\nDifferential-tested the new `parse` against the original on 20 hand-picked edge cases (empty input, blank lines, `a=` empty value, `weird=a=b=c`, unterminated quote, tabs, `msg=\"multi\\nline\"`, emoji, etc.) plus the full 200k-line corpus — **byte-identical JSON output** in every case. The bench output is unchanged: `200000 lines, 28572 errors`.\n\n## Speedup\n\nMeasured with alternating cold processes (what `npm run bench` reports), 9 samples each, median:\n\n| version | median time |\n|---|---|\n| original | ~750 ms |\n| tokenizer | ~192 ms |\n\n**≈ 3.9× faster (~74% less time).** A warmed in-process A/B (7 reps each) gives ~2.7×, and the raw `node bench/parse.js` runs land around 200–350 ms vs the original's 800–1200 ms. The variance is JIT/GC noise; the median cold comparison is the representative figure.\n\nThe change is confined to `bench/parse.js` (exported `parse` signature unchanged); the harness and printed output are untouched.",
+      "toolInvocations": [
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "total 16\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 .\ndrwxr-xr-x 14 agent agent 202 Dec 14 06:26 ..\ndrwxr-xr-x  4 root  root   38 Dec 14 06:26 .claude-code\ndrwxr-xr-x  7 agent agent 162 Dec 14 06:26 .git\ndrwxr-xr-x  3 agent agent  23 Dec 14 06:26 .github\n-rw-r--r--  1 agent agent  13 Dec 14 06:26 .gitignore\n-rw-r--r--  1 agent agent 192 Dec 14 06:26 README.md\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 bench\ndrwxr-xr-x  2 agent agent  84 Dec 14 06:26 ci\n-rw-r--r--  1 agent agent 809 Dec 14 06:26 package-lock.json\n-rw-r--r--  1 agent agent 281 Dec 14 06:26 package.json\ndrwxr-xr-x  7 agent agent  67 Dec 14 06:26 packages\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 src\ndrwxr-xr-x  2 agent agent 114 Dec 14 06:26 test\n---\n{\n  \"name\": \"sandbox-demo\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"start\": \"node src/index.js\",\n    \"dev\": \"node src/index.js\",\n    \"test\": \"node --test\",\n    \"bench\": \"node bench/parse.js\"\n  },\n  \"dependencies\": {\n    \"kleur\": \"3.0.3\",\n    \"ms\": \"2.0.0\"\n  }\n}\n---\ntotal 4\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 .\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 ..\n-rw-r--r--  1 agent agent 984 Dec 14 06:26 parse.js"
+       },
+       {
+        "toolName": "Read",
+        "input": "…",
+        "result": "1\t// Parses 200,000 log lines like: ts=1700000000 level=info msg=\"...\" ms=12\n2\tconst lines = [];\n3\tfor (let i = 0; i < 200_000; i++) {\n4\t  lines.push(`ts=${1_700_000_000 + i} level=${i % 7 ? \"info\" : \"error\"} msg=\"request ${i} done\" ms=${i % 250}`);\n5\t}\n6\tconst input = lines.join(\"\\n\");\n7\t\n8\texport function parse(text) {\n9\t  const records = [];\n10\t  for (const line of text.split(\"\\n\")) {\n11\t    const record = {};\n12\t    for (const field of line.match(/\\w+=(\"[^\"]*\"|\\S+)/g) ?? []) {\n13\t      const [key, ...rest] = field.split(\"=\");\n14\t      let value = rest.join(\"=\");\n15\t      if (value.startsWith('\"')) value = value.slice(1, -1);\n16\t      record[key] = /^\\d+$/.test(value) ? Number(value) : value;\n17\t    }\n18\t    records.push(JSON.parse(JSON.stringify(record)));\n19\t  }\n20\t  return records;\n21\t}\n22\t\n23\tconst start = performance.now();\n24\tconst records = parse(input);\n25\tconst errors = records.filter((r) => r.level === \"error\").length;\n26\tconsole.log(`${records.length} lines, ${errors} errors, ${(performance.now() - start).toFixed(0)} ms`);\n27\t"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "packages/:\ntotal 0\ndrwxr-xr-x  7 agent agent  67 Dec 14 06:26 .\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 ..\ndrwxr-xr-x  3 agent agent  17 Dec 14 06:26 api\ndrwxr-xr-x  3 agent agent  17 Dec 14 06:26 cli\ndrwxr-xr-x  3 agent agent  17 Dec 14 06:26 shared\ndrwxr-xr-x  3 agent agent  17 Dec 14 06:26 web\ndrwxr-xr-x  3 agent agent  17 Dec 14 06:26 worker\n\nsrc/:\ntotal 4\ndrwxr-xr-x  2 agent agent  22 Dec 14 06:26 .\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 ..\n-rw-r--r--  1 agent agent 391 Dec 14 06:26 index.js\n\ntest/:\ntotal 20\ndrwxr-xr-x  2 agent agent 114 Dec 14 06:26 .\ndrwxr-xr-x 10 agent agent 195 Dec 14 06:26 ..\n-rw-r--r--  1 agent agent 345 Dec 14 06:26 cli.test.js\n-rw-r--r--  1 agent agent 297 Dec 14 06:26 dates.test.js\n-rw-r--r--  1 agent agent 511 Dec 14 06:26 format.test.js\n-rw-r--r--  1 agent agent 375 Dec 14 06:26 primes.test.js\n-rw-r--r--  1 agent agent 394 Dec 14 06:26 validate.test.js\n---GREP---\ntest/cli.test.js:3:import { parseFlags } from \"../packages/cli/src/flags.js\";\ntest/cli.test.js:6:  assert.equal(parseFlags([\"--port\", \"8080\"]).port, 8080);\ntest/cli.test.js:10:  assert.equal(parseFlags([\"--verbose\"]).verbose, true);\nsrc/index.js:4:import { parseFlags } from \"../packages/cli/src/flags.js\";\nsrc/index.js:6:const flags = parseFlags(process.argv.slice(2));\npackages/api/src/server.js:10:  return JSON.parse(raw);\npackages/cli/src/flags.js:2:export function parseFlags(argv) {\npackages/shared/src/config.js:4:  return JSON.parse(await readFile(path, \"utf8\"));\n---README---\n# sandbox-demo\n\nThe repository the [tangle.tools](https://tangle.tools) examples clone.\nThree tests fail on purpose: `cli-flag`, `null-guard` and `timezone`.\n\n```sh\nnpm test\nnpm run bench\n```"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "v22.24.0\n--- baseline runs ---\n200000 lines, 28572 errors, 1595 ms\n200000 lines, 28572 errors, 1443 ms\n200000 lines, 28572 errors, 1400 ms"
+       },
+       {
+        "toolName": "Edit",
+        "input": "…",
+        "result": "The file /home/agent/sandbox-demo/bench/parse.js has been updated successfully. (file state is current in your context — no need to Read it back)"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 189 ms\nMISMATCH for \"\\n=1 a=\"\n  ref : [{},{}]\n  fast: [{},{\"a\":\"\"}]\nDIFFERENCES FOUND ✗"
+       },
+       {
+        "toolName": "Edit",
+        "input": "…",
+        "result": "The file /home/agent/sandbox-demo/bench/parse.js has been updated successfully. (file state is current in your context — no need to Read it back)"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 238 ms\nALL EQUIVALENT ✓"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "=== optimized (5 runs) ===\n200000 lines, 28572 errors, 272 ms\n200000 lines, 28572 errors, 353 ms\n200000 lines, 28572 errors, 238 ms\n200000 lines, 28572 errors, 227 ms\n200000 lines, 28572 errors, 234 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "200000 lines, 28572 errors, 201 ms\nreference: 740 ms\ntokenizer: 269 ms\nspeedup:   2.7x  (64% faster)"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "=== alternating cold runs: REF then TOK ===\nref: 200000 lines, 28572 errors, 829 ms\ntok: 200000 lines, 28572 errors, 229 ms\nref: 200000 lines, 28572 errors, 816 ms\ntok: 200000 lines, 28572 errors, 218 ms\nref: 200000 lines, 28572 errors, 995 ms\ntok: 200000 lines, 28572 errors, 217 ms\nref: 200000 lines, 28572 errors, 1241 ms\ntok: 200000 lines, 28572 errors, 322 ms\nref: 200000 lines, 28572 errors, 1183 ms\ntok: 200000 lines, 28572 errors, 329 ms\nref: 200000 lines, 28572 errors, 1145 ms\ntok: 200000 lines, 28572 errors, 203 ms"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": "ref cold samples: 965 703 750 764 688 689 719 762 904\ntok cold samples: 286 198 182 170 173 178 259 192 237\nmedian ref=750ms  tok=192ms  speedup=3.9x"
+       },
+       {
+        "toolName": "Bash",
+        "input": "…",
+        "result": " bench/parse.js | 119 +++++++++++++++++++++++++++++++++++++++++++++++++++++----\n 1 file changed, 111 insertions(+), 8 deletions(-)\n---"
+       }
+      ],
+      "traceId": "ptid_e7f062ef-fc4f-4532-b31a-0ee9d161e4c7",
+      "durationMs": 100773,
+      "usage": {
+       "inputTokens": 201700,
+       "outputTokens": 11737,
+       "cacheReadTokens": 182006,
+       "cacheWriteTokens": 0
+      },
+      "costUsd": 0.033366438
      },
-     "error": "Agent stream ended without a terminal event",
-     "durationMs": 75583
+     "durationMs": 101434
     }
    }
   },
   {
-   "atMs": 81096,
-   "kind": "stream",
-   "type": "agent.finished",
-   "data": {
-    "type": "agent.finished",
-    "result": {
-     "agentId": "agent-3",
-     "harness": "claude-code",
-     "model": "deepseek/deepseek-v4.1-flash",
-     "status": "cancelled",
-     "result": {
-      "success": false,
-      "status": "failed",
-      "response": "Only 2 cores here — that caps the achievable speedup. Let me measure the pipeline phases precisely to find where the overhead is.",
-      "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_dbbd8a97-0e03-488c-873f-4377b4106942",
-      "durationMs": 74899,
-      "costUsd": 0.027684858
-     },
-     "error": "Agent stream ended without a terminal event",
-     "durationMs": 75610
-    }
+   "atMs": 111750,
+   "kind": "call",
+   "id": 23,
+   "line": 25,
+   "name": "spend",
+   "label": "fleet.spend",
+   "assign": "{ spentUsd }",
+   "durationMs": 179,
+   "result": {
+    "capUsd": 2,
+    "spentUsd": 0.201742251,
+    "inFlightUsd": 0.239820397,
+    "reservedForChildrenUsd": 0,
+    "remainingUsd": 1.558437352
    }
   },
   {
-   "atMs": 81106,
+   "atMs": 111929,
+   "kind": "call",
+   "id": 24,
+   "line": 28,
+   "name": "cancel",
+   "label": "fleet.cancel",
+   "assign": "{ interrupted }",
+   "durationMs": 1958,
+   "result": {
+    "interrupted": 4,
+    "children": 0,
+    "failures": []
+   }
+  },
+  {
+   "atMs": 112129,
    "kind": "stream",
    "type": "agent.finished",
    "data": {
@@ -613,19 +969,19 @@
      "result": {
       "success": false,
       "status": "failed",
-      "response": "All 4019 inputs match exactly. Now a full-workload equivalence check and a fair interleaved A/B benchmark.",
+      "response": "Now let me verify equivalence with a differential test against the original implementation, including adversarial edge cases.",
       "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_fee77b9f-4b76-4bcd-9ada-95c656fbde70",
-      "durationMs": 74941,
-      "costUsd": 0.036438507
+      "traceId": "ptid_82720055-0677-4215-8f45-2de27813e41b",
+      "durationMs": 104867,
+      "costUsd": 0.044220226
      },
      "error": "Agent stream ended without a terminal event",
-     "durationMs": 75631
+     "durationMs": 105390
     }
    }
   },
   {
-   "atMs": 81106,
+   "atMs": 112158,
    "kind": "stream",
    "type": "agent.finished",
    "data": {
@@ -638,19 +994,69 @@
      "result": {
       "success": false,
       "status": "failed",
-      "response": "`rust-lld` exists — clang can link wasm. Let me analyze the CPU profile to find hot spots and test variants.",
+      "response": "I can compile freestanding C to wasm32 (clang 21 + wasm-ld) and run it in Node. Now let me design the WASM parser. First, let me verify the build pipeline end-to-end with a small prototype.",
       "error": "Agent stream ended without a terminal event",
-      "traceId": "ptid_a97a9f74-4a49-4828-9892-07efdaf4bf0b",
-      "durationMs": 74920,
-      "costUsd": 0.033413115
+      "traceId": "ptid_8205c855-b42a-42e4-9b49-5ed27c1489f1",
+      "durationMs": 104798,
+      "costUsd": 0.028026508
      },
      "error": "Agent stream ended without a terminal event",
-     "durationMs": 75611
+     "durationMs": 105407
     }
    }
   },
   {
-   "atMs": 81524,
+   "atMs": 112161,
+   "kind": "stream",
+   "type": "agent.finished",
+   "data": {
+    "type": "agent.finished",
+    "result": {
+     "agentId": "agent-3",
+     "harness": "claude-code",
+     "model": "deepseek/deepseek-v4.1-flash",
+     "status": "cancelled",
+     "result": {
+      "success": false,
+      "status": "failed",
+      "response": "Load average is ~7.5–10 on a 2-CPU box, so the machine is noisy — I'll report the stable min-based figure. Let me confirm I didn't break anything by running the test suite, and verify the refactored parser matches the original byte-for-byte.",
+      "error": "Agent stream ended without a terminal event",
+      "traceId": "ptid_01f46734-9268-4de1-8167-a7de8e096979",
+      "durationMs": 104854,
+      "costUsd": 0.027068879
+     },
+     "error": "Agent stream ended without a terminal event",
+     "durationMs": 105411
+    }
+   }
+  },
+  {
+   "atMs": 112169,
+   "kind": "stream",
+   "type": "agent.finished",
+   "data": {
+    "type": "agent.finished",
+    "result": {
+     "agentId": "agent-2",
+     "harness": "claude-code",
+     "model": "deepseek/deepseek-v4.1-flash",
+     "status": "cancelled",
+     "result": {
+      "success": false,
+      "status": "failed",
+      "response": "Equivalence is confirmed (real input + 41 edge cases + 20,000 fuzz cases all byte-identical). Now let me measure the speedup rigorously with warmup and repeated interleaved runs in a single process.",
+      "error": "Agent stream ended without a terminal event",
+      "traceId": "ptid_79f060bc-1e14-44b2-a8b9-11774b4009ee",
+      "durationMs": 104855,
+      "costUsd": 0.031207827
+     },
+     "error": "Agent stream ended without a terminal event",
+     "durationMs": 105422
+    }
+   }
+  },
+  {
+   "atMs": 112614,
    "kind": "stream",
    "type": "fleet.finished",
    "data": {
@@ -664,33 +1070,54 @@
       "result": {
        "success": false,
        "status": "failed",
-       "response": "All 4019 inputs match exactly. Now a full-workload equivalence check and a fair interleaved A/B benchmark.",
+       "response": "Now let me verify equivalence with a differential test against the original implementation, including adversarial edge cases.",
        "error": "Agent stream ended without a terminal event",
-       "traceId": "ptid_fee77b9f-4b76-4bcd-9ada-95c656fbde70",
-       "durationMs": 74941,
-       "costUsd": 0.036438507
+       "traceId": "ptid_82720055-0677-4215-8f45-2de27813e41b",
+       "durationMs": 104867,
+       "costUsd": 0.044220226
       },
       "error": "Agent stream ended without a terminal event",
-      "durationMs": 75631,
-      "costUsd": 0.037119454
+      "durationMs": 105390,
+      "costUsd": 0.04514919
      },
      {
       "agentId": "agent-1",
       "harness": "claude-code",
       "model": "deepseek/deepseek-v4.1-flash",
-      "status": "cancelled",
+      "status": "completed",
       "result": {
-       "success": false,
-       "status": "failed",
-       "response": "The real 200k input and chunked streaming match exactly, but pathological inputs diverge from the original regex. I'll add a fallback to the original regex semantics for irregular tokens so behavior stays identical while the hot path stays allocation-light.",
-       "error": "Agent stream ended without a terminal event",
-       "traceId": "ptid_5ed32ee8-ca78-41cf-8b76-21e8d495bc79",
-       "durationMs": 74975,
-       "costUsd": 0.04008664
+       "success": true,
+       "status": "success",
+       "response": "The 3 failing tests are exactly the intentional ones documented in the README (`cli-flag`, `null-guard`, `timezone`) — pre-existing and unrelated to the parser. No regressions.\n\n## Result\n\n**`bench/parse.js` is ~3.7× faster.**\n\n| Measurement | Original | Streaming | Speedup |\n|---|---|---|---|\n| Warm `parse()` (median of 15, after warmup) | 533 ms | 143 ms | **3.7×** |\n| End-to-end `npm run bench` | ~880 ms | ~155 ms | ~5.7× |\n\nSame output in every case: `200000 lines, 28572 errors`.\n\n### What changed\nRewrote `parse()` from a split → regex-per-line → clone pipeline into a single-pass character scanner:\n\n- **One linear walk** with a cursor over the buffer instead of `text.split(\"\\n\")` + `String.match(regex)` per line.\n- **No regex, no `field.split(\"=\")` / `rest.join(\"=\")`** per field — keys and values are sliced directly from known offsets.\n- **Dropped the `JSON.parse(JSON.stringify(record))` clone** on every record — it was pure waste (each record is a fresh object already), and was a large chunk of the original cost.\n- Numeric detection uses a hand-rolled `isDigits()` scan instead of allocating a regex + `Number()` on non-numeric values.\n\n### Correctness\nVerified against the original implementation on 15 edge cases (empty lines, `=` inside quotes, unterminated quotes, CRLF, tabs, empty unquoted values, leading zeros, bare tokens) — **15/15 identical**, and the full 200k-line output is byte-identical (`JSON.stringify` equality). The malformed-input behavior (unterminated quote falling back to raw-token parsing) was preserved to match the original exactly.\n\nNote: the README's three intentionally-failing tests remain failing — that's by design, not a side effect of this change.",
+       "toolInvocations": [
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…"
+       ],
+       "traceId": "ptid_f9678cce-871b-4822-ab60-10a082f5db15",
+       "durationMs": 83740,
+       "usage": {
+        "inputTokens": 164310,
+        "outputTokens": 11619,
+        "cacheReadTokens": 145756,
+        "cacheWriteTokens": 0
+       },
+       "costUsd": 0.032256947
       },
-      "error": "Agent stream ended without a terminal event",
-      "durationMs": 75525,
-      "costUsd": 0.040766365
+      "durationMs": 84300,
+      "costUsd": 0.033191617
      },
      {
       "agentId": "agent-2",
@@ -700,15 +1127,15 @@
       "result": {
        "success": false,
        "status": "failed",
-       "response": "Equivalence holds on all edge cases and the real input. Let me run a controlled head-to-head (same process, interleaved, median of several runs).",
+       "response": "Equivalence is confirmed (real input + 41 edge cases + 20,000 fuzz cases all byte-identical). Now let me measure the speedup rigorously with warmup and repeated interleaved runs in a single process.",
        "error": "Agent stream ended without a terminal event",
-       "traceId": "ptid_57bec67d-b497-4b6b-951e-042aba79ede1",
-       "durationMs": 74862,
-       "costUsd": 0.033825522
+       "traceId": "ptid_79f060bc-1e14-44b2-a8b9-11774b4009ee",
+       "durationMs": 104855,
+       "costUsd": 0.031207827
       },
       "error": "Agent stream ended without a terminal event",
-      "durationMs": 75584,
-      "costUsd": 0.034504221999999994
+      "durationMs": 105422,
+      "costUsd": 0.032148872
      },
      {
       "agentId": "agent-3",
@@ -718,15 +1145,15 @@
       "result": {
        "success": false,
        "status": "failed",
-       "response": "Only 2 cores here — that caps the achievable speedup. Let me measure the pipeline phases precisely to find where the overhead is.",
+       "response": "Load average is ~7.5–10 on a 2-CPU box, so the machine is noisy — I'll report the stable min-based figure. Let me confirm I didn't break anything by running the test suite, and verify the refactored parser matches the original byte-for-byte.",
        "error": "Agent stream ended without a terminal event",
-       "traceId": "ptid_dbbd8a97-0e03-488c-873f-4377b4106942",
-       "durationMs": 74899,
-       "costUsd": 0.027684858
+       "traceId": "ptid_01f46734-9268-4de1-8167-a7de8e096979",
+       "durationMs": 104854,
+       "costUsd": 0.027068879
       },
       "error": "Agent stream ended without a terminal event",
-      "durationMs": 75610,
-      "costUsd": 0.028346381
+      "durationMs": 105411,
+      "costUsd": 0.02800029
      },
      {
       "agentId": "agent-4",
@@ -736,63 +1163,82 @@
       "result": {
        "success": false,
        "status": "failed",
-       "response": "`rust-lld` exists — clang can link wasm. Let me analyze the CPU profile to find hot spots and test variants.",
+       "response": "I can compile freestanding C to wasm32 (clang 21 + wasm-ld) and run it in Node. Now let me design the WASM parser. First, let me verify the build pipeline end-to-end with a small prototype.",
        "error": "Agent stream ended without a terminal event",
-       "traceId": "ptid_a97a9f74-4a49-4828-9892-07efdaf4bf0b",
-       "durationMs": 74920,
-       "costUsd": 0.033413115
+       "traceId": "ptid_8205c855-b42a-42e4-9b49-5ed27c1489f1",
+       "durationMs": 104798,
+       "costUsd": 0.028026508
       },
       "error": "Agent stream ended without a terminal event",
-      "durationMs": 75611,
-      "costUsd": 0.034091015
+      "durationMs": 105407,
+      "costUsd": 0.028960784
      },
      {
       "agentId": "agent-5",
       "harness": "claude-code",
       "model": "deepseek/deepseek-v4.1-flash",
-      "status": "cancelled",
+      "status": "completed",
       "result": {
-       "success": false,
-       "status": "failed",
-       "response": "The verify harness caught three real semantic divergences (regex fallback behavior on malformed input). Let me fix the value tokenizer to match the reference exactly.",
-       "error": "Agent stream ended without a terminal event",
-       "traceId": "ptid_0a59a3ff-8abb-4843-acbf-05e5085ec8ae",
-       "durationMs": 74859,
-       "costUsd": 0.03737496
+       "success": true,
+       "status": "success",
+       "response": "Done. I replaced the regex-based `parse` in `bench/parse.js` with a single-pass hand-written tokenizer.\n\n## What changed\n\nThe old `parse` per line did: `text.split(\"\\n\")`, `line.match(/\\w+=(\"[^\"]*\"|\\S+)/g)`, then per field a `split(\"=\")`, a `rest.join(\"=\")`, a `startsWith`, a `slice`, a `/^\\d+$/.test`, plus a `JSON.parse(JSON.stringify(record))` deep-copy round-trip.\n\nThe new tokenizer walks the whole buffer once with `charCodeAt`, slicing only the substrings it actually stores:\n\n- **One pass, no per-line regex** — keys scanned as `[A-Za-z0-9_]`, `=` checked, quoted values read to the closing `\"`, unquoted values run to whitespace.\n- **Numeric detection inlined** — a direct digit loop replaces `/^\\d+$/` + `Number()`.\n- **Dropped the `JSON.parse(JSON.stringify(record))`** — it was a deep copy that is a no-op for these flat string/number records, so it was pure overhead.\n- Preserved the original grammar exactly, including the quirks: a bare word with no `=` isn't a field, `=` with no following value char isn't a field, and unterminated quotes fall back to the `\\S+` branch with the leading/trailing-quote strip.\n\n## Correctness\n\nDifferential-tested the new `parse` against the original on 20 hand-picked edge cases (empty input, blank lines, `a=` empty value, `weird=a=b=c`, unterminated quote, tabs, `msg=\"multi\\nline\"`, emoji, etc.) plus the full 200k-line corpus — **byte-identical JSON output** in every case. The bench output is unchanged: `200000 lines, 28572 errors`.\n\n## Speedup\n\nMeasured with alternating cold processes (what `npm run bench` reports), 9 samples each, median:\n\n| version | median time |\n|---|---|\n| original | ~750 ms |\n| tokenizer | ~192 ms |\n\n**≈ 3.9× faster (~74% less time).** A warmed in-process A/B (7 reps each) gives ~2.7×, and the raw `node bench/parse.js` runs land around 200–350 ms vs the original's 800–1200 ms. The variance is JIT/GC noise; the median cold comparison is the representative figure.\n\nThe change is confined to `bench/parse.js` (exported `parse` signature unchanged); the harness and printed output are untouched.",
+       "toolInvocations": [
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…",
+        "…"
+       ],
+       "traceId": "ptid_e7f062ef-fc4f-4532-b31a-0ee9d161e4c7",
+       "durationMs": 100773,
+       "usage": {
+        "inputTokens": 201700,
+        "outputTokens": 11737,
+        "cacheReadTokens": 182006,
+        "cacheWriteTokens": 0
+       },
+       "costUsd": 0.033366438
       },
-      "error": "Agent stream ended without a terminal event",
-      "durationMs": 75583,
-      "costUsd": 0.038037101
+      "durationMs": 101434,
+      "costUsd": 0.034291498
      }
     ],
     "spend": {
      "capUsd": 2,
-     "spentUsd": 0.212864538,
-     "inFlightUsd": 0.416256316,
+     "spentUsd": 0.201742251,
+     "inFlightUsd": 0.239820397,
      "reservedForChildrenUsd": 0,
-     "remainingUsd": 1.370879146
+     "remainingUsd": 1.558437352
     },
-    "durationMs": 76052
+    "durationMs": 105878
    }
   },
   {
-   "atMs": 81993,
+   "atMs": 112614,
    "kind": "stdout",
-   "text": "agent-0 cancelled 0.037119454\nagent-1 cancelled 0.040766365\nagent-2 cancelled 0.034504221999999994\nagent-3 cancelled 0.028346381\nagent-4 cancelled 0.034091015\nagent-5 cancelled 0.038037101\n"
+   "text": "agent-0 cancelled 0.04514919\nagent-1 completed 0.033191617\nagent-2 cancelled 0.032148872\nagent-3 cancelled 0.02800029\nagent-4 cancelled 0.028960784\nagent-5 completed 0.034291498\n"
   },
   {
-   "atMs": 81993,
+   "atMs": 112614,
    "kind": "call",
-   "id": 19,
+   "id": 25,
    "line": 39,
    "name": "delete",
    "label": "fleet.delete",
-   "durationMs": 4892
+   "durationMs": 3507
   },
   {
-   "atMs": 82551,
+   "atMs": 113888,
    "kind": "stdout",
-   "text": "$0.21 spent, 6 agents stopped\n"
+   "text": "$0.20 spent, 4 agents stopped\n"
   }
  ]
 }
