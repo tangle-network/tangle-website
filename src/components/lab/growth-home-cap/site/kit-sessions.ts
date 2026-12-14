@@ -42,7 +42,8 @@ function project(p: Wall['panes'][number], costUsd: number | undefined): KitSess
       const tool = String(part.tool).toLowerCase();
       const input = part.state?.input ?? {};
       const label = tool === 'bash'
-        ? clip(unwrap(String(input.command ?? input.target ?? '')).split('\n')[0], 110)
+        // 40 characters fit a phone pane's row; a longer command ends in an ellipsis instead of being cut mid-character.
+        ? clip(unwrap(String(input.command ?? input.target ?? '')).split('\n')[0], 40)
         : short(String(input.file_path ?? input.filePath ?? input.path ?? input.pattern ?? tool));
       const call = { id, type: TYPES.has(tool) ? tool : 'unknown', label };
       const s = part.state?.status;
