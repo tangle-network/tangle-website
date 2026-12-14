@@ -1,52 +1,91 @@
-// Projects the site's recorded agent sessions (src/data/runs/sandboxes) into AgentTimeline items from
-// @tangle-network/ui/chat, each stamped with the second it appeared in the recording. The kit renders
-// them; nothing here draws a terminal. Every command, path, sentence and status is the record's.
-import fixATest from '../../../../data/runs/sandboxes/fix-a-test.json';
-import watchAnAgent from '../../../../data/runs/sandboxes/watch-an-agent.json';
-import askForAnApp from '../../../../data/runs/sandboxes/ask-for-an-app.json';
-import worker from '../../../../data/runs/sandboxes/worker.json';
-import fixAndCommit from '../../../../data/runs/sandboxes/fix-and-commit.json';
+// Projects growth-publish's wall recording (wall2/wall2.json: nine agents given one task at once on
+// tangle-network/sandbox-demo, Dec 14) into AgentTimeline items from @tangle-network/ui/chat, each
+// stamped with the second it arrived. The kit renders them; nothing here draws a terminal. Every
+// command, path, sentence, status, result and ledger row is the recording's.
+import wall2 from './wall2/wall2.json';
+import wall3 from './wall3/wall3.json';
+import pair1 from './pair1/pair1.json';
+
+type Wall = Omit<typeof wall2, 'capUsd' | 'limitAt'> & { capUsd?: number | null; limitAt?: number | null };
 
 export type Step = { t: number; item: any };
-export type KitSession = { key: string; agent: string; logo: string; machine: string; prompt: string; recordedAt: string; end: number; costUsd: number | null; steps: Step[] };
+export type Outcome = { kind: 'done' | 'error' | 'refused'; before?: number; after?: number; failing?: number; diff?: string; costUsd?: number };
+export type KitSession = { key: string; agent: string; logo: string; machine: string; prompt: string; end: number; failed: boolean; outcome: Outcome; steps: Step[] };
 
-const SOURCES = [
-  { key: 'fix-a-test', run: fixATest, agent: 'Claude Code', logo: '/images/harness/claude-code.svg', prompt: '`npm test` fails. Find the cause and fix it.' },
-  { key: 'fix-and-commit', run: fixAndCommit, agent: 'Codex', logo: '/images/harness/codex.png', prompt: 'The test tagged null-guard fails. Fix the cause.' },
-  { key: 'watch-an-agent', run: watchAnAgent, agent: 'Claude Code', logo: '/images/harness/claude-code.svg', prompt: 'The test tagged timezone fails. Fix the cause.' },
-  { key: 'worker', run: worker, agent: 'Codex', logo: '/images/harness/codex.png', prompt: 'Upgrade each dependency one at a time. Run the tests after each upgrade and revert any that breaks them.' },
-  { key: 'ask-for-an-app', run: askForAnApp, agent: 'Claude Code', logo: '/images/harness/claude-code.svg', prompt: 'Build a small to-do list web app in plain Node, no dependencies. Start it on port 3000 in the background.' },
-];
-
+const LOGOS: Record<string, string> = {
+  'claude-code': '/images/harness/claude-code.svg',
+  codex: '/images/harness/codex.png',
+  opencode: '/images/harness/opencode.svg',
+  pi: '/images/harness/pi.svg',
+};
 const TYPES = new Set(['bash', 'read', 'write', 'edit', 'glob', 'grep', 'list']);
 const unwrap = (cmd: string) => (cmd.match(/^\/bin\/(?:ba)?sh -lc (['"])([\s\S]*)\1$/)?.[2] ?? cmd).replace(/^cd \S+ && /, '');
-const short = (p: string) => p.replace(/^\/home\/agent\/(sandbox-demo\/)?/, '');
+const short = (p: string) => p.replace(/^\/home\/agent\/p\d+\/(sandbox-demo\/)?/, '');
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-function project(src: (typeof SOURCES)[number]): KitSession {
-  const events = (src.run as any).events as any[];
-  const create = events.find((e) => e.kind === 'call' && e.name === 'create');
-  const t0 = create ? create.atMs + create.durationMs : 0;
-  const steps: Step[] = [{ t: 0, item: { id: 'prompt', kind: 'message', role: 'user', content: src.prompt } }];
-  let last = 0;
-  for (const e of events) {
-    const part = e.kind === 'stream' ? e.data?.part : null;
-    if (!part) continue;
-    const t = Math.max(0, (e.atMs - t0) / 1000);
+function project(p: Wall['panes'][number], costUsd: number | undefined): KitSession {
+  // A text part appears once, when its last update arrived, so a sentence never shows before it was finished.
+  // A tool appears when it started, running, and turns to its recorded status when its last update arrived.
+  const first = new Map<string, number>();
+  const last = new Map<string, { atMs: number; part: any }>();
+  for (const e of p.events) {
+    if (!first.has(e.part.id)) first.set(e.part.id, e.atMs);
+    last.set(e.part.id, e);
+  }
+  const steps: Step[] = [];
+  for (const [id, { atMs, part }] of last) {
     if (part.type === 'text' && part.text?.trim()) {
-      steps.push({ t, item: { id: part.id, kind: 'message', role: 'assistant', content: clip(part.text.trim(), 600) } });
-      last = t;
+      steps.push({ t: atMs / 1000, item: { id, kind: 'message', role: 'assistant', content: clip(part.text.trim(), 500) } });
     } else if (part.type === 'tool') {
       const tool = String(part.tool).toLowerCase();
       const input = part.state?.input ?? {};
-      const label = tool === 'bash' ? clip(unwrap(String(input.command ?? '')).split('\n')[0], 120) : short(String(input.file_path ?? input.path ?? input.pattern ?? tool));
-      const status = part.state?.status === 'completed' ? 'success' : part.state?.status === 'failed' ? 'error' : 'running';
-      const output = typeof part.state?.output === 'string' ? clip(part.state.output, 400) : undefined;
-      steps.push({ t, item: { id: part.id, kind: 'tool', call: { id: part.id, type: TYPES.has(tool) ? tool : 'unknown', label, status, output } } });
-      last = t;
+      const label = tool === 'bash'
+        ? clip(unwrap(String(input.command ?? '')).split('\n')[0], 110)
+        : short(String(input.file_path ?? input.filePath ?? input.path ?? input.pattern ?? tool));
+      const call = { id, type: TYPES.has(tool) ? tool : 'unknown', label };
+      const s = part.state?.status;
+      const status = s === 'completed' ? 'success' : s === 'error' || s === 'failed' ? 'error' : 'running';
+      steps.push({ t: first.get(id)! / 1000, item: { id, kind: 'tool', call: { ...call, status: 'running' } } });
+      if (status !== 'running') steps.push({ t: atMs / 1000, item: { id, kind: 'tool', call: { ...call, status } } });
     }
   }
-  return { key: src.key, agent: src.agent, logo: src.logo, machine: (create?.result?.id ?? '').replace(/^sandbox-/, ''), prompt: src.prompt, recordedAt: (src.run as any).run.recordedAt, end: last, costUsd: (src.run as any).run.costUsd ?? null, steps };
+  const failed = p.end.reason !== 'done';
+  const capped = p.end.reason === 'stopped-by-budget';
+  const r = p.result as any;
+  // A refusal shows the platform's own 402 sentence; the key id is already scrubbed from the copy.
+  const detail = failed
+    ? clip(p.end.detail.replace(/^"|"$/g, '').replace(/^.*?(This key's remaining budget)/, '$1'), capped ? 150 : 90)
+    : `tests ${r.testsBefore.pass} → ${r.testsAfter.pass} passing, ${r.testsAfter.fail} failing · ${r.diffStat}`;
+  const label = capped ? 'Refused at the limit' : failed ? 'Stopped with an error' : 'Done';
+  const tone = capped ? 'warning' : failed ? 'error' : 'success';
+  steps.push({ t: p.end.t, item: { id: 'end', kind: 'status', label, detail, tone } });
+  steps.sort((a, b) => a.t - b.t);
+  const prompt = p.prompt.replace(/\/home\/agent\/p\d+\//, '');
+  const outcome: Outcome = capped ? { kind: 'refused', costUsd } : failed ? { kind: 'error', costUsd } : { kind: 'done', before: r.testsBefore.pass, after: r.testsAfter.pass, failing: r.testsAfter.fail, diff: r.diffStat, costUsd };
+  return { key: p.id, agent: p.agent, logo: LOGOS[p.harness] ?? LOGOS['claude-code'], machine: p.sandboxId.replace(/^sandbox-/, ''), prompt, end: p.end.t, failed, outcome, steps };
 }
 
-export const kitSessions: KitSession[] = SOURCES.map(project);
+export type KitRun = { sessions: KitSession[]; charges: { t: number; usd: number }[]; recorded: string; capUsd: number | null; limitAt: number | null };
+
+// wall2: nine agents at once on three machines, no cap. wall3: nine machines under one key capped at $0.13.
+// pair1: Claude Code and Codex on the same bug, a machine each.
+const RUNS = { wall2, wall3, pair1 } as unknown as Record<string, Wall>;
+
+// The ledger bills by machine, so an agent's own cost is known only when no other agent shared its machine.
+function ownCost(wall: Wall, p: Wall['panes'][number]) {
+  if (wall.panes.filter((q) => q.sandboxId === p.sandboxId).length > 1) return undefined;
+  return wall.charges.filter((c) => c.sandboxId === p.sandboxId).reduce((sum, c) => sum + c.usd, 0);
+}
+
+export function kitRun(name: 'wall2' | 'wall3' | 'pair1'): KitRun {
+  const wall = RUNS[name];
+  const at = new Date(wall.recordedAt);
+  return {
+    sessions: wall.panes.map((p) => project(p, ownCost(wall, p))),
+    // The ledger's own rows (model calls and machine seconds), by second from the moment the task went out.
+    charges: wall.charges.map((c) => ({ t: c.t, usd: c.usd })),
+    recorded: `${at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${at.toISOString().slice(11, 16)} UTC`,
+    capUsd: wall.capUsd ?? null,
+    limitAt: wall.limitAt ?? null,
+  };
+}

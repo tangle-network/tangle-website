@@ -1,10 +1,10 @@
-// Recorded agent sessions replayed in the product's own AgentTimeline (@tangle-network/ui/chat), in one
-// of three compositions. Time is the recording's; the replay pauses off screen and in a hidden tab, and
-// under reduced motion every session shows its finished state.
+// Nine agents given one task at once, replayed in the product's own AgentTimeline (@tangle-network/ui/chat),
+// in one of three compositions. Time is the recording's; the meter sums the ledger's own rows. The replay
+// pauses off screen and in a hidden tab, and under reduced motion every session shows its finished state.
 import { AgentTimeline } from '@tangle-network/ui/chat';
 import { memo, useEffect, useRef, useState } from 'react';
 import './kit.css';
-import type { KitSession } from './kit-sessions';
+import type { KitRun, KitSession } from './kit-sessions';
 
 type Layout = 'wall' | 'pair' | 'focus';
 
@@ -13,7 +13,7 @@ function itemsAt(s: KitSession, t: number, keep: number) {
   for (const st of s.steps) if (st.t <= t) byId.set(st.item.id, st.item);
   const all = [...byId.values()];
   // The prompt sits in the pane's header; the body keeps the newest steps, like a session in progress.
-  return all.filter((i) => i.id !== 'prompt').slice(-keep);
+  return all.slice(-keep);
 }
 
 // Re-render a pane only when its visible steps change, not on every clock tick.
@@ -21,34 +21,56 @@ const Timeline = memo(function Timeline({ items, thinking }: { sig: string; item
   return <AgentTimeline items={items} isThinking={thinking} />;
 }, (a, b) => a.sig === b.sig && a.thinking === b.thinking);
 
-function Pane({ s, t, keep, big }: { s: KitSession; t: number; keep: number; big?: boolean }) {
+function Pane({ s, t, keep, big, ask = true }: { s: KitSession; t: number; keep: number; big?: boolean; ask?: boolean }) {
   const done = t >= s.end;
   const items = itemsAt(s, t, keep);
-  const sig = items.map((i) => `${i.id}:${i.call?.status ?? ''}:${i.content?.length ?? ''}`).join('|');
+  const sig = items.map((i) => `${i.id}:${i.call?.status ?? i.kind}`).join('|');
+  const cost = s.outcome.costUsd != null ? ` · $${s.outcome.costUsd.toFixed(4)}` : '';
   return (
-    <section className={`kit-pane${big ? ' big' : ''}${done ? ' done' : ''}`}>
+    <section className={`kit-pane${big ? ' big' : ''}${done ? (s.failed ? ' failed' : ' done') : ''}`}>
       <header>
-        <img src={s.logo} alt="" width={14} height={14} />
-        <b>{s.agent}</b>
-        <span className="mono">{s.machine}</span>
-        <span className="mono clock">{Math.min(t, s.end).toFixed(1)} s</span>
+        <div className="who">
+          <img src={s.logo} alt="" width={14} height={14} />
+          <b>{s.agent}</b>
+          <span className="mono machine">{s.machine}</span>
+        </div>
+        {/* The result from the record, large enough to read from across the room; the body below is the real timeline. */}
+        <p className={`kit-result ${done ? s.outcome.kind : 'working'}`}>
+          {!done ? <>working <span className="mono">{t.toFixed(0)} s</span></>
+            : s.outcome.kind === 'done' ? <>tests {s.outcome.before} → {s.outcome.after} passing <span className="mono">{s.end.toFixed(0)} s{cost}</span></>
+            : s.outcome.kind === 'refused' ? <>refused at the limit <span className="mono">{s.end.toFixed(1)} s{cost}</span></>
+            : <>stopped with an error <span className="mono">{s.end.toFixed(0)} s{cost}</span></>}
+        </p>
       </header>
-      <p className="kit-ask">{s.prompt}</p>
+      {ask && <p className="kit-ask">{s.prompt}</p>}
       <div className="kit-body"><Timeline sig={sig} items={items} thinking={!done && t > 0} /></div>
     </section>
   );
 }
 
-export default function KitWall({ sessions, layout, span }: { sessions: KitSession[]; layout: Layout; span: string }) {
+// The pair and the focus read Claude Code and Codex on the same task; both finished with every test passing.
+// A two-agent run (pair1) shows its own two.
+const PAIR = ['p9', 'p6'];
+const FOCUS = 'p9';
+
+export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }) {
+  const { sessions, charges, recorded, capUsd, limitAt } = run;
+  const two = sessions.length === 2 ? sessions : PAIR.map((k) => sessions.find((s) => s.key === k)!);
+  // When every agent got the same task, it is shown once under the bar instead of in every pane.
+  const shared = sessions.every((s) => s.prompt === sessions[0].prompt);
   const end = Math.max(...sessions.map((s) => s.end));
+  // No agent prints before its CLI is up (about 9 s in), so the loop starts half a second before the first
+  // recorded output; the clocks still show recorded seconds from the moment the task went out.
+  const start = Math.max(0, Math.min(...sessions.map((s) => s.steps[0]?.t ?? 0)) - 0.5);
   const [t, setT] = useState(end);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let raf = 0, last = 0, elapsed = 0, visible = false;
-    const LOOP = end * 1000 + 3000;
+    // The poster is the finished wall: hold it for a moment on first view, then replay from the first output.
+    let raf = 0, last = 0, elapsed = -2500, visible = false;
+    const LOOP = (end - start) * 1000 + 3000;
     // The clock reads in tenths, so state changes ten times a second at most.
-    const tick = (n: number) => { if (last) elapsed = (elapsed + n - last) % LOOP; last = n; const next = Math.min(end, Math.floor(elapsed / 100) / 10); setT((cur) => (cur === next ? cur : next)); raf = requestAnimationFrame(tick); };
+    const tick = (n: number) => { if (last) elapsed = elapsed < 0 ? elapsed + n - last : (elapsed + n - last) % LOOP; last = n; const next = elapsed < 0 ? end : Math.min(end, Math.floor((start * 1000 + elapsed) / 100) / 10); setT((cur) => (cur === next ? cur : next)); raf = requestAnimationFrame(tick); };
     const sync = () => {
       const run = visible && !document.hidden;
       if (run && !raf) { last = 0; raf = requestAnimationFrame(tick); }
@@ -59,35 +81,41 @@ export default function KitWall({ sessions, layout, span }: { sessions: KitSessi
     if (ref.current) io.observe(ref.current);
     document.addEventListener('visibilitychange', sync);
     return () => { io.disconnect(); document.removeEventListener('visibilitychange', sync); cancelAnimationFrame(raf); };
-  }, [end]);
-  const spent = sessions.reduce((sum, s) => sum + (s.costUsd != null && t >= s.end ? s.costUsd : 0), 0);
-  const total = sessions.reduce((sum, s) => sum + (s.costUsd ?? 0), 0);
+  }, [start, end]);
+  const spent = charges.reduce((sum, c) => sum + (c.t <= t ? c.usd : 0), 0);
+  // Under a cap the meter is the cap; without one it fills to what the run spent.
+  const total = capUsd ?? charges.reduce((sum, c) => sum + (c.t <= end ? c.usd : 0), 0);
+  const limited = limitAt != null && t >= limitAt;
   const bar = (
     <div className="kit-bar mono">
-      <span>Production sessions, side by side</span>
+      <span>{sessions.length === 2 ? 'The same bug, two agents' : `${sessions.length} agents at once`} · tangle-network/sandbox-demo</span>
       <span className="meter" aria-hidden="true"><i style={{ transform: `scaleX(${total ? spent / total : 0})` }} /></span>
-      <span>spent <b>${spent.toFixed(4)}</b></span>
+      <span>spent <b>${spent.toFixed(4)}</b>{capUsd != null && <> of ${capUsd.toFixed(2)} limit</>}</span>
+      {limitAt != null && <span className={`kit-limit${limited ? ' on' : ''}`}>{limited ? `refusing from ${limitAt.toFixed(1)} s` : 'under the limit'}</span>}
       <span className="clock">{t.toFixed(1)} s</span>
     </div>
   );
   return (
-    <div ref={ref} className="kit" data-layout={layout} aria-label={`Agent sessions recorded on production ${span}, replayed side by side in Tangle's own session view at real speed.`}>
+    <div ref={ref} className="kit" data-layout={layout} aria-label={`Agents given the same task at once on one repository, recorded on production ${recorded}, replayed in Tangle's own session view at real speed.`}>
       {bar}
-      {layout === 'wall' && <div className="kit-grid">{sessions.map((s) => <Pane key={s.key} s={s} t={t} keep={4} />)}</div>}
+      {shared && <p className="kit-task"><span className="mono">Task, to every agent</span>{sessions[0].prompt}</p>}
+      {layout === 'wall' && <div className="kit-grid">{sessions.map((s) => <Pane key={s.key} s={s} t={t} keep={4} ask={!shared} />)}</div>}
       {layout === 'pair' && (
         <>
-          <div className="kit-two">{sessions.slice(0, 2).map((s) => <Pane key={s.key} s={s} t={t} keep={6} big />)}</div>
-          <div className="kit-rest">{sessions.slice(2).map((s) => <Pane key={s.key} s={s} t={t} keep={1} />)}</div>
+          <div className="kit-two">{two.map((s) => <Pane key={s.key} s={s} t={t} keep={6} big ask={!shared} />)}</div>
+          {sessions.length > 2 && <div className="kit-rest">{sessions.filter((s) => !two.includes(s)).map((s) => <Pane key={s.key} s={s} t={t} keep={1} ask={!shared} />)}</div>}
         </>
       )}
       {layout === 'focus' && (
         <div className="kit-focus">
-          {/* Claude Code's record streams in order (commands, plan, edits, tests, result); Codex's arrives as one batch, conclusion first. */}
-          <Pane s={sessions[0]} t={t} keep={9} big />
-          <div className="kit-side">{sessions.slice(1).map((s) => <Pane key={s.key} s={s} t={t} keep={1} />)}</div>
+          <Pane s={sessions.find((s) => s.key === FOCUS)!} t={t} keep={9} big ask={!shared} />
+          <div className="kit-side">{sessions.filter((s) => s.key !== FOCUS).map((s) => <Pane key={s.key} s={s} t={t} keep={1} ask={!shared} />)}</div>
         </div>
       )}
-      <p className="kit-src mono">Production runs recorded {span}, one after another, replayed side by side at real speed in Tangle's own session view. Spend is each run's recorded cost; these runs had no cap.</p>
+      <p className="kit-src mono">
+        Production run recorded {recorded}: every agent got the same task at the same moment, each in its own copy of the repository, replayed at real speed in Tangle's own session view. Spend is the billing ledger's own rows.
+        {capUsd != null && ' Each model call reserves the most its answer could cost, so the key refused new calls once the reserved amount would pass the limit. Nothing was charged past it, and the machines kept running.'}
+      </p>
     </div>
   );
 }

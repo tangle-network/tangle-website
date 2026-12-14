@@ -6,8 +6,8 @@ import Fleet from './Fleet.astro';
 import Board from './Board.astro';
 import Change from './Change.astro';
 import KitWall from './KitWall';
-import { kitSessions } from './kit-sessions';
-import { recordedSpan } from './tapes';
+import { kitRun } from './kit-sessions';
+import { knotSvg } from '@tangle-network/brand/knot';
 import CodeRun from './CodeRun.astro';
 import Plans from './Plans.astro';
 import HeldHero from '../HeldHero.astro';
@@ -18,15 +18,16 @@ import resumeSource from '../../../../examples/sandboxes/stop-and-resume.mts?raw
 import budgetRun from '../../../../data/runs/fleets/under-a-budget.json';
 import budgetSource from '../../../../examples/fleets/under-a-budget.mts?raw';
 
-interface Props { hero?: 'fleet' | 'change' | 'wall' | 'pair' | 'focus' }
-const { hero = 'fleet' } = Astro.props;
+interface Props { hero?: 'fleet' | 'change' | 'wall' | 'pair' | 'focus'; run?: 'wall2' | 'wall3' }
+const { hero = 'fleet', run = 'wall2' } = Astro.props;
 // The wall, pair and focus heroes are three compositions of the same recorded sessions in the product's own AgentTimeline.
 const kit = hero === 'wall' || hero === 'pair' || hero === 'focus' ? hero : null;
 // The lead's five candidate headlines, previewed with ?h=1..5 (wall hero only).
 const HEADLINES = [
+  // The lead's pick (about 08:39): number 3, cut. The rest stay previewable with ?h=2..5.
+  'Put more agents on your repo than your laptop can hold.',
   'Run any coding agent, many at once, on your own repo, with a spending limit that holds.',
   'Claude Code, Codex and more on your repo at once, never billed past your limit.',
-  'Put more agents on your repo than your laptop can hold, and set the most they can spend.',
   'Every coding agent, side by side on your repo, under one spending limit.',
   'Hand your backlog to many agents at once. Tangle holds the bill to your limit.',
 ];
@@ -51,16 +52,18 @@ const fleetOutput = (run: any) => {
 
   <section class={`hero wrap${kit ? ` kit-hero kit-hero-${kit}` : ''}`} aria-labelledby="hero-title">
     {kit ? (<>
+      {/* The canonical knot from Brand, cropped by the wall that rises over it. */}
+      <div class="kit-knot" aria-hidden="true" set:html={knotSvg({ id: 'hero-knot', size: 640 })} />
       <div class="kit-claim">
       <h1 id="hero-title" class="t-display" data-headlines={JSON.stringify(HEADLINES)}>{HEADLINES[0]}</h1>
-      <p class="t-lead">Claude Code, Codex, OpenCode and Pi come installed. Each agent gets its own machine with your repo.</p>
+      <p class="t-lead">Claude Code, Codex, OpenCode and Pi, each in its own machine with your repo. Set the most they can spend.</p>
       <div class="acts">
         <a class="btn" href={SIGN_UP}>Create account</a>
         <code class="cmd mono">npm i @tangle-network/sandbox</code>
         <span class="lab-price">Machines from {hourly} an hour</span>
       </div>
       </div>
-      <div class="kit-stage"><KitWall client:visible sessions={kitSessions} layout={kit} span={recordedSpan} /></div>
+      <div class="kit-stage"><KitWall client:visible run={kitRun(run)} layout={kit} /></div>
     </>) : (<>
       <h1 id="hero-title" class="t-display">Tangle gives each of your customers their own agent machine.</h1>
       <p class="t-lead">Your agent works there with a shell, git and its own disk, keeps its files when it stops, and spends only up to the cap you set.</p>
@@ -79,6 +82,16 @@ const fleetOutput = (run: any) => {
   {!kit && <section class="wrap agents" aria-labelledby="agents-title">
     <h2 id="agents-title" class="t-small">Agents installed in every machine</h2>
     <ul>{agents.map(([f, n]) => <li><img src={`/images/harness/${f}`} alt="" width="20" height="20" /><span>{n}</span></li>)}</ul>
+  </section>}
+
+  {kit === 'wall' && run === 'wall2' && <section class="band wrap" aria-labelledby="pair-title">
+    <div class="split">
+      <div class="text">
+        <h2 id="pair-title" class="t-h2">Hand one bug to two agents and compare the fixes.</h2>
+        <p class="t-lead">Each works in its own machine on the same repo, and each fix comes back with its tests, its diff and what it cost.</p>
+      </div>
+      <div class="panel"><KitWall client:visible run={kitRun('pair1')} layout="pair" /></div>
+    </div>
   </section>}
 
   {kit && <section class="band wrap" aria-labelledby="customers-title">
@@ -182,8 +195,14 @@ const fleetOutput = (run: any) => {
 </script>
 
 <style>
-  .kit-hero .t-display { font-family: var(--font-display); font-weight: 600; letter-spacing: -.03em; }
-  .kit-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  /* Brand's expressive display face (presentation.css) for the claim only; Inter carries the rest. */
+  .kit-hero .t-display { font-family: 'Outfit', var(--font-display); font-weight: 500; font-size: clamp(36px, 4.6vw, 68px); line-height: 1.04; letter-spacing: -.03em; max-width: 13em; }
+  /* .hero.kit-hero outranks the plain .hero rule below, which sets justify-items: start (that sized the wall to its no-wrap lines on phones). */
+  .hero.kit-hero { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: stretch; gap: 32px; padding-top: clamp(28px, 5vw, 80px); }
+  .kit-knot { position: absolute; z-index: -1; top: clamp(24px, 6vw, 112px); right: var(--edge); width: min(31vw, 440px); opacity: .28; pointer-events: none; }
+  .kit-knot :global(svg) { display: block; width: 100%; height: auto; }
+  .kit-stage { position: relative; }
+  @media (max-width: 640px) { .kit-knot { width: 132px; top: 4px; right: var(--edge); opacity: .2; } .kit-hero .cmd { display: none; } }
   .kit-hero > * { min-width: 0; }
   .kit-claim { display: grid; gap: 20px; max-width: 860px; }
   .kit-claim > * { margin: 0; }
