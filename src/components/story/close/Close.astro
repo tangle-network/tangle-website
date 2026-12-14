@@ -1,0 +1,210 @@
+---
+// The close: the nine agents of run wall5 sit on one "now" line, each its own machine, and their real steps stream
+// out of them as light across the whole screen, on one clock: nine at once, the page's opening paid off. A tenth place
+// on the line is open, dashed: the reader's next agent. The field leans back in depth on wide screens. The run is
+// drawn from 5 s (the first step) to 32 s, before any lane finishes, so no lane is ever shown ending. Motion is one
+// transform loop per lane (CSS); a small script reads that loop's clock and names, beside each agent, the command on
+// the now line. Without scripts or with reduced motion the field rests, full, each agent naming its command at rest.
+import { hourlyFrom, SIGN_UP } from '../../home/price';
+import wall5 from '../../hero-run/wall5-run.json';
+
+const hourly = await hourlyFrom();
+const FROM = 5;
+const TO = 32;
+const W = 1200;
+// Codex's colour is near-white; on night it is drawn at full white with a periwinkle glow, so its lanes burn as
+// brightly as the coloured ones.
+const COLOR: Record<string, string> = { 'claude-code': 'var(--claude-code)', codex: '#fff', opencode: 'var(--opencode)', pi: 'var(--pi)' };
+const LOGO: Record<string, string> = {
+  'claude-code': '/images/harness/claude-code.svg',
+  codex: '/images/harness/codex.png',
+  opencode: '/images/harness/opencode.svg',
+  pi: '/images/harness/pi.svg',
+};
+const x = (t: number) => Math.round((8 + ((t - FROM) / (TO - FROM)) * (W - 16)) * 10) / 10;
+// The second of the run under the now line when the belt rests (80% across the drawing).
+const REST = FROM + ((0.8 * W - 8) / (W - 16)) * (TO - FROM);
+// One mark per step (a command, an edit, a read or a message), at the second it started; and each agent's commands as
+// its terminal would show them ("$ npm test", "edit flags.js"), so the now line can name what each one is running.
+const lanes = wall5.agents.map((a, i) => {
+  const starts = new Map<string, number>();
+  const calls = new Map<string, [number, string]>();
+  for (const s of a.steps) {
+    if (s.t > TO) continue;
+    const it = s.item as { id: string; kind: string; call?: { type: string; label: string } };
+    const t = starts.get(it.id) ?? s.t;
+    starts.set(it.id, t);
+    const label = (it.call?.label ?? '').replace(/\s+/g, ' ').trim();
+    if (it.kind === 'message' || !label || /UTC/.test(label)) continue;
+    const type = it.call?.type ?? 'bash';
+    calls.set(it.id, [Math.round(t * 10) / 10, (type === 'bash' ? `$ ${label}` : `${type} ${label.split('/').pop()}`).slice(0, 40)]);
+  }
+  const cmds = [...calls.values()].sort((p, q) => p[0] - q[0]);
+  // Steps started in the same instant (a burst of commands) are set side by side, so each one shows as its own mark.
+  let prev = -Infinity;
+  const xs = [...starts.values()].sort((p, q) => p - q).map((t) => (prev = Math.max(x(t), prev + 9)));
+  return {
+    i,
+    color: COLOR[a.harness],
+    glow: a.harness === 'codex' ? 'var(--peri-2)' : COLOR[a.harness],
+    logo: LOGO[a.harness],
+    marks: xs.map((v) => `M${Math.round(v * 10) / 10} 8V32`).join(''),
+    cmds,
+    rest: cmds.filter((c) => c[0] <= REST).at(-1)?.[1] ?? cmds[0]?.[1] ?? '',
+  };
+});
+---
+
+<section class="close" data-play aria-labelledby="close-title">
+  <div class="stage" aria-hidden="true">
+    <div class="field">
+      {lanes.map((l) => (
+        <div class="row" style={`--c: ${l.color}; --g: ${l.glow}`}>
+          <svg class="rail" viewBox={`0 0 ${W} 40`} preserveAspectRatio="none"><path d={`M0 20H${W}`} /></svg>
+          <div class="belt">
+            {[0, 1].map(() => <svg viewBox={`0 0 ${W} 40`} preserveAspectRatio="none"><path d={l.marks} /></svg>)}
+          </div>
+        </div>
+      ))}
+      <div class="row open"><svg class="rail" viewBox={`0 0 ${W} 40`} preserveAspectRatio="none"><path d={`M0 20H${W}`} /></svg></div>
+    </div>
+    <div class="agents">
+      {lanes.map((l) => (
+        <span style={`--c: ${l.color}; --i: ${l.i}`}>
+          <i></i><img src={l.logo} alt="" width="40" height="40" />
+          <em class="cmd" data-cmds={JSON.stringify(l.cmds)}>{l.rest}</em>
+        </span>
+      ))}
+      <span class="open" style="--c: var(--peri); --i: 9"><i></i><b>+</b></span>
+    </div>
+  </div>
+  <div class="words">
+    <h2 id="close-title" class="title">Put your next agent on its <span>own machine.</span></h2>
+    <div class="act">
+      <a class="cta" href={SIGN_UP} data-cta="close-start">Create account</a>
+      <p class="price">From <b>{hourly}</b> <span>a machine-hour,</span> billed by the second.</p>
+    </div>
+  </div>
+  <script is:inline>
+    (() => {
+      // Read the belt's clock and name, beside each agent, the command whose mark is on the now line.
+      const root = document.currentScript.closest('section');
+      if (!root.closest('.motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const FROM = 5, TO = 32, W = 1200;
+      const belt = root.querySelector('.belt');
+      const els = [...root.querySelectorAll('.cmd')].map((el) => ({ el, list: JSON.parse(el.dataset.cmds || '[]'), shown: el.textContent }));
+      setInterval(() => {
+        if (!root.classList.contains('on')) return;
+        const a = belt.getAnimations()[0];
+        if (!a || a.currentTime == null) return;
+        const d = a.effect.getTiming().duration;
+        const f = (0.8 + (a.currentTime % d) / d) % 1;
+        const t = FROM + ((f * W - 8) / (W - 16)) * (TO - FROM);
+        for (const c of els) {
+          let cur = c.list[c.list.length - 1];
+          for (const item of c.list) { if (item[0] <= t) cur = item; else break; }
+          if (cur && cur[1] !== c.shown) { c.shown = cur[1]; c.el.textContent = cur[1]; }
+        }
+      }, 200);
+    })();
+  </script>
+</section>
+
+<style>
+  .close {
+    --now: 80%;
+    --chip: 40px;
+    --gap: 6px;
+    position: relative; isolation: isolate; overflow: hidden;
+    display: grid; align-content: center; min-height: clamp(680px, 92svh, 920px); padding-block: var(--s6);
+    color: #fff;
+    background:
+      radial-gradient(40% 55% at 86% 50%, rgb(242 181 107 / .2), transparent 70%),
+      radial-gradient(50% 60% at 80% 50%, rgb(91 84 224 / .36), transparent 70%),
+      radial-gradient(30% 35% at 6% 72%, rgb(255 138 101 / .1), transparent 70%),
+      var(--night);
+  }
+
+  /* The words, in front of the field. */
+  .words { position: relative; z-index: 2; display: grid; gap: var(--s5); justify-items: start; width: 100%; max-width: calc(1200px + 2 * var(--s4)); margin: 0 auto; padding-inline: clamp(16px, 4vw, var(--s4)); }
+  .title { margin: 0; max-width: 7.4em; font: 600 var(--display)/1 var(--font-sans); letter-spacing: -.04em; text-wrap: balance; color: #fff; text-shadow: 0 4px 40px rgb(11 11 28 / .9); }
+  .title span { background: linear-gradient(90deg, var(--peri-2), var(--peri) 70%, #b7a6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .act { display: grid; gap: var(--s2); justify-items: start; }
+  .price { margin: 0; max-width: 24em; font-size: var(--body); line-height: 1.4; text-wrap: balance; color: rgb(255 255 255 / .86); font-variant-numeric: tabular-nums; text-shadow: 0 2px 24px rgb(11 11 28 / .9); }
+  .price b { font-weight: 600; color: #fff; }
+  .price span { white-space: nowrap; }
+  .cta {
+    display: inline-flex; align-items: center; justify-content: center; height: 56px; padding: 0 30px; border-radius: 14px;
+    background: linear-gradient(180deg, #6b64f0, var(--indigo)); color: #fff; font: 500 var(--body)/1 var(--font-sans); text-decoration: none; white-space: nowrap;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / .14) inset, 0 18px 40px -12px rgb(91 84 224 / .75), 0 2px 0 rgb(255 255 255 / .18) inset;
+    transition: transform var(--t1) var(--ease), box-shadow var(--t1) var(--ease), background var(--t1) var(--ease);
+  }
+  .cta::after { content: '→'; margin-left: 10px; transition: transform var(--t1) var(--ease); }
+  .cta:hover { background: linear-gradient(180deg, #7b75ff, #6259ee); box-shadow: 0 0 0 1px rgb(255 255 255 / .2) inset, 0 22px 50px -12px rgb(91 84 224 / .9), 0 2px 0 rgb(255 255 255 / .2) inset; }
+  .cta:hover::after { transform: translateX(3px); }
+  .cta:active { transform: scale(.98); }
+  .cta:focus-visible { outline: 2px solid var(--peri); outline-offset: 4px; border-radius: 14px; }
+
+  /* The field: nine lanes, one per machine, each its agent's steps as marks of light. The future (right of the now
+     line) is masked; the marks fade under the words. */
+  .stage { position: absolute; inset: var(--s5) 0; z-index: 1; transform: perspective(1400px) rotateY(-14deg); transform-origin: 100% 50%; }
+  .stage::after { content: ''; position: absolute; z-index: 1; top: -10%; bottom: -10%; left: var(--now); width: 220px; margin-left: -110px; pointer-events: none; background: radial-gradient(closest-side, rgb(201 204 255 / .14), transparent); }
+  .field {
+    position: absolute; inset: 0; display: grid; grid-template-rows: repeat(10, minmax(0, 1fr)); gap: var(--gap);
+    -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / .14) 0%, rgb(0 0 0 / .34) 32%, #000 58%, #000 calc(var(--now) - .5%), transparent calc(var(--now) + 1.5%));
+    mask-image: linear-gradient(90deg, rgb(0 0 0 / .14) 0%, rgb(0 0 0 / .34) 32%, #000 58%, #000 calc(var(--now) - .5%), transparent calc(var(--now) + 1.5%));
+  }
+  .row { position: relative; overflow: hidden; }
+  .rail { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .rail path { stroke: var(--c); stroke-width: 2; opacity: .4; vector-effect: non-scaling-stroke; }
+  .belt { position: absolute; top: 0; bottom: 0; left: 0; width: 200%; display: flex; }
+  .belt svg { flex: none; width: 50%; height: 100%; }
+  .belt path { stroke: var(--c); stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 8px var(--g, var(--c))); }
+  :global(.motion) .close.on .belt { animation: belt 13.5s linear infinite; }
+  @keyframes belt { to { transform: translateX(-50%); } }
+
+  /* The nine agents on the now line, each trailing its colour. */
+  .agents { position: absolute; z-index: 2; top: 0; bottom: 0; left: var(--now); width: 0; display: grid; grid-template-rows: repeat(10, minmax(0, 1fr)); gap: var(--gap); pointer-events: none; }
+  .agents span { position: relative; display: grid; place-items: center; }
+  .agents span::before { content: ''; position: absolute; right: 50%; top: 50%; width: 220px; height: 12px; margin-top: -6px; border-radius: 99px; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--c) 45%, transparent)); }
+  .agents span::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: rgb(255 255 255 / .28); }
+  .agents img { position: relative; z-index: 1; max-width: none; width: var(--chip); height: var(--chip); border-radius: 9px; box-shadow: 0 0 0 2px var(--c), 0 0 28px 3px var(--c); }
+  .agents i { position: absolute; left: 50%; top: 50%; width: var(--chip); height: var(--chip); margin: calc(var(--chip) / -2) 0 0 calc(var(--chip) / -2); border-radius: 10px; box-shadow: 0 0 0 2px var(--c); opacity: 0; }
+  /* What each agent is running at the second on the now line, in its terminal's face and its colour. */
+  .cmd {
+    position: absolute; z-index: 1; top: 50%; left: calc(50% + var(--chip) / 2 + 14px); transform: translateY(-50%);
+    max-width: calc(20vw - var(--chip) / 2 - 48px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 400 var(--mono)/1.2 var(--font-mono); font-style: normal; color: color-mix(in oklab, var(--c) 75%, #fff);
+  }
+
+  /* The tenth place on the line is open: the reader's next agent. */
+  .row.open { --c: var(--peri); }
+  .row.open .rail path { stroke-dasharray: 6 10; opacity: .5; }
+  .agents .open::before { background: linear-gradient(90deg, transparent, rgb(154 160 255 / .25)); }
+  .agents b { position: relative; z-index: 1; display: grid; place-items: center; width: var(--chip); height: var(--chip); border-radius: 9px; border: 2px dashed var(--peri); background: rgb(91 84 224 / .25); color: var(--peri-2); font: 500 var(--body)/1 var(--font-sans); box-shadow: 0 0 28px 2px rgb(91 84 224 / .7); }
+  :global(.motion) .close.on .agents img { animation: glow 2.4s var(--ease) infinite; animation-delay: calc(var(--i) * -.37s); }
+  :global(.motion) .close.on .agents i { animation: ring 2.6s cubic-bezier(.2, .6, .3, 1) infinite; animation-delay: calc(var(--i) * -.61s); }
+  @keyframes glow { 50% { opacity: .72; } }
+  @keyframes ring { from { transform: scale(1); opacity: .85; } to { transform: scale(2.1); opacity: 0; } }
+
+  @media (max-width: 900px) { .cmd { display: none; } }
+
+  /* Phones: the words first, then the field under them, full width, the agents near its right edge. */
+  @media (max-width: 640px) {
+    .close { --now: 86%; --chip: 24px; --gap: 4px; display: flex; flex-direction: column; min-height: 0; padding-block: var(--s5); }
+    .words { order: 1; gap: var(--s3); }
+    .stage { order: 2; position: relative; inset: auto; height: 460px; margin-top: var(--s4); transform: none; }
+    .agents b { font-size: var(--small); border-width: 1.5px; border-radius: 7px; }
+    /* Narrow, a burst of marks sits closer than a wide stroke: thinner strokes keep each step its own mark. */
+    .belt path { stroke-width: 3; filter: drop-shadow(0 0 6px var(--g, var(--c))); }
+    .field {
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(var(--now) - 1%), transparent calc(var(--now) + 2%));
+      mask-image: linear-gradient(90deg, #000 0%, #000 calc(var(--now) - 1%), transparent calc(var(--now) + 2%));
+    }
+    .agents img { border-radius: 7px; box-shadow: 0 0 0 1.5px var(--c), 0 0 16px 2px var(--c); }
+    .agents span::before { width: 110px; height: 8px; margin-top: -4px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.motion) .close.on .belt, :global(.motion) .close.on .agents img, :global(.motion) .close.on .agents i { animation: none; }
+  }
+</style>

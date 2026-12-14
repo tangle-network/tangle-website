@@ -1,0 +1,155 @@
+---
+// Compare the fixes: run pair1's Claude Code and Codex on one bug, each on its own machine, replayed at 10x.
+// Each card runs live: a one-line ticker steps through that agent's real commands at the second each started, three
+// failing test dots turn and the count flips from 6 to 9 at the second its suite passed. When both have finished,
+// the kept fix (Codex's: faster, cheaper and the smaller diff, all from the record) lifts and floods with light,
+// its three figures turn mint, and the other card steps back. Every figure is from pair-data.ts.
+import { pair } from './pair-data';
+
+const SPEED = 10;
+const D = 0.3;
+const at = (t: number) => `${(D + t / SPEED).toFixed(2)}s`;
+const best = pair.reduce((b, p) => (p.end < b.end ? p : b));
+const verdict = at(Math.max(...pair.map((p) => p.end)));
+const dots = (p: (typeof pair)[number]) => Array.from({ length: p.total }, (_, k) => k >= p.before);
+
+// The ticker's keyframes: one line tall, stepping up at each command's second.
+const LH = 1.5;
+const tick = pair.map((p, j) => {
+  const cmds = p.lines.filter((l) => l.kind === 'cmd');
+  const dur = p.end / SPEED;
+  const steps = ['0% { transform: translateY(0); }'];
+  cmds.forEach((c, k) => {
+    if (k === 0) return;
+    const end = Math.min(100, (c.t / SPEED / dur) * 100);
+    const start = Math.max(0, end - (0.18 / dur) * 100);
+    steps.push(`${start.toFixed(2)}% { transform: translateY(-${((k - 1) * LH).toFixed(2)}em); }`);
+    steps.push(`${end.toFixed(2)}% { transform: translateY(-${(k * LH).toFixed(2)}em); }`);
+  });
+  steps.push(`100% { transform: translateY(-${((cmds.length - 1) * LH).toFixed(2)}em); }`);
+  return { cmds, name: `pair-tick-${j}`, css: `@keyframes pair-tick-${j} { ${steps.join(' ')} }`, dur };
+});
+const tickCss = tick.map((t) => t.css).join('\n');
+---
+
+<section class="pair" data-play aria-labelledby="pair-title">
+  <style is:inline set:html={tickCss}></style>
+  <div class="inner">
+    <h2 id="pair-title" class="head">Compare the fixes. <em>Keep the best.</em></h2>
+    <div class="duel">
+      {pair.map((p, j) => (
+        <div class:list={['card', p.harness, p === best ? 'kept' : 'other']} style={`--at:${verdict};--v:${verdict}`}>
+          <span class="who">
+            <img src={p.logo} alt="" width="40" height="40" />
+            <span>{p.agent}</span>
+            {p === best && <i class="keep">Kept</i>}
+          </span>
+          <span class="tk" aria-hidden="true"><span class="tk-in" style={`--tk:${tick[j].name};--tkd:${tick[j].dur.toFixed(2)}s`}>{tick[j].cmds.map((c) => <span><i>$</i> {c.text}</span>)}</span></span>
+          <span class="count" style={`--at:${at(p.passAt)}`} aria-label={`${p.after} of ${p.total} tests passing, from ${p.before}`}>
+            <b class="flip"><span class="was">{p.before}</span><span class="now">{p.after}</span></b><span class="of">/{p.total}</span>
+          </span>
+          <span class="dots" aria-hidden="true">{dots(p).map((f) => <span class:list={['dot', { f }]} style={`--at:${at(p.passAt)}`}></span>)}</span>
+          <dl>
+            <div><dt>Time</dt><dd>{p.seconds} s</dd></div>
+            <div><dt>Cost</dt><dd>{p.cost}</dd></div>
+            <div><dt>Change</dt><dd><ins>+{p.add}</ins> <del>−{p.del}</del></dd></div>
+          </dl>
+          {p === best && <span class="flood" aria-hidden="true"></span>}
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .pair { position: relative; isolation: isolate; overflow: hidden; padding: var(--s6) clamp(16px, 4.4vw, 64px); color: #fff; background: var(--night); }
+  .inner { max-width: 1200px; margin: 0 auto; }
+  .head { margin: 0 0 var(--s4); font-size: var(--display); line-height: 1.02; font-weight: 600; letter-spacing: -.035em; text-wrap: balance; }
+  .head em { font-style: normal; color: var(--mint); }
+  b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  ins { text-decoration: none; color: var(--mint); }
+  del { text-decoration: none; color: var(--coral); }
+
+  .duel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
+  .card { position: relative; isolation: isolate; display: grid; gap: var(--s2); padding: var(--s4); border-radius: 28px; }
+  .card.claude-code { background: radial-gradient(120% 90% at 0% 0%, rgb(217 119 87 / .55), transparent 60%), #1a1222; box-shadow: inset 0 0 0 1px rgb(217 119 87 / .35); }
+  .card.codex { background: radial-gradient(120% 90% at 0% 0%, rgb(231 231 234 / .3), transparent 60%), #15172a; box-shadow: inset 0 0 0 1px rgb(231 231 234 / .25); }
+
+  .who { display: flex; align-items: center; gap: 12px; font-size: calc(var(--display) * .34); font-weight: 600; letter-spacing: -.02em; }
+  .who img { border-radius: 10px; background: #fff; }
+  .keep { display: inline-flex; align-items: center; gap: 8px; height: 40px; margin-left: auto; padding: 0 18px 0 14px; border-radius: 999px; background: var(--mint); color: #062b1d; font: 600 var(--body)/1 var(--font-sans); font-style: normal; }
+  .keep::before { content: ''; width: 14px; height: 8px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: translateY(-2px) rotate(-45deg); }
+
+  /* The agent's live command line. */
+  .tk { display: block; height: 1.5em; overflow: hidden; font: 400 var(--mono)/1.5 var(--font-mono); color: rgb(255 255 255 / .72); }
+  .tk-in { display: block; }
+  .tk-in > span { display: block; height: 1.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tk i { font-style: normal; color: var(--mint); }
+
+  .count { font-size: calc(var(--display) * 2); line-height: .9; letter-spacing: -.05em; }
+  .of { opacity: .45; font-weight: 500; }
+  .flip { display: inline-grid; }
+  .flip > span { grid-area: 1 / 1; }
+  .flip .now { opacity: 0; transform: translateY(30%); }
+  .kept .flip .now { color: var(--mint); }
+
+  .dots { display: flex; gap: 8px; }
+  .dot { position: relative; width: 22px; height: 22px; border-radius: 50%; background: var(--mint); }
+  .dot.f { background: var(--coral); }
+  .dot.f::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--mint); opacity: 0; transform: scale(.3); }
+
+  dl { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: var(--s4); margin: 0; }
+  dt { font-size: var(--small); opacity: .65; }
+  dd { margin: 4px 0 0; font-size: calc(var(--display) * .48); font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+
+  /* Verdict layers: ring and glow, and the mint flood from below. */
+  .kept::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 2px var(--mint), 0 40px 100px -30px rgb(110 231 183 / .55); opacity: 0; }
+  .flood { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; background: linear-gradient(160deg, #a6f5d6, #6ee7b7 45%, #2fbf8a); }
+  /* The kept card's ink turns dark at the verdict, the moment its mint fill arrives (a step, not a tween). */
+  .other dd { transition: opacity var(--t2) var(--ease) var(--at); }
+  :global(.motion) .on .kept, :global(.motion) .on .kept .flip .now, :global(.motion) .on .kept .tk, :global(.motion) .on .kept .tk i, :global(.motion) .on .kept ins { animation: pair-ink 1ms linear var(--v) forwards; }
+  :global(.motion) .on .kept del { animation: pair-ink-red 1ms linear var(--v) forwards; }
+  :global(.motion) .on .kept .dot, :global(.motion) .on .kept .dot.f::after { animation: pair-ink-bg 1ms linear var(--v) forwards; }
+  .kept .keep { background: #062b1d; color: var(--mint); }
+  @keyframes pair-ink { to { color: #062b1d; } }
+  @keyframes pair-ink-red { to { color: #9c1f25; } }
+  @keyframes pair-ink-bg { to { background-color: #062b1d; } }
+
+  /* Without scripts, or with reduced motion: the finished state. */
+  :global(.story:not(.motion)) .pair .flip .was { opacity: 0; }
+  :global(.story:not(.motion)) .pair .flip .now, :global(.story:not(.motion)) .pair .dot.f::after, :global(.story:not(.motion)) .pair .kept::after, :global(.story:not(.motion)) .pair .flood { opacity: 1; transform: none; }
+  :global(.story:not(.motion)) .pair .kept, :global(.story:not(.motion)) .pair .kept .flip .now, :global(.story:not(.motion)) .pair .kept .tk, :global(.story:not(.motion)) .pair .kept .tk i, :global(.story:not(.motion)) .pair .kept ins { color: #062b1d; }
+  :global(.story:not(.motion)) .pair .kept del { color: #9c1f25; }
+  :global(.story:not(.motion)) .pair .kept .dot { background: #062b1d; }
+  :global(.story:not(.motion)) .pair .kept .keep { background: #062b1d; color: var(--mint); }
+
+  /* Choreography, from a first frame where both agents are at 6 of 9 and running. */
+  :global(.motion) .on .tk-in { animation: var(--tk) var(--tkd) linear .3s both; }
+  :global(.motion) .on .flip .was { opacity: 0; transform: translateY(-30%); transition: opacity var(--t1) var(--ease) var(--at), transform var(--t2) var(--ease) var(--at); }
+  :global(.motion) .on .flip .now { opacity: 1; transform: none; transition: opacity var(--t1) var(--ease) var(--at), transform var(--t2) cubic-bezier(.3, 1.5, .4, 1) var(--at); }
+  :global(.motion) .on .dot.f::after { opacity: 1; transform: none; transition: opacity var(--t1) var(--ease) var(--at), transform var(--t2) cubic-bezier(.3, 1.6, .4, 1) var(--at); }
+  :global(.motion) [data-play] .keep { opacity: 0; transform: scale(.6); }
+  :global(.motion) .on .keep { opacity: 1; transform: none; transition: opacity var(--t1) var(--ease) var(--at), transform var(--t2) cubic-bezier(.3, 1.6, .4, 1) var(--at); }
+  :global(.motion) .on .kept { transform: translateY(-14px) scale(1.04); transition: transform var(--t2) cubic-bezier(.3, 1.4, .4, 1) var(--at); }
+  :global(.motion) .on .other { opacity: .38; transform: scale(.93); transition: opacity var(--t2) var(--ease) var(--at), transform var(--t2) var(--ease) var(--at); }
+  :global(.motion) .on .kept::after, :global(.motion) .on .flood { opacity: 1; transition: opacity var(--t3) var(--ease) var(--at); }
+  :global(.motion) .on .other dd { opacity: .6; }
+
+  @media (max-width: 900px) {
+    .duel { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    :global(.motion) .on .kept { transform: translateY(-8px); }
+    dl { gap: var(--s2); }
+    .dot { width: 18px; height: 18px; }
+    .dots { gap: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.motion) .pair * { animation: none !important; transition: none !important; }
+    :global(.motion) .pair .flip .was { opacity: 0; }
+    :global(.motion) .pair .flip .now, :global(.motion) .pair .dot.f::after, :global(.motion) .pair .keep, :global(.motion) .pair .kept::after, :global(.motion) .pair .flood { opacity: 1; transform: none; }
+    :global(.motion) .pair .kept, :global(.motion) .pair .kept .flip .now, :global(.motion) .pair .kept .tk, :global(.motion) .pair .kept .tk i, :global(.motion) .pair .kept ins { color: #062b1d; }
+    :global(.motion) .pair .kept del { color: #9c1f25; }
+    :global(.motion) .pair .kept .dot, :global(.motion) .pair .kept .dot.f::after { background: #062b1d; }
+  }
+</style>

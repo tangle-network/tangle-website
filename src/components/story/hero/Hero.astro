@@ -1,0 +1,162 @@
+---
+// The story page's first screen, as a film frame: the claim, one action row and the price, set against the agents'
+// own terminals. Claude Code is the lit focal terminal; Codex, OpenCode and Pi stand around it in their own colours and
+// the rest of run wall5's nine recede into the dark. Every line is a real step of that run at its real second, looped
+// from 24 s to 45.5 s (Pi, OpenCode and Claude Code pass inside the loop; the loop ends before a Codex lane errors).
+// Without scripts, or with reduced motion, the 24 s frame stands as a designed still.
+import Tui from './Tui.astro';
+import { lanes, LOOP_TO } from './run';
+import { hourlyFrom, SIGN_UP } from '../../home/price';
+import './tui.css';
+
+const FROM = 24;
+const hourly = await hourlyFrom();
+
+// A slot: lane key, x/y/z in container widths (cqw) inside the rig, font size in cqw, opacity, rows on screen.
+type Slot = { k: string; x: number; y: number; z?: number; fs: number; o?: number; w?: number; rows?: number };
+const far = ['p1', 'p7', 'p2', 'p8', 'p5'].map((k, i) => ({ k, x: -10 + (i % 3) * 28.8, y: -24 + Math.floor(i / 3) * 18.6, z: -110, fs: 0.8, o: 0.22, rows: 9 }));
+const DESK: Slot[] = [
+  ...far,
+  { k: 'p6', x: 22, y: -15, z: -50, fs: 0.85, o: 0.7, rows: 9 },
+  { k: 'p3', x: -33, y: 24, z: -20, fs: 0.85, o: 0.9, rows: 9 },
+  { k: 'p4', x: 26, y: 24, z: -36, fs: 0.85, o: 0.8, rows: 9 },
+  { k: 'p9', x: 0, y: 0, fs: 1.2, rows: 9 },
+];
+const PHONE: Slot[] = [
+  { k: 'p6', x: 34, y: 0, z: -40, fs: 3.2, o: 0.5, w: 24, rows: 8 },
+  { k: 'p3', x: -18, y: 4, z: -24, fs: 3.3, o: 0.7, w: 24, rows: 8 },
+  { k: 'p9', x: 4.5, y: 16, fs: 3.8, w: 24, rows: 9 },
+];
+const keys = [...new Set([...DESK, ...PHONE].map((s) => s.k))];
+const desk = new Map(DESK.map((s) => [s.k, s]));
+const phone = new Map(PHONE.map((s) => [s.k, s]));
+const vars = (k: string) => {
+  const d = desk.get(k);
+  const m = phone.get(k);
+  const v: string[] = [];
+  if (d) v.push(`--x:${d.x}`, `--y:${d.y}`, `--z:${d.z ?? 0}`, `--fs:${d.fs}`, `--o:${d.o ?? 1}`, `--tw:${d.w ?? 34}em`, `--tr:${d.rows ?? 9}`);
+  else v.push('--dd:none');
+  if (m) v.push(`--mx:${m.x}`, `--my:${m.y}`, `--mz:${m.z ?? 0}`, `--mfs:${m.fs}`, `--mo:${m.o ?? 1}`, `--mw:${m.w ?? 24}em`, `--mr:${m.rows ?? 9}`);
+  else v.push('--md:none');
+  return v.join(';');
+};
+const data = JSON.stringify({ lanes: lanes.filter((l) => keys.includes(l.key)), from: FROM, to: LOOP_TO });
+---
+
+<section class="s-hero" data-play aria-labelledby="s-hero-title">
+  <div class="sky" aria-hidden="true"></div>
+  <div class="stage" aria-hidden="true">
+    <div class="cam">
+      <div class="rig">
+        {keys.map((k) => (
+          <div class="slot" style={vars(k)}>
+            <Tui lane={k} at={FROM} />
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+  <div class="claim">
+    <h1 id="s-hero-title"><span class="l"><span class="p">Your repo.</span> <span class="p">Nine agents.</span></span> <span class="l">A machine each.</span></h1>
+    <p class="sub">Claude Code, Codex, OpenCode and Pi, each on its own cloud machine.</p>
+    <div class="acts">
+      <a class="act go" href={SIGN_UP} data-cta="hero-start">Create account</a>
+      <button class="act copy" type="button" data-copy="npm i @tangle-network/sandbox" aria-label="Copy the install command">
+        <code>npm i @tangle-network/sandbox</code>
+        <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2" /><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H3.5A1.5 1.5 0 0 0 2 3v5.5A1.5 1.5 0 0 0 3.5 10h.3" /></svg>
+        <span class="ok" aria-hidden="true">Copied</span>
+      </button>
+    </div>
+    <p class="price">From <b>{hourly}</b> a machine-hour, billed by the second.</p>
+  </div>
+  <script is:inline type="application/json" class="tui-data" set:html={data} />
+</section>
+
+<script>
+  import { play } from './player';
+  document.querySelectorAll<HTMLElement>('section.s-hero').forEach((root) => {
+    play(root);
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy || ''); } catch {}
+      b.classList.add('done');
+      setTimeout(() => b.classList.remove('done'), 1600);
+    }));
+  });
+</script>
+
+<style>
+  .s-hero {
+    position: relative;
+    container-type: inline-size;
+    min-height: max(720px, calc(100svh - 64px));
+    overflow: hidden;
+    isolation: isolate;
+    background: var(--night);
+    color: #fff;
+  }
+  /* Two temperatures: a coral key behind Claude Code and an amber corner against the indigo fill; mint low where agents pass. */
+  .sky {
+    position: absolute; inset: 0; z-index: -1;
+    background:
+      radial-gradient(30cqw 24cqw at 76% 56%, rgb(217 119 87 / .55), transparent 70%),
+      radial-gradient(44cqw 30cqw at 100% 0%, rgb(242 181 107 / .45), transparent 70%),
+      radial-gradient(50cqw 40cqw at 8% 24%, rgb(91 84 224 / .4), transparent 70%),
+      radial-gradient(40cqw 20cqw at 60% 100%, rgb(110 231 183 / .18), transparent 70%),
+      var(--night);
+  }
+
+  .stage { position: absolute; inset: 0; perspective: 110cqw; perspective-origin: 60% 40%; pointer-events: none; }
+  .cam { position: absolute; inset: 0; transform-style: preserve-3d; animation: cam-drift 22s var(--ease) infinite alternate; }
+  .rig { position: absolute; left: 0; top: 0; transform-style: preserve-3d; transform: translate3d(55cqw, 21cqw, 0) rotateY(-12deg) rotateX(2deg); }
+  .slot {
+    position: absolute; left: 0; top: 0;
+    display: var(--dd, block);
+    font-size: calc(var(--fs) * 1cqw);
+    opacity: var(--o);
+    transform: translate3d(calc(var(--x) * 1cqw), calc(var(--y) * 1cqw), calc(var(--z) * 1cqw));
+  }
+  .slot :global(.tui) { --w: var(--tw); --rows: var(--tr); }
+  @keyframes cam-drift { from { transform: translate3d(0, 0, 0) rotateY(0deg); } to { transform: translate3d(-1.6cqw, -.6cqw, 2cqw) rotateY(1.6deg); } }
+
+  .claim { position: relative; z-index: 2; display: grid; gap: var(--s3); align-content: start; width: 100%; padding: 4.4cqw 0 0 max(6.6cqw, var(--s4)); }
+  .claim > :not(h1) { max-width: 42cqw; }
+  h1 { margin: 0; font-size: var(--display); line-height: 1.02; letter-spacing: -.035em; font-weight: 600; }
+  h1 .l { display: block; white-space: nowrap; }
+  .sub { margin: 0; font-size: var(--body); line-height: 1.5; color: #c4c6e4; max-width: 34em; text-wrap: pretty; }
+  .acts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: var(--s1); }
+  .act { position: relative; display: inline-flex; align-items: center; gap: 12px; height: 52px; padding: 0 22px; border-radius: 14px; font: 600 16px/1 var(--font-sans); text-decoration: none; cursor: pointer; transition: transform var(--t1) var(--ease), background-color var(--t1) var(--ease), box-shadow var(--t1) var(--ease); }
+  .act:active { transform: scale(.97); }
+  .go { background: var(--indigo); color: #fff; border: 0; box-shadow: 0 10px 30px -8px rgb(91 84 224 / .8), inset 0 1px 0 rgb(255 255 255 / .22); }
+  .go:hover { background: #6b64f0; }
+  .copy { background: rgb(255 255 255 / .06); color: #e8e8f6; border: 0; box-shadow: inset 0 0 0 1px rgb(201 204 255 / .22); }
+  .copy:hover { background: rgb(255 255 255 / .1); box-shadow: inset 0 0 0 1px rgb(201 204 255 / .4); }
+  .copy code { font: 500 15px/1 'Geist Mono', ui-monospace, monospace; }
+  .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; opacity: .7; }
+  .ok { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: var(--mint); color: var(--ink-dark); opacity: 0; transition: opacity var(--t1) var(--ease); }
+  .copy.done .ok { opacity: 1; }
+  .price { margin: 0; font-size: var(--small); color: #a3a5c6; font-variant-numeric: tabular-nums; }
+  .price b { color: var(--amber); font-weight: 600; }
+
+  @media (max-width: 720px) {
+    .s-hero { display: flex; flex-direction: column; min-height: 0; }
+    .claim { order: -1; padding: var(--s4) 16px var(--s3); gap: var(--s2); }
+    .claim > :not(h1) { max-width: none; }
+    h1 .p { display: block; }
+    .copy code { font-size: 13px; }
+    .acts { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .act { padding: 0 16px; justify-content: center; }
+    .stage { position: relative; inset: auto; height: 104cqw; perspective: 160cqw; }
+    .rig { transform: none; }
+    .cam { animation-duration: 16s; }
+    .slot {
+      display: var(--md, block);
+      font-size: calc(var(--mfs) * 1cqw);
+      opacity: var(--mo);
+      transform: translate3d(calc(var(--mx) * 1cqw), calc(var(--my) * 1cqw), calc(var(--mz) * 1cqw));
+    }
+    .slot :global(.tui) { --w: var(--mw); --rows: var(--mr); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cam { animation: none; }
+  }
+</style>

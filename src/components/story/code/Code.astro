@@ -1,0 +1,405 @@
+---
+// "Or run it from your code." The real example file (src/examples/sandboxes/fix-a-test.mts) beside the run it
+// produced (src/data/runs/sandboxes/fix-a-test.json, same file): the running call's line lights, the agent's own
+// steps stream in its terminal, the three failing tests turn green with the count rolling 6 to 9, and the run's
+// seconds fill a bar under both. The page replays the record from mid-prompt at 2.5x and loops; nothing is invented.
+// It sits on a paper band with a coral accent: the terminal turned toward the code, a push-in camera, a lit playhead
+// on the bar, and the agent's sentences on up to two lines.
+import source from '../../../examples/sandboxes/fix-a-test.mts?raw';
+import record from '../../../data/runs/sandboxes/fix-a-test.json';
+
+// The calls, by the source line they ran on.
+const calls = record.events.filter((e: any) => e.kind === 'call') as any[];
+const byLine = Object.fromEntries(calls.map((c) => [c.line, c]));
+const create = byLine[9], prompt = byLine[14], exec = byLine[18], del = byLine[24];
+const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+// Tests: the nine from the passing run; the three that failed before, from the agent's own `npm test` output.
+const names = [...exec.result.stdout.matchAll(/^ok \d+ - (.*)$/gm)].map((m) => m[1]);
+const failed: number[] = [];
+for (const e of record.events as any[]) {
+  const out = e.data?.part?.state?.output;
+  if (typeof out === 'string') for (const m of out.matchAll(/^not ok (\d+) /gm)) if (!failed.includes(Number(m[1]))) failed.push(Number(m[1]));
+}
+const tests = names.map((_, i) => ({ fail: failed.includes(i + 1), k: failed.indexOf(i + 1) }));
+const before = tests.filter((t) => !t.fail).length;
+
+// The agent's steps inside box.prompt, as its terminal printed them: the prompt the code sent, then one row per
+// message or tool call.
+type Row = { at: number; kind: 'ask' | 'say' | 'tool'; tool?: string; text: string };
+const rows: Row[] = [];
+const seen = new Set<string>();
+for (const e of record.events as any[]) {
+  const part = e.data?.part;
+  if (!part || seen.has(part.id)) continue;
+  if (part.type === 'text') {
+    seen.add(part.id);
+    // A sentence that quotes output (in backticks) stops before the quote, marked as cut.
+    const said = part.text.split('\n')[0];
+    rows.push({ at: e.atMs, kind: 'say', text: said.includes('`') ? `${said.split('`')[0].trimEnd()}…` : said });
+    continue;
+  }
+  if (part.type !== 'tool' || part.state?.status !== 'running') continue;
+  seen.add(part.id);
+  const input = part.state.input ?? {};
+  rows.push({ at: e.atMs, kind: 'tool', tool: part.tool, text: String(input.command ?? String(input.file_path ?? '').replace('/home/agent/sandbox-demo/', '')).split('\n')[0] });
+}
+rows.sort((a, b) => a.at - b.at);
+rows.unshift({ at: 0, kind: 'ask', text: String((source as string).split('\n')[13].match(/prompt\("(.*)"\)/)?.[1] ?? '') });
+// The agent's own passing `npm test` (not a file it read that happens to print "# pass").
+const greenAt = (record.events as any[]).find((e) => {
+  const s = e.data?.part?.state;
+  return s?.status === 'completed' && /^npm test/.test(s.input?.command ?? '') && /^# fail 0$/m.test(s.output ?? '');
+})?.atMs ?? 24905;
+
+// Replay clock, the run's real milliseconds to the page's: the first frame is mid-prompt with the terminal already
+// full (never an empty state), the tests turn green 2.6 s after the section arrives, and the run plays 2.5x to its end.
+const P0 = prompt.atMs, P1 = prompt.atMs + prompt.durationMs, K = 2.5, START = Math.round(greenAt - 2600 * K);
+const at = (ms: number) => Math.max(0, Math.round((ms - START) / K));
+const end = del.atMs + del.durationMs;
+const total = at(end);
+
+// The code: the excerpt the story shows, source lines 9-12, 14 and 18, with their real line numbers.
+const all = (source as string).replace(/\n$/, '').split('\n');
+const stageOf = (n: number) => (n >= 9 && n <= 12 ? 'create' : n === 14 ? 'prompt' : 'exec');
+const TOKEN = /(\/\/.*$)|("(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)|\b(const|await|new|try|finally|if|throw|import|from)\b|\b([A-Za-z_]\w*)(?=\()|\b([A-Za-z_]\w*)(?=:)|(\d+)/g;
+function tokens(text: string) {
+  const out: { c: string; t: string }[] = [];
+  let last = 0;
+  for (const m of text.matchAll(TOKEN)) {
+    if (m.index! > last) out.push({ c: '', t: text.slice(last, m.index) });
+    out.push({ c: m[1] ? 'c' : m[2] ? 's' : m[3] ? 'k' : m[4] ? 'f' : m[5] ? 'p' : 'n', t: m[0] });
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push({ c: '', t: text.slice(last) });
+  return out;
+}
+// What each call came back with, at the end of its statement.
+const notes: Record<string, { big: string; say: string; at: number }> = {
+  create: { big: sec(create.durationMs), say: 'machine ready', at: 0 },
+  prompt: { big: sec(prompt.durationMs), say: 'fixed on its machine', at: at(P1) },
+  exec: { big: `${tests.length}/${tests.length}`, say: 'pass', at: at(exec.atMs + exec.durationMs) },
+};
+const lines = [9, 10, 11, 12, 14, 18].map((n) => ({
+  n, stage: stageOf(n), toks: tokens(all[n - 1].replace(/^ {2}(?=const)/, '')), last: n === 12 || n === 14 || n === 18,
+}));
+const lineAt: Record<string, number> = { create: -1, prompt: 0, exec: at(exec.atMs) };
+const startRows = rows.filter((r) => r.at <= START).length;
+const pct = (ms: number) => `${((ms / end) * 100).toFixed(2)}%`;
+const segs = [
+  { s: 'create', a: create.atMs, b: create.atMs + create.durationMs, label: 'create' },
+  { s: 'prompt', a: P0, b: P1, label: 'prompt' },
+  { s: 'exec', a: exec.atMs, b: exec.atMs + exec.durationMs, label: 'npm test' },
+];
+---
+
+<section class="cx" aria-labelledby="code-title" data-play data-code data-total={total} data-start={START} data-k={K} data-end={end} data-loop="4800">
+  <div class="cx-in">
+    <h2 id="code-title" class="cx-h">Or run it from <span class="acc">your code.</span></h2>
+    <div class="cx-stage">
+      <figure class="ed" aria-label="fix-a-test.mts">
+        <div class="ed-bar"><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><span>fix-a-test.mts</span><button class="copy" type="button" data-copy={source}><span class="c-idle">Copy file</span><span class="c-done" aria-hidden="true">Copied</span></button></div>
+        <pre class="ed-code"><code>{lines.map((l) => (
+          <span class:list={['ln', `s-${l.stage}`]} data-s={l.stage} data-at={l.last ? lineAt[l.stage] : undefined}><i class="no" aria-hidden="true">{l.n}</i><span class="tx">{l.toks.map((t) => (t.c ? <b class={t.c}>{t.t}</b> : t.t))}</span>{l.last && <em class="note" data-at={notes[l.stage].at}><strong>{notes[l.stage].big}</strong><span>{notes[l.stage].say}</span></em>}</span>
+        ))}</code></pre>
+      </figure>
+
+      <div class="run">
+        <div class="run-bar">
+          <img src="/images/harness/claude-code.svg" alt="" width="20" height="20" />
+          <span class="run-who">Claude Code</span>
+          <span class="run-box">{create.result.id}</span>
+          <span class="run-clock" data-clock>{sec(START)}</span>
+        </div>
+        <div class="feed">
+          <ol class="feed-list" data-feed>
+            {rows.map((r, i) => (
+              <li class:list={['row', `r-${r.kind}`, i < startRows && 'pre', i === rows.length - 1 && 'last']} data-at={i < startRows ? 0 : at(r.at)}>
+                <i class="dot" aria-hidden="true">{r.kind === 'ask' ? '>' : '⏺'}</i>{r.kind === 'tool' ? <span><b>{r.tool}</b>({r.text})</span> : <span>{r.text}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+
+      <div class="tests" data-at-green={at(greenAt)} aria-label={`${tests.length} of ${tests.length} tests pass`}>
+        <div class="count" aria-hidden="true">{Array.from({ length: tests.length - before + 1 }, (_, j) => <span class:list={['d', j === 0 && 'show', `d${j}`]}>{before + j}</span>)}<span class="of">of {tests.length}<br />tests pass</span></div>
+        <ol class="t-list" aria-hidden="true">{tests.map((t) => <li class:list={['t', t.fail && 'fail']} style={`--k: ${Math.max(0, t.k)}`}></li>)}</ol>
+      </div>
+
+      <div class="tl" aria-hidden="true">
+        <div class="tl-track">
+          {segs.map((s) => <span class={`seg g-${s.s}`} style={`left: ${pct(s.a)}; width: ${pct(s.b - s.a)}`}><em>{s.label}</em></span>)}
+          {rows.filter((r) => r.kind === 'tool').map((r) => <i class="tick" style={`left: ${pct(r.at)}`}></i>)}
+          <span class="ph" data-ph></span>
+          <span class="edge" data-edge></span>
+        </div>
+        <div class="tl-axis">{[0, 10, 20, 30].map((t) => <span style={`left: ${pct(t * 1000)}`}>{t} s</span>)}</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* A paper band: the two dark slabs (code, terminal) sit on it, lit indigo and warm. */
+  .cx {
+    --hl-create: rgb(124 196 255 / .16);
+    --hl-prompt: rgb(217 119 87 / .22);
+    --hl-exec: rgb(110 231 183 / .16);
+    --code-ink: #e9e8f5;
+    --fg: var(--ink-dark);
+    --fg-2: #5a5866;
+    --rh: 31px;
+    position: relative; isolation: isolate; overflow: clip; width: 100%;
+    padding-block: var(--s5);
+    color: var(--fg);
+  }
+  .cx::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(28% 46% at 86% 52%, rgb(217 119 87 / .30), transparent 70%),
+      radial-gradient(34% 40% at 24% 50%, rgb(91 84 224 / .16), transparent 70%),
+      radial-gradient(70% 80% at 30% 30%, var(--paper-2), var(--paper));
+  }
+  .cx-in { width: 100%; max-width: calc(1200px + 2 * var(--edge, 24px)); margin: 0 auto; padding-inline: var(--edge, 24px); }
+  .cx-h { margin: 0 0 var(--s4); max-width: 14em; font: 600 var(--display)/1.02 var(--font-sans); letter-spacing: -.035em; text-wrap: balance; }
+  .acc { color: var(--claude-code); }
+  .cx-stage { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--s3); align-items: start; perspective: 1600px; }
+
+  /* The editor: a lit slab, not a bordered box. Its words stop short of the terminal laid over its right edge. */
+  .ed {
+    position: relative; z-index: 1; margin: 0; min-width: 0; grid-column: 1 / 10; grid-row: 1;
+    border-radius: 18px; background: linear-gradient(180deg, #1d1c4c, #14143a 40%, #101030);
+    box-shadow: 0 40px 90px -40px rgb(27 27 61 / .75), 0 10px 30px -14px rgb(27 27 61 / .5);
+  }
+  .ed-bar { display: flex; align-items: center; gap: var(--s1); height: 44px; padding: 0 var(--s3); color: rgb(233 232 245 / .55); font: 500 var(--small)/1 var(--font-sans); }
+  .ed-bar i { width: 11px; height: 11px; border-radius: 50%; background: rgb(255 255 255 / .13); }
+  .ed-bar > span { margin-left: var(--s1); }
+  .copy {
+    position: relative; display: inline-grid; margin: 0 calc(100% / 9 + var(--s2)) 0 auto; height: 30px; padding: 0 var(--s2); border: 0; border-radius: 999px; cursor: pointer;
+    background: rgb(255 255 255 / .08); color: #fff; font: 500 var(--small)/30px var(--font-sans);
+    transition: transform var(--t1) var(--ease);
+  }
+  .copy:hover { background: rgb(255 255 255 / .16); }
+  .copy:active { transform: scale(.96); }
+  .copy span { grid-area: 1 / 1; transition: opacity var(--t1) var(--ease); }
+  .copy .c-done { opacity: 0; color: var(--mint); }
+  .copy.done .c-idle { opacity: 0; }
+  .copy.done .c-done { opacity: 1; }
+  .ed-code { margin: 0; padding: var(--s1) 0 var(--s3); font: 400 var(--mono)/1.9 'Geist Mono', var(--font-mono), monospace; color: var(--code-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ed-code code { display: block; font: inherit; }
+  .ln { position: relative; display: block; padding: 0 calc(100% / 9 + var(--s5)) 0 calc(var(--s3) + 3em + 2ch); text-indent: -2ch; }
+  .ln::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--hl); opacity: 0; transition: opacity var(--t2) var(--ease); }
+  .ln::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--hc); opacity: 0; transition: opacity var(--t2) var(--ease); }
+  .ln.act::before, .ln.act::after { opacity: 1; }
+  .s-create { --hl: var(--hl-create); --hc: var(--sky); }
+  .s-prompt { --hl: var(--hl-prompt); --hc: var(--claude-code); }
+  .s-exec { --hl: var(--hl-exec); --hc: var(--mint); }
+  .no { position: absolute; left: var(--s3); width: 2em; text-indent: 0; text-align: right; font-style: normal; color: rgb(233 232 245 / .3); font-variant-numeric: tabular-nums; }
+  .ed-code b { font-weight: 400; }
+  .ed-code .k { color: #b4a8ff; }
+  .ed-code .s { color: #f5c47f; }
+  .ed-code .c { color: rgb(233 232 245 / .42); }
+  .ed-code .f { color: #86d0ff; }
+  .ed-code .p { color: #c9ccff; }
+  .ed-code .n { color: #ff9f80; }
+
+  /* Notes: what each call came back with, at the end of its line, arriving when it returns. */
+  .note {
+    display: inline-flex; align-items: baseline; gap: .55em; margin-left: 1.4ch; padding: 1px var(--s1); border-radius: 999px; text-indent: 0;
+    background: var(--hl); font: 600 var(--small)/1.7 var(--font-sans); font-style: normal; white-space: nowrap; vertical-align: 1px;
+    transition: opacity var(--t2) var(--ease), transform var(--t2) var(--ease);
+  }
+  .note strong { font-weight: 650; color: var(--hc); font-variant-numeric: tabular-nums; }
+  .note span { font-weight: 500; color: rgb(255 255 255 / .8); }
+  :global(.motion) .note:not(.in) { opacity: 0; transform: translateX(-8px); }
+
+  /* The run: the agent's own terminal, warm, laid over the code's right edge, turned toward it. */
+  .run {
+    position: relative; z-index: 2; min-width: 0; grid-column: 9 / 13; grid-row: 1 / span 2; margin: var(--s4) calc(-1 * var(--s4)) 0 0;
+    border-radius: 18px; overflow: hidden;
+    background: linear-gradient(180deg, #2d1b21, #1a1320 32%, #131021);
+    box-shadow: 0 40px 90px -40px rgb(120 50 30 / .55), 0 10px 30px -14px rgb(27 27 61 / .5);
+    transform: rotateY(-8deg) translateZ(24px); transform-origin: left center;
+  }
+  .run-bar { display: flex; align-items: center; gap: var(--s1); height: 52px; padding: 0 var(--s3); font: 500 var(--small)/1 var(--font-sans); white-space: nowrap; }
+  .run-bar img { width: 20px; height: 20px; flex: none; }
+  .run-who { color: #fff; font-weight: 600; }
+  .run-box { color: rgb(255 255 255 / .5); font: 400 var(--small)/1 'Geist Mono', var(--font-mono), monospace; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .run-clock { margin-left: auto; color: var(--claude-code); font-variant-numeric: tabular-nums; font-weight: 650; }
+  .feed {
+    --rows: 12; height: calc(var(--rh) * var(--rows)); overflow: hidden; padding: 0 var(--s3); margin-bottom: var(--s2);
+    mask-image: linear-gradient(180deg, transparent, #000 22%, #000 calc(100% - var(--rh)), transparent);
+  }
+  .feed-list { margin: 0; padding: 0; list-style: none; transition: transform var(--t2) var(--ease); }
+  .row { height: var(--rh); display: flex; align-items: center; gap: 1ch; overflow: hidden; white-space: nowrap; font: 400 var(--mono)/1 'Geist Mono', var(--font-mono), monospace; color: rgb(255 255 255 / .92); }
+  .row span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .row b { font-weight: 600; color: #fff; }
+  .row .dot { flex: none; font-style: normal; font-size: .8em; color: #fff; }
+  .r-tool .dot { color: var(--mint); }
+  .r-say span { color: rgb(255 255 255 / .7); }
+  /* The agent's sentences take up to two lines, as its terminal prints them. */
+  .r-say { height: auto; min-height: var(--rh); align-items: flex-start; padding-block: calc(var(--rh) * .22); white-space: normal; line-height: 1.45; }
+  .r-say span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .r-say .dot { line-height: 1.8; }
+  .r-ask .dot { font-size: 1em; font-weight: 600; color: var(--claude-code); }
+  .r-ask span { color: #f5c47f; }
+  .row.last span, .row.last .dot { color: var(--mint); }
+  :global(.motion) .row:not(.pre) { opacity: 0; transform: translateY(12px); }
+  :global(.motion) .row.in { opacity: 1; transform: none; transition: opacity var(--t1) var(--ease), transform var(--t2) var(--ease); }
+
+  /* Tests: under the code at the page's display size; three red squares turn as the count rolls 6, 7, 8, 9. */
+  .tests { grid-column: 1 / 9; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s5); margin-top: var(--s4); padding-left: var(--s3); }
+  .count { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: var(--s2); font-variant-numeric: tabular-nums; }
+  .count .d { grid-area: 1 / 1; font: 700 var(--display)/1 var(--font-sans); letter-spacing: -.03em; opacity: 0; transform: translateY(32%); transition: opacity var(--t1) var(--ease), transform var(--t1) var(--ease); }
+  .count .d.show { opacity: 1; transform: none; }
+  .count .d.past { transform: translateY(-32%); }
+  .count .d0 { color: #e0603c; }
+  .count .d1, .count .d2 { color: #d08a2e; }
+  .count .d3 { color: #0f9f6e; }
+  .count .of { grid-area: 1 / 2; font: 500 var(--body)/1.25 var(--font-sans); color: var(--fg-2); }
+  :global(.story:not(.motion)) .count .d { opacity: 0; }
+  :global(.story:not(.motion)) .count .d:nth-last-child(2) { opacity: 1; transform: none; }
+  .t-list { display: flex; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
+  .t { position: relative; width: 40px; height: 40px; border-radius: 12px; background: #34d399; box-shadow: 0 8px 20px -8px rgb(15 159 110 / .7); }
+  .t.fail { background: var(--coral); box-shadow: 0 8px 20px -8px rgb(224 96 60 / .8); }
+  .t.fail::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; background: #34d399; box-shadow: 0 8px 20px -8px rgb(15 159 110 / .7);
+    opacity: 0; transform: scale(.3); transition: opacity var(--t2) var(--ease) calc(var(--k) * .16s), transform var(--t2) cubic-bezier(.3, 1.6, .5, 1) calc(var(--k) * .16s);
+  }
+  .tests.green .t.fail::after { opacity: 1; transform: none; }
+  :global(.story:not(.motion)) .t.fail::after { opacity: 1; transform: none; }
+
+  /* The run's real seconds, filled as it plays: create, prompt (a tick per tool call), npm test. */
+  .tl { grid-column: 1 / -1; grid-row: 3; margin-top: var(--s5); }
+  .tl-track { position: relative; height: 44px; border-radius: 12px; background: rgb(23 22 31 / .07); overflow: hidden; }
+  .seg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: var(--s2); font: 650 var(--small)/1 var(--font-sans); color: #0b0b1c; white-space: nowrap; overflow: hidden; }
+  .seg em { font-style: normal; }
+  .g-create { background: var(--sky); }
+  .g-prompt { background: linear-gradient(90deg, var(--claude-code), #f2a184); }
+  .g-exec { background: var(--mint); }
+  .tick { position: absolute; bottom: 5px; width: 2px; height: 7px; border-radius: 1px; background: rgb(11 11 28 / .45); }
+  .ph { position: absolute; inset: 0; background: rgb(239 236 229 / .8); transform-origin: right; }
+  /* The playhead: a lit edge where the run is now. */
+  .edge { position: absolute; inset: 0; pointer-events: none; }
+  .edge::before { content: ''; position: absolute; left: -1px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 12px 2px rgb(255 255 255 / .9), 0 0 28px 6px rgb(217 119 87 / .6); }
+  :global(.story:not(.motion)) .ph { transform: scaleX(0); }
+  :global(.story:not(.motion)) .edge { transform: translateX(100%); }
+  .tl-axis { position: relative; height: 22px; margin-top: 8px; font: 500 var(--small)/1 var(--font-sans); color: var(--fg-2); font-variant-numeric: tabular-nums; }
+  .tl-axis span { position: absolute; top: 4px; }
+
+  /* The camera: the stage moves toward the reader as the section arrives. */
+  :global(.motion) .cx .cx-stage { transform: translateY(var(--s4)) scale(.965); transition: transform var(--t3) var(--ease); }
+  :global(.motion) .cx.on .cx-stage { transform: none; }
+
+  @media (max-width: 900px) {
+    .cx { --rh: 25px; }
+    .cx-stage { grid-template-columns: minmax(0, 1fr); perspective: none; }
+    .cx-stage > * { grid-column: 1 / -1; grid-row: auto; }
+    .run { margin: calc(-1 * var(--s2)) var(--s1) 0; transform: none; }
+    .ed-code { font-size: var(--mono); }
+    .ln { padding: 0 var(--s2) 0 calc(var(--s1) + 2.4em + 2ch); }
+    .no { left: 0; }
+    .note { margin: 2px 0 var(--s1); }
+    .run-box { display: none; }
+    .copy { margin-right: 0; }
+    .ed-bar { padding-right: var(--s2); }
+    .row { font-size: var(--mono); }
+    .feed { --rows: 9; padding: 0 var(--s2); }
+    .tests { margin-top: var(--s4); padding: 0; gap: var(--s2) var(--s3); }
+    .t { width: 28px; height: 28px; border-radius: 9px; }
+    .t-list { gap: var(--s1); }
+    .seg em { display: none; }
+    .tl { margin-top: var(--s4); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.motion) .cx .cx-stage { transform: none; transition: none; }
+    :global(.motion) .row:not(.pre), :global(.motion) .note:not(.in) { opacity: 1; transform: none; }
+    .t.fail::after { opacity: 1; transform: none; transition: none; }
+  }
+</style>
+
+<script>
+  // Replays the record on the page's clock: line highlights, notes, the agent's rows, the tests, the count, the
+  // playhead and the terminal's clock. Starts when the section gains .on (in view), loops after a hold, pauses off
+  // screen. Reduced motion paints the finished state once.
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.querySelectorAll<HTMLElement>('[data-code]').forEach((root) => {
+    const total = Number(root.dataset.total);
+    const hold = Number(root.dataset.loop);
+    const startMs = Number(root.dataset.start), k = Number(root.dataset.k), endMs = Number(root.dataset.end);
+    const lines = [...root.querySelectorAll<HTMLElement>('.ln[data-at]')].map((el) => ({ at: Number(el.dataset.at), s: el.dataset.s }));
+    const all = [...root.querySelectorAll<HTMLElement>('.ln[data-s]')];
+    const timed = [...root.querySelectorAll<HTMLElement>('.note[data-at], .row[data-at]')].map((el) => ({ el, at: Number(el.dataset.at), row: el.classList.contains('row') }));
+    const list = root.querySelector<HTMLElement>('[data-feed]');
+    const tests = root.querySelector<HTMLElement>('.tests');
+    const greenAt = Number(tests?.dataset.atGreen ?? 0);
+    const digits = [...root.querySelectorAll<HTMLElement>('.count .d')];
+    const clock = root.querySelector<HTMLElement>('[data-clock]');
+    const ph = root.querySelector<HTMLElement>('[data-ph]');
+    const edge = root.querySelector<HTMLElement>('[data-edge]');
+
+    // Copy file: the whole example, to the clipboard, and says so.
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(button.dataset.copy ?? ''); button.classList.add('done'); setTimeout(() => button.classList.remove('done'), 1600); } catch {}
+    }));
+
+    // The terminal's height, its row height and where each row ends, measured once and again on resize.
+    let rowH = 31, feedH = 31 * 12, bottoms: number[] = [];
+    const rowEls = list ? [...list.querySelectorAll<HTMLElement>('.row')] : [];
+    const measure = () => {
+      const feed = list?.parentElement;
+      if (!feed) return;
+      rowH = parseFloat(getComputedStyle(feed).getPropertyValue('--rh')) || 31;
+      feedH = feed.clientHeight;
+      const top0 = rowEls[0]?.offsetTop ?? 0;
+      bottoms = rowEls.map((el) => el.offsetTop - top0 + el.offsetHeight);
+    };
+    measure();
+    document.fonts?.ready.then(measure);
+    addEventListener('resize', measure, { passive: true });
+
+    function paint(t: number) {
+      let cur = lines[0]?.s;
+      for (const l of lines) if (t >= l.at) cur = l.s;
+      for (const l of all) l.classList.toggle('act', l.dataset.s === cur);
+      let shown = 0;
+      for (const x of timed) {
+        const on = t >= x.at;
+        x.el.classList.toggle('in', on);
+        if (on && x.row) shown++;
+      }
+      // The newest row sits one slot above the bottom, so it is never cut; the next one rises through the fade.
+      if (list && shown) list.style.transform = `translateY(${-Math.max(0, bottoms[shown - 1] - (feedH - rowH))}px)`;
+      tests?.classList.toggle('green', t >= greenAt);
+      const flips = t < greenAt ? 0 : Math.min(digits.length - 1, 1 + Math.floor((t - greenAt) / 160));
+      digits.forEach((d, i) => { d.classList.toggle('show', i === flips); d.classList.toggle('past', i < flips); });
+      const real = Math.min(startMs + t * k, endMs);
+      if (ph) ph.style.transform = `scaleX(${Math.max(0, 1 - real / endMs).toFixed(4)})`;
+      if (edge) edge.style.transform = `translateX(${((real / endMs) * 100).toFixed(3)}%)`;
+      if (clock) clock.textContent = `${(real / 1000).toFixed(1)} s`;
+    }
+    if (still) { paint(total); return; }
+    paint(0);
+
+    // The clock runs only while the section is on screen; off screen it pauses where it is.
+    let start = 0, raf = 0, last = -1, paused = 0, visible = true;
+    const tick = (now: number) => {
+      raf = 0;
+      if (!visible) { paused = now; return; }
+      if (!start) start = now;
+      let t = now - start;
+      if (t > total + hold) { start = now; t = 0; last = -1; }
+      const step = Math.floor(Math.min(t, total) / 40);
+      if (step !== last) { last = step; paint(Math.min(t, total)); }
+      raf = requestAnimationFrame(tick);
+    };
+    const go = () => { if (!raf) raf = requestAnimationFrame(tick); };
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible && start) { if (paused) start += performance.now() - paused; paused = 0; go(); }
+    }).observe(root);
+    if (root.classList.contains('on')) go();
+    else new MutationObserver((_, mo) => { if (root.classList.contains('on')) { mo.disconnect(); go(); } }).observe(root, { attributes: true, attributeFilter: ['class'] });
+  });
+</script>
