@@ -1,6 +1,6 @@
 ---
 // Variant "diff": the site's published E2B-to-Tangle diff, then the "+" side of it running on
-// production (recorded 2026-12-14 by this lane), then the ledger's line for that sandbox.
+// production (recorded 2026-12-14 by this lane), then the public rate for that machine size.
 import Shell from '../../../components/lab/growth-home-switch/Shell.astro';
 import compare from '../../../data/compare.json';
 import run from '../../../components/lab/growth-home-switch/runs/sdk-diff-run.json';
@@ -13,7 +13,12 @@ const lines = diff.split('\n').map((raw) => ({
 
 const ev = Object.fromEntries(run.events.filter((e) => e.kind === 'call').map((e) => [e.name, e]));
 const stdout = run.events.find((e) => e.kind === 'stdout')!.text!.trim();
-const bill = run.run.ledger.lines[0].amountUsd;
+// Public rate for the recorded machine size (2 vCPU, 4 GB), read at build. The ledger line this
+// lane recorded came from an internal enterprise account, so it is not shown as a price.
+const pricing = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
+if (!pricing.ok) throw new Error(`Sandbox pricing returned ${pricing.status}`);
+const pool = (await pricing.json()).pools.general;
+const hourly = 2 * pool.cpuCoreHourUsd + 4 * pool.memoryGBHourUsd;
 const s = (ms: number) => (ms / 1000).toFixed(2) + ' s';
 const endMs = ev.delete.atMs + ev.delete.durationMs!;
 
@@ -44,9 +49,9 @@ const recorded = new Date(run.run.recordedAt).toLocaleString('en-GB', { day: 'nu
           <span class={`sw-l ${l.kind}`} data-at={l.kind === 'del' ? 300 : l.kind === 'add' ? 900 + i * 25 : undefined}>{l.text || ' '}</span>
         ))}</pre>
         <pre class="sw-pane"><span class="sw-l" data-at={T0 - 200}><span class="sw-dim">$</span> node agent.mts</span><span class="sw-l sw-row" data-at={at(ev.create.atMs + ev.create.durationMs!)}><span><span class="sw-acc">client.create</span> {ev.create.result.id}</span><span class="sw-dim">{s(ev.create.durationMs!)}</span></span><span class="sw-l sw-row" data-at={at(ev.exec.atMs + ev.exec.durationMs!)}><span><span class="sw-acc">box.exec</span> exit {ev.exec.result.exitCode}</span><span class="sw-dim">{s(ev.exec.durationMs!)}</span></span><span class="sw-l" data-at={at(ev.exec.atMs + ev.exec.durationMs!) + 60}>{stdout}</span><span class="sw-l sw-row" data-at={at(endMs)}><span><span class="sw-acc">box.delete</span> destroyed</span><span class="sw-dim">{s(ev.delete.durationMs!)}</span></span></pre>
-        <pre class="sw-pane sw-bill"><span class="sw-l sw-row" data-at={at(endMs) + 500}><span>{run.run.ledger.lines[0].description}</span><span class="sw-total" data-tick={bill} data-digits="7" data-tick-at={at(endMs) + 500} data-tick-dur="700">${bill.toFixed(7)}</span></span></pre>
+        <pre class="sw-pane sw-bill"><span class="sw-l sw-row" data-at={at(endMs) + 500}><span>2 vCPU · 4 GB, billed by the second</span><span class="sw-total"><span data-tick={hourly} data-digits="3" data-prefix="$" data-tick-at={at(endMs) + 500} data-tick-dur="700">${hourly.toFixed(3)}</span> an hour</span></span></pre>
       </div>
-      <figcaption class="sw-src">Recorded on production, {recorded}, with @tangle-network/sandbox {run.run.sdk['@tangle-network/sandbox']}. The bill is this sandbox's line in the Tangle billing ledger. Playback is slowed; the clock is the recording's.</figcaption>
+      <figcaption class="sw-src">Recorded on production, {recorded}, with @tangle-network/sandbox {run.run.sdk['@tangle-network/sandbox']}. The rate is Tangle's public CPU and memory price for this machine size, read from sandbox.tangle.tools/v1/pricing/sandboxes at build. Playback is slowed; the clock is the recording's.</figcaption>
     </figure>
   </section>
 </Shell>
