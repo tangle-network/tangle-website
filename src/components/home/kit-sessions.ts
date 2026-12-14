@@ -1,4 +1,4 @@
-// Projects growth-publish's wall recording (runs/wall5.json: nine agents given one task at once, a machine each, on
+// Projects a production recording (runs/wall5.json: nine agents given one task at once, a machine each, on
 // tangle-network/sandbox-demo, Dec 14) into AgentTimeline items from @tangle-network/ui/chat, each
 // stamped with the second it arrived. The kit renders them; nothing here draws a terminal. Every
 // command, path, sentence, status, result and ledger row is the recording's.

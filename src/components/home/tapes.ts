@@ -1,4 +1,3 @@
-// Copied from lab lane growth-home-live (cut 2026-12-14), unchanged but for import paths.
 // Turns the production runs the site already records (src/data/runs, written by
 // scripts/record-examples.mts) into short tapes a page can replay at real speed.
 // Every line, time, machine id and cost comes from the recording; nothing is made up.
