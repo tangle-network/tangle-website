@@ -99,8 +99,6 @@ const Session = memo(function Session({ a, items, done, running }: { a: Agent; s
       <header className="rh-session-head">
         <img src={LOGO[a.harness]} alt="" width={16} height={16} />
         <b>{a.agent}</b>
-        <span className="rh-mono rh-dim rh-machine">{a.machine}</span>
-        <span className="rh-mono rh-dim rh-model">{a.model.split('/').pop()}</span>
       </header>
       <div
         className="rh-session-body"
@@ -171,9 +169,8 @@ export default function RunHero() {
     <div ref={root} className="rh" aria-label={`A production run replayed: ${AGENTS.length} coding agents${SHARED_MODEL ? ` on ${SHARED_MODEL}` : ''} given the same task at once on ${repo.split('@')[0]}, each on its own machine.`}>
       <div className="rh-bar">
         <span className="rh-title">{AGENTS.length} agents{SHARED_MODEL && <> · {SHARED_MODEL}</>}</span>
-        <span className="rh-mono rh-repo">{repo.replace('@', ' @ ')}</span>
         <span className="rh-bar-right rh-mono">
-          <span className="rh-done">{finished} of {AGENTS.length} done</span>
+          {finished > 0 && <span className="rh-done">{finished} of {AGENTS.length} done</span>}
           <span>{usd(spentAt(t))}</span>
           <span className="rh-clock">{t.toFixed(1)} s</span>
         </span>
