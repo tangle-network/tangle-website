@@ -78,7 +78,8 @@ function project(p: Wall['panes'][number], costUsd: number | undefined): KitSess
       ? (why === 'reply cut off' ? "The model's reply reached its length limit before any answer came back." : clip(p.end.detail.replace(/^"|"$/g, ''), 90))
       : `${r.testsAfter.pass} of ${r.testsAfter.pass + r.testsAfter.fail} tests passing · ${r.diffStat}`;
   const label = capped ? 'Refused at the limit' : failed ? `Stopped: ${why}` : 'Done';
-  const tone = capped ? 'warning' : failed ? 'neutral' : 'success';
+  // The kit's StatusCard draws default, info, success, warning and error; default is its neutral card.
+  const tone = capped ? 'warning' : failed ? 'default' : 'success';
   steps.push({ t: p.end.t, item: { id: 'end', kind: 'status', label, detail, tone } });
   steps.sort((a, b) => a.t - b.t);
   const prompt = p.prompt.replace(/\/home\/agent\/(p\d+\/)?/, '');
