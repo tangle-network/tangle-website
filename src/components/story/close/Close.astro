@@ -152,7 +152,10 @@ const lanes = wall5.agents.map((a, i) => {
       addEventListener('resize', () => { size(); if (still) draw(0); }, { passive: true });
       if (still) { draw(0); return; }
       // The loops run only while the section is on screen.
-      let seen = false, raf = 0, t0 = 0, held = 0, phase = 0;
+      // While the page scrolls the field holds its frame (a canvas redraw per frame costs scroll frames on machines
+      // without a GPU) and moves on when scrolling stops.
+      let seen = false, raf = 0, t0 = 0, held = 0, phase = 0, scrolled = 0;
+      addEventListener('scroll', () => { scrolled = performance.now(); }, { passive: true });
       const els = [...root.querySelectorAll('.cmd')].map((el) => ({ el, list: JSON.parse(el.dataset.cmds || '[]'), shown: el.textContent }));
       const frame = (ts) => {
         raf = 0;
@@ -160,7 +163,7 @@ const lanes = wall5.agents.map((a, i) => {
         if (!t0) t0 = ts;
         if (held) { t0 += ts - held; held = 0; }
         phase = root.classList.contains('on') ? ((ts - t0) % CYCLE) / CYCLE : 0;
-        draw(phase);
+        if (ts - scrolled > 160) draw(phase);
         raf = requestAnimationFrame(frame);
       };
       draw(0);

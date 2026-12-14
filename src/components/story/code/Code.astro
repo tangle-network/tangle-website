@@ -382,8 +382,10 @@ const segs = [
     if (still) { paint(total); return; }
     paint(0);
 
-    // The clock runs only while the section is on screen; off screen it pauses where it is.
-    let start = 0, raf = 0, last = -1, paused = 0, visible = true;
+    // The clock runs only while the section is on screen; off screen it pauses where it is. While the page scrolls
+    // the terminal holds its frame (a repaint per step would cost scroll frames) and catches up when scrolling stops.
+    let start = 0, raf = 0, last = -1, paused = 0, visible = true, scrolled = 0;
+    addEventListener('scroll', () => { scrolled = performance.now(); }, { passive: true });
     const tick = (now: number) => {
       raf = 0;
       if (!visible) { paused = now; return; }
@@ -391,7 +393,7 @@ const segs = [
       let t = now - start;
       if (t > total + hold) { start = now; t = 0; last = -1; }
       const step = Math.floor(Math.min(t, total) / 40);
-      if (step !== last) { last = step; paint(Math.min(t, total)); }
+      if (step !== last && now - scrolled > 160) { last = step; paint(Math.min(t, total)); }
       raf = requestAnimationFrame(tick);
     };
     const go = () => { if (!raf) raf = requestAnimationFrame(tick); };
