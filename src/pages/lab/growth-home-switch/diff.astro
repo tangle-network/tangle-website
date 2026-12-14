@@ -1,0 +1,52 @@
+---
+// Variant "diff": the site's published E2B-to-Tangle diff, then the "+" side of it running on
+// production (recorded 2026-12-14 by this lane), then the ledger's line for that sandbox.
+import Shell from '../../../components/lab/growth-home-switch/Shell.astro';
+import compare from '../../../data/compare.json';
+import run from '../../../components/lab/growth-home-switch/runs/sdk-diff-run.json';
+
+const diff: string = compare.rivals.find((r: { slug: string }) => r.slug === 'e2b')!.sell.switch.text;
+const lines = diff.split('\n').map((raw) => ({
+  kind: raw.startsWith('+') ? 'add' : raw.startsWith('-') ? 'del' : 'ctx',
+  text: raw,
+}));
+
+const ev = Object.fromEntries(run.events.filter((e) => e.kind === 'call').map((e) => [e.name, e]));
+const stdout = run.events.find((e) => e.kind === 'stdout')!.text!.trim();
+const bill = run.run.ledger.lines[0].amountUsd;
+const s = (ms: number) => (ms / 1000).toFixed(2) + ' s';
+const endMs = ev.delete.atMs + ev.delete.durationMs!;
+
+// Cycle: 0-1.6 s the diff lights up, 1.8-5.0 s the run plays at quarter speed with the
+// recording's own clock, 5.2 s the ledger line, then a hold. 8 s in all.
+const T0 = 2000;
+const slow = 4.4;
+const at = (ms: number) => Math.round(T0 + ms * slow);
+const clock = `${T0}:0,${at(endMs)}:${endMs}`;
+const recorded = new Date(run.run.recordedAt).toUTCString().replace(':00 GMT', ' UTC').replace(/:\d\d UTC/, ' UTC');
+---
+
+<Shell title="Tangle — run your E2B code" description="The sandbox code you wrote for E2B, running on Tangle after a short diff, with the bill.">
+  <section class="sw-hero" aria-labelledby="h">
+    <div class="sw-copy">
+      <h1 id="h">Tangle runs the sandbox code you wrote for E2B.</h1>
+      <p>Each machine bills by the second, and Claude Code, Codex and OpenCode come installed.</p>
+      <div class="sw-act">
+        <a class="sw-btn" href="https://sandbox.tangle.tools/dashboard/new">Create a sandbox</a>
+        <span class="sw-price">From $0.04 an hour, billed by the second</span>
+      </div>
+    </div>
+
+    <figure style="margin:0; min-width:0">
+      <div class="sw-frame" data-loop data-cycle="8000">
+        <div class="sw-bar"><b>agent.mts</b><span data-clock={clock}>{s(endMs)}</span><button class="sw-pause" type="button" data-pause aria-pressed="false">Pause</button></div>
+        <pre class="sw-pane">{lines.map((l, i) => (
+          <span class={`sw-l ${l.kind}`} data-at={l.kind === 'del' ? 300 : l.kind === 'add' ? 900 + i * 25 : undefined}>{l.text || ' '}</span>
+        ))}</pre>
+        <pre class="sw-pane"><span class="sw-l" data-at={T0 - 200}><span class="sw-dim">$</span> node agent.mts</span><span class="sw-l sw-row" data-at={at(ev.create.atMs + ev.create.durationMs!)}><span><span class="sw-acc">client.create</span> {ev.create.result.id}</span><span class="sw-dim">{s(ev.create.durationMs!)}</span></span><span class="sw-l sw-row" data-at={at(ev.exec.atMs + ev.exec.durationMs!)}><span><span class="sw-acc">box.exec</span> exit {ev.exec.result.exitCode}</span><span class="sw-dim">{s(ev.exec.durationMs!)}</span></span><span class="sw-l" data-at={at(ev.exec.atMs + ev.exec.durationMs!) + 60}>{stdout}</span><span class="sw-l sw-row" data-at={at(endMs)}><span><span class="sw-acc">box.delete</span> destroyed</span><span class="sw-dim">{s(ev.delete.durationMs!)}</span></span></pre>
+        <pre class="sw-pane sw-bill"><span class="sw-l sw-row" data-at={at(endMs) + 500}><span>{run.run.ledger.lines[0].description}</span><span class="sw-total" data-tick={bill} data-digits="7" data-tick-at={at(endMs) + 500} data-tick-dur="700">${bill.toFixed(7)}</span></span></pre>
+      </div>
+      <figcaption class="sw-src">Recorded on production, {recorded}, with @tangle-network/sandbox {run.run.sdk['@tangle-network/sandbox']}. The bill is this sandbox's line in the Tangle billing ledger. Playback is slowed; the clock is the recording's.</figcaption>
+    </figure>
+  </section>
+</Shell>

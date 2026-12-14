@@ -1,0 +1,46 @@
+---
+// Variant "api": E2B's REST request shapes sent to Tangle's /e2b routes. Recorded on production
+// by this lane on 2026-12-14 (runs/e2b-rest-version-run.json); the bill is the ledger's line.
+import Shell from '../../../components/lab/growth-home-switch/Shell.astro';
+import run from '../../../components/lab/growth-home-switch/runs/e2b-rest-version-run.json';
+
+type Http = { atMs: number; method: string; path: string; body: Record<string, unknown> | null; status: number; durationMs: number; response: any };
+const calls = (run.events as Http[]).filter((e) => e.path !== '/templates');
+const [create, proc, kill] = calls;
+const id = run.run.id as string;
+const short = (p: string) => p.replace(id, '{id}');
+const bill = run.run.ledger.lines[0].amountUsd;
+const s = (ms: number) => (ms / 1000).toFixed(2) + ' s';
+const endMs = kill.atMs + kill.durationMs;
+
+// Cycle 8 s: host and key swap 0.3-0.9 s; the calls play at about 4x slower than real time
+// from 1.6 s with the recording's clock; ledger line at 5.6 s; hold.
+const T0 = 1600;
+const slow = 4;
+const at = (ms: number) => Math.round(T0 + (ms - create.atMs) * slow);
+const clock = `${T0}:${create.atMs},${at(endMs)}:${endMs}`;
+const recorded = new Date(run.run.recordedAt).toUTCString().replace(/:\d\d GMT/, ' UTC');
+---
+
+<Shell title="Tangle — E2B's API, answered" description="E2B's REST requests work against Tangle's /e2b routes with a Tangle key.">
+  <section class="sw-hero" aria-labelledby="h">
+    <div class="sw-copy">
+      <h1 id="h">Tangle answers E2B's API.</h1>
+      <p>The same requests work at <code>sandbox.tangle.tools/e2b</code> with a Tangle key, and every machine starts with the coding agent inside.</p>
+      <div class="sw-act">
+        <a class="sw-btn" href="https://sandbox.tangle.tools/dashboard/new">Create a sandbox</a>
+        <span class="sw-price">From $0.04 an hour, billed by the second</span>
+      </div>
+    </div>
+
+    <figure style="margin:0; min-width:0">
+      <div class="sw-frame" data-loop data-cycle="8000">
+        <div class="sw-bar"><b>api.ts</b><span data-clock={clock}>{s(endMs - create.atMs)}</span><button class="sw-pause" type="button" data-pause aria-pressed="false">Pause</button></div>
+        <pre class="sw-pane"><span class="sw-l del" data-at="300">-const API = "https://api.e2b.app";</span><span class="sw-l add" data-at="600">+const API = "https://sandbox.tangle.tools/e2b";</span><span class="sw-l del" data-at="300">-const KEY = process.env.E2B_API_KEY;</span><span class="sw-l add" data-at="900">+const KEY = process.env.TANGLE_API_KEY;</span></pre>
+        <pre class="sw-pane"><span class="sw-l sw-row" data-at={T0}><span><span class="sw-acc">POST</span> /sandboxes</span><span class="sw-dim">&nbsp;</span></span><span class="sw-l sw-dim" data-at={T0}>  {JSON.stringify(create.body)}</span><span class="sw-l sw-row" data-at={at(create.atMs + create.durationMs)}><span>  <span class="sw-ok">{create.status}</span> {create.response.sandboxID}</span><span class="sw-dim">{s(create.durationMs)}</span></span><span class="sw-l sw-row" data-at={at(proc.atMs)}><span><span class="sw-acc">POST</span> {short(proc.path)}</span><span class="sw-dim">&nbsp;</span></span><span class="sw-l sw-dim" data-at={at(proc.atMs)}>  {JSON.stringify({ cmd: proc.body!.cmd })}</span><span class="sw-l sw-row" data-at={at(proc.atMs + proc.durationMs)}><span>  <span class="sw-ok">{proc.status}</span> {String(proc.response.stdout).trim()}</span><span class="sw-dim">{s(proc.durationMs)}</span></span><span class="sw-l sw-row" data-at={at(endMs)}><span><span class="sw-acc">DELETE</span> {short(kill.path)}  <span class="sw-ok">{kill.status}</span></span><span class="sw-dim">{s(kill.durationMs)}</span></span></pre>
+        <pre class="sw-pane sw-bill"><span class="sw-l sw-row" data-at={at(endMs) + 500}><span>{run.run.ledger.lines[0].description}</span><span class="sw-total" data-tick={bill} data-digits="7" data-tick-at={at(endMs) + 500} data-tick-dur="700">${bill.toFixed(7)}</span></span></pre>
+      </div>
+      <figcaption class="sw-src">Recorded on production, {recorded}, with E2B's request shapes and a Tangle key. The bill is this sandbox's line in the Tangle billing ledger. Playback is slowed; the clock is the recording's.</figcaption>
+    </figure>
+  </section>
+</Shell>
