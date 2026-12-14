@@ -164,36 +164,49 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # Without the key the job records nothing and stays green; check:runs warns from day 21 in every gate.
+      - name: Check for the recorder key
+        id: key
+        env:
+          WEBSITE_EXAMPLE_RECORDER_API_KEY: ${{ secrets.WEBSITE_EXAMPLE_RECORDER_API_KEY }}
+        run: |
+          if [ -n "$WEBSITE_EXAMPLE_RECORDER_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The repository secret WEBSITE_EXAMPLE_RECORDER_API_KEY is not set, so nothing was re-recorded; check:runs warns from day 21."
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
         with:
           ref: master
 
       - uses: pnpm/action-setup@v4
+        if: steps.key.outputs.present == 'true'
 
       - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install the example harness
+        if: steps.key.outputs.present == 'true'
         run: cd scripts/examples-typecheck && npm ci --no-audit --no-fund
 
       - name: Re-record due example runs
+        if: steps.key.outputs.present == 'true'
         env:
           WEBSITE_EXAMPLE_RECORDER_API_KEY: ${{ secrets.WEBSITE_EXAMPLE_RECORDER_API_KEY }}
-        run: |
-          if [ -z "$WEBSITE_EXAMPLE_RECORDER_API_KEY" ]; then
-            echo "::error::The repository secret WEBSITE_EXAMPLE_RECORDER_API_KEY is not set; nothing was re-recorded."
-            exit 1
-          fi
-          # Exit 1 means one or more runs failed and kept their old record; publish the ones that passed.
-          printf %s "$WEBSITE_EXAMPLE_RECORDER_API_KEY" | node --experimental-strip-types scripts/record-examples.mts --due 14 || echo "failed=1" >> "$GITHUB_ENV"
+        # Exit 1 means one or more runs failed and kept their old record; publish the ones that passed.
+        run: printf %s "$WEBSITE_EXAMPLE_RECORDER_API_KEY" | node --experimental-strip-types scripts/record-examples.mts --due 14 || echo "failed=1" >> "$GITHUB_ENV"
 
       - name: Publish the re-recorded runs
+        if: steps.key.outputs.present == 'true'
         run: bash scripts/publish-example-runs.sh
 
       - name: Fail when a run could not be re-recorded
-        if: env.failed == '1'
+        if: steps.key.outputs.present == 'true' && env.failed == '1'
         run: |
           echo "::error::At least one example run failed to re-record; see the step above. check:runs warns from day 21."
           exit 1

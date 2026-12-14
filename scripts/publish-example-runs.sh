@@ -6,7 +6,8 @@
 set -Eeuo pipefail
 
 readonly RUNS='src/data/runs'
-readonly BRANCH="automation/example-runs-$(date -u +%Y%m%d)"
+BRANCH="automation/example-runs-$(date -u +%Y%m%d)"
+readonly BRANCH
 readonly TITLE='chore(runs): re-record example runs before the 30-day limit'
 readonly REPOSITORY="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 readonly APPROVAL_TIMEOUT_SECONDS="${RUNS_APPROVAL_TIMEOUT_SECONDS:-600}"
