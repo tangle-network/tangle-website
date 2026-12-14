@@ -1,0 +1,91 @@
+---
+// Round 7-8, "timing": the first-word race on Brand's dark website theme, drawn as a race timing
+// screen. Each lane is dim until the agent's first reply text (trace first_text_ms), lit after it,
+// and its clock freezes when the agent's tests pass.
+import Shell from '../../../components/lab/growth-home-live/Shell.astro';
+import { hourlyPrice, SIGNUP } from '../../../components/lab/growth-home-live/facts';
+import { raceTapes, raceSource, raceScaleMs } from '../../../components/lab/growth-home-live/race';
+const hourly = await hourlyPrice();
+const pct = (ms: number) => `${((ms / raceScaleMs) * 100).toFixed(2)}%`;
+// Lanes in order of the first reply word, so the first-word column reads top to bottom.
+const lanes = [...raceTapes].sort((a, b) => (a.firstTextMs ?? 0) - (b.firstTextMs ?? 0));
+---
+<Shell title="The agent decides the wait" variant="timing" tapes={lanes} dark>
+  <main class="tm" data-live-root>
+    <div class="tm-copy">
+      <h1 class="ghl-h1">Same model, same bug. One agent replied in a second; another took 23.</h1>
+      <p class="ghl-why">Tangle runs every coding agent on its own machine, so you can race them on your own work before your customers wait on one.</p>
+      <div class="ghl-act">
+        <a class="ghl-btn" href={SIGNUP}>Create a sandbox</a>
+        <span class="ghl-price">From {hourly} an hour</span>
+      </div>
+    </div>
+    <figure class="tm-board" data-race data-quiet data-join="17000" data-scale={raceScaleMs} data-done-text="tests pass">
+      <figcaption class="tm-head"><span>npm test fails · find the cause and fix it</span><span>deepseek-v4.1-flash</span></figcaption>
+      <div class="tm-cols" aria-hidden="true"><span></span><span></span><span>First word</span><span>Tests pass</span></div>
+      <div class="tm-lanes" data-count-exclude>
+        {lanes.map((t, i) => (
+          <div class="tm-lane" data-slot data-mode="row" data-order={String(i)}>
+            <span class="tm-who"><span data-agent></span></span>
+            <div class="tm-track">
+              <span class="tm-rail"></span>
+              <span class="tm-fill" data-bar></span>
+              <span class="tm-first" style={`left:${pct(t.firstTextMs ?? 0)}`}></span>
+            </div>
+            <span class="tm-clock tm-firstclock" data-first></span>
+            <span class="tm-clock" data-clock></span>
+            <span hidden data-status></span>
+            <img hidden data-logo alt="" /><span hidden data-meta></span><span hidden data-machine></span><div hidden data-body></div>
+          </div>
+        ))}
+      </div>
+      <p class="tm-foot"><span class="tm-key tm-key-quiet"></span>no reply yet<span class="tm-key tm-key-live"></span>replying<span class="tm-src">{raceSource}</span></p>
+    </figure>
+  </main>
+</Shell>
+
+<style>
+  .tm { display: grid; grid-template-columns: minmax(0, 4.2fr) minmax(0, 7.8fr); gap: clamp(24px, 4vw, 64px); align-items: center; min-height: calc(100vh - 64px); padding: 0 clamp(16px, 4vw, 48px) 24px; box-sizing: border-box; }
+  .tm-copy { display: flex; flex-direction: column; gap: 22px; max-width: 500px; }
+  .tm .ghl-h1 { font-size: clamp(2.5rem, 4.1vw, 4rem); color: var(--text-primary); }
+  .tm .ghl-why { font-size: 1.15rem; }
+  .tm-board { margin: 0; font-family: var(--font-mono); }
+  .tm-head { display: flex; justify-content: space-between; gap: 12px; padding: 0 0 12px; margin-bottom: 4px; border-bottom: 1px solid var(--border-default); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+  .tm-lanes { display: grid; }
+  .tm-cols, .tm-lane { display: grid; grid-template-columns: 13ch minmax(0, 1fr) 8ch 8ch; align-items: center; gap: 18px; }
+  .tm-cols { padding: 10px 0 2px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+  .tm-cols span { text-align: right; }
+  .tm-lane { height: 46px; border-bottom: 1px solid color-mix(in srgb, var(--border-default) 55%, transparent); }
+  .tm-who { font-size: 13.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tm-track { position: relative; height: 100%; }
+  .tm-rail { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: color-mix(in srgb, var(--text-muted) 22%, transparent); }
+  .tm-fill { position: absolute; left: 0; right: 0; top: calc(50% - 2px); height: 4px; border-radius: 2px; transform-origin: left; transform: scaleX(0); background: var(--accent-text); box-shadow: 0 0 14px color-mix(in srgb, var(--accent-text) 70%, transparent); }
+  [data-phase="quiet"] .tm-fill { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--text-muted) 55%, transparent) 0 6px, transparent 6px 10px); box-shadow: none; }
+  [data-state="done"] .tm-fill { background: #3ddc84; box-shadow: 0 0 12px rgba(61, 220, 132, .45); }
+  .tm-first { position: absolute; top: calc(50% - 7px); width: 2px; height: 14px; margin-left: -1px; background: var(--text-primary); opacity: 0; }
+  [data-phase="talking"] .tm-first, [data-state="done"] .tm-first { opacity: .8; }
+  .tm-clock { font-size: 21px; font-variant-numeric: tabular-nums; text-align: right; color: var(--text-primary); letter-spacing: -.02em; white-space: nowrap; }
+  .tm-firstclock { color: var(--accent-text); }
+  /* The tests-pass clock is the shared race clock until the lane's own fix lands. */
+  .tm-clock[data-clock] { color: var(--text-dim); }
+  [data-phase="quiet"] .tm-firstclock { color: var(--text-primary); }
+  [data-state="done"] .tm-clock { color: #3ddc84; }
+  .tm-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 14px 0 0; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+  .tm-key { display: inline-block; width: 18px; height: 4px; border-radius: 2px; }
+  .tm-key-quiet { background: repeating-linear-gradient(90deg, var(--text-muted) 0 4px, transparent 4px 7px); }
+  .tm-key-live { margin-left: 10px; background: var(--accent-text); }
+  .tm-src { flex-basis: 100%; }
+  @media (max-width: 1100px) { .tm { grid-template-columns: 1fr; align-items: start; padding-top: 12px; } }
+  @media (max-width: 680px) {
+    .tm { gap: 22px; min-height: 0; }
+    .tm-copy { gap: 16px; }
+    .tm .ghl-h1 { font-size: 2.2rem; }
+    .tm .ghl-why { font-size: 1.05rem; }
+    .tm-head span:last-child { display: none; }
+    .tm-cols, .tm-lane { grid-template-columns: 10ch minmax(0, 1fr) 6.2ch 6.2ch; gap: 8px; }
+    .tm-cols { font-size: 9px; letter-spacing: .04em; }
+    .tm-lane { height: 38px; }
+    .tm-who { font-size: 11px; letter-spacing: .03em; }
+    .tm-clock { font-size: 15px; }
+  }
+</style>

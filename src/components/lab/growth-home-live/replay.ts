@@ -5,6 +5,15 @@
 import type { Tape, TapeLine } from './tapes';
 
 const tapes: Tape[] = JSON.parse(document.getElementById('ghl-tapes')!.textContent!);
+// A race page starts every lane together, scales bars to the slowest lane, and restarts
+// only when every lane has finished.
+const raceEl = document.querySelector<HTMLElement>('[data-race]');
+const race = !!raceEl;
+const scaleMs = Number(raceEl?.dataset.scale ?? 0) || Math.max(...tapes.map((t) => t.durationMs));
+const doneText = raceEl?.dataset.doneText ?? 'done';
+// A visitor joins the first race already under way; later races start from zero.
+const raceJoin = Number(raceEl?.dataset.join ?? 0);
+let finished = 0;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HOLD_MS = 2600;
 
@@ -29,6 +38,7 @@ type Slot = {
   meta: HTMLElement;
   status: HTMLElement | null;
   bar: HTMLElement | null;
+  firstEl: HTMLElement | null;
   doneAt: number | null;
   maxLines: number;
 };
@@ -82,12 +92,25 @@ function render(slot: Slot, now: number) {
   const elapsed = Math.min(now - slot.startedAt, tape.durationMs);
   const clock = secs(elapsed);
   if (slot.clock.textContent !== clock) slot.clock.textContent = clock;
-  if (slot.bar) slot.bar.style.transform = `scaleX(${(elapsed / tape.durationMs).toFixed(4)})`;
+  if (slot.bar) slot.bar.style.transform = `scaleX(${(elapsed / (race ? scaleMs : tape.durationMs)).toFixed(4)})`;
   let changed = false;
+  // A wait page marks the stretch before the agent's first reply text.
+  const first = (tape as Tape & { firstTextMs?: number | null }).firstTextMs;
+  const quiet = race && slot.mode === 'row' && first != null && elapsed < first;
+  if (race && first != null) {
+    const phase = quiet ? 'quiet' : 'talking';
+    if (slot.el.dataset.phase !== phase) slot.el.dataset.phase = phase;
+    // The first-word clock runs while the agent is quiet and stops at its first reply text.
+    if (slot.firstEl) {
+      const t = secs(Math.min(elapsed, first));
+      if (slot.firstEl.textContent !== t) slot.firstEl.textContent = t;
+    }
+  }
   while (slot.shown < tape.lines.length && tape.lines[slot.shown].t <= elapsed) {
     const line = tape.lines[slot.shown++];
     if (line.k === 'ok') continue;
     if (slot.mode === 'row') {
+      if (race && (line.k === 'prompt' || (quiet && slot.el.closest('[data-quiet]')))) continue;
       if (slot.status) slot.status.textContent = line.k === 'cmd' ? `$ ${line.s}` : line.k === 'say' ? line.s : `${GLYPH[line.k]} ${line.s}`;
       continue;
     }
@@ -115,16 +138,25 @@ function render(slot: Slot, now: number) {
     const cost = usd(tape.costUsd);
     slot.meta.textContent = slot.mode === 'row' ? cost : cost ? `${secs(tape.durationMs)} · ${cost}` : secs(tape.durationMs);
     if (slot.mode !== 'row') {
-      const end = el('div', 'ghl-line ghl-end', cost ? `done in ${secs(tape.durationMs)} · ${cost}` : `done in ${secs(tape.durationMs)}`);
+      const end = el('div', 'ghl-line ghl-end', race ? `${doneText} · ${secs(tape.durationMs)}` : cost ? `done in ${secs(tape.durationMs)} · ${cost}` : `done in ${secs(tape.durationMs)}`);
       slot.body.append(end);
       while (slot.body.children.length > 2 && slot.body.scrollHeight > slot.body.clientHeight + 1) slot.body.firstElementChild!.remove();
     }
-    if (slot.status) slot.status.textContent = 'done';
+    if (race) slot.el.dataset.rank = String(++finished);
+    if (slot.status) slot.status.textContent = race ? `${doneText}` : 'done';
   }
-  if (slot.doneAt != null && now - slot.doneAt > HOLD_MS) {
+  if (!race && slot.doneAt != null && now - slot.doneAt > HOLD_MS) {
     slot.turn++;
     load(slot);
   }
+}
+
+// In a race, hold the finished board, then start every lane again together.
+function restartRace(now: number) {
+  if (!race || slots.some((s) => s.doneAt == null)) return;
+  if (now - Math.max(...slots.map((s) => s.doneAt!)) < HOLD_MS * 2) return;
+  finished = 0;
+  for (const s of slots) { delete s.el.dataset.rank; load(s); }
 }
 
 const slots: Slot[] = [];
@@ -146,10 +178,11 @@ document.querySelectorAll<HTMLElement>('[data-slot]').forEach((node, i) => {
     meta: node.querySelector('[data-meta]')!,
     status: node.querySelector('[data-status]'),
     bar: node.querySelector('[data-bar]'),
+    firstEl: node.querySelector('[data-first]'),
     doneAt: null,
     maxLines: Number(node.dataset.lines ?? 9),
   };
-  load(slot, Number(node.dataset.join ?? 0));
+  load(slot, Number(node.dataset.join ?? raceJoin));
   slots.push(slot);
 });
 
@@ -175,6 +208,7 @@ if (reduce) {
         pausedAt = null;
       }
       for (const s of slots) render(s, now);
+      restartRace(now);
     }
     requestAnimationFrame(frame);
   };
