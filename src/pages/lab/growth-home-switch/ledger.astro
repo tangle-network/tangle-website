@@ -1,0 +1,102 @@
+---
+// Variant "ledger" (round 2, a chart instead of a terminal): three fleet runs the site already
+// ships, recorded on production, drawn as one bill. Each bar is one agent's machine from its
+// recorded start to its recorded finish; the figure at its end is the cost that fleet reported.
+import Shell from '../../../components/lab/growth-home-switch/Shell.astro';
+import review from '../../../data/runs/fleets/fan-out.json';
+import fixdoc from '../../../data/runs/fleets/mix-models.json';
+import translate from '../../../data/runs/fleets/translate-readme.json';
+
+type Ev = { atMs: number; type?: string; data?: any };
+const LABELS: Record<string, string> = {
+  api: 'Review packages/api', web: 'Review packages/web', worker: 'Review packages/worker', cli: 'Review packages/cli', shared: 'Review packages/shared',
+  imports: 'List unused imports', docs: 'Document every package', fix: 'Fix the timezone test',
+  de: 'Translate README to German', fr: 'Translate README to French', ja: 'Translate README to Japanese', pt: 'Translate README to Portuguese', es: 'Translate README to Spanish',
+};
+const runs = [
+  { title: 'Code review', who: 'Codex', run: review },
+  { title: 'Fix and document', who: 'OpenCode · DeepSeek V4.1 Flash', run: fixdoc },
+  { title: 'Translate', who: 'OpenCode · DeepSeek V4.1 Flash', run: translate },
+].map(({ title, who, run }) => {
+  const events = run.events as Ev[];
+  const started = new Map(events.filter((e) => e.type === 'agent.started').map((e) => [e.data.agentId as string, e.atMs]));
+  const fin = events.find((e) => e.type === 'fleet.finished')!.data;
+  const t0 = Math.min(...started.values());
+  const rows = (fin.results as any[]).map((r) => {
+    const end = events.find((e) => e.type === 'agent.finished' && e.data.result.agentId === r.agentId)!.atMs;
+    return { id: r.agentId as string, label: LABELS[r.agentId] ?? r.agentId, start: started.get(r.agentId)! - t0, end: end - t0, cost: r.costUsd as number };
+  }).sort((a, b) => a.start - b.start || a.label.localeCompare(b.label));
+  const total = rows.reduce((s, r) => s + r.cost, 0);
+  const day = new Date(run.run.recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return { title, who, rows, total, day, span: Math.max(...rows.map((r) => r.end)) };
+});
+
+// One time scale for every run, so bar lengths compare across runs. Playback ~7x; the clock is the recording's.
+const SPAN = Math.max(...runs.map((r) => r.span));
+const T0 = 400;
+const PLAY = 6200;
+const at = (ms: number) => Math.round(T0 + (ms / SPAN) * PLAY);
+const clock = `${T0}:0,${T0 + PLAY}:${SPAN}`;
+const all = runs.flatMap((r) => r.rows);
+const sum = all.reduce((s, r) => s + r.cost, 0);
+const usd = (n: number, d = 4) => '$' + n.toFixed(d);
+---
+
+<Shell title="Tangle — every agent task on the bill" description="Tangle prices every agent task while it runs: machine and model on one line per task.">
+  <section class="sw-hero" aria-labelledby="h">
+    <div class="sw-copy">
+      <h1 id="h">Tangle prices every agent task while it runs.</h1>
+      <p>Machine and model share one line per task, so you know what each customer cost you before you invoice them.</p>
+      <div class="sw-act">
+        <a class="sw-btn" href="https://sandbox.tangle.tools/dashboard/new">Create a sandbox</a>
+        <span class="sw-price">From $0.04 an hour, billed by the second</span>
+      </div>
+    </div>
+
+    <figure style="margin:0; min-width:0">
+      <div class="lg" data-loop data-cycle="8000">
+        <div class="lg-head"><span>Agent tasks on Tangle</span><span class="lg-clock" data-clock={clock}>{(SPAN / 1000).toFixed(2)} s</span><button class="sw-pause lg-pause" type="button" data-pause aria-pressed="false">Pause</button></div>
+        {runs.map((r) => (
+          <div class="lg-run">
+            <div class="lg-run-head"><b>{r.title}</b><span>{r.who} · {r.day}</span></div>
+            {r.rows.map((row) => (
+              <div class="lg-row">
+                <span class="lg-label">{row.label}</span>
+                <span class="lg-track"><span class="lg-bar" data-at={at(row.start)} style={`left:${(row.start / SPAN) * 100}%;width:${((row.end - row.start) / SPAN) * 100}%;--d:${at(row.end) - at(row.start)}ms`}></span></span>
+                <span class="lg-cost" data-at={at(row.end)}><span data-tick={row.cost} data-tick-at={at(row.end)} data-tick-dur="300">{usd(row.cost)}</span></span>
+              </div>
+            ))}
+          </div>
+        ))}
+        <div class="lg-total" data-at={at(SPAN) + 300}><span>All {all.length} tasks, machines and models</span><b data-tick={sum} data-tick-at={at(SPAN) + 300} data-tick-dur="600">{usd(sum)}</b></div>
+      </div>
+      <figcaption class="sw-src">Three fleet runs recorded on production, {runs.map((r) => r.day).join(', ')} 2026. Each figure is the cost the fleet reported for that agent. Playback runs about seven times real time on one scale; the clock is the recording's.</figcaption>
+    </figure>
+  </section>
+</Shell>
+
+<style>
+  .lg { border: 1px solid var(--sw-rule); border-radius: 16px; background: #fff; padding: .9rem 1rem 1rem; font-size: .84rem; box-shadow: 0 24px 60px -32px rgb(11 10 19 / .3); }
+  .lg-head { display: flex; align-items: center; gap: .75rem; color: var(--sw-muted); font-size: .8rem; }
+  .lg-head > :first-child { flex: 1; }
+  .lg-clock { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .lg-pause { color: var(--sw-muted); border-color: var(--sw-rule); }
+  .lg-run { margin-top: .9rem; }
+  .lg-run-head { display: flex; justify-content: space-between; gap: 1rem; padding-bottom: .3rem; border-bottom: 1px solid var(--sw-rule); font-size: .8rem; color: var(--sw-muted); }
+  .lg-run-head b { color: var(--sw-ink); font-weight: 600; }
+  .lg-row { display: grid; grid-template-columns: minmax(0, 13.5rem) minmax(0, 1fr) 4.6rem; align-items: center; gap: .75rem; min-height: 1.7rem; }
+  .lg-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .lg-track { position: relative; height: .55rem; border-radius: 99px; background: #f0eef6; }
+  .lg-bar { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: #5f53cc; transform-origin: left center; }
+  .js-play .lg-bar:not(.is-on) { opacity: 1; transform: scaleX(0); }
+  .js-play .lg-bar.is-on { transition: transform var(--d) linear; }
+  .lg-cost { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+  .lg-total { display: flex; justify-content: space-between; margin-top: .9rem; padding-top: .6rem; border-top: 1px solid var(--sw-ink); }
+  .lg-total b { font-family: var(--font-mono); font-size: 1.05rem; }
+  @media (max-width: 900px) {
+    .lg { padding: .7rem .75rem .8rem; font-size: .74rem; }
+    .lg-row { grid-template-columns: minmax(0, 9.6rem) minmax(0, 1fr) 3.9rem; gap: .5rem; min-height: 1.45rem; }
+    .lg-run { margin-top: .6rem; }
+    .lg-run-head span { display: none; }
+  }
+</style>
