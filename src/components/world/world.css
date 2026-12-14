@@ -1,111 +1,233 @@
-/* The painted world: one sticky scene (the switchyard painting and its rooms) under a column of beats. The camera
-   moves the painting with a transform only, so a shot change costs one composited layer; nothing animates while
-   the page sits still except the rooms' state changes, which are opacity. */
-/* The site's phone rules set overflow-x: hidden on html and body, which makes body a scroll container and stops
-   the scene from sticking. clip hides the same overflow without creating one. */
+/* The drawn world: one sticky SVG scene (your laptop, seven terminal windows, the hall) under a column of beats.
+   Everything in it is drawn here from the run record; nothing is a picture. The camera moves the drawing with one
+   transform, and every state change is opacity, a dash offset or a scale, so scrolling only composites.
+
+   Type: two families. Inter for every word, Geist Mono only for code and machine output. Three sizes: display,
+   body and small. Spacing: multiples of 8. Motion: one curve (--ease) and three durations (--t1 presses and hovers,
+   --t2 a state change, --t3 the camera, the sky and the cables). Colour: each agent keeps its own (--c) on its
+   window, cable, bar and name; the sky changes with the beat. */
 html:has(.world), html:has(.world) body { overflow-x: clip !important; overflow-y: visible !important; }
-.world { position: relative; background: #0c1132; --night: 9, 12, 34; --paper: #f3efe6; --sky-ink: rgba(232, 230, 246, .8); }
-.world .scene { position: sticky; top: 4rem; height: calc(100vh - 4rem); overflow: hidden; contain: layout paint; background: #0d1335; }
-.world .layer { position: absolute; left: 0; top: 0; width: 1654px; height: 923px; transform-origin: 0 0; will-change: transform; }
-.world.moving .layer { transition: transform 1.6s cubic-bezier(.22, .61, .18, 1); }
-.world .painting { display: block; width: 1654px; height: 923px; max-width: none; }
+.world {
+  --night: 9, 12, 34;
+  --ink: #0b1030;
+  --paper: #f5f1e8;
+  --soft: rgba(236, 234, 248, .8);
+  --dim: rgba(222, 224, 242, .58);
+  --lilac: #a9afff;
+  --warm: #f5d39c;
+  --pass: #3ddc84;
+  --sans: 'Inter', 'Inter Variable', var(--font-sans), system-ui, sans-serif;
+  --mono: 'Geist Mono', var(--font-mono), ui-monospace, monospace;
+  --display: clamp(40px, 5vw, 72px);
+  --body: clamp(17px, 1.35vw, 20px);
+  --small: 14px;
+  --ease: cubic-bezier(.22, .61, .18, 1);
+  --t1: .2s;
+  --t2: .6s;
+  --t3: 1.4s;
+  position: relative;
+  background: var(--ink);
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.world ::selection { background: rgba(169, 175, 255, .4); color: #fff; }
+.world code, .world pre { font-family: var(--mono); }
 
-/* A room: dark until its agent starts, warm while it works, a green mark when its tests pass. */
-.world .room { position: absolute; --h: 40px; }
-.world .room > span { position: absolute; pointer-events: none; }
-.world .room .shade { inset: -14% -10%; background: radial-gradient(closest-side, rgba(var(--night), .9) 62%, rgba(var(--night), 0) 100%); opacity: 0; transition: opacity .9s ease; }
-.world .room[data-state="idle"] .shade { opacity: 1; }
-.world .room .glow { inset: -45% -30%; background: radial-gradient(closest-side, rgba(255, 190, 110, .42), rgba(255, 190, 110, 0) 72%); opacity: 0; transition: opacity 1.1s ease; }
-.world .room[data-state="run"] .glow { opacity: 1; }
-.world .room .tick { right: 4%; top: -6%; width: clamp(9px, calc(var(--h) * .24), 20px); aspect-ratio: 1; border-radius: 50%; background: #3ccf7a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23062a14' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 72% no-repeat; box-shadow: 0 0 0 2px rgba(var(--night), .7), 0 0 18px rgba(60, 207, 122, .55); opacity: 0; transform: scale(.4); transition: opacity .35s ease, transform .35s cubic-bezier(.2, .9, .3, 1.2); }
-.world .room[data-state="pass"] .tick { opacity: 1; transform: none; }
+/* The sky: a colour per beat, and a dawn that rises over the bill and the close. */
+.world .scene { position: sticky; top: 4rem; height: calc(100vh - 4rem); overflow: hidden; contain: layout paint; background-color: #0b1030; transition: background-color var(--t3) var(--ease); }
+.world[data-sky="black"] .scene { background-color: #04050d; }
+.world[data-sky="violet"] .scene { background-color: #150f3a; }
+.world[data-sky="plum"] .scene { background-color: #1e0f30; }
+.world[data-sky="teal"] .scene { background-color: #061e2a; }
+.world[data-sky="dawn"] .scene { background-color: #1b1240; }
+.world .scene::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(27, 18, 64, 0) 0%, rgba(120, 48, 96, .55) 48%, rgba(240, 132, 84, .7) 78%, rgba(255, 196, 120, .8) 100%); opacity: 0; transition: opacity var(--t3) var(--ease); }
+.world[data-sky="dawn"] .scene::before { opacity: 1; }
+.world .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; }
+.world.moving .layer { transition: transform var(--t3) var(--ease); }
 
-/* One agent at a time: the whole world goes dark around the one lit room the camera frames. */
-.world .night { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at var(--fx, 70%) var(--fy, 55%), rgba(var(--night), 0) 0, rgba(var(--night), 0) var(--fr, 120px), rgba(var(--night), .9) calc(var(--fr, 120px) * 2.4)); opacity: 0; transition: opacity 1.2s ease; }
-.world[data-mood="solo"] .night { opacity: 1; }
+/* The land. */
+.world .ridge { fill: #0f1645; }
+.world .land { fill: #080c26; }
+.world .ground-line { stroke: rgba(169, 175, 255, .22); stroke-width: 2; }
+.world .wood { fill: #6b4a30; }
+.world .metal { fill: #2b336f; }
+.world .screen { fill: #c9d2ff; }
+.world .t-screen { font: 500 11px var(--mono); fill: #1a2258; }
+.world .t-screen.dim { fill: #5d669e; }
+.world .lamp-arm { fill: none; stroke: #2b336f; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.world .lamp-shade { fill: #39428a; }
+.world .facade { fill: #0d1236; stroke: #1c2461; stroke-width: 2; }
 
-/* Text sits on the night sky; the scrim keeps it readable wherever the camera is. */
-.world .scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(var(--night), .9) 0%, rgba(var(--night), .72) 30%, rgba(var(--night), 0) 56%), linear-gradient(0deg, rgba(var(--night), .55) 0%, rgba(var(--night), 0) 22%); }
+/* Cables: the dark run is always there; the lit copy draws from the hall when its agent starts. */
+.world .cable { fill: none; stroke: #1c2461; stroke-width: 3; }
+.world .cable-lit { fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: .85; transition: stroke-dashoffset var(--t3) var(--ease); }
+.world .cable-lit[data-state="run"], .world .cable-lit[data-state="pass"] { stroke-dashoffset: 0; }
+/* One model reply: a short bright dash runs from the hall down the cable (the script plays it). */
+.world .pulse { fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; stroke-dasharray: .05 2; stroke-dashoffset: .05; opacity: 0; }
 
+/* A window: dark until its agent starts, its colour and its terminal while it works, a green band when it passes. */
+.world .glow { opacity: 0; transition: opacity var(--t2) var(--ease); }
+.world .win { fill: #070a1f; stroke: var(--c); stroke-opacity: .25; stroke-width: 2; transition: stroke-opacity var(--t2) var(--ease); }
+.world .bar { fill: var(--c); opacity: .14; transition: opacity var(--t2) var(--ease); }
+.world .t-title { font: 600 17px var(--sans); fill: var(--paper); opacity: .45; transition: opacity var(--t2) var(--ease); }
+.world .t-clock { font: 500 17px var(--sans); fill: var(--paper); text-anchor: end; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--t2) var(--ease); }
+.world .t-line { font: 400 14px var(--mono); fill: #d9def8; white-space: pre; opacity: 0; transition: opacity var(--t2) var(--ease); }
+.world .t-line .pre { fill: var(--c); font-weight: 600; }
+.world .t-line.say { fill: #a9b0d8; }
+.world .done { opacity: 0; transition: opacity var(--t2) var(--ease); }
+.world .done-band { fill: rgba(61, 220, 132, .16); }
+.world .t-done { font: 600 19px var(--sans); fill: var(--pass); }
+.world .t-done-cost { font: 500 18px var(--sans); fill: var(--paper); text-anchor: end; font-variant-numeric: tabular-nums; }
+.world .check { transform-box: fill-box; transform-origin: center; opacity: 0; transform: scale(.5); transition: opacity var(--t1) var(--ease), transform var(--t2) var(--ease); }
+.world .check circle { fill: var(--pass); stroke: #070a1f; stroke-width: 4; }
+.world .check path { fill: none; stroke: #052914; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+
+.world .room[data-state="run"] .glow { opacity: .8; }
+.world .room[data-state="pass"] .glow { opacity: .55; }
+.world .room:not([data-state="idle"]) .win { stroke-opacity: .9; }
+.world .room:not([data-state="idle"]) .bar { opacity: .32; }
+.world .room:not([data-state="idle"]) .t-title, .world .room:not([data-state="idle"]) .t-clock, .world .room:not([data-state="idle"]) .t-line { opacity: 1; }
+.world .room[data-state="pass"] .done, .world .room[data-state="pass"] .check { opacity: 1; }
+.world .room[data-state="pass"] .check { transform: none; }
+
+/* Under the floor: name, time, cost and the bill's bar, shown only where the camera is far enough to need them. */
+.world .label { transition: opacity var(--t2) var(--ease); }
+.world:not([data-shot="rooms"]):not([data-shot="ledger"]) .label { opacity: 0; }
+.world .t-name { font: 600 24px var(--sans); fill: var(--c); text-anchor: middle; }
+.world .t-time { font: 600 32px var(--sans); fill: var(--paper); text-anchor: middle; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--t2) var(--ease); }
+.world .t-cost { font: 500 22px var(--sans); fill: var(--soft); text-anchor: middle; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--t2) var(--ease); }
+.world .room:not([data-state="idle"]) .t-time, .world .room[data-state="pass"] .t-cost { opacity: 1; }
+.world .cost-bar { fill: var(--c); }
+.world .bar-g { transform-box: fill-box; transform-origin: top; transform: scaleY(0); transition: transform var(--t3) var(--ease); transition-delay: calc(var(--i, 0) * 80ms); }
+.world[data-mood="ledger"] .bar-g { transform: none; }
+
+/* The hall, where the key lives and every model call passes. */
+.world .hall-roof { fill: #1a2258; }
+.world .hall-body { fill: #141c52; }
+.world .hall-window { fill: var(--warm); opacity: .82; }
+.world .board { fill: #0a0f33; stroke: #2b336f; stroke-width: 2; }
+.world .jack { fill: #232b66; transition: fill var(--t2) var(--ease); }
+.world .jack[data-state="run"] { fill: var(--c); }
+.world .jack[data-state="pass"] { fill: var(--pass); }
+
+/* Before the first paint the windows hold dark, so the opening is one move, never a jump. */
+.world.intro .glow, .world.intro .t-title, .world.intro .t-clock, .world.intro .t-line, .world.intro .done, .world.intro .check { opacity: 0; transition: none; }
+.world.intro .cable-lit { stroke-dashoffset: 1; transition: none; }
+.world.intro .bar { opacity: .14; transition: none; }
+.world.intro .win { stroke-opacity: .25; transition: none; }
+.world .room .glow, .world .room .bar, .world .room .t-title, .world .room .t-line, .world .cable-lit { transition-delay: calc(var(--i, 0) * 90ms); }
+.world.replaying .room .glow, .world.replaying .room .bar, .world.replaying .room .t-title, .world.replaying .room .t-line { transition-delay: 0s; }
+
+/* One agent at a time. */
+.world[data-mood="solo"] .glow { opacity: 0 !important; }
+
+/* Beats. Text sits on the sky; on beats that sit beside the drawing, the scrim keeps it readable. */
+.world .scene::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(var(--night), .9) 0%, rgba(var(--night), .8) 34%, rgba(var(--night), 0) 56%); opacity: 0; transition: opacity var(--t2) var(--ease); }
+.world[data-side="left"] .scene::after { opacity: 1; }
 .world .beats { position: relative; z-index: 1; margin-top: calc(-100vh + 4rem); }
 .world .beat { position: relative; min-height: calc(100vh - 4rem); display: grid; align-content: center; padding: 72px var(--edge); max-width: calc(var(--max) + 2 * var(--edge)); margin: 0 auto; }
-.world .beat .inner { display: grid; gap: 22px; max-width: 560px; justify-items: start; }
+.world .beat.top { align-content: start; padding-top: 56px; }
+.world .beat .inner { display: grid; gap: 24px; max-width: 560px; justify-items: start; }
+.world .beat .inner.wide { max-width: 680px; }
+.world .hero .inner { max-width: 620px; }
 .world .beat .inner > * { margin: 0; }
-.world .beat.claim { min-height: calc(86vh - 4rem); }
 
-.world .display { font-family: 'Outfit', var(--font-display); font-weight: 500; font-size: clamp(40px, 4.9vw, 74px); line-height: 1.02; letter-spacing: -.032em; color: var(--paper); text-wrap: balance; text-shadow: 0 2px 24px rgba(var(--night), .6); }
-.world .hero .display { font-size: clamp(40px, 4.7vw, 70px); max-width: 11.5em; }
-.world .lead { font-size: clamp(18px, 1.45vw, 21px); line-height: 1.5; color: var(--sky-ink); max-width: 30em; }
-.world .lead code { font-size: .86em; color: var(--paper); }
-.world .src { font-size: 12.5px; line-height: 1.55; color: rgba(222, 224, 242, .58); max-width: 46em; }
-.world .src.link { text-decoration: underline; text-decoration-color: rgba(222, 224, 242, .3); text-underline-offset: .25em; }
-.world .hero-src { position: absolute; left: var(--edge); bottom: 24px; max-width: 40em; }
-.world .price-rule { color: var(--sky-ink); font-size: 15px; }
-.world .cmd { display: inline-flex; align-items: center; height: 44px; padding: 0 14px; border: 1px solid rgba(190, 196, 255, .22); border-radius: var(--r); color: var(--paper); font-size: 13px; background: rgba(var(--night), .7); }
+.world .display { font-family: var(--sans); font-weight: 650; font-size: var(--display); line-height: 1; letter-spacing: -.04em; color: var(--paper); text-wrap: balance; }
+.world .close .display { max-width: 10em; }
+.world .lead { font-size: var(--body); line-height: 1.5; color: var(--soft); max-width: 32em; text-wrap: pretty; }
+.world .lead code { font-size: .88em; color: var(--paper); }
 
-/* The three product panels: the replayed roster, the reasons, the compared fixes. */
-.world .panel, .world .code { background: rgba(14, 17, 46, .9); border: 1px solid rgba(170, 178, 255, .16); border-radius: 12px; }
-.world .roster { width: min(100%, 520px); overflow: hidden; }
-.world .roster header { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid rgba(170, 178, 255, .14); color: rgba(222, 224, 242, .66); font: 400 12px/16px var(--font-mono); }
-.world .roster .clock { color: var(--paper); font-variant-numeric: tabular-nums; }
-.world .roster ol { list-style: none; margin: 0; padding: 6px 0; }
-.world .roster li { display: grid; grid-template-columns: 20px 1fr 18px 52px 64px; align-items: center; gap: 12px; padding: 7px 16px; transition: opacity .5s ease; }
-.world .roster li img { width: 20px; height: 20px; border-radius: 5px; }
-.world .roster .name { color: var(--paper); font-size: 15px; }
-.world .roster .time, .world .roster .cost { text-align: right; font-size: 13px; color: rgba(222, 224, 242, .82); font-variant-numeric: tabular-nums; }
-.world .roster li[data-state="idle"] { opacity: .38; }
-.world .roster li[data-state="idle"] .cost, .world .roster li[data-state="run"] .cost { visibility: hidden; }
-.world .mark { width: 18px; height: 18px; border-radius: 50%; }
-.world [data-state="run"] .mark { background: radial-gradient(circle, #ffbe6e 34%, rgba(255, 190, 110, .2) 38%); }
-.world [data-state="pass"] .mark, .world .compare .mark { background: #3ccf7a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23062a14' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 72% no-repeat; }
+/* The action row: one height, one radius, one family. */
+.world .acts { display: flex; flex-wrap: wrap; gap: 16px; }
+.world .btn, .world .copy { height: 48px; border-radius: 12px; font: 600 16px/1 var(--sans); display: inline-flex; align-items: center; transition: background-color var(--t1) var(--ease), border-color var(--t1) var(--ease), transform var(--t1) var(--ease), box-shadow var(--t1) var(--ease); }
+.world .btn { padding: 0 24px; background: var(--paper); color: var(--ink); text-decoration: none; box-shadow: 0 8px 32px rgba(245, 211, 156, .18); }
+.world .btn:hover { background: #fff; box-shadow: 0 8px 40px rgba(245, 211, 156, .32); }
+.world .copy { gap: 16px; padding: 0 8px 0 16px; background: rgba(var(--night), .6); color: var(--paper); border: 1px solid rgba(169, 175, 255, .3); cursor: pointer; }
+.world .copy code { font-size: 15px; font-weight: 400; }
+.world .copy-state { padding: 8px 12px; border-radius: 8px; background: rgba(169, 175, 255, .16); color: var(--soft); font-size: var(--small); font-weight: 500; }
+.world .copy:hover { border-color: rgba(169, 175, 255, .6); }
+.world .btn:active, .world .copy:active { transform: translateY(1px) scale(.985); }
+.world a:focus-visible, .world button:focus-visible { outline: 2px solid var(--lilac); outline-offset: 3px; }
 
-/* The reasons as the ads proved them: the command small, the machine's answer in display type, no panel. */
-.world .proof { display: grid; gap: 6px; padding-left: 18px; border-left: 2px solid rgba(169, 175, 255, .5); }
-.world .proof.two { gap: 18px; }
-.world .proof.two > div { display: grid; gap: 4px; }
+/* The roster: on a wide screen the drawing is the roster, so this list is for screen readers; on a phone the
+   drawing is too small to read, and this list carries the times and costs. */
+.world .roster { list-style: none; margin: 0; padding: 0; width: min(100%, 420px); }
+.world .roster li { display: grid; grid-template-columns: 20px 1fr 56px 72px; align-items: center; gap: 16px; padding: 8px 0; border-top: 1px solid rgba(169, 175, 255, .14); font-size: var(--body); color: var(--paper); transition: opacity var(--t2) var(--ease); }
+.world .roster li img { border-radius: 4px; }
+.world .roster .name { color: var(--c); font-weight: 600; }
+.world .roster .time, .world .roster .cost { text-align: right; font-variant-numeric: tabular-nums; }
+.world .roster .cost { color: var(--soft); }
+.world .roster li[data-state="idle"] { opacity: .4; }
+.world .roster li:not([data-state="pass"]) .cost { visibility: hidden; }
+
+/* The reasons, as the recordings show them: the command small, the machine's answer large. */
+.world .proof { display: grid; gap: 8px; }
+.world .proof.two { gap: 24px; }
+.world .proof.two > div { display: grid; gap: 8px; }
 .world .proof p { margin: 0; }
-.world .cmd-line { font-size: 14px; line-height: 20px; color: rgba(222, 224, 242, .72); overflow-wrap: anywhere; }
-.world .cmd-line .who { color: #a9afff; }
-.world .answer { font-family: var(--font-mono); font-size: clamp(40px, 4.4vw, 64px); line-height: 1.05; font-weight: 500; letter-spacing: -.02em; color: var(--paper); }
-.world .ports { list-style: none; display: grid; gap: 14px; margin: 0; padding: 0 0 0 18px; border-left: 2px solid rgba(169, 175, 255, .5); }
-.world .ports li { display: grid; gap: 2px; }
-.world .ports .host { font-size: 13px; color: #a9afff; overflow-wrap: anywhere; }
-.world .ports .page { font-family: 'Outfit', var(--font-display); font-size: clamp(26px, 2.4vw, 34px); line-height: 1.15; color: var(--paper); }
+.world .cmd-line { font-size: var(--small); line-height: 24px; color: var(--soft); overflow-wrap: anywhere; }
+.world .cmd-line code { font-size: 15px; }
+.world .cmd-line .who { color: var(--lilac); }
+.world .answer code { font-size: calc(var(--display) * 1.2); line-height: 1; font-weight: 500; letter-spacing: -.04em; color: var(--warm); }
+.world .answer.ok code { color: var(--pass); }
+.world .ports { list-style: none; display: grid; gap: 24px; margin: 0; padding: 0; }
+.world .ports li { display: grid; gap: 4px; }
+.world .ports .host { font-size: 15px; color: var(--c); overflow-wrap: anywhere; }
+.world .ports .page { font-size: calc(var(--body) * 1.4); font-weight: 600; letter-spacing: -.02em; color: var(--paper); }
 
-.world .compare { display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 520px); }
-.world .compare .side { display: grid; gap: 12px; padding: 18px; }
-.world .compare .side + .side { border-left: 1px solid rgba(170, 178, 255, .14); }
-.world .compare .side > p { margin: 0; display: flex; align-items: center; gap: 10px; }
-.world .compare .who { color: var(--paper); font-size: 17px; font-weight: 500; }
-.world .compare .who img { border-radius: 5px; }
-.world .compare .ok { color: #9be8b8; font-size: 14px; }
-.world .compare dl { display: grid; gap: 8px; margin: 0; }
-.world .compare dl div { display: flex; justify-content: space-between; gap: 8px; }
-.world .compare dt { color: rgba(222, 224, 242, .6); font-size: 13px; }
-.world .compare dd { margin: 0; color: var(--paper); font-size: 13px; }
+/* Compare the fixes: only the pattern each agent wrote, enlarged; the part only one of them has is lit. */
+.world .fixes { display: grid; gap: 32px; width: 100%; }
+.world .fix { display: grid; gap: 8px; }
+.world .fix p { margin: 0; }
+.world .fix .who { display: flex; align-items: center; gap: 12px; font-size: var(--body); font-weight: 600; color: var(--c); }
+.world .fix .who img { border-radius: 5px; }
+.world .pattern code { font-size: clamp(30px, 3.4vw, 48px); line-height: 1.15; letter-spacing: -.02em; color: var(--paper); overflow-wrap: anywhere; }
+.world .pattern mark { background: none; color: var(--c); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .18em; }
+.world .reads { display: flex; align-items: baseline; gap: 12px; font-size: var(--body); color: var(--soft); }
+.world .reads code { font-size: .95em; }
+.world .reads .arrow { color: var(--dim); }
+.world .reads .val { color: var(--paper); font-weight: 500; }
 
-.world .code { margin: 0; padding: 18px 20px; font-size: 13px; line-height: 1.6; color: #d6daf6; overflow-x: auto; max-width: 100%; }
-.world .beat:has(.code) .inner { max-width: 640px; }
+/* The SDK snippet, coloured, on the sky rather than in a box. */
+.world .code { margin: 0; padding: 24px 0 24px 24px; font-size: 15px; line-height: 1.7; color: #dfe3fb; overflow-x: auto; max-width: 100%; border-left: 3px solid rgba(169, 175, 255, .5); background: linear-gradient(90deg, rgba(var(--night), .7), rgba(var(--night), 0)); }
+.world .tk-k { color: #c7a4ff; }
+.world .tk-s { color: #7fe0c8; }
+.world .tk-t { color: #f5c28a; }
+.world .tk-c { color: rgba(222, 224, 242, .5); }
+.world .link { font-size: var(--body); font-weight: 600; color: var(--paper); text-decoration: underline; text-decoration-color: rgba(169, 175, 255, .5); text-decoration-thickness: 2px; text-underline-offset: .3em; transition: text-decoration-color var(--t1) var(--ease); }
+.world .link:hover { text-decoration-color: var(--paper); }
 
-.world .close .display { max-width: 9.5em; }
+/* First-screen candidates (?v=). */
+.world .display em { font-style: normal; }
+.world[data-v~="accent"] .hero .display em { background: linear-gradient(90deg, #f08c5e, #b49dff 55%, #4fd8c4); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.world[data-v~="black"] .scene { background-color: #04050d; }
+.world[data-v~="violet"] .scene { background-color: #150f3a; }
+.world[data-v~="big"] { --display: clamp(44px, 6.2vw, 92px); }
+.world[data-v~="big"] .hero .inner { max-width: 860px; }
+.world[data-v~="center"] .hero .inner { margin: 0 auto; justify-items: center; text-align: center; max-width: 900px; }
+.world[data-v~="center"] .hero .display { max-width: 14em; }
+.world[data-v~="center"] .hero .acts { justify-content: center; }
+.world[data-v~="split"] .hero .display em { color: var(--paper); }
+.world[data-v~="split"] .hero .display { color: rgba(245, 241, 232, .5); }
+.world[data-v] .scene { perspective: 1400px; }
 
+@media (min-width: 720px) {
+  .world .roster { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 @media (max-width: 719px) {
-  .world .scrim { background: linear-gradient(180deg, rgba(var(--night), .94) 0%, rgba(var(--night), .82) 36%, rgba(var(--night), 0) 60%), linear-gradient(0deg, rgba(var(--night), .5) 0%, rgba(var(--night), 0) 20%); }
-  .world .beat { align-content: start; padding: 28px var(--edge) 48px; }
-  .world .beat.claim { min-height: calc(100vh - 4rem); }
-  .world .display { font-size: clamp(34px, 9.6vw, 44px); }
-  .world .hero .display { font-size: clamp(34px, 9.4vw, 42px); }
-  .world .lead { font-size: 17px; }
-  .world .hero .cmd { display: none; }
-  .world .hero-src { position: static; margin-top: 0; }
+  .world { --display: clamp(36px, 10vw, 44px); --body: 17px; }
+  .world .scene::after { background: linear-gradient(180deg, rgba(var(--night), .92) 0%, rgba(var(--night), .74) 36%, rgba(var(--night), 0) 54%); }
+  .world .beat { align-content: start; padding: 32px var(--edge) 48px; }
+  .world .beat.top { padding-top: 32px; }
+  .world .hero .copy { display: none; }
   .world .hero .inner { gap: 16px; }
-  .world .answer { font-size: 40px; }
-  /* The roster comes in after the rooms have had the screen to themselves. */
-  .world .beat[data-replay] .roster { margin-top: 30vh; }
-  .world .roster li { grid-template-columns: 20px 1fr 18px 44px 58px; gap: 8px; padding: 6px 12px; }
-  .world .roster .name { font-size: 14px; }
-  .world .compare .side { padding: 14px 12px; }
+  /* The roster arrives after the windows have had the screen to themselves. */
+  .world .beat[data-replay] { min-height: calc(150vh - 4rem); }
+  .world .beat[data-replay] .roster { margin-top: 44vh; padding: 8px 16px; border-radius: 16px; background: rgba(7, 10, 31, .96); }
+  .world .beat[data-replay] .roster li:first-child { border-top: 0; }
+  .world .pattern code { font-size: 26px; }
+  .world .code { font-size: 12px; padding-left: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .world.moving .layer { transition: none; }
+  .world .layer, .world .cable-lit, .world .glow, .world .win, .world .bar, .world .t-title, .world .t-clock, .world .t-line, .world .done, .world .check, .world .t-time, .world .t-cost, .world .bar-g, .world .jack, .world .label, .world .scene, .world .scene::before, .world .scene::after { transition: none !important; }
 }
