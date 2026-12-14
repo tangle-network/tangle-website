@@ -26,7 +26,7 @@ const refused = requests.filter((r) => r.state === 'refused').length;
 const lastMs = Math.max(...requests.map((r) => r.endMs));
 const machines = held.machines as { stopMs: number | null }[];
 const endMs = Math.max(held.lastChargeMs, ...machines.map((m) => m.stopMs ?? 0));
-const day = new Date(held.firedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const day = `${new Date(held.firedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })} ${held.firedAt.slice(11, 16)} UTC`;
 const usd5 = (v: number) => `$${(Math.floor(v * 1e5) / 1e5).toFixed(5)}`;
 const cap = `$${held.capUsd.toFixed(2)}`;
 // The clock is the run's own wall time, so a reader sees when it happened, not a replay counter.
@@ -71,7 +71,7 @@ const data = {
       <span class="of lab-mono">of {cap}</span>
     </div>
     <div class="bar" aria-hidden="true"><i data-bar></i></div>
-    <figcaption class="lab-source">Production test, <time datetime={held.firedAt} data-day>{day}</time><span data-ago></span>. {note && `${note} `}Amounts from the Platform ledger.</figcaption>
+    <figcaption class="lab-source">Production test, <time datetime={held.firedAt}>{day}</time>. {note && `${note} `}Amounts from the Platform ledger.</figcaption>
   </figure>
 </section>
 <script type="application/json" id="held-data" set:html={JSON.stringify(data)} />
@@ -86,13 +86,8 @@ const data = {
   const billed = root.querySelector<HTMLElement>('[data-billed]')!;
   const bar = root.querySelector<HTMLElement>('[data-bar]')!;
   const time = root.querySelector<HTMLElement>('[data-clock]')!;
-  // The run's date and clock in the reader's own zone: in UTC it can read as tomorrow's date.
-  const local = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'short' });
-  root.querySelector<HTMLElement>('[data-day]')!.textContent = new Date(data.fired).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-  // How long ago the latest test ran, from the reader's clock: the page says its own age.
-  const agoMin = Math.round((Date.now() - data.fired) / 60000);
-  const ago = agoMin < 1 ? 'just now' : agoMin < 120 ? `${agoMin} min ago` : agoMin < 2880 ? `${Math.round(agoMin / 60)} h ago` : `${Math.round(agoMin / 1440)} days ago`;
-  root.querySelector<HTMLElement>('[data-ago]')!.textContent = ` (${ago})`;
+  // The run's clock in UTC, as the run records keep it (the caption's date is set at build, also in UTC).
+  const utc = (ms: number) => `${new Date(ms).toISOString().slice(11, 19)} UTC`;
   const LOOP = 8000;
   // Real time on a piecewise clock: the refusals slowly, the quiet minute fast, the charges slowly,
   // then the machines' last minutes fast until the bill reaches the cap and they stop.
@@ -113,7 +108,7 @@ const data = {
     for (const c of data.charges) { if (c.tMs > t) break; total += c.usd; }
     billed.textContent = fmt(total);
     bar.style.transform = `scaleX(${Math.min(1, total / data.capUsd)})`;
-    time.textContent = local.format(data.fired + t);
+    time.textContent = utc(data.fired + t);
     const done = data.requests.filter((r: any) => r.endMs <= t);
     // A call admitted under the cap carries a hold from its start until it is charged.
     const holding = holds ? data.requests.filter((r: any) => r.state === 'charged' && r.startMs <= t && r.endMs > t) : [];
