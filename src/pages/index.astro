@@ -1,6 +1,250 @@
 ---
-// The home page lives in components/home/Home.astro, so the lab variants in pages/lab/craft/ render the same page.
-import Home from '../components/home/Home.astro';
+// The home page. Its first screen is one claim over the product's own run view (hero-run/RunHero): nine agents
+// given one task at the same moment on production, each on its own machine, replayed at real speed in the kit's
+// run rows and AgentTimeline. Every picture below is a production record with its source.
+// Brand's reading face (Source Serif), declared for the kit components that use it; files load only when used.
+import '@fontsource-variable/source-serif-4/wght.css';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SandboxQuickstart from '../components/SandboxQuickstart.astro';
+import KitWall from '../components/home/KitWall';
+import { kitRun } from '../components/home/kit-sessions';
+import RunHero from '../components/hero-run/RunHero';
+import heroRun from '../components/hero-run/wall5-run.json';
+import Fleet from '../components/home/Fleet.astro';
+import Change from '../components/home/Change.astro';
+import Board from '../components/home/Board.astro';
+import CapReceipt from '../components/home/CapReceipt.astro';
+import Plans from '../components/home/Plans.astro';
+import { hourlyFrom, SIGN_UP } from '../components/home/price';
+import benchmarks from '../data/benchmarks/sandbox.json';
+import '../components/home/site.css';
+
+const pageTitle = 'Run many coding agents at once, each on its own machine';
+const pageDescription = 'Give Claude Code, Codex, OpenCode and Pi the same task at once, each on its own cloud machine with your repo, and get back each one\'s tests, diff and cost.';
+const canonicalUrl = 'https://tangle.tools/';
+const organizationJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${canonicalUrl}#organization`,
+      name: 'Tangle',
+      legalName: 'Tangle Technologies, Inc.',
+      url: canonicalUrl,
+      logo: 'https://tangle.tools/icons/tangle-icon-512.png',
+      description:
+        'Tangle provides isolated runtimes, model routing, browser automation, and evaluation tools for AI agents.',
+      sameAs: [
+        'https://twitter.com/tangle_network',
+        'https://github.com/tangle-network',
+        'https://www.youtube.com/@TangleNetwork',
+        'https://discord.com/invite/cv8EfJu3Tn',
+      ],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${canonicalUrl}#website`,
+      name: 'Tangle',
+      url: canonicalUrl,
+      publisher: { '@id': `${canonicalUrl}#organization` },
+      inLanguage: 'en-US',
+    },
+    {
+      '@type': 'WebPage',
+      '@id': `${canonicalUrl}#webpage`,
+      url: canonicalUrl,
+      name: pageTitle,
+      description: pageDescription,
+      isPartOf: { '@id': `${canonicalUrl}#website` },
+      about: { '@id': `${canonicalUrl}#organization` },
+      inLanguage: 'en-US',
+    },
+  ],
+};
+
+const hourly = await hourlyFrom();
+// The first screen's source line: which repository the run worked on, and when, from the run's own record.
+const runRepo = heroRun.repo.replace(/^https:\/\/github\.com\//, '').replace(/@.*$/, '');
+const recorded = new Date(heroRun.recordedAt);
+const runDay = recorded.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const runTime = recorded.toISOString().slice(11, 16);
+// The facts print the same record /benchmarks is built from, so the two pages cannot disagree.
+const p50 = (label: string) => {
+  const row = benchmarks.headline.find((h) => h.label === label);
+  if (!row) throw new Error(`Benchmark headline "${label}" is missing from src/data/benchmarks/sandbox.json`);
+  return row.p50 < 1000 ? `${row.p50} ms` : `${(row.p50 / 1000).toFixed(1)} s`;
+};
+const weekTo = new Date(benchmarks.window.to).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const samples = benchmarks.window.samples.toLocaleString('en-US');
 ---
 
-<Home />
+<BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
+  <Fragment slot="head">
+    {/* Brand's expressive display face (presentation.css) carries the claim; the layout already loads Inter and the monos. */}
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500&display=swap" />
+  </Fragment>
+  <script type="application/ld+json" set:html={JSON.stringify(organizationJsonLd)} />
+
+  <div class="site">
+    <section class="hero wrap" aria-labelledby="hero-title" data-cta-placement="hero">
+      {/* The painted machine with a workshop inside (the Router page's art), where the knot sat: "a machine each",
+          drawn. Its first screen beat railway.com in the growth lead's blind pairs, 2026-12-14. */}
+      <img class="machine" src="/images/router-workshop.webp" width="1080" height="720" alt="A painted machine opened up: inside it, a lit workbench with its own tools." fetchpriority="high" />
+      <div class="claim">
+        <h1 id="hero-title" class="t-display">Put more agents on your repo than your laptop can hold.</h1>
+        <p class="t-lead">Claude Code, Codex, OpenCode and Pi, a machine each.</p>
+        <div class="acts">
+          <a class="btn" href={SIGN_UP} data-cta="hero-start">Create account</a>
+          <code class="cmd mono">npm i @tangle-network/sandbox</code>
+          <span class="price-rule">From {hourly} a machine-hour</span>
+        </div>
+      </div>
+      <div class="stage">
+        <RunHero client:load />
+        <p class="src">Production run on {runRepo}, {runDay} {runTime} UTC, replayed at real speed. Costs are each machine's billing rows.</p>
+      </div>
+    </section>
+
+    {/* The brand's night switchyard: one hall feeding a row of lit one-desk rooms. As its own section below the run
+        view, this page beat railway.com in both blind whole-page pairs and was loved (growth lead, 2026-12-14). */}
+    <section class="scene-band" aria-labelledby="scene-title">
+      <picture>
+        <source media="(max-width: 640px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
+        <img src="/images/company-switchyard.webp" width="1654" height="923" alt="A switchyard at night: one hall feeds a row of lit rooms, each with a desk and a lamp." loading="lazy" decoding="async" />
+      </picture>
+      <h2 id="scene-title" class="t-display">Every agent works in a room of its own.</h2>
+    </section>
+
+    <section class="band wrap" aria-labelledby="pair-title">
+      <div class="split">
+        <div class="text">
+          <h2 id="pair-title" class="t-h2">Hand one bug to two agents and compare the fixes.</h2>
+          <p class="t-lead">Each works in its own machine on the same repo, and each fix comes back with its tests, its diff and what it cost.</p>
+        </div>
+        <div class="panel"><KitWall client:visible run={kitRun('pair1')} /></div>
+      </div>
+    </section>
+  </div>
+
+  <SandboxQuickstart />
+
+  <div class="site">
+    <section class="band wrap" aria-labelledby="change-title">
+      <div class="split">
+        <div class="text">
+          <h2 id="change-title" class="t-h2">Each task ends in a change you can check.</h2>
+          <p class="t-lead">The agent works in its machine. Your code reads the diff, runs the tests and commits, before anything reaches your branch.</p>
+          <a class="lab-source" href="/?example=sandboxes%2Ffix-and-commit#quickstart">The code behind this run</a>
+        </div>
+        <div class="panel"><Change /></div>
+      </div>
+    </section>
+
+    <section class="band wrap" aria-labelledby="customers-title">
+      <div class="split">
+        <div class="text">
+          <h2 id="customers-title" class="t-h2">Building a product? Give each customer a machine.</h2>
+          <p class="t-lead">Every machine and every model call is its own line in the ledger, so you know what each customer's agent cost.</p>
+          <a class="lab-source" href="/pricing/">The full ledger of this run</a>
+        </div>
+        <div class="panel"><Fleet /></div>
+      </div>
+    </section>
+
+    <section class="band wrap" aria-labelledby="start-title">
+      <div class="split">
+        <div class="text">
+          <h2 id="start-title" class="t-h2">A machine is ready in about a second.</h2>
+          <p class="t-lead">Each agent gets a full Linux machine of its own, with a shell, git and a disk.</p>
+          <dl class="facts">
+            <div><dt>{p50('New sandbox')}</dt><dd>to a running machine, median</dd></div>
+            <div><dt>{p50('First agent reply')}</dt><dd>to the agent's first word, median</dd></div>
+            <div><dt>{samples}</dt><dd>production runs, week to {weekTo}</dd></div>
+          </dl>
+          <a class="lab-source" href="/benchmarks/">All timings, with p95</a>
+        </div>
+        <div class="panel"><Board /></div>
+      </div>
+    </section>
+
+    <div class="band cap"><CapReceipt second title="Tangle never bills a key past its cap." /></div>
+
+    <section class="band wrap" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
+      <div class="price-head">
+        <h2 id="pricing-title" class="t-h2">Pay for the seconds your machines run.</h2>
+        <a class="btn quiet" href="/pricing/">See every price</a>
+      </div>
+      <Plans compact />
+    </section>
+
+    <section class="band wrap close" aria-labelledby="close-title">
+      <h2 id="close-title" class="t-display">Put your next agent on its own machine.</h2>
+      <div class="acts"><a class="btn" href={SIGN_UP}>Create account</a><span class="price-rule">Machines from {hourly} an hour</span></div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  // On this page Chromium sometimes lays out the quickstart editor without its contents: the editor stays a 2 px
+  // strip and its replay never starts, because nothing inside it reaches the viewport. In headless Chromium 156,
+  // about 1 cold load in 10 showed it, against none in 36 on the previous home page. A forced re-render recovered
+  // every stuck editor. So while the quickstart is in view, check once a second that the editor's contents have a
+  // layout box, and re-render the editor when they have none.
+  const quickstart = document.getElementById('quickstart');
+  const relayout = () => {
+    const editor = quickstart?.querySelector<HTMLElement>('.qs-editor');
+    const body = editor?.firstElementChild;
+    if (!quickstart || !editor || !body || body.getClientRects().length) return;
+    editor.style.display = 'none';
+    void editor.offsetHeight;
+    editor.style.display = '';
+    // Counted on the section, so a browser session can tell whether the repair ran.
+    quickstart.dataset.relayouts = String(Number(quickstart.dataset.relayouts ?? 0) + 1);
+  };
+  let check = 0;
+  if (quickstart) new IntersectionObserver(([entry]) => {
+    clearInterval(check);
+    if (entry.isIntersecting) { relayout(); check = window.setInterval(relayout, 1000); }
+  }).observe(quickstart);
+</script>
+
+<style>
+  .hero { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: clamp(28px, 5vw, 80px); }
+  .hero > * { min-width: 0; }
+  .hero .t-display { font-family: 'Outfit', var(--font-display); font-weight: 500; font-size: clamp(36px, 4.6vw, 68px); line-height: 1.04; letter-spacing: -.03em; max-width: 13em; }
+  .claim { display: grid; gap: 20px; max-width: 860px; }
+  .claim > * { margin: 0; }
+  /* The machine sits where the knot was, feathered into the ground. 30vw, pushed 72px into the right gutter, keeps
+     it clear of the claim's last word from 1024 px up; phones show it between the claim and the run view. */
+  .machine { position: absolute; z-index: -1; top: clamp(0px, 1.5vw, 24px); right: calc(var(--edge) - 72px); width: min(30vw, 430px); height: auto; -webkit-mask-image: radial-gradient(closest-side, #000 64%, transparent 100%); mask-image: radial-gradient(closest-side, #000 64%, transparent 100%); }
+  @media (max-width: 900px) { .claim { max-width: 62%; } }
+  .stage { position: relative; }
+  .stage .src { margin: 12px 2px 0; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); }
+  .cmd { display: inline-flex; align-items: center; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); font-size: 13px; background: var(--surface); }
+  .price-rule { color: var(--ink-2); font-size: 14px; }
+  .cap :global(section.second) { border-top: 0; padding-block: 0; min-height: 0; max-height: none; max-width: calc(var(--max) + 2 * var(--edge)); padding-inline: var(--edge); gap: var(--gap); align-items: start; }
+  .cap :global(.held) { border-radius: var(--r); box-shadow: none; }
+  @media (min-width: 901px) { .cap :global(section.second) { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+  .cap :global(section.second h2) { font-size: clamp(28px, 2.5vw, 36px); line-height: 1.18; font-weight: 500; letter-spacing: -.02em; max-width: 13em; }
+  .cap :global(section.second > .copy > p), .cap :global(section.second .copy p) { font-size: clamp(17px, 1.35vw, 19px); line-height: 1.5; }
+  .price-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 32px; }
+  .close { display: grid; gap: 24px; justify-items: start; }
+  .close h2 { max-width: 14em; font-family: 'Outfit', var(--font-display); }
+  /* The quickstart sits between two .site blocks; the section after it opens with the usual band spacing. */
+  .site { min-height: 0; }
+  /* The quickstart editor takes its width from the home page (as it did on the page before this one). */
+  :global(#quickstart .quickstart-inner) { position: relative; z-index: 1; width: min(78rem, 90vw); margin: 0 auto; }
+  @media (max-width: 720px) { :global(#quickstart .quickstart-inner) { width: min(92vw, 78rem); } }
+  @media (max-width: 640px) {
+    .claim { max-width: none; }
+    .machine { position: static; order: 1; width: calc(100% + 2 * var(--edge)); max-width: none; margin: -8px calc(-1 * var(--edge)) -24px; }
+    .stage { order: 2; }
+    .hero .cmd { display: none; }
+  }
+
+  /* The switchyard as a full-bleed band, its edges feathered into the ground, the line set in its night sky. */
+  .scene-band { position: relative; margin-top: var(--section); }
+  .scene-band img { display: block; width: 100%; height: auto; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 82%, transparent); mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 82%, transparent); }
+  .scene-band h2 { position: absolute; top: clamp(48px, 9vw, 140px); left: max(var(--edge), calc((100% - var(--max)) / 2)); max-width: 8.5em; font-family: 'Outfit', var(--font-display); text-shadow: 0 2px 28px rgba(5, 6, 20, .7); }
+  @media (max-width: 640px) { .scene-band h2 { position: static; padding: 0 var(--edge) 8px; } }
+</style>
