@@ -1,10 +1,13 @@
 // Nine agents given one task at once, replayed in the product's own AgentTimeline (@tangle-network/ui/chat),
-// in one of three compositions. Time is the recording's; the meter sums the ledger's own rows. The replay
-// pauses off screen and in a hidden tab, and under reduced motion every session shows its finished state.
+// in one of three compositions. Time is the recording's; the meter sums the ledger's own rows. The first frame
+// is the finished run; the replay starts when the reader scrolls it into view or presses Replay, pauses off
+// screen and in a hidden tab, and never starts under reduced motion.
 import { AgentTimeline } from '@tangle-network/ui/chat';
 import { memo, useEffect, useRef, useState } from 'react';
 import './kit.css';
 import type { KitRun, KitSession } from './kit-sessions';
+
+const at = <T extends { t: number }>(xs: T[], t: number) => { let cur: T | undefined; for (const x of xs) if (x.t <= t) cur = x; return cur; };
 
 type Layout = 'wall' | 'pair' | 'focus';
 
@@ -26,6 +29,9 @@ function Pane({ s, t, keep, big, ask = true }: { s: KitSession; t: number; keep:
   const items = itemsAt(s, t, keep);
   const sig = items.map((i) => `${i.id}:${i.call?.status ?? i.kind}`).join('|');
   const cost = s.outcome.costUsd != null ? ` · $${s.outcome.costUsd.toFixed(4)}` : '';
+  // While it runs, the header counts the suite's own readings; once it ends, it shows the recorded result.
+  const now = at(s.tests, t)!;
+  const looked = s.looks.filter((l) => l.t <= t);
   return (
     <section className={`kit-pane${big ? ' big' : ''}${done ? (s.failed ? ' failed' : ' done') : ''}`}>
       <header>
@@ -36,13 +42,14 @@ function Pane({ s, t, keep, big, ask = true }: { s: KitSession; t: number; keep:
         </div>
         {/* The result from the record, large enough to read from across the room; the body below is the real timeline. */}
         <p className={`kit-result ${done ? s.outcome.kind : 'working'}`}>
-          {!done ? <>working <span className="mono">{t.toFixed(0)} s</span></>
-            : s.outcome.kind === 'done' ? <>tests {s.outcome.before} → {s.outcome.after} passing <span className="mono">{s.end.toFixed(0)} s{cost}</span></>
+          {!done ? <>{now.pass} of {now.total} passing <span className="mono">{t.toFixed(0)} s</span></>
+            : s.outcome.kind === 'done' ? <>{s.outcome.pass} of {s.outcome.total} passing <span className="mono">{s.end.toFixed(0)} s{cost}</span></>
             : s.outcome.kind === 'refused' ? <>refused at the limit <span className="mono">{s.end.toFixed(1)} s{cost}</span></>
-            : <>stopped with an error <span className="mono">{s.end.toFixed(0)} s{cost}</span></>}
+            : <>stopped: {s.outcome.reason} <span className="mono">{s.end.toFixed(0)} s{cost}</span></>}
         </p>
       </header>
       {ask && <p className="kit-ask">{s.prompt}</p>}
+      {looked.length > 0 && <p className="kit-look mono">read the repo · {looked.length === 1 ? looked[0].label : `${looked.length} commands`}</p>}
       <div className="kit-body"><Timeline sig={sig} items={items} thinking={!done && t > 0} /></div>
     </section>
   );
@@ -54,7 +61,7 @@ const PAIR = ['p9', 'p6'];
 const FOCUS = 'p9';
 
 export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }) {
-  const { sessions, charges, recorded, capUsd, limitAt } = run;
+  const { sessions, task, charges, recorded, capUsd, limitAt } = run;
   const two = sessions.length === 2 ? sessions : PAIR.map((k) => sessions.find((s) => s.key === k)!);
   // When every agent got the same task, it is shown once under the bar instead of in every pane.
   const shared = sessions.every((s) => s.prompt === sessions[0].prompt);
@@ -64,23 +71,45 @@ export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }
   const start = Math.max(0, Math.min(...sessions.map((s) => s.steps[0]?.t ?? 0)) - 0.5);
   const [t, setT] = useState(end);
   const ref = useRef<HTMLDivElement>(null);
+  const replay = useRef<() => void>(() => {});
+  const [still, setStill] = useState(false);
   useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    // The poster is the finished wall: hold it for a moment on first view, then replay from the first output.
-    let raf = 0, last = 0, elapsed = -2500, visible = false;
-    const LOOP = (end - start) * 1000 + 3000;
-    // State moves in fifths of a second (five renders a second at most); a step still lands within 0.2 s of its recorded time.
-    const tick = (n: number) => { if (last) elapsed = elapsed < 0 ? elapsed + n - last : (elapsed + n - last) % LOOP; last = n; const next = elapsed < 0 ? end : Math.min(end, Math.floor((start * 1000 + elapsed) / 200) / 5); setT((cur) => (cur === next ? cur : next)); raf = requestAnimationFrame(tick); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setStill(true); return; }
+    // The first frame is the finished run. A replay runs once from the first output to the end and holds the
+    // finished state; it starts when the reader scrolls it well into view (not merely on load, when the hero
+    // already shows its top), starts again on the next scroll back into view, and on Replay.
+    let raf = 0, last = 0, elapsed = 0, playing = false, inView = false, scrolled = false, ratio = 0, armed = true;
+    const mark = () => { if (ref.current) ref.current.dataset.state = raf ? 'playing' : playing ? 'paused' : 'finished'; };
+    const tick = (n: number) => {
+      if (last) elapsed += n - last;
+      last = n;
+      // State moves in fifths of a second (five renders a second at most); a step lands within 0.2 s of its recorded time.
+      const next = Math.min(end, Math.floor((start * 1000 + elapsed) / 200) / 5);
+      setT((cur) => (cur === next ? cur : next));
+      if (next >= end) { playing = false; raf = 0; mark(); return; }
+      raf = requestAnimationFrame(tick);
+    };
     const sync = () => {
-      const run = visible && !document.hidden;
+      const run = playing && inView && !document.hidden;
       if (run && !raf) { last = 0; raf = requestAnimationFrame(tick); }
       if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
-      if (ref.current) ref.current.dataset.state = run ? 'playing' : 'paused';
+      mark();
     };
-    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }, { threshold: 0.1 });
+    const begin = () => { armed = false; elapsed = 0; playing = true; setT(start); sync(); };
+    // Leaving the view re-arms it, so scrolling back plays it again.
+    const maybe = () => { if (armed && scrolled && !playing && inView && ratio >= 0.4) begin(); };
+    replay.current = begin;
+    const io = new IntersectionObserver(([e]) => {
+      inView = e.isIntersecting; ratio = e.intersectionRatio;
+      if (!inView) armed = true;
+      maybe(); sync();
+    }, { threshold: [0, 0.4] });
+    const onScroll = () => { scrolled = true; removeEventListener('scroll', onScroll); maybe(); };
     if (ref.current) io.observe(ref.current);
+    addEventListener('scroll', onScroll, { passive: true });
     document.addEventListener('visibilitychange', sync);
-    return () => { io.disconnect(); document.removeEventListener('visibilitychange', sync); cancelAnimationFrame(raf); };
+    mark();
+    return () => { io.disconnect(); removeEventListener('scroll', onScroll); document.removeEventListener('visibilitychange', sync); cancelAnimationFrame(raf); };
   }, [start, end]);
   const spent = charges.reduce((sum, c) => sum + (c.t <= t ? c.usd : 0), 0);
   // The meter's track is the cap only when the run reached it; otherwise it fills to what the run spent.
@@ -95,12 +124,18 @@ export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }
       <span>spent <b>${spent.toFixed(4)}</b>{reached && <> of ${capUsd!.toFixed(2)} limit</>}</span>
       {limitAt != null && <span className={`kit-limit${limited ? ' on' : ''}`}>{limited ? `refusing from ${limitAt.toFixed(1)} s` : 'under the limit'}</span>}
       <span className="clock">{t.toFixed(1)} s</span>
+      {!still && <button type="button" className="kit-replay" onClick={() => replay.current()}>Replay</button>}
     </div>
   );
   return (
     <div ref={ref} className="kit" data-layout={layout} aria-label={`Agents given the same task at once on one repository, recorded on production ${recorded}, replayed in Tangle's own session view at real speed.`}>
       {bar}
-      {shared && <p className="kit-task"><span className="mono">Task, to every agent</span>{sessions[0].prompt}</p>}
+      {shared && (
+        <details className="kit-task">
+          <summary><span className="mono">Task</span>{task}</summary>
+          <p>{sessions[0].prompt}</p>
+        </details>
+      )}
       {layout === 'wall' && <div className="kit-grid">{sessions.map((s) => <Pane key={s.key} s={s} t={t} keep={4} ask={!shared} />)}</div>}
       {layout === 'pair' && (
         <>
