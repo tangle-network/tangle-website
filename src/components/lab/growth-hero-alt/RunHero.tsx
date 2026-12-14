@@ -82,7 +82,14 @@ export default function RunHero() {
   const [sel, setSel] = useState(FIRST);
   // Lab measurement only: ?calm draws running rows without the shimmer and the session without the thinking dots.
   const [calm, setCalm] = useState(false);
-  useEffect(() => { setCalm(new URLSearchParams(location.search).has('calm')); }, []);
+  // The replay redraws twice a second: a step lands within 0.5 s of its recorded time. Measured in the build box
+  // at 1440 (round r5): 51.1 fps at 2 Hz against 34.9 fps at 5 Hz. ?hz=N overrides it for comparison.
+  const hz = useRef(2);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    setCalm(q.has('calm'));
+    hz.current = Math.max(1, Math.min(10, Number(q.get('hz')) || 2));
+  }, []);
   const picked = useRef(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -95,8 +102,8 @@ export default function RunHero() {
     const tick = (now: number) => {
       if (last) elapsed = elapsed < 0 ? elapsed + now - last : (elapsed + now - last) % LOOP;
       last = now;
-      // State moves in fifths of a second: a step lands within 0.2 s of its recorded time, at five renders a second.
-      const next = elapsed < 0 ? END : Math.min(END, Math.floor((START * 1000 + elapsed) / 200) / 5);
+      // State moves in steps of 1/hz seconds, so React renders at most hz times a second.
+      const next = elapsed < 0 ? END : Math.min(END, Math.floor(((START * 1000 + elapsed) / 1000) * hz.current) / hz.current);
       setT((cur) => (cur === next ? cur : next));
       raf = requestAnimationFrame(tick);
     };
