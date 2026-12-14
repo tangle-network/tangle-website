@@ -18,15 +18,17 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => ORDER.includes(l.key)),
 <section class="s-nine" data-play aria-labelledby="s-nine-one">
   <div class="pin">
     <div class="sky" aria-hidden="true"></div>
-    <div class="world" aria-hidden="true">
-      <div class="tilt">
-        {ORDER.map((k, i) => (
-          <div class={`cell${i === FOCUS ? ' focus' : ''}`} style={`--d:${Math.max(Math.abs((i % 3) - 1), Math.abs(Math.floor(i / 3) - 1))}`}>
-            <Tui lane={k} at={STILL} />
-          </div>
-        ))}
+    {['cam', 'wall'].map((w) => (
+      <div class={`world ${w}`} aria-hidden="true">
+        <div class="tilt">
+          {ORDER.map((k, i) => (
+            <div class={`cell tui-lit${i === FOCUS ? ' focus' : ''}`} data-g={lanes.find((l) => l.key === k)!.harness} style={`--d:${Math.max(Math.abs((i % 3) - 1), Math.abs(Math.floor(i / 3) - 1))}`}>
+              <Tui lane={k} at={STILL} />
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    ))}
     <div class="say one">
       <h2 id="s-nine-one">Stop watching one agent think.</h2>
       <p>On your laptop it is one agent at a time, and it runs as you.</p>
@@ -44,18 +46,25 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => ORDER.includes(l.key)),
   const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
   const clamp = (x: number) => Math.min(1, Math.max(0, x));
   const lerp = (a: number, b: number, e: number) => a + (b - a) * e;
-  const YAW = 22;
+  // The wall faces the reader. Turned 22 degrees toward the words it won the look, but eight terminals in perspective
+  // held 20-37 fps at 1440 on a GPU-less renderer; flat, the same wall holds 60.
+  const YAW = 0;
   const BIG = 1;
   const X1 = 0.44;
 
   document.querySelectorAll<HTMLElement>('section.s-nine').forEach((root) => {
     const pin = root.querySelector<HTMLElement>('.pin')!;
-    const world = root.querySelector<HTMLElement>('.world')!;
-    const tilt = root.querySelector<HTMLElement>('.tilt')!;
-    const cells = [...world.querySelectorAll<HTMLElement>('.cell')];
+    // Two copies of the wall share one layout: the camera's copy carries only Claude Code through the move, and the
+    // still copy holds the other eight at the end pose, so they raster once at the size they are seen.
+    const world = root.querySelector<HTMLElement>('.world.cam')!;
+    const tilt = world.querySelector<HTMLElement>('.tilt')!;
+    const wall = root.querySelector<HTMLElement>('.world.wall')!;
+    const wallTilt = wall.querySelector<HTMLElement>('.tilt')!;
+    const cells = [...wall.querySelectorAll<HTMLElement>('.cell')];
     const one = root.querySelector<HTMLElement>('.say.one')!;
     const many = root.querySelector<HTMLElement>('.say.many')!;
     const focus = world.querySelector<HTMLElement>('.cell.focus')!;
+    const wallFocus = wall.querySelector<HTMLElement>('.cell.focus')!;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Review stills only: a wrapper's data-nine-hold="0.5" holds the camera there. The story page never sets it.
     const hold = root.parentElement?.closest<HTMLElement>('[data-nine-hold]')?.dataset.nineHold;
@@ -82,9 +91,9 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => ORDER.includes(l.key)),
       return run > 0 ? clamp(-r.top / run) : 0;
     };
 
-    const frame = (p: number) => {
+    // The camera at progress p, as styles per element: the world, its tilt, each terminal, and the two lines of words.
+    const pose = (p: number) => {
       const { W, H, ww, wh, fx, fy, fw, fh, phone } = geo;
-      if (!ww) return;
       const e = ease(clamp((p - 0.14) / 0.6));
       // Start: Claude Code's terminal large, right of the words (below them on a phone).
       const s0 = phone ? (W - 32) / fw : (W * 0.52) / fw;
@@ -101,36 +110,74 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => ORDER.includes(l.key)),
       const s = s0 * Math.pow(s1 / s0, e);
       const cx = lerp(x0 + (fw / 2) * s0, x1 + (fx + fw / 2) * s1, e);
       const cy = lerp(y0 + (fh / 2) * s0, y1 + (fy + fh / 2) * s1, e);
-      world.style.transform = `translate3d(${(cx - (fx + fw / 2) * s).toFixed(1)}px, ${(cy - (fy + fh / 2) * s).toFixed(1)}px, 0) scale(${s.toFixed(4)})`;
-      tilt.style.transform = side ? `rotateY(${(-e * YAW).toFixed(2)}deg) rotateX(${(e * 4).toFixed(2)}deg)` : '';
-      // The other eight arrive only once the wall has nearly settled, nearest first, so none crosses the words.
-      for (const c of cells) {
-        if (c === focus) continue;
-        const d = Number(c.style.getPropertyValue('--d')) + cells.indexOf(c) * 0.02;
-        c.style.opacity = clamp((e - 0.8 - d * 0.04) / 0.16).toFixed(3);
-      }
       const a = clamp((p - 0.3) / 0.12);
       const b = clamp((p - 0.42) / 0.12);
-      one.style.opacity = (1 - a).toFixed(3);
-      one.style.transform = `translate3d(0, ${(-a * 40).toFixed(1)}px, 0)`;
-      many.style.opacity = b.toFixed(3);
-      many.style.transform = `translate3d(0, ${((1 - b) * 40).toFixed(1)}px, 0)`;
-      root.style.setProperty('--e', e.toFixed(3));
+      const out = new Map<HTMLElement, { transform?: string; opacity?: string }>();
+      out.set(world, { transform: `translate3d(${(cx - (fx + fw / 2) * s).toFixed(1)}px, ${(cy - (fy + fh / 2) * s).toFixed(1)}px, 0) scale(${s.toFixed(4)})` });
+      out.set(tilt, { transform: side && YAW ? `rotateY(${(-e * YAW).toFixed(2)}deg) rotateX(${(e * 4).toFixed(2)}deg)` : 'none' });
+      // The other eight arrive only once the wall has nearly settled, nearest first, so none crosses the words.
+      cells.forEach((c, i) => {
+        if (c === wallFocus) return;
+        const d = Number(c.style.getPropertyValue('--d')) + i * 0.02;
+        out.set(c, { opacity: clamp((e - 0.8 - d * 0.04) / 0.16).toFixed(3) });
+      });
+      out.set(one, { opacity: (1 - a).toFixed(3), transform: `translate3d(0, ${(-a * 40).toFixed(1)}px, 0)` });
+      out.set(many, { opacity: b.toFixed(3), transform: `translate3d(0, ${((1 - b) * 40).toFixed(1)}px, 0)` });
+      return out;
+    };
+    const frame = (p: number) => {
+      if (!geo.ww) return;
+      for (const [el, st] of pose(p)) Object.assign(el.style, st);
+    };
+    const settle = () => {
+      if (!geo.ww) return;
+      const end = pose(1);
+      wall.style.transform = end.get(world)!.transform!;
+      wallTilt.style.transform = end.get(tilt)!.transform!;
+    };
+
+    // Frame rate: where the browser has view timelines, the camera runs as scroll-driven animations on the
+    // compositor, sampled from the same pose, so scrolling never re-rasters a terminal at a new scale or runs script.
+    let anims: Animation[] = [];
+    const VT = (window as unknown as { ViewTimeline?: new (o: object) => AnimationTimeline }).ViewTimeline;
+    const build = () => {
+      anims.forEach((x) => x.cancel());
+      anims = [];
+      if (!VT || frozen !== null || reduce || !geo.ww) return false;
+      const timeline = new VT({ subject: root, axis: 'block' });
+      const N = 60;
+      const keys = new Map<HTMLElement, Keyframe[]>();
+      for (let i = 0; i <= N; i++) {
+        for (const [el, st] of pose(i / N)) {
+          if (!keys.has(el)) keys.set(el, []);
+          keys.get(el)!.push({ offset: i / N, ...st });
+        }
+      }
+      for (const [el, k] of keys) {
+        el.style.transform = '';
+        el.style.opacity = '';
+        anims.push(el.animate(k, { timeline, rangeStart: 'contain 0%', rangeEnd: 'contain 100%', fill: 'both', easing: 'linear' } as KeyframeAnimationOptions));
+      }
+      return true;
     };
 
     measure();
     let p = progress();
+    let moved = 0;
+    settle();
     frame(p);
-    addEventListener('resize', () => { measure(); frame(progress()); });
+    const live = build();
+    addEventListener('resize', () => { measure(); settle(); frame(progress()); build(); });
     const tick = () => {
       requestAnimationFrame(tick);
       const next = progress();
       if (Math.abs(next - p) < 0.0005) return;
       p = next;
-      frame(p);
+      moved = performance.now();
+      if (!live) frame(p);
     };
     if (frozen === null && !reduce) requestAnimationFrame(tick);
-    // Scrolling drives most of the run's seconds; the close-up also ticks on by itself while it is read.
+    // Scrolling sets most of the run's seconds; the close-up also ticks on by itself while it is read.
     let seen = 0;
     let last = 0;
     const idle = () => {
@@ -139,29 +186,40 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => ORDER.includes(l.key)),
       last = now;
       return seen;
     };
-    play(root, { clock: () => (frozen !== null ? 16 + frozen * 29 : 16 + progress() * 24 + idle()) });
+    // Text repaints a terminal, so the terminals catch up to the clock only while the camera is still.
+    play(root, {
+      clock: () => (frozen !== null ? 16 + frozen * 29 : 16 + progress() * 24 + idle()),
+      gate: () => performance.now() - moved > 160,
+    });
   });
 </script>
 
 <style>
   .s-nine { position: relative; height: 340svh; background: var(--night); color: #fff; }
-  .pin { position: sticky; top: 0; height: 100svh; overflow: hidden; isolation: isolate; perspective: 1600px; }
+  .pin { position: sticky; top: 0; height: 100svh; overflow: hidden; perspective: 1600px; }
+  /* One painted sky, between the close-up's warm light and the wall's cool one; it never repaints during the move. */
   .sky {
-    position: absolute; inset: 0; z-index: -1;
+    position: absolute; inset: 0; z-index: -1; pointer-events: none;
     background:
-      radial-gradient(60% 50% at 70% 55%, rgb(217 119 87 / calc(.24 - var(--e, 0) * .08)), transparent 70%),
-      radial-gradient(44% 34% at 100% 0%, rgb(242 181 107 / calc(.1 + var(--e, 0) * .14)), transparent 70%),
-      radial-gradient(50% 40% at 30% 20%, rgb(91 84 224 / calc(.2 + var(--e, 0) * .22)), transparent 70%),
-      radial-gradient(40% 30% at 85% 90%, rgb(110 231 183 / calc(var(--e, 0) * .18)), transparent 70%),
+      radial-gradient(60% 50% at 70% 55%, rgb(217 119 87 / .2), transparent 70%),
+      radial-gradient(44% 34% at 100% 0%, rgb(242 181 107 / .17), transparent 70%),
+      radial-gradient(50% 40% at 30% 20%, rgb(91 84 224 / .31), transparent 70%),
+      radial-gradient(40% 30% at 85% 90%, rgb(110 231 183 / .1), transparent 70%),
       var(--night);
   }
+  /* will-change keeps each terminal rastered once at its first scale; the camera then only moves layers. */
   .world { position: absolute; left: 0; top: 0; font-size: 26px; transform-origin: 0 0; transform-style: preserve-3d; }
+  .cam { will-change: transform; }
   .tilt { display: grid; grid-template-columns: repeat(3, max-content); gap: 1.6em; transform-origin: 50% 50%; transform-style: preserve-3d; }
+  .cam .tilt { will-change: transform; }
+  .say { will-change: transform; }
+  .cam .cell:not(.focus), .wall .cell.focus { visibility: hidden; }
+  /* The still wall paints each terminal as one layer: no inner layers, so no clip masks or offscreen passes. */
+  .wall :global(.tui-lines), .wall :global(.tui-status) { will-change: auto; transition: none; }
   .world :global(.tui) { --rows: 9; }
   .cell:not(.focus) { opacity: 0; }
 
   .say { position: absolute; z-index: 2; left: 6.6vw; top: 50%; width: 34vw; translate: 0 -50%; display: grid; gap: var(--s3); }
-  .say::before { content: ''; position: absolute; z-index: -1; inset: -40% -30% -40% -40%; background: radial-gradient(closest-side, rgb(11 11 28 / .92), rgb(11 11 28 / .6) 60%, transparent); }
   .say h2 { margin: 0; font-size: var(--display); line-height: 1.02; letter-spacing: -.035em; font-weight: 600; text-wrap: balance; }
   .say p { margin: 0; font-size: var(--body); line-height: 1.5; color: #c4c6e4; max-width: 30em; text-wrap: pretty; }
   .many { opacity: 0; }
@@ -178,7 +236,6 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => ORDER.includes(l.key)),
     .world { font-size: 17px; }
     .world :global(.tui) { --w: 24em; --rows: 8; }
     .say { left: 16px; right: 16px; width: auto; top: 72px; translate: none; gap: var(--s2); }
-    .say::before { display: none; }
     .many { top: 64px; justify-items: center; text-align: center; }
   }
   @media (prefers-reduced-motion: reduce) {

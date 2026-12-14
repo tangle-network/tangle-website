@@ -1,6 +1,7 @@
 // Plays run wall5 into every agent terminal under a root, in real seconds, from `from` to `to` and round again.
 // New lines slide in and push the screen up; a lane that passed turns to its end state at its real second.
-// With `clock`, the caller owns time (scroll scrubbing): the terminals seek to whatever second it returns.
+// With `clock`, the caller owns time (scroll scrubbing): the terminals seek to whatever second it returns, whenever
+// `gate` allows (the caller holds text still while its camera moves).
 import type { Lane } from './run';
 
 type Term = { el: HTMLElement; lane: Lane; lines: HTMLElement; sec: HTMLElement | null; ix: number; byId: Map<string, HTMLElement> };
@@ -17,6 +18,11 @@ function line(id: string, k: string, text: string, done: number, fresh: boolean)
 }
 
 export function play(root: HTMLElement, opts: { clock?: () => number; gate?: () => boolean } = {}) {
+  // Text changes repaint a terminal, so the terminals take a new second at most four times a second, and only while
+  // their section is on screen.
+  const HZ = 250;
+  let seen = true;
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; }).observe(root);
   const data = root.querySelector('script.tui-data');
   if (!data) return;
   const { lanes, from, to } = JSON.parse(data.textContent || '{}') as { lanes: Lane[]; from: number; to: number };
@@ -54,7 +60,7 @@ export function play(root: HTMLElement, opts: { clock?: () => number; gate?: () 
         term.lines.style.transition = '';
         term.lines.style.transform = '';
       }
-      while (term.lines.childElementCount > 24) term.lines.firstElementChild!.remove();
+      while (term.lines.childElementCount > 14) term.lines.firstElementChild!.remove();
       const pass = lane.end !== null && t >= lane.end;
       const st = pass ? 'pass' : 'run';
       if (term.el.dataset.state !== st) term.el.dataset.state = st;
@@ -68,17 +74,23 @@ export function play(root: HTMLElement, opts: { clock?: () => number; gate?: () 
 
   let t = from;
   let last = 0;
+  let drawnAt = 0;
   const step = (now: number) => {
     requestAnimationFrame(step);
+    if (!seen) { last = now; return; }
     if (opts.clock) {
+      if (now - drawnAt < HZ || (opts.gate && !opts.gate())) return;
+      drawnAt = now;
       const c = Math.min(to, Math.max(from, opts.clock()));
-      if (Math.abs(c - at) > 0.01) advance(c, c > at && c - at < 2);
+      if (Math.abs(c - at) > 0.01) advance(c, false);
       return;
     }
     if (opts.gate && !opts.gate()) { last = now; return; }
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
     last = now;
     t += dt;
+    if (now - drawnAt < HZ && t < to) return;
+    drawnAt = now;
     if (t >= to) {
       root.classList.add('tui-wrap');
       setTimeout(() => { advance(from, false); root.classList.remove('tui-wrap'); }, 420);

@@ -49,7 +49,7 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => keys.includes(l.key)), 
     <div class="cam">
       <div class="rig">
         {keys.map((k) => (
-          <div class="slot" style={vars(k)}>
+          <div class="slot tui-lit" data-g={lanes.find((l) => l.key === k)!.harness} style={vars(k)}>
             <Tui lane={k} at={FROM} />
           </div>
         ))}
@@ -75,7 +75,10 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => keys.includes(l.key)), 
 <script>
   import { play } from './player';
   document.querySelectorAll<HTMLElement>('section.s-hero').forEach((root) => {
-    play(root);
+    // Text repaints a terminal, so the run holds still while the page scrolls and plays on when the reader stops.
+    let scrolled = 0;
+    addEventListener('scroll', () => { scrolled = performance.now(); }, { passive: true });
+    play(root, { gate: () => performance.now() - scrolled > 160 });
     root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(b.dataset.copy || ''); } catch {}
       b.classList.add('done');
@@ -106,7 +109,7 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => keys.includes(l.key)), 
   }
 
   .stage { position: absolute; inset: 0; perspective: 110cqw; perspective-origin: 60% 40%; pointer-events: none; }
-  .cam { position: absolute; inset: 0; transform-style: preserve-3d; animation: cam-drift 22s var(--ease) infinite alternate; }
+  .cam { position: absolute; inset: 0; transform-style: preserve-3d; }
   .rig { position: absolute; left: 0; top: 0; transform-style: preserve-3d; transform: translate3d(55cqw, 21cqw, 0) rotateY(-12deg) rotateX(2deg); }
   .slot {
     position: absolute; left: 0; top: 0;
@@ -116,7 +119,6 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => keys.includes(l.key)), 
     transform: translate3d(calc(var(--x) * 1cqw), calc(var(--y) * 1cqw), calc(var(--z) * 1cqw));
   }
   .slot :global(.tui) { --w: var(--tw); --rows: var(--tr); }
-  @keyframes cam-drift { from { transform: translate3d(0, 0, 0) rotateY(0deg); } to { transform: translate3d(-1.6cqw, -.6cqw, 2cqw) rotateY(1.6deg); } }
 
   .claim { position: relative; z-index: 2; display: grid; gap: var(--s3); align-content: start; width: 100%; padding: 4.4cqw 0 0 max(6.6cqw, var(--s4)); }
   .claim > :not(h1) { max-width: 42cqw; }
@@ -147,7 +149,6 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => keys.includes(l.key)), 
     .act { padding: 0 16px; justify-content: center; }
     .stage { position: relative; inset: auto; height: 104cqw; perspective: 160cqw; }
     .rig { transform: none; }
-    .cam { animation-duration: 16s; }
     .slot {
       display: var(--md, block);
       font-size: calc(var(--mfs) * 1cqw);
@@ -155,8 +156,5 @@ const data = JSON.stringify({ lanes: lanes.filter((l) => keys.includes(l.key)), 
       transform: translate3d(calc(var(--mx) * 1cqw), calc(var(--my) * 1cqw), calc(var(--mz) * 1cqw));
     }
     .slot :global(.tui) { --w: var(--mw); --rows: var(--mr); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .cam { animation: none; }
   }
 </style>
