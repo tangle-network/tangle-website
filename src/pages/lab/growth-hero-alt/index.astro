@@ -1,0 +1,87 @@
+---
+// growth-hero-alt, composition B ("the run"): the first screen is one production run in the product's own
+// run rows and session view. Lab page: never linked, never indexed. Every number names its record below.
+import Shell from '../../../components/lab/growth-hero-alt/Shell.astro';
+import RunHero from '../../../components/lab/growth-hero-alt/RunHero.tsx';
+import { CodeBlock } from '@tangle-network/ui/markdown';
+import { knotSvg } from '@tangle-network/brand/knot';
+import { PLANS, planPrice } from '../../../data/plans.mjs';
+import run from '../../../components/lab/growth-hero-alt/wall5-run.json';
+import cap from '../../../components/lab/growth-hero-alt/cap-mix3.json';
+
+const start = 'https://sandbox.tangle.tools/dashboard/new';
+const headlines = [
+  'Put more agents on your repo than your laptop can hold.',
+  'Give the bug to every agent. Keep the best fix.',
+  'Stop running coding agents on your laptop.',
+  'Every coding agent on your repo at once.',
+];
+const shown = run.agents.find((a) => a.key === 'p9')!;
+const recorded = new Date(run.recordedAt);
+const day = recorded.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const hhmm = recorded.toISOString().slice(11, 16);
+const pro = PLANS.find((p) => p.id === 'pro')!;
+const paid = cap.requests.filter((r) => r.kind === 'model' && r.status === 200).length;
+const refused = cap.requests.filter((r) => r.kind === 'model' && r.status === 402).length;
+---
+<Shell title="Coding agents on your repo, a machine each" description="Run Claude Code, Codex, OpenCode and Pi on your repo at once, each on its own cloud machine.">
+  <section class="gha-hero" aria-labelledby="gha-h">
+    <span class="gha-knot" aria-hidden="true" set:html={knotSvg({ id: 'hero', size: 760 })} />
+    <div class="gha-hero-copy" data-typography="expressive">
+      <h1 id="gha-h" class="gha-h" data-headlines={JSON.stringify(headlines)}>{headlines[0]}</h1>
+      <p class="gha-sub">Every agent gets its own machine with your repo.</p>
+      <a class="gha-btn" href={start} data-cta="hero-start">Create a sandbox</a>
+    </div>
+    <div class="gha-window">
+      <RunHero client:load />
+      <p class="gha-src">Production run, {day} {hhmm} UTC, replayed at real speed. Costs are each machine's billing rows.</p>
+    </div>
+  </section>
+
+  <section class="gha-sec" aria-labelledby="gha-fix">
+    <div class="gha-col">
+      <h2 id="gha-fix">Keep the fix you like.</h2>
+      <p>Each agent hands back a diff and the test run that proves it.</p>
+      <p class="gha-fact"><span class="gha-mono">npm test</span> {shown.testsBefore.pass} of {shown.testsBefore.pass + shown.testsBefore.fail} → {shown.testsAfter.pass} of {shown.testsAfter.pass} passing · {shown.agent} · ${shown.costUsd.toFixed(4)}</p>
+    </div>
+    <div class="gha-panel">
+      <CodeBlock code={shown.patch} language="diff" filename={`${shown.agent} · ${shown.machine}`} />
+    </div>
+  </section>
+
+  <section class="gha-sec" aria-labelledby="gha-cap">
+    <div class="gha-col">
+      <h2 id="gha-cap">Set the most a key can spend.</h2>
+      <p>Calls past a key's limit are refused, not charged.</p>
+    </div>
+    <div class="gha-panel gha-receipt">
+      <dl>
+        <div><dt>Limit</dt><dd>${cap.capUsd.toFixed(2)}</dd></div>
+        <div><dt>Charged</dt><dd>${cap.chargedUsd.toFixed(6)}</dd></div>
+        <div><dt>Over the limit</dt><dd>${cap.overshootUsd.toFixed(2)}</dd></div>
+        <div><dt>Model calls paid</dt><dd>{paid}</dd></div>
+        <div><dt>Refused at the limit</dt><dd>{refused}</dd></div>
+      </dl>
+      <p class="gha-src">Production test, {new Date(cap.recordedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC, key {cap.receipts.keyId}: {paid + refused} model calls and machine creates fired together. Charged is the billing ledger's sum.</p>
+    </div>
+  </section>
+
+  <section class="gha-sec gha-start" aria-labelledby="gha-go">
+    <div class="gha-col">
+      <h2 id="gha-go">Start with your repo.</h2>
+      <p>Pay as you go, or {pro.name} at {planPrice(pro)} a month with the same amount in credit.</p>
+      <a class="gha-btn" href={start} data-cta="foot-start">Create a sandbox</a>
+    </div>
+    <div class="gha-panel">
+      <CodeBlock code="npm i @tangle-network/sandbox" language="bash" />
+    </div>
+  </section>
+
+  <script>
+    // Lab only: ?h=2..4 shows the alternative headlines for the lead's pick.
+    const h = document.getElementById('gha-h');
+    const n = Number(new URLSearchParams(location.search).get('h') || 1);
+    const all = h ? JSON.parse(h.dataset.headlines || '[]') : [];
+    if (h && all[n - 1]) h.textContent = all[n - 1];
+  </script>
+</Shell>
