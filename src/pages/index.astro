@@ -129,6 +129,8 @@ const fixes = await Promise.all(
           </div>
         ))}
       </div>
+      {/* Dark rooms before the first paint, so the replay starts from dark; without scripts they stay passed. */}
+      <script is:inline>document.querySelectorAll('[data-room]').forEach(function (r) { r.dataset.state = 'idle'; });</script>
       <div class="night" data-night></div>
       <div class="scrim"></div>
     </div>
@@ -187,8 +189,10 @@ const fixes = await Promise.all(
         <div class="inner">
           <h2 id="whoami-title" class="display">Run whoami.</h2>
           <p class="lead">On your laptop, an agent is you. On its own machine:</p>
-          <pre class="say mono"><span class="t">12:00:54</span> <span class="who">machine $</span> <b>whoami</b>
-agent</pre>
+          <div class="proof">
+            <p class="cmd-line mono"><span class="who">machine $</span> whoami</p>
+            <p class="answer">agent</p>
+          </div>
           <p class="src">Recorded Dec 14, 12:00 UTC, on sandbox-66f6720b8aee, since deleted.</p>
         </div>
       </section>
@@ -196,20 +200,24 @@ agent</pre>
       <section class="beat claim" data-shot="lamp" aria-labelledby="key-title">
         <div class="inner">
           <h2 id="key-title" class="display">It can use the key. Not read it.</h2>
-          <pre class="say mono"><span class="t">10:46:37</span> <span class="who">agent $</span> <b>ls .ssh .aws</b>
-ls: cannot access '.ssh': No such file or directory
-<span class="t">10:46:40</span> <span class="who">agent $</span> <b>echo $TANGLE_API_KEY | cut -c1-6</b>
-proxy-
-<span class="t">10:46:43</span> <span class="who">agent $</span> <b>curl -H "Authorization: Bearer $TANGLE_API_KEY" …/chat/completions</b>
-200</pre>
-          <p class="src">Recorded Dec 14, 10:46 UTC, run nokeys. The key on the machine is a stand-in; the call it makes still goes through.</p>
+          <div class="proof two">
+            <div>
+              <p class="cmd-line mono"><span class="who">agent $</span> echo $TANGLE_API_KEY | cut -c1-6</p>
+              <p class="answer">proxy-</p>
+            </div>
+            <div>
+              <p class="cmd-line mono"><span class="who">agent $</span> curl …/chat/completions with that key</p>
+              <p class="answer">200</p>
+            </div>
+          </div>
+          <p class="src">Recorded Dec 14, 10:46 UTC, run nokeys, on a machine with no ~/.ssh and no ~/.aws. The key it holds is a stand-in; the call made with it still goes through.</p>
         </div>
       </section>
 
       <section class="beat claim" data-shot="room" aria-labelledby="ports-title">
         <div class="inner">
           <h2 id="ports-title" class="display">Every agent gets its own :3000.</h2>
-          <ul class="say ports">
+          <ul class="ports">
             {ports.map((p) => <li><span class="mono host">{p.host}</span><span class="page">{p.page}</span></li>)}
           </ul>
           <p class="src">Production run ports1, Dec 14, 10:12 UTC: each agent started its own dev server on port 3000, and each link answered with its own page.</p>
@@ -347,7 +355,7 @@ proxy-
     if (clock) clock.dataset.final = clock.textContent ?? '';
     // The first screen plays the run once; entering the rooms beat plays it again with its ledger beside it,
     // and again whenever the one-agent night ran in between.
-    replay();
+    if (still) finish(); else replay();
     let fresh = true;
 
     const beats = [...world.querySelectorAll<HTMLElement>('.beat')];
