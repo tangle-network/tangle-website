@@ -137,7 +137,8 @@ const SHOTS = {
   // The first screen won five candidate rounds (site-pages/ROUNDS.md, r5e): the big headline left, the three
   // fastest windows turned into the screen so each lands its green band inside the first eight seconds. On a phone,
   // one window that is still working when the reader arrives.
-  wide: { d: [1000, 1000, 1.3, 0.55, 0.96], m: [1690, 630, 1.5, 0.103, 0.567] },
+  // (1.2, .98 rather than r5e's 1.3, .96: at 1.3 the Pi window's title bar sat under the install command.)
+  wide: { d: [1000, 1000, 1.2, 0.55, 0.98], m: [1690, 630, 1.5, 0.103, 0.567] },
   one: { d: [-645, 930, 2.64, 0.7, 0.62], m: [-645, 930, 2.2, 0.5, 0.78] },
   rooms: { d: [1840, 1010, 0.886, 0.5, 0.904], m: [1840, 1010, 0.27, 0.5, 0.9] },
   room: { d: [850, 790, 2.02, 0.72, 0.52], m: [850, 820, 1.83, 0.5, 0.72] },
@@ -304,7 +305,8 @@ const codeHtml = code
         <div class="inner">
           <h2 id="rooms-title" class="display">Watch seven fix the same bug.</h2>
           <p class="lead">Same repo, same three failing tests, seven machines at once.</p>
-          <ol class="roster" aria-label="Seven agents on one bug">
+        </div>
+        <ol class="roster" aria-label="Seven agents on one bug">
             {rooms.map((r) => (
               <li data-row={r.key} data-state="pass" data-start={r.start.toFixed(2)} data-end={r.end.toFixed(2)} data-calls={r.calls} style={`--c:${r.color}`}>
                 <img src={icon[r.harness]} alt="" width="18" height="18" />
@@ -313,8 +315,7 @@ const codeHtml = code
                 <span class="cost">{usd(r.cost)}</span>
               </li>
             ))}
-          </ol>
-        </div>
+        </ol>
       </section>
 
       <section class="beat" data-shot="room" data-sky="night" aria-labelledby="room-title">
@@ -566,6 +567,9 @@ const codeHtml = code
         if (world.dataset.mood !== mood) world.dataset.mood = mood;
         world.dataset.sky = beat.dataset.sky ?? 'night';
         world.dataset.side = beat.classList.contains('top') ? '' : 'left';
+        // The words of every other beat carry their patch of sky (world.css), so they never cross a shot drawn for
+        // another beat's words.
+        for (const b of beats) b.classList.toggle('on', b === beat);
         if (beat.dataset.shot && beat.dataset.shot !== current) {
           // The camera glides onto a beat when the reader arrives after a pause, and cuts when they are moving
           // through beats quickly: a glide redraws the whole scaled drawing on every frame, which a fast scroll
@@ -581,6 +585,12 @@ const codeHtml = code
         else if (mood === 'ledger' || beat.classList.contains('close')) finish();
       }
     }, { rootMargin: '-45% 0px -45% 0px' });
+    // A shot keeps its drawing clear of its words once the beat has scrolled up to fill the screen (its top in
+    // the top 5%). Before that, and after the next beat takes over, the words keep their patch (world.css).
+    const settle = new IntersectionObserver((entries) => {
+      for (const e of entries) e.target.classList.toggle('settled', e.isIntersecting);
+    }, { rootMargin: '0px 0px -95% 0px' });
+    for (const b of beats) settle.observe(b);
     beats.forEach((b) => io.observe(b));
 
     // The install command copies on click, and says so.
