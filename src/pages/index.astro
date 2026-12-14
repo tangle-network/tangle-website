@@ -164,6 +164,28 @@ const samples = benchmarks.window.samples.toLocaleString('en-US');
   </div>
 </BaseLayout>
 
+<script>
+  // On this page Chromium sometimes lays out the quickstart editor without its contents: the editor stays a 2 px
+  // strip and its replay never starts, because nothing inside it reaches the viewport. In headless Chromium 156,
+  // about 1 cold load in 10 showed it, against none in 36 on the previous home page. A forced re-render recovered
+  // every stuck editor. So while the quickstart is in view, check once a second that the editor's contents have a
+  // layout box, and re-render the editor when they have none.
+  const quickstart = document.getElementById('quickstart');
+  const relayout = () => {
+    const editor = quickstart?.querySelector<HTMLElement>('.qs-editor');
+    const body = editor?.firstElementChild;
+    if (!editor || !body || body.getClientRects().length) return;
+    editor.style.display = 'none';
+    void editor.offsetHeight;
+    editor.style.display = '';
+  };
+  let check = 0;
+  if (quickstart) new IntersectionObserver(([entry]) => {
+    clearInterval(check);
+    if (entry.isIntersecting) { relayout(); check = window.setInterval(relayout, 1000); }
+  }).observe(quickstart);
+</script>
+
 <style>
   .hero { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: clamp(28px, 5vw, 80px); }
   .hero > * { min-width: 0; }
