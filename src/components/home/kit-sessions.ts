@@ -71,13 +71,15 @@ function project(p: Wall['panes'][number], costUsd: number | undefined): KitSess
   const r = p.result as any;
   // A refusal shows the platform's own 402 sentence; the key id is already scrubbed from the copy.
   const why = failed && !capped ? reason(p.end.detail) : '';
-  // A stop reads in the reader's words, in a neutral card: the harness's own error text is for its logs.
-  const detail = capped
+  // The pane header already carries the result ("11 of 11 passing", "stopped: reply cut off"), so the closing
+  // card adds only what the header lacks: the change itself, or the reason in a sentence. A stop reads in the
+  // reader's words, in a neutral card: the harness's own error text is for its logs.
+  const label = capped
     ? clip(p.end.detail.replace(/^"|"$/g, '').replace(/^.*?(This key's remaining budget)/, '$1'), 150)
     : failed
       ? (why === 'reply cut off' ? "The model's reply reached its length limit before any answer came back." : clip(p.end.detail.replace(/^"|"$/g, ''), 90))
-      : `${r.testsAfter.pass} of ${r.testsAfter.pass + r.testsAfter.fail} tests passing · ${r.diffStat}`;
-  const label = capped ? 'Refused at the limit' : failed ? `Stopped: ${why}` : 'Done';
+      : 'Done';
+  const detail = capped || failed ? undefined : r.diffStat === 'no change' ? 'No files changed' : r.diffStat;
   // The kit's StatusCard draws default, info, success, warning and error; default is its neutral card.
   const tone = capped ? 'warning' : failed ? 'default' : 'success';
   steps.push({ t: p.end.t, item: { id: 'end', kind: 'status', label, detail, tone } });
