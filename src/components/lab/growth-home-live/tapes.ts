@@ -4,7 +4,6 @@
 import fixATest from '../../../data/runs/sandboxes/fix-a-test.json';
 import watchAnAgent from '../../../data/runs/sandboxes/watch-an-agent.json';
 import askForAnApp from '../../../data/runs/sandboxes/ask-for-an-app.json';
-import browserTask from '../../../data/runs/sandboxes/browser-task.json';
 import worker from '../../../data/runs/sandboxes/worker.json';
 import fixAndCommit from '../../../data/runs/sandboxes/fix-and-commit.json';
 
@@ -27,7 +26,6 @@ const SOURCES: { key: string; run: Run; agent: string; logo: string; prompt: str
   { key: 'fix-a-test', run: fixATest as Run, agent: 'Claude Code', logo: '/images/harness/claude-code.svg', prompt: '`npm test` fails. Find the cause and fix it.' },
   { key: 'worker', run: worker as Run, agent: 'Codex', logo: '/images/harness/codex.png', prompt: 'Upgrade each dependency one at a time. Run the tests after each upgrade and revert any that breaks them.' },
   { key: 'ask-for-an-app', run: askForAnApp as Run, agent: 'Claude Code', logo: '/images/harness/claude-code.svg', prompt: 'Build a small to-do list web app in plain Node, no dependencies. Start it on port 3000 in the background.' },
-  { key: 'browser-task', run: browserTask as Run, agent: 'Claude Code', logo: '/images/harness/claude-code.svg', prompt: 'Install Playwright with Chromium. Open https://news.ycombinator.com, save a full page screenshot, and write the five top story titles to top.json.' },
   { key: 'fix-and-commit', run: fixAndCommit as Run, agent: 'Codex', logo: '/images/harness/codex.png', prompt: 'The test tagged null-guard fails. Fix the cause.' },
   { key: 'watch-an-agent', run: watchAnAgent as Run, agent: 'Claude Code', logo: '/images/harness/claude-code.svg', prompt: 'The test tagged timezone fails. Fix the cause.' },
 ];
@@ -38,6 +36,12 @@ const firstLine = (s: string, max = 96) => {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 };
 const plain = (s: string) => s.replace(/\*\*|`/g, '');
+// Codex wraps each command as /bin/bash -lc "cd <repo> && <command>"; show the command.
+const unwrap = (cmd: string) => {
+  const m = cmd.match(/^\/bin\/(?:ba)?sh -lc (['"])([\s\S]*)\1$/);
+  const inner = m ? m[2] : cmd;
+  return inner.replace(/^cd \S+ && /, '');
+};
 
 function toTape(src: (typeof SOURCES)[number]): Tape {
   const { run, events } = src.run;
@@ -68,7 +72,7 @@ function toTape(src: (typeof SOURCES)[number]): Tape {
     let line = byPart.get(part.id);
     if (!line) {
       const k: TapeLine['k'] = tool === 'bash' ? 'cmd' : tool === 'edit' ? 'edit' : tool === 'write' ? 'write' : 'read';
-      const s = tool === 'bash' ? firstLine(String(input.command ?? '')) : short(String(input.file_path ?? input.path ?? ''));
+      const s = tool === 'bash' ? firstLine(unwrap(String(input.command ?? ''))) : short(String(input.file_path ?? input.path ?? ''));
       if (!s) continue;
       line = { t: at, k, s };
       byPart.set(part.id, line);

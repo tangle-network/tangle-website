@@ -98,19 +98,27 @@ function render(slot: Slot, now: number) {
     changed = true;
   }
   // Tool lines tick when the recording says the tool finished.
-  for (const n of slot.lineEls.slice(-8)) {
+  slot.lineEls = slot.lineEls.filter((n) => n.isConnected && !n.dataset.done);
+  for (const n of slot.lineEls) {
     const line = (n as any)._line as TapeLine | undefined;
-    if (!line || line.done == null || n.dataset.done) continue;
+    if (!line || line.done == null) continue;
     if (line.done <= elapsed) { n.dataset.done = line.fail ? 'fail' : 'ok'; changed = true; }
   }
   if (changed) {
+    // Keep the newest line in view: drop the oldest while the pane overflows.
     while (slot.body.children.length > slot.maxLines) slot.body.firstElementChild!.remove();
+    while (slot.body.children.length > 2 && slot.body.scrollHeight > slot.body.clientHeight + 1) slot.body.firstElementChild!.remove();
   }
   if (elapsed >= tape.durationMs && slot.doneAt == null) {
     slot.doneAt = now;
     slot.el.dataset.state = 'done';
     const cost = usd(tape.costUsd);
-    slot.meta.textContent = cost ? `${secs(tape.durationMs)} · ${cost}` : secs(tape.durationMs);
+    slot.meta.textContent = slot.mode === 'row' ? cost : cost ? `${secs(tape.durationMs)} · ${cost}` : secs(tape.durationMs);
+    if (slot.mode !== 'row') {
+      const end = el('div', 'ghl-line ghl-end', cost ? `done in ${secs(tape.durationMs)} · ${cost}` : `done in ${secs(tape.durationMs)}`);
+      slot.body.append(end);
+      while (slot.body.children.length > 2 && slot.body.scrollHeight > slot.body.clientHeight + 1) slot.body.firstElementChild!.remove();
+    }
     if (slot.status) slot.status.textContent = 'done';
   }
   if (slot.doneAt != null && now - slot.doneAt > HOLD_MS) {
