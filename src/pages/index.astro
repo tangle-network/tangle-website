@@ -1,16 +1,27 @@
 ---
+// The home page. Its first screen is one claim over the product's own run view (hero-run/RunHero): nine agents
+// given one task at the same moment on production, each on its own machine, replayed at real speed in the kit's
+// run rows and AgentTimeline. Every picture below is a production record with its source.
+// Brand's reading face (Source Serif), declared for the kit components that use it; files load only when used.
 import '@fontsource-variable/source-serif-4/wght.css';
-import FleetRun from '../components/FleetRun.astro';
-import BenchmarkResult from '../components/BenchmarkResult.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SandboxQuickstart from '../components/SandboxQuickstart.astro';
-import { loadCatalog } from '../data/harness-catalog.mjs';
-import { PLANS, formatUsdCents, planPrice } from '../data/plans.mjs';
-import { formatSpanDuration as time } from '@tangle-network/charts';
+import KitWall from '../components/home/KitWall';
+import { kitRun } from '../components/home/kit-sessions';
+import RunHero from '../components/hero-run/RunHero';
+import heroRun from '../components/hero-run/wall5-run.json';
+import Fleet from '../components/home/Fleet.astro';
+import Change from '../components/home/Change.astro';
+import Board from '../components/home/Board.astro';
+import CapReceipt from '../components/home/CapReceipt.astro';
+import Plans from '../components/home/Plans.astro';
+import { hourlyFrom, SIGN_UP } from '../components/home/price';
+import { knotSvg } from '@tangle-network/brand/knot';
 import benchmarks from '../data/benchmarks/sandbox.json';
+import '../components/home/site.css';
 
-const pageTitle = 'Cloud sandboxes for coding agents';
-const pageDescription = 'Run Claude Code, Codex, OpenCode and Pi in cloud sandboxes, call models through one OpenAI-compatible key, and benchmark agents on your own repo.';
+const pageTitle = 'Run many coding agents at once, each on its own machine';
+const pageDescription = 'Give Claude Code, Codex, OpenCode and Pi the same task at once, each on its own cloud machine with your repo, and get back each one\'s tests, diff and cost.';
 const canonicalUrl = 'https://tangle.tools/';
 const organizationJsonLd = {
   '@context': 'https://schema.org',
@@ -52,360 +63,169 @@ const organizationJsonLd = {
   ],
 };
 
-const pricing = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
-if (!pricing.ok) throw new Error(`Sandbox pricing returned ${pricing.status}`);
-const rate = (await pricing.json()).pools.general;
-const hourlyPrice = new Intl.NumberFormat('en-US', {
-  style: 'currency', currency: 'USD', maximumFractionDigits: 4,
-}).format(rate.minChargeHourUsd);
-type Agent = { id: string; name: string; logo?: string | null; launchHref?: string | null };
-const { catalog } = await loadCatalog();
-const agents: Agent[] = catalog.harnesses;
-const launchable = agents.filter((agent): agent is Agent & { launchHref: string } => Boolean(agent.launchHref));
-const cliAgents = agents.filter((agent) => !agent.launchHref);
-
-// The hero prints the same record /benchmarks is built from, so the two pages cannot disagree.
-const measured = ['New sandbox', 'First agent reply', 'Resume'].map((label) => {
+const hourly = await hourlyFrom();
+// The first screen's source line: which repository the run worked on, and when, from the run's own record.
+const runRepo = heroRun.repo.replace(/^https:\/\/github\.com\//, '').replace(/@.*$/, '');
+const recorded = new Date(heroRun.recordedAt);
+const runDay = recorded.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const runTime = recorded.toISOString().slice(11, 16);
+// The facts print the same record /benchmarks is built from, so the two pages cannot disagree.
+const p50 = (label: string) => {
   const row = benchmarks.headline.find((h) => h.label === label);
-  if (!row?.p95) throw new Error(`Benchmark headline "${label}" is missing from src/data/benchmarks/sandbox.json`);
-  return { label: label === 'First agent reply' ? 'First reply, fastest agent' : label, p50: time(row.p50), p95: time(row.p95) };
-});
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-// Opens the Sign Up form directly, and lands on New sandbox once the account exists.
-const signUpHref = 'https://sandbox.tangle.tools/login?mode=signup&returnTo=%2Fdashboard%2Fnew';
-const measuredOver = `p50 and p95 of ${benchmarks.window.samples.toLocaleString('en-US')} test runs against production, ${day(benchmarks.window.from)} to ${day(benchmarks.window.to)}`;
-
+  if (!row) throw new Error(`Benchmark headline "${label}" is missing from src/data/benchmarks/sandbox.json`);
+  return row.p50 < 1000 ? `${row.p50} ms` : `${(row.p50 / 1000).toFixed(1)} s`;
+};
+const weekTo = new Date(benchmarks.window.to).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const samples = benchmarks.window.samples.toLocaleString('en-US');
 ---
 
-<BaseLayout
-  title={pageTitle}
-  bodyClass="company-home"
-  description={pageDescription}
->
+<BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
+  <Fragment slot="head">
+    {/* Brand's expressive display face (presentation.css) carries the claim; the layout already loads Inter and the monos. */}
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500&display=swap" />
+  </Fragment>
   <script type="application/ld+json" set:html={JSON.stringify(organizationJsonLd)} />
 
-
-  <section class="hero" data-theme="website" aria-labelledby="hero-title" data-cta-placement="hero">
-    <div class="shell hero-spread">
-      <div class="hero-copy">
-        <h1 id="hero-title">Cloud sandboxes for coding agents.</h1>
-        <p>Claude Code, Codex, OpenCode and Pi come installed. Give one a repo and a task, close your laptop, and <a href="/?example=sandboxes%2Fworker#quickstart">collect the diff and the test results later</a>.</p>
-        <dl class="hero-proof">
-          {measured.map((m) => <div><dt>{m.label}</dt><dd>{m.p50}<small>p95 {m.p95}</small></dd></div>)}
-        </dl>
-        <a class="hero-proof-source" href="/benchmarks">{measuredOver}</a>
-        <a class="hero-start" href={signUpHref} data-cta="hero-start">Start a sandbox</a>
-        <p class="hero-price">From {hourlyPrice} an hour, billed per second. Add credit before your first run.</p>
+  <div class="site">
+    <section class="hero wrap" aria-labelledby="hero-title" data-cta-placement="hero">
+      {/* The canonical knot from Brand, cropped by the wall that rises over it. */}
+      <div class="knot" aria-hidden="true" set:html={knotSvg({ id: 'hero-knot', size: 640 })} />
+      <div class="claim">
+        <h1 id="hero-title" class="t-display">Put more agents on your repo than your laptop can hold.</h1>
+        <p class="t-lead">Claude Code, Codex, OpenCode and Pi, a machine each.</p>
+        <div class="acts">
+          <a class="btn" href={SIGN_UP} data-cta="hero-start">Create account</a>
+          <code class="cmd mono">npm i @tangle-network/sandbox</code>
+          <span class="price-rule">From {hourly} a machine-hour</span>
+        </div>
       </div>
-      <img class="hero-art" src="/images/agent-workspaces.webp" width="1280" height="640" alt="" fetchpriority="high" />
-    </div>
-  </section>
+      <div class="stage">
+        <RunHero client:load />
+        <p class="src">Production run on {runRepo}, {runDay} {runTime} UTC, replayed at real speed. Costs are each machine's billing rows.</p>
+      </div>
+    </section>
+
+    <section class="band wrap" aria-labelledby="pair-title">
+      <div class="split">
+        <div class="text">
+          <h2 id="pair-title" class="t-h2">Hand one bug to two agents and compare the fixes.</h2>
+          <p class="t-lead">Each works in its own machine on the same repo, and each fix comes back with its tests, its diff and what it cost.</p>
+        </div>
+        <div class="panel"><KitWall client:visible run={kitRun('pair1')} layout="pair" /></div>
+      </div>
+    </section>
+  </div>
 
   <SandboxQuickstart />
 
-  <!-- Each agent in the catalog links to its own supported setup. -->
-  <section class="rail" data-theme="website" aria-labelledby="rail-title">
-    <div class="shell">
-      <h2 id="rail-title">Pick a coding agent. It comes installed.</h2>
-      <p class="rail-lede">Claude Code can sign in with your <a href="https://docs.tangle.tools/sandbox/cloud-agents-claude-code">Claude plan</a> and Codex with your <a href="https://docs.tangle.tools/sandbox/cloud-agents-codex">ChatGPT plan</a>. Your subscription then pays for the model. Without one, the model bills to your Tangle balance.</p>
-      <div class="rail-grid" aria-label="Launch from the dashboard">
-        {launchable.map((agent) => (
-          <a class="rail-tile" href={agent.launchHref} aria-label={`Create a sandbox for ${agent.name}`} data-harness={agent.id}>
-            {agent.logo && <img class="rail-logo" src={agent.logo} alt="" width="40" height="40" loading="lazy" />}
-            <span class="rail-name">{agent.name}</span>
-          </a>
-        ))}
-      </div>
-      <div class="rail-more">
-        <h3>Start these from the CLI or API</h3>
-        <ul>
-          {cliAgents.map((agent) => (
-            <li data-harness={agent.id}>
-              {agent.logo && <img class="rail-logo" src={agent.logo} alt="" width="24" height="24" loading="lazy" />}
-              {agent.name}
-            </li>
-          ))}
-        </ul>
-        <a href="https://sandbox.tangle.tools/docs/cloud-agents">CLI and API setup</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="routing" aria-labelledby="routing-title">
-    <div class="shell routing-spread">
-      <FleetRun />
-      <div class="routing-copy">
-        <h2 id="routing-title">Run agents in parallel on your repo.</h2>
-        <p>Each agent works in its own checkout, so two agents can edit the same file without overwriting each other. Pick a model per task and set one spending cap for the fleet.</p>
-        <a class="hero-action" href="/?example=fleets%2Fmix-models#quickstart">Open the fleet example <span aria-hidden="true">↑</span></a>
-      </div>
-    </div>
-  </section>
-
-  <section class="run-story" data-theme="website" aria-labelledby="run-story-title">
-    <div class="shell routing-spread">
-      <div class="routing-copy">
-        <h2 id="run-story-title">Benchmark coding agents on your own repo.</h2>
-        <p>Claude Code and Codex get the same bug report, the same model and their own copy of the repo. Your test suite grades each fix.</p>
-        <BenchmarkResult />
-        <a class="hero-action" href="/?example=evals%2Fcompare-harnesses#quickstart">Open the recorded comparison <span aria-hidden="true">↑</span></a>
-      </div>
-      <img src="/images/compare-agent-runs.webp" alt="" width="1020" height="680" loading="lazy" decoding="async" />
-    </div>
-  </section>
-
-  <section class="control" id="security" data-theme="website" aria-labelledby="control-title">
-    <div class="shell control-spread">
-      <h2 id="control-title">Let the agent use your keys without reading them.</h2>
-      <div>
-        <p>The agent holds a placeholder. An egress proxy beside the sandbox adds the real key only to requests for the hosts and paths you declared, and masks it if a response echoes it back.</p>
-        <p>A new sandbox reaches a short list of developer hosts, such as package registries and git hosts. Any other request gets a 403 that names the reason, and the sandbox lists every host it refused.</p>
-        <p>Router can hold a request, or your whole team, to providers with verified zero data retention agreements.</p>
-        <nav aria-label="Security documentation">
-          <a href="https://docs.tangle.tools/sandbox/credentials-and-egress">How keys stay out of the sandbox ↗</a>
-          <a href="https://docs.tangle.tools/sandbox/egress">Network access ↗</a>
-          <a href="https://docs.tangle.tools/gateway/zdr">Zero data retention ↗</a>
-          <a href="/security/">Security and SOC 2 ↗</a>
-        </nav>
-      </div>
-    </div>
-  </section>
-
-  <section class="pricing" data-theme="website" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
-    <div class="shell">
-      <div class="pricing-top">
-        <div class="pricing-head">
-          <h2 id="pricing-title">Pay for the seconds your sandboxes run.</h2>
-          <p><a href="https://docs.tangle.tools/sandbox/cost">A stopped sandbox keeps its disk and bills nothing.</a> Model calls through Router use the same API key and draw from the same balance.</p>
+  <div class="site">
+    <section class="band wrap" aria-labelledby="change-title">
+      <div class="split">
+        <div class="text">
+          <h2 id="change-title" class="t-h2">Each task ends in a change you can check.</h2>
+          <p class="t-lead">The agent works in its machine. Your code reads the diff, runs the tests and commits, before anything reaches your branch.</p>
+          <a class="lab-source" href="/?example=sandboxes%2Ffix-and-commit#quickstart">The code behind this run</a>
         </div>
-        <dl class="usage-rates">
-          <div><dt>Sandbox compute</dt><dd><a href="https://sandbox.tangle.tools/pricing">From {hourlyPrice} per hour</a></dd></div>
-          <div><dt>Model calls</dt><dd><a href="https://router.tangle.tools/models">Rates by model</a></dd></div>
-        </dl>
+        <div class="panel"><Change /></div>
       </div>
-      <div class="plans" data-plans>
-        {PLANS.map((plan) => (
-          <article class="plan" data-plan={plan.id}>
-            <h3>{plan.name}</h3>
-            <p class="plan-price">
-              <span class="plan-amount">{planPrice(plan)}</span>{plan.monthlyPriceCents > 0 && <span class="plan-per"> / month</span>}
-            </p>
-            <p class="plan-credit">{plan.creditsPerMonth > 0 ? `${formatUsdCents(plan.creditsPerMonth)} in monthly credit` : 'No included credit'}</p>
-            <ul class="plan-features">
-              {plan.features.map((feature) => <li>{feature}</li>)}
-            </ul>
-          </article>
-        ))}
-      </div>
-      <div class="pricing-actions">
-        <a class="btn btn-primary" href="https://sandbox.tangle.tools/dashboard/new" target="_blank" rel="noopener noreferrer">Create a sandbox</a>
-        <a class="btn btn-ghost" href="https://id.tangle.tools/app/plans" target="_blank" rel="noopener noreferrer">See plans</a>
-      </div>
-    </div>
-  </section>
+    </section>
 
+    <section class="band wrap" aria-labelledby="customers-title">
+      <div class="split">
+        <div class="text">
+          <h2 id="customers-title" class="t-h2">Building a product? Give each customer a machine.</h2>
+          <p class="t-lead">Every machine and every model call is its own line in the ledger, so you know what each customer's agent cost.</p>
+          <a class="lab-source" href="/pricing/">The full ledger of this run</a>
+        </div>
+        <div class="panel"><Fleet /></div>
+      </div>
+    </section>
+
+    <section class="band wrap" aria-labelledby="start-title">
+      <div class="split">
+        <div class="text">
+          <h2 id="start-title" class="t-h2">A machine is ready in about a second.</h2>
+          <p class="t-lead">Each agent gets a full Linux machine of its own, with a shell, git and a disk.</p>
+          <dl class="facts">
+            <div><dt>{p50('New sandbox')}</dt><dd>to a running machine, median</dd></div>
+            <div><dt>{p50('First agent reply')}</dt><dd>to the agent's first word, median</dd></div>
+            <div><dt>{samples}</dt><dd>production runs, week to {weekTo}</dd></div>
+          </dl>
+          <a class="lab-source" href="/benchmarks/">All timings, with p95</a>
+        </div>
+        <div class="panel"><Board /></div>
+      </div>
+    </section>
+
+    <div class="band cap"><CapReceipt second title="Tangle never bills a key past its cap." /></div>
+
+    <section class="band wrap" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
+      <div class="price-head">
+        <h2 id="pricing-title" class="t-h2">Pay for the seconds your machines run.</h2>
+        <a class="btn quiet" href="/pricing/">See every price</a>
+      </div>
+      <Plans compact />
+    </section>
+
+    <section class="band wrap close" aria-labelledby="close-title">
+      <h2 id="close-title" class="t-display">Put your next agent on its own machine.</h2>
+      <div class="acts"><a class="btn" href={SIGN_UP}>Create account</a><span class="price-rule">Machines from {hourly} an hour</span></div>
+    </section>
+  </div>
 </BaseLayout>
 
-
+<script>
+  // On this page Chromium sometimes lays out the quickstart editor without its contents: the editor stays a 2 px
+  // strip and its replay never starts, because nothing inside it reaches the viewport. In headless Chromium 156,
+  // about 1 cold load in 10 showed it, against none in 36 on the previous home page. A forced re-render recovered
+  // every stuck editor. So while the quickstart is in view, check once a second that the editor's contents have a
+  // layout box, and re-render the editor when they have none.
+  const quickstart = document.getElementById('quickstart');
+  const relayout = () => {
+    const editor = quickstart?.querySelector<HTMLElement>('.qs-editor');
+    const body = editor?.firstElementChild;
+    if (!quickstart || !editor || !body || body.getClientRects().length) return;
+    editor.style.display = 'none';
+    void editor.offsetHeight;
+    editor.style.display = '';
+    // Counted on the section, so a browser session can tell whether the repair ran.
+    quickstart.dataset.relayouts = String(Number(quickstart.dataset.relayouts ?? 0) + 1);
+  };
+  let check = 0;
+  if (quickstart) new IntersectionObserver(([entry]) => {
+    clearInterval(check);
+    if (entry.isIntersecting) { relayout(); check = window.setInterval(relayout, 1000); }
+  }).observe(quickstart);
+</script>
 
 <style>
-  /* ---------- shared ---------- */
-  .shell, :global(#quickstart .quickstart-inner) {
-    position: relative;
-    z-index: 1;
-    width: min(78rem, 90vw);
-    margin: 0 auto;
-  }
-
-  section h1,
-  section h2,
-  section h3 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-weight: 600;
-    letter-spacing: -0.028em;
-    text-wrap: balance;
-  }
-
-  section h2 {
-    font-size: clamp(2rem, 3vw, 2.9rem);
-    line-height: 1.1;
-  }
-
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 2.8rem;
-    padding: 0.75rem 1.3rem;
-    border-radius: 9px;
-    font-family: var(--font-sans);
-    font-size: 0.94rem;
-    font-weight: 600;
-    text-decoration: none;
-    transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
-  }
-
-  .btn:hover { transform: translateY(-1px); }
-  .btn:active { transform: scale(0.98); }
-
-  .btn-primary {
-    background: var(--btn-primary-bg);
-    border: 1px solid var(--btn-primary-hover);
-    color: var(--btn-primary-text);
-  }
-
-  .btn-ghost {
-    background: rgba(237, 237, 244, 0.06);
-    border: 1px solid rgba(237, 237, 244, 0.18);
-    color: var(--text-primary);
-  }
-
-  .hero, .control { background: var(--longform-paper); color: var(--longform-ink); }
-  .hero-spread, .control-spread { display: grid; grid-template-columns: 1fr 1.05fr; align-items: center; gap: clamp(1rem, 4vw, 5rem); }
-  .hero-spread { min-height: clamp(31rem, 37vw, 43rem); padding-block: clamp(3rem, 5vw, 5rem); }
-  .hero-art { display: block; width: 100%; height: auto; }
-  .hero-copy h1, .control h2 { font-family: var(--font-reading); font-weight: 500; letter-spacing: -.05em; line-height: 1.02; }
-  .hero-copy h1 { max-width: 13ch; font-size: clamp(3.4rem, 5.4vw, 5.7rem); }
-  .hero-copy p { max-width: 34rem; margin: 1.25rem 0 0; font-size: var(--font-size-xl); line-height: 1.5; }
-  .hero .hero-action { color: var(--longform-ink); }
-  .hero-copy p a, .pricing-head p a { color: inherit; text-decoration: underline; text-underline-offset: .22em; }
-  .hero-proof { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; max-width: 34rem; margin: 1.6rem 0 0; padding-top: 1rem; border-top: 1px solid var(--longform-rule); }
-  .hero-proof div { display: flex; flex-direction: column; }
-  .hero-proof dt { flex: 1; color: var(--longform-ink-muted); font-size: var(--font-size-sm); }
-  .hero-proof dd { margin: .3rem 0 0; font-family: var(--font-reading); font-size: clamp(1.7rem, 2.4vw, 2.2rem); line-height: 1; font-variant-numeric: tabular-nums; }
-  .hero-proof small { display: block; margin-top: .35rem; color: var(--longform-ink-muted); font-family: var(--font-sans); font-size: var(--font-size-sm); }
-  .hero-proof-source { display: inline-block; margin-top: .8rem; color: var(--longform-ink-muted); font-size: var(--font-size-sm); text-decoration: underline; text-underline-offset: .22em; }
-  .control { border-block: 1px solid var(--longform-rule); }
-  .control-spread { align-items: start; padding-block: clamp(3.25rem, 6vw, 6rem); }
-  .control h2 { max-width: 16ch; font-size: clamp(2.6rem, 4vw, 4.4rem); }
-  .control p { margin: 0; max-width: 54ch; font-size: var(--font-size-lg); }
-  .control p + p { margin-top: 1rem; }
-  .control nav { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; margin-top: 1.4rem; }
-  .control nav a { color: inherit; text-decoration: underline; text-underline-offset: .25em; }
-  .hero-action {
-    display: inline-flex;
-    align-items: center;
-    gap: .65em;
-    margin-top: 1.4rem;
-    color: var(--text-primary);
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: .4em;
-  }
-  .hero-action:focus-visible { outline: 2px solid currentColor; outline-offset: 5px; }
-  .hero-start {
-    display: inline-flex;
-    align-items: center;
-    min-height: 3rem;
-    margin-top: 1.6rem;
-    padding: .8rem 1.5rem;
-    border-radius: 10px;
-    background: var(--color-brand-dim);
-    color: white;
-    font-size: var(--font-size-lg);
-    font-weight: 600;
-    text-decoration: none;
-    transition: background-color .16s ease;
-  }
-  .hero-start:hover { background: var(--brand-primary); }
-  .hero-start:focus-visible { outline: 2px solid var(--longform-ink); outline-offset: 4px; }
-  .hero-price { margin: .7rem 0 0; color: var(--longform-ink-muted); font-size: var(--font-size-sm); }
-  .routing { background: var(--depth-1); color: var(--text-primary); }
-  .routing-spread {
-    display: grid;
-    grid-template-columns: 1.1fr 1fr;
-    align-items: center;
-    gap: clamp(2rem, 6vw, 6rem);
-    padding-block: clamp(2rem, 5vw, 5rem);
-  }
-  .routing-spread img {
-    display: block;
-    width: 100%;
-    height: auto;
-    mask-image: linear-gradient(to right, transparent, black 3%, black 96%, transparent), linear-gradient(to bottom, transparent, black 10%, black 90%, transparent);
-    mask-composite: intersect;
-  }
-  .routing-copy { max-width: 30rem; }
-  .routing-copy h2 {
-    font-family: var(--font-reading);
-    font-weight: 500;
-    font-size: clamp(2.6rem, 4vw, 4.4rem);
-    line-height: 1.04;
-    letter-spacing: -.045em;
-  }
-  .routing-copy p { margin: 1.2rem 0 0; font-size: var(--font-size-lg); line-height: 1.55; text-wrap: pretty; }
-  /* The directory sits on paper alongside plans. */
-  .run-story { background: var(--longform-paper); color: var(--longform-ink); }
-  .run-story .routing-spread { grid-template-columns: 1fr 1.1fr; }
-  .run-story .routing-spread img { mask-image: none; }
-  .run-story .routing-copy { min-width: 0; }
-  @media (max-width: 700px) { .run-story .routing-spread { grid-template-columns: minmax(0, 1fr); } }
-  .rail { padding: clamp(3rem, 5vw, 5rem) 0; background: var(--longform-paper); }
-  #rail-title { font-family: var(--font-reading); font-weight: 500; color: var(--text-primary); letter-spacing: -0.032em; }
-  .rail-lede { max-width: 46rem; margin: 1rem 0 0; color: var(--text-secondary); font-size: var(--font-size-lg); line-height: 1.5; }
-  .rail-lede a { color: var(--text-primary); text-decoration: underline; text-underline-offset: .2em; }
-  .rail-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.7rem; margin-top: 2.4rem; }
-  .rail-tile { display: grid; grid-template-columns: 40px 1fr; gap: 0.8rem; align-items: center; padding: 0.9rem 1rem; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-card); text-decoration: none; transition: border-color 0.2s ease, background 0.2s ease; }
-  .rail-tile:hover, .rail-tile:focus-visible { border-color: var(--accent-text); background: var(--md3-surface-container-low); }
-  .rail-tile:focus-visible { outline: 2px solid var(--brand-glow); outline-offset: 2px; }
-  .rail-logo { display: block; flex: none; border-radius: 20%; object-fit: contain; background: var(--longform-paper); }
-  .rail-name { color: var(--text-primary); font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
-  .rail-more { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--border-default); }
-  .rail-more h3 { margin: 0 0 .8rem; color: var(--text-primary); font-size: 1rem; }
-  .rail-more ul { display: flex; flex-wrap: wrap; gap: .7rem 1.2rem; padding: 0; margin: 0 0 .9rem; list-style: none; }
-  .rail-more li { display: flex; align-items: center; gap: .45rem; color: var(--text-primary); font-weight: 500; }
-  .rail-more a { margin: 0; font-size: .875rem; color: var(--text-secondary); }
-  .rail-more a { text-decoration: underline; text-underline-offset: .2em; }
-
-  /* ---------- one key, one bill (paper) ---------- */
-  .pricing { color: var(--longform-ink); background: var(--longform-paper); }
-  .pricing > .shell { border-top: 1px solid var(--longform-rule); padding-block: clamp(3rem, 6vw, 6rem) 2.5rem; }
-  .pricing-top { display: grid; grid-template-columns: 1.15fr 1fr; gap: clamp(2rem, 7vw, 8rem); align-items: center; }
-  .pricing-head h2, .plan-amount { font-family: var(--font-reading); font-weight: 500; letter-spacing: -.045em; }
-  .pricing-head h2 { font-size: clamp(2.75rem, 5vw, 5rem); line-height: 1.05; }
-  .pricing-head p { max-width: 27rem; margin: 1rem 0 0; color: var(--longform-ink-muted); font-size: var(--font-size-lg); line-height: 1.5; }
-  .usage-rates { margin: 0; }
-  .usage-rates div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: .95rem; border-bottom: 1px solid var(--longform-rule); }
-  .usage-rates dt { font-weight: 600; }
-  .usage-rates dd { margin: 0; text-align: right; }
-  .usage-rates a, .pricing .btn-ghost { color: var(--longform-ink); text-decoration: underline; text-underline-offset: .22em; }
-  .pricing a:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 4px; }
-  .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: clamp(2.4rem, 4.5vw, 4.5rem) 2rem; border-block: 1px solid var(--longform-rule); }
-  .plan { margin-block: 1.75rem; padding-inline: clamp(1.1rem, 3vw, 3rem); }
-  .plan:first-child { padding-inline-start: 0; }
-  .plan:last-child { padding-inline-end: 0; }
-  .plan + .plan { border-inline-start: 1px solid var(--longform-rule); }
-  .plan h3 { font-size: var(--font-size-lg); font-weight: 600; }
-  .plan-price { margin: .7rem 0 0; }
-  .plan-amount { font-size: clamp(2.5rem, 3.5vw, 3.5rem); line-height: 1; }
-  .plan-per, .plan-features { color: var(--longform-ink-muted); }
-  .plan-credit { margin: .4rem 0 0; }
-  .plan-features { list-style: none; padding: 0; margin: 1.1rem 0 0; line-height: 1.45; }
-  .plan-features li + li { margin-top: .45rem; }
-  .pricing-actions { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
-  .pricing .btn-ghost { padding-inline: .2rem; background: transparent; border: 0; }
-
-  /* ---------- responsive ---------- */
-  @media (max-width: 980px) {
-    .rail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  @media (max-width: 720px) {
-    .shell, :global(#quickstart .quickstart-inner) { width: min(92vw, 78rem); }
-    .rail-grid, .plans, .pricing-top { grid-template-columns: minmax(0, 1fr); }
-    .pricing-top { gap: 1rem; }
-    .plan { margin-block: 0; padding: 1.4rem 0; }
-    .plan + .plan { border-inline-start: 0; border-top: 1px solid var(--longform-rule); }
-  }
-
-  @media (max-width: 700px) {
-    .routing-spread { grid-template-columns: 1fr; gap: 1.5rem; padding-block: 2.75rem; }
-    .routing-copy { grid-row: 1; }
-    .hero-spread, .control-spread { grid-template-columns: minmax(0,1fr); gap: 1.5rem; }
-    .hero-spread { min-height: 0; padding-block: 2.8rem 1.25rem; }
-    .hero-copy h1 { font-size: clamp(2.9rem, 10vw, 3.8rem); }
-    .hero-copy p { font-size: var(--font-size-lg); margin-top: 1rem; }
-    .hero-art { width: min(100%, 29rem); justify-self: center; }
-
+  .hero { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: clamp(28px, 5vw, 80px); }
+  .hero > * { min-width: 0; }
+  .hero .t-display { font-family: 'Outfit', var(--font-display); font-weight: 500; font-size: clamp(36px, 4.6vw, 68px); line-height: 1.04; letter-spacing: -.03em; max-width: 13em; }
+  .claim { display: grid; gap: 20px; max-width: 860px; }
+  .claim > * { margin: 0; }
+  /* Half the first size and strength, on the right edge clear of the claim; phones leave it out. */
+  .knot { position: absolute; z-index: -1; top: clamp(24px, 6vw, 112px); right: var(--edge); width: min(15.5vw, 220px); opacity: .14; pointer-events: none; }
+  .knot :global(svg) { display: block; width: 100%; height: auto; }
+  .stage { position: relative; }
+  .stage .src { margin: 12px 2px 0; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); }
+  .cmd { display: inline-flex; align-items: center; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); font-size: 13px; background: var(--surface); }
+  .price-rule { color: var(--ink-2); font-size: 14px; }
+  .cap :global(section.second) { border-top: 0; padding-block: 0; min-height: 0; max-height: none; max-width: calc(var(--max) + 2 * var(--edge)); padding-inline: var(--edge); gap: var(--gap); align-items: start; }
+  .cap :global(.held) { border-radius: var(--r); box-shadow: none; }
+  @media (min-width: 901px) { .cap :global(section.second) { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+  .cap :global(section.second h2) { font-size: clamp(28px, 2.5vw, 36px); line-height: 1.18; font-weight: 500; letter-spacing: -.02em; max-width: 13em; }
+  .cap :global(section.second > .copy > p), .cap :global(section.second .copy p) { font-size: clamp(17px, 1.35vw, 19px); line-height: 1.5; }
+  .price-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 32px; }
+  .close { display: grid; gap: 24px; justify-items: start; }
+  .close h2 { max-width: 14em; font-family: 'Outfit', var(--font-display); }
+  /* The quickstart sits between two .site blocks; the section after it opens with the usual band spacing. */
+  .site { min-height: 0; }
+  /* The quickstart editor takes its width from the home page (as it did on the page before this one). */
+  :global(#quickstart .quickstart-inner) { position: relative; z-index: 1; width: min(78rem, 90vw); margin: 0 auto; }
+  @media (max-width: 720px) { :global(#quickstart .quickstart-inner) { width: min(92vw, 78rem); } }
+  @media (max-width: 640px) {
+    .knot { display: none; }
+    .hero .cmd { display: none; }
   }
 </style>
