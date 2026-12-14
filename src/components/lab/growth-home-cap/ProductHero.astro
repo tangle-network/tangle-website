@@ -1,0 +1,164 @@
+---
+// The "product" first screen, rebuilt after Drew's 07:26Z picks (modal.com, devin.ai): one plain line
+// saying what Tangle is, one sentence, the action, then a large window of the product finishing real
+// work. The window replays the fleet recorded on production on Dec 4 (src/data/runs/fleets/
+// under-a-budget.json): each machine's own task and the answer its agent returned, word for word. The
+// cap is the second thing: the fleet's spend against its cap sits in the window's status bar.
+import budgetRun from '../../../data/runs/fleets/under-a-budget.json';
+import budgetSource from '../../../examples/fleets/under-a-budget.mts?raw';
+import { hourlyFrom, SIGN_UP } from './price';
+
+const hourly = await hourlyFrom();
+const runAll = (budgetRun.events as any[]).find((e) => e.name === 'runAll');
+const spendEvent = (budgetRun.events as any[]).find((e) => e.name === 'spend');
+const capUsd = spendEvent?.result?.capUsd ?? 1;
+const spentUsd = spendEvent?.result?.spentUsd ?? budgetRun.run.costUsd;
+// Each task as the example's source wrote it.
+const tasks = Object.fromEntries([...budgetSource.matchAll(/agentId:\s*"([^"]+)",\s*task:\s*"([^"]+)"/g)].map((m) => [m[1], m[2]]));
+// The answer as a reader sees it: the agent's narration of its own steps dropped, markdown marks
+// removed, cut at a line break near 360 characters.
+const clean = (text: string) => {
+  const lines = text.split('\n').filter((l) => !/^\s*(I'll|I will|Let me|Now let me|Now I)\b/.test(l)).map((l) => l.replace(/^#+\s*/, '').replace(/\*\*|`/g, ''));
+  const t = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const cut = t.slice(0, 360); const nl = cut.lastIndexOf('\n');
+  return nl > 180 ? cut.slice(0, nl) : cut;
+};
+const machines = (runAll.result as any[]).map((r) => ({
+  id: r.agentId,
+  task: tasks[r.agentId] ?? '',
+  status: r.status,
+  // The answer's opening, cut at a line break so it reads whole.
+  answer: clean(String(r.result?.response ?? '')),
+}));
+const model = (runAll.result as any[])[0]?.model?.split('/').pop() ?? '';
+const day = new Date(budgetRun.run.recordedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const runSeconds = Math.round(runAll.durationMs / 1000);
+---
+<section class="hero lab-shell" aria-labelledby="hero-title">
+  <div class="copy">
+    <h1 id="hero-title">Tangle gives each of your customers their own agent machine.</h1>
+    <p>Your agent works there with a shell and git, keeps its files when it stops, and spends only up to the cap you set.</p>
+    <div class="act">
+      <a class="lab-cta" href={SIGN_UP}>Create your account</a>
+      <span class="lab-price">Machines from {hourly} an hour</span>
+    </div>
+  </div>
+
+  <figure class="window" data-replay aria-label={`A fleet recorded on production, ${day}: each machine's agent answered its own task.`}>
+    <div class="chrome lab-mono" aria-hidden="true"><i></i><i></i><i></i><span>{budgetRun.run.id}</span></div>
+    <div class="body">
+      <ol class="list" aria-hidden="true">
+        {machines.map((m, k) => (
+          <li data-k={k}>
+            <b>{m.id}</b>
+            <span>{m.task}</span>
+            <em class="lab-mono">{m.status}</em>
+          </li>
+        ))}
+      </ol>
+      <div class="panes">
+        {machines.map((m, k) => (
+          <article class="pane" data-pane={k}>
+            <p class="ask">{m.task}</p>
+            <pre class="answer">{m.answer}</pre>
+            <p class="meta lab-mono">{m.id} · opencode · {model} · {m.status}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+    <div class="status lab-mono">
+      <span>Fleet spend <b>${spentUsd.toFixed(4)}</b> of ${capUsd.toFixed(2)} cap</span>
+      <span class="meter" aria-hidden="true"><i style={`transform: scaleX(${Math.max(0.01, spentUsd / capUsd)})`}></i></span>
+      <span>all finished in {runSeconds} s</span>
+    </div>
+    <figcaption><a class="lab-source" href="/?example=fleets%2Funder-a-budget#quickstart">A fleet recorded on production, {day}. Each answer is the agent's own, cut for length.</a></figcaption>
+  </figure>
+</section>
+
+<script>
+  // One machine at a time comes forward, every 2 s, and its answer reveals line by line. Pauses off
+  // screen and in a hidden tab; under reduced motion the first machine shows in full and holds.
+  const root = document.querySelector<HTMLElement>('[data-replay]')!;
+  const rows = [...root.querySelectorAll<HTMLElement>('[data-k]')];
+  const panes = [...root.querySelectorAll<HTMLElement>('[data-pane]')];
+  const STEP = 2000, LOOP = STEP * panes.length;
+  let shown = -1;
+  const render = (ms: number) => {
+    const k = Math.floor(ms / STEP) % panes.length;
+    if (k !== shown) {
+      shown = k;
+      rows.forEach((r, i) => r.classList.toggle('on', i === k));
+      panes.forEach((p, i) => p.classList.toggle('on', i === k));
+    }
+    const pane = panes[k];
+    const reveal = Math.min(1, (ms % STEP) / (STEP * .4));
+    pane.style.setProperty('--reveal', String(reveal));
+    root.classList.toggle('settled', reveal >= 1);
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { render(STEP - 1); root.dataset.state = 'still'; }
+  else {
+    let visible = false, raf = 0, elapsed = 0, last = 0;
+    const tick = (now: number) => { if (last) elapsed = (elapsed + now - last) % LOOP; last = now; render(elapsed); raf = requestAnimationFrame(tick); };
+    const sync = () => {
+      const run = visible && !document.hidden;
+      if (run && !raf) { last = 0; raf = requestAnimationFrame(tick); }
+      if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
+      root.dataset.state = run ? 'playing' : 'paused';
+    };
+    render(0);
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }, { threshold: .15 }).observe(root);
+    document.addEventListener('visibilitychange', sync);
+  }
+</script>
+
+<style>
+  .hero { padding-block: clamp(2rem, 4.5vw, 4rem) clamp(2rem, 4vw, 4rem); }
+  .copy { max-width: 56rem; }
+  h1 { margin: 0; font-family: var(--font-reading); font-weight: 500; font-size: clamp(2.2rem, 3.6vw, 3.5rem); line-height: 1.06; letter-spacing: -.04em; }
+  .copy p { max-width: 36rem; margin: 1.2rem 0 0; font-size: 1.2rem; line-height: 1.5; color: var(--longform-ink-muted); }
+  .act { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; margin-top: 1.8rem; }
+
+  .window { margin: clamp(2.2rem, 5vw, 4rem) 0 0; background: var(--longform-figure); border: 1px solid var(--longform-rule); border-radius: 1rem; box-shadow: 0 40px 90px -50px rgb(30 29 37 / .45); overflow: hidden; }
+  .chrome { display: flex; align-items: center; gap: .4rem; padding: .7rem 1rem; border-bottom: 1px solid var(--longform-rule); color: var(--longform-ink-muted); font-size: .78rem; }
+  .chrome i { width: .62rem; height: .62rem; border-radius: 50%; background: var(--longform-rule); }
+  .chrome span { margin-left: .6rem; }
+  .body { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); min-height: 24rem; }
+  .list { margin: 0; padding: .6rem; list-style: none; border-right: 1px solid var(--longform-rule); }
+  .list li { display: grid; grid-template-columns: 1fr auto; gap: .15rem .6rem; padding: .7rem .75rem; border-radius: .55rem; transition: background-color .25s ease; }
+  .list li b { font-size: .95rem; font-weight: 600; }
+  .list li span { grid-column: 1 / -1; color: var(--longform-ink-muted); font-size: .82rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list li em { grid-row: 1; grid-column: 2; font-style: normal; font-size: .7rem; color: var(--brand-glow); }
+  .list li.on { background: color-mix(in srgb, var(--brand-glow) 9%, transparent); }
+  .panes { position: relative; }
+  .pane { position: absolute; inset: 0; padding: 1.3rem 1.6rem; opacity: 0; visibility: hidden; transition: opacity .3s ease; }
+  .pane.on { opacity: 1; visibility: visible; }
+  .ask { justify-self: end; width: fit-content; max-width: 80%; margin: 0 0 1rem auto; padding: .55rem .85rem; border-radius: .7rem; background: var(--longform-paper); border: 1px solid var(--longform-rule); font-size: .92rem; }
+  .answer { margin: 0; max-height: 15.5rem; overflow: hidden; white-space: pre-wrap; font-family: var(--font-sans); font-size: .9rem; line-height: 1.55; color: var(--longform-ink);
+    -webkit-mask-image: linear-gradient(#000 calc(var(--reveal, 1) * 100%), transparent calc(var(--reveal, 1) * 100% + 3rem)); mask-image: linear-gradient(#000 calc(var(--reveal, 1) * 100%), transparent calc(var(--reveal, 1) * 100% + 3rem)); }
+  .meta { margin: .9rem 0 0; color: var(--longform-ink-muted); font-size: .74rem; }
+  .status { display: flex; align-items: center; gap: 1rem; padding: .7rem 1rem; border-top: 1px solid var(--longform-rule); color: var(--longform-ink-muted); font-size: .78rem; }
+  .status b { color: var(--longform-ink); font-weight: 600; }
+  .meter { position: relative; flex: 1; max-width: 12rem; height: .35rem; border-radius: 1rem; background: var(--longform-rule); overflow: hidden; }
+  .meter i { position: absolute; inset: 0; background: var(--brand-glow); transform-origin: left; }
+  .status span:last-child { margin-left: auto; }
+  figcaption { padding: 0 1rem .8rem; }
+
+  @media (max-width: 760px) {
+    .hero { padding-block: .6rem 2rem; }
+    h1 { font-size: 2.15rem; }
+    .copy p { font-size: 1.02rem; margin-top: .8rem; }
+    .act { margin-top: 1.1rem; }
+    .window { margin-top: 1.4rem; }
+    .body { grid-template-columns: 1fr; min-height: 0; }
+    .list { display: flex; gap: .3rem; overflow: hidden; border-right: 0; border-bottom: 1px solid var(--longform-rule); padding: .45rem; }
+    .list li { flex: 1; display: block; padding: .45rem .5rem; }
+    .list li span, .list li em { display: none; }
+    .list li b { font-size: .8rem; }
+    .panes { height: 16rem; }
+    .pane { padding: .9rem 1rem; }
+    .answer { max-height: 9.6rem; font-size: .8rem; }
+    .meta { position: absolute; left: 1rem; right: 1rem; bottom: .7rem; margin: 0; }
+    .status { flex-wrap: wrap; gap: .4rem .8rem; }
+    .status span:last-child { margin-left: 0; }
+  }
+</style>

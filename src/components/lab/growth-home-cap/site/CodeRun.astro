@@ -1,0 +1,74 @@
+---
+// An example's source beside its own recorded run: each call lights its source line at the second the
+// recording made it and prints the time it took; the program's output lands below. Source and run are
+// the site's example and its record (src/examples, src/data/runs), so the two cannot drift apart.
+interface Props { source: string; run: any; file: string; output?: (run: any) => string[]; speed?: number }
+const { source, run, file, output, speed = 1 } = Astro.props;
+const lines = source.replace(/\n+$/, '').split('\n');
+const calls = (run.events as any[]).filter((e) => e.kind === 'call').map((e) => ({ at: e.atMs, d: e.durationMs, line: e.line }));
+const end = Math.max(...(run.events as any[]).map((e) => (e.atMs ?? 0) + (e.durationMs ?? 0)));
+const out = output ? output(run) : (run.events as any[]).filter((e) => e.kind === 'stdout').map((e) => String(e.text).trim());
+const when = new Date(run.run.recordedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+---
+<figure class="coderun console" data-coderun={JSON.stringify({ calls, end, speed })} aria-label={`${file}, with the run recorded on production ${when}.`}>
+  <header><span class="dot"></span><span>{file}</span><span class="clock" data-clock>0.00 s</span></header>
+  <pre><code>{lines.map((l, i) => <span class="ln" data-line={i + 1}><span class="src">{l || ' '}</span><span class="took mono" data-took></span>{'\n'}</span>)}</code></pre>
+  <footer><span class="out" data-out hidden>{out.map((o) => <span>&gt; {o}</span>)}</span><span class="lab-source">Recorded on production {when}, sandbox SDK {Object.values(run.run.sdk ?? {})[0]}{speed > 1 ? `, played ${speed}× real speed` : ', real speed'}</span></footer>
+</figure>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-coderun]')) {
+    const { calls, end, speed } = JSON.parse(root.dataset.coderun!);
+    const byLine = new Map<number, HTMLElement>();
+    root.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => byLine.set(+el.dataset.line!, el));
+    const clock = root.querySelector<HTMLElement>('[data-clock]')!;
+    const out = root.querySelector<HTMLElement>('[data-out]')!;
+    const LOOP = end / speed + 3000;
+    const render = (ms: number) => {
+      const t = ms * speed;
+      clock.textContent = `${(Math.min(t, end) / 1000).toFixed(2)} s`;
+      for (const c of calls) {
+        const el = byLine.get(c.line); if (!el) continue;
+        const active = t >= c.at && t < c.at + c.d, done = t >= c.at + c.d;
+        el.classList.toggle('on', active);
+        el.classList.toggle('ran', done);
+        el.querySelector<HTMLElement>('[data-took]')!.textContent = done ? `${c.d < 1000 ? `${c.d} ms` : `${(c.d / 1000).toFixed(1)} s`}` : '';
+      }
+      out.hidden = t < end;
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { render(end / speed); root.dataset.state = 'still'; continue; }
+    let visible = false, raf = 0, elapsed = 0, last = 0;
+    const tick = (n: number) => { if (last) elapsed = (elapsed + n - last) % LOOP; last = n; render(elapsed); raf = requestAnimationFrame(tick); };
+    const sync = () => {
+      const run = visible && !document.hidden;
+      if (run && !raf) { last = 0; raf = requestAnimationFrame(tick); }
+      if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
+      root.dataset.state = run ? 'playing' : 'paused';
+    };
+    render(LOOP); // poster: the finished run until the console scrolls into view
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }, { threshold: .1 }).observe(root);
+    document.addEventListener('visibilitychange', sync);
+  }
+</script>
+
+<style>
+  .coderun { margin: 0; }
+  pre { margin: 0; padding: 14px 0; overflow-x: auto; font: 400 13px/21px var(--font-mono); color: var(--ink-2); }
+  code { display: block; min-width: max-content; }
+  .ln { display: flex; gap: 24px; padding: 0 16px; border-left: 2px solid transparent; transition: background-color .2s ease; }
+  .ln .src { white-space: pre; }
+  .ln.ran .src { color: var(--ink); }
+  .ln.on { background: color-mix(in srgb, var(--accent) 10%, transparent); border-left-color: var(--accent); }
+  .ln.on .src { color: var(--ink); }
+  .took { margin-left: auto; color: var(--pass); font-size: 12px; }
+  footer { justify-content: space-between; }
+  .out { display: grid; color: var(--pass); }
+  .out[hidden] { display: none; }
+  @media (max-width: 640px) {
+    pre { font-size: 11.5px; line-height: 19px; }
+    code { min-width: 0; }
+    .ln { gap: 10px; padding: 0 12px; }
+    .ln .src { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .took { white-space: nowrap; }
+  }
+</style>

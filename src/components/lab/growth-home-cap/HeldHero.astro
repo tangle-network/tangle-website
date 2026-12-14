@@ -7,7 +7,7 @@
 import held from './held-run.json';
 import { hourlyFrom, SIGN_UP } from './price';
 
-interface Props { title?: string; why?: string; clock?: boolean; quiet?: boolean; billFirst?: boolean; priceShort?: boolean; refusedLabel?: string; note?: string; holds?: boolean }
+interface Props { second?: boolean; title?: string; why?: string; clock?: boolean; quiet?: boolean; billFirst?: boolean; priceShort?: boolean; refusedLabel?: string; note?: string; holds?: boolean }
 const {
   holds = true,
   note,
@@ -17,8 +17,7 @@ const {
   billFirst = true,
   priceShort = false,
   title = "Tangle never bills a customer's agents past their cap.",
-  why = "Each model call's worst case is held against the cap before it starts, so agents spending at once can never carry the bill past it.",
-} = Astro.props;
+  why = "Each model call's worst case is held against the cap before it starts, so agents spending at once cannot carry the bill past it.", second = false } = Astro.props;
 
 const hourly = await hourlyFrom();
 const requests = held.requests as { i: number; startMs: number; endMs: number; state: string }[];
@@ -42,14 +41,14 @@ const data = {
   lastMs, endMs, capUsd: held.capUsd, fired,
 };
 ---
-<section class="hero lab-shell" aria-labelledby="hero-title">
+<section class:list={['hero lab-shell', { second }]} aria-labelledby={second ? 'cap-title' : 'hero-title'}>
   <div class="copy">
-    <h1 id="hero-title">{title}</h1>
+    {second ? <h2 id="cap-title">{title}</h2> : <h1 id="hero-title">{title}</h1>}
     <p>{why}</p>
-    <div class="act">
+    {!second && <div class="act">
       <a class="lab-cta" href={SIGN_UP}>Create your account</a>
       <span class="lab-price">{priceShort ? `From ${hourly} an hour` : `Machines from ${hourly} an hour`}</span>
-    </div>
+    </div>}
   </div>
 
   <figure class:list={["held", { quiet, holds, "bill-first": billFirst }]} data-replay aria-label={`One ${cap} cap. Model calls fired at once: ${charged} charged, ${refused} refused. ${machines.length} machines stopped. Billed ${usd5(held.billedUsd)}.`}>
@@ -72,7 +71,7 @@ const data = {
       <span class="of lab-mono">of {cap}</span>
     </div>
     <div class="bar" aria-hidden="true"><i data-bar></i></div>
-    <figcaption class="lab-source">Production test, <span data-day>{day}</span>. {note && `${note} `}Amounts from the Platform ledger.</figcaption>
+    <figcaption class="lab-source">Latest production test, <time datetime={held.firedAt} data-day>{day}</time><span data-ago></span>. {note && `${note} `}Amounts from the Platform ledger.</figcaption>
   </figure>
 </section>
 <script type="application/json" id="held-data" set:html={JSON.stringify(data)} />
@@ -89,7 +88,11 @@ const data = {
   const time = root.querySelector<HTMLElement>('[data-clock]')!;
   // The run's date and clock in the reader's own zone: in UTC it can read as tomorrow's date.
   const local = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'short' });
-  root.querySelector<HTMLElement>('[data-day]')!.textContent = new Date(data.fired).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  root.querySelector<HTMLElement>('[data-day]')!.textContent = new Date(data.fired).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  // How long ago the latest test ran, from the reader's clock: the page says its own age.
+  const agoMin = Math.round((Date.now() - data.fired) / 60000);
+  const ago = agoMin < 1 ? 'just now' : agoMin < 120 ? `${agoMin} min ago` : agoMin < 2880 ? `${Math.round(agoMin / 60)} h ago` : `${Math.round(agoMin / 1440)} days ago`;
+  root.querySelector<HTMLElement>('[data-ago]')!.textContent = ` (${ago})`;
   const LOOP = 8000;
   // Real time on a piecewise clock: the refusals slowly, the quiet minute fast, the charges slowly,
   // then the machines' last minutes fast until the bill reaches the cap and they stop.
@@ -115,16 +118,17 @@ const data = {
     // A call admitted under the cap carries a hold from its start until it is charged.
     const holding = holds ? data.requests.filter((r: any) => r.state === 'charged' && r.startMs <= t && r.endMs > t) : [];
     const stopped = data.machines.filter((s: number | null) => s != null && s <= t).length;
-    const key = `${done.length}:${holding.length}:${stopped}`;
+    const key = `${done.length}:${holding.length}:${stopped}:${t >= data.endMs}`;
     if (key !== lastKey) {
       lastKey = key;
       const seen = new Set(done.map((r: any) => r.i));
       const held = new Set(holding.map((r: any) => r.i));
       for (const [i, el] of cells) { el.classList.toggle('in', seen.has(i)); el.classList.toggle('hold', held.has(i)); }
       boxes.forEach((el, k) => el.classList.toggle('off', data.machines[k] != null && data.machines[k] <= t));
-      mstate.textContent = stopped === boxes.length ? 'stopped at the cap' : 'running';
-      root.classList.toggle('settled', stopped === boxes.length);
+      // A machine stops only when its own next compute charge is refused, so a run can end with them still running.
+      mstate.textContent = stopped === boxes.length ? 'stopped at the cap' : stopped ? `${stopped} stopped, the rest running` : t >= data.endMs ? 'running until a charge of theirs is refused' : 'running';
     }
+    root.classList.toggle('settled', t >= data.endMs);
   };
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { render(LOOP - 1); root.dataset.state = 'still'; }
   else {
@@ -144,7 +148,7 @@ const data = {
 
 <style>
   .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(1.5rem, 5vw, 5rem); align-items: center; min-height: calc(100vh - 4.5rem); max-height: 60rem; padding-block: clamp(1rem, 3vw, 3rem) clamp(2rem, 4vw, 4rem); box-sizing: border-box; }
-  h1 { margin: 0; max-width: 14ch; font-family: var(--font-reading); font-weight: 500; font-size: clamp(2.4rem, 4.6vw, 4.5rem); line-height: 1.04; letter-spacing: -.045em; }
+  h1, h2 { margin: 0; max-width: 14ch; font-family: var(--font-reading); font-weight: 500; font-size: clamp(2.4rem, 4.6vw, 4.5rem); line-height: 1.04; letter-spacing: -.045em; }
   .copy p { max-width: 30rem; margin: 1.3rem 0 0; font-size: 1.2rem; line-height: 1.5; color: var(--longform-ink-muted); }
   .act { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; margin-top: 2rem; }
 
@@ -184,6 +188,8 @@ const data = {
   .bill .of { color: var(--longform-ink-muted); font-size: 1rem; }
   .bar { position: relative; height: .5rem; margin: .7rem 0 0; background: var(--longform-rule); border-radius: 1rem; overflow: hidden; }
   .bar i { position: absolute; inset: 0; background: var(--brand-glow); transform: scaleX(0); transform-origin: left; will-change: transform; }
+  .second { border-top: 1px solid var(--longform-rule); }
+  .second h2 { font-size: clamp(2rem, 3.4vw, 3.2rem); }
   .settled .bar i { background: var(--longform-ink); }
   figcaption { display: block; margin-top: .9rem; text-decoration: none; }
   /* Bill first: the proof number sits directly under the cap line, above the calls. */
@@ -196,7 +202,8 @@ const data = {
   @media (prefers-reduced-motion: reduce) { .machines li i::after { animation: none; } }
   @media (max-width: 760px) {
     .hero { grid-template-columns: 1fr; min-height: 0; max-height: none; gap: 1.1rem; padding-block: .4rem 2rem; }
-    h1 { font-size: 2.2rem; max-width: 16ch; }
+    h1, h2 { font-size: 2.2rem; max-width: 16ch; }
+    .second h2 { font-size: 1.9rem; }
     .copy p { font-size: 1rem; margin-top: .7rem; }
     .act { margin-top: 1rem; gap: .6rem 1rem; }
     .held { padding: .85rem .9rem; }
