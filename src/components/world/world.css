@@ -1,0 +1,109 @@
+/* The painted world: one sticky scene (the switchyard painting and its rooms) under a column of beats. The camera
+   moves the painting with a transform only, so a shot change costs one composited layer; nothing animates while
+   the page sits still except the rooms' state changes, which are opacity. */
+/* The site's phone rules set overflow-x: hidden on html and body, which makes body a scroll container and stops
+   the scene from sticking. clip hides the same overflow without creating one. */
+html:has(.world), html:has(.world) body { overflow-x: clip !important; overflow-y: visible !important; }
+.world { position: relative; background: #0c1132; --night: 9, 12, 34; --paper: #f3efe6; --sky-ink: rgba(232, 230, 246, .8); }
+.world .scene { position: sticky; top: 4rem; height: calc(100vh - 4rem); overflow: hidden; contain: layout paint; background: #0d1335; }
+.world .layer { position: absolute; left: 0; top: 0; width: 1654px; height: 923px; transform-origin: 0 0; will-change: transform; }
+.world.moving .layer { transition: transform 1.6s cubic-bezier(.22, .61, .18, 1); }
+.world .painting { display: block; width: 1654px; height: 923px; max-width: none; }
+
+/* A room: dark until its agent starts, warm while it works, a green mark when its tests pass. */
+.world .room { position: absolute; --h: 40px; }
+.world .room > span { position: absolute; pointer-events: none; }
+.world .room .shade { inset: -14% -10%; background: radial-gradient(closest-side, rgba(var(--night), .9) 62%, rgba(var(--night), 0) 100%); opacity: 0; transition: opacity .9s ease; }
+.world .room[data-state="idle"] .shade { opacity: 1; }
+.world .room .glow { inset: -45% -30%; background: radial-gradient(closest-side, rgba(255, 190, 110, .42), rgba(255, 190, 110, 0) 72%); opacity: 0; transition: opacity 1.1s ease; }
+.world .room[data-state="run"] .glow { opacity: 1; }
+.world .room .tick { right: 4%; top: -6%; width: clamp(9px, calc(var(--h) * .24), 20px); aspect-ratio: 1; border-radius: 50%; background: #3ccf7a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23062a14' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 72% no-repeat; box-shadow: 0 0 0 2px rgba(var(--night), .7), 0 0 18px rgba(60, 207, 122, .55); opacity: 0; transform: scale(.4); transition: opacity .35s ease, transform .35s cubic-bezier(.2, .9, .3, 1.2); }
+.world .room[data-state="pass"] .tick { opacity: 1; transform: none; }
+
+/* One agent at a time: the whole world goes dark around the one lit room the camera frames. */
+.world .night { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at var(--fx, 70%) var(--fy, 55%), rgba(var(--night), 0) 0, rgba(var(--night), 0) var(--fr, 120px), rgba(var(--night), .9) calc(var(--fr, 120px) * 2.4)); opacity: 0; transition: opacity 1.2s ease; }
+.world[data-mood="solo"] .night { opacity: 1; }
+
+/* Text sits on the night sky; the scrim keeps it readable wherever the camera is. */
+.world .scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(var(--night), .9) 0%, rgba(var(--night), .72) 30%, rgba(var(--night), 0) 56%), linear-gradient(0deg, rgba(var(--night), .55) 0%, rgba(var(--night), 0) 22%); }
+
+.world .beats { position: relative; z-index: 1; margin-top: calc(-100vh + 4rem); }
+.world .beat { position: relative; min-height: calc(100vh - 4rem); display: grid; align-content: center; padding: 72px var(--edge); max-width: calc(var(--max) + 2 * var(--edge)); margin: 0 auto; }
+.world .beat .inner { display: grid; gap: 22px; max-width: 560px; justify-items: start; }
+.world .beat .inner > * { margin: 0; }
+.world .beat.claim { min-height: calc(86vh - 4rem); }
+.world.js .beat .inner { opacity: .12; transform: translateY(18px); transition: opacity .7s ease, transform .7s ease; }
+.world.js .beat.on .inner { opacity: 1; transform: none; }
+
+.world .display { font-family: 'Outfit', var(--font-display); font-weight: 500; font-size: clamp(40px, 4.9vw, 74px); line-height: 1.02; letter-spacing: -.032em; color: var(--paper); text-wrap: balance; text-shadow: 0 2px 24px rgba(var(--night), .6); }
+.world .hero .display { font-size: clamp(40px, 4.7vw, 70px); max-width: 11.5em; }
+.world .lead { font-size: clamp(18px, 1.45vw, 21px); line-height: 1.5; color: var(--sky-ink); max-width: 30em; }
+.world .lead code { font-size: .86em; color: var(--paper); }
+.world .src { font-size: 12.5px; line-height: 1.55; color: rgba(222, 224, 242, .58); max-width: 46em; }
+.world .src.link { text-decoration: underline; text-decoration-color: rgba(222, 224, 242, .3); text-underline-offset: .25em; }
+.world .hero-src { position: absolute; left: var(--edge); bottom: 24px; max-width: 40em; }
+.world .price-rule { color: var(--sky-ink); font-size: 15px; }
+.world .cmd { display: inline-flex; align-items: center; height: 44px; padding: 0 14px; border: 1px solid rgba(190, 196, 255, .22); border-radius: var(--r); color: var(--paper); font-size: 13px; background: rgba(var(--night), .7); }
+
+/* The three product panels: the replayed roster, the reasons, the compared fixes. */
+.world .panel, .world .say, .world .code { background: rgba(14, 17, 46, .9); border: 1px solid rgba(170, 178, 255, .16); border-radius: 12px; }
+.world .roster { width: min(100%, 520px); overflow: hidden; }
+.world .roster header { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid rgba(170, 178, 255, .14); color: rgba(222, 224, 242, .66); font: 400 12px/16px var(--font-mono); }
+.world .roster .clock { color: var(--paper); font-variant-numeric: tabular-nums; }
+.world .roster ol { list-style: none; margin: 0; padding: 6px 0; }
+.world .roster li { display: grid; grid-template-columns: 20px 1fr 18px 52px 64px; align-items: center; gap: 12px; padding: 7px 16px; transition: opacity .5s ease; }
+.world .roster li img { width: 20px; height: 20px; border-radius: 5px; }
+.world .roster .name { color: var(--paper); font-size: 15px; }
+.world .roster .time, .world .roster .cost { text-align: right; font-size: 13px; color: rgba(222, 224, 242, .82); font-variant-numeric: tabular-nums; }
+.world .roster li[data-state="idle"] { opacity: .38; }
+.world .roster li[data-state="idle"] .cost, .world .roster li[data-state="run"] .cost { visibility: hidden; }
+.world .mark { width: 18px; height: 18px; border-radius: 50%; }
+.world [data-state="run"] .mark { background: radial-gradient(circle, #ffbe6e 34%, rgba(255, 190, 110, .2) 38%); }
+.world [data-state="pass"] .mark, .world .compare .mark { background: #3ccf7a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23062a14' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 72% no-repeat; }
+
+.world .say { padding: 16px 18px; font-size: 15px; line-height: 1.65; color: #d6daf6; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+.world .say .t { color: rgba(214, 218, 246, .45); }
+.world .say .who { color: #a9afff; }
+.world .say b { color: var(--paper); font-weight: 600; }
+.world .ports { list-style: none; display: grid; gap: 0; padding: 4px 0; white-space: normal; width: min(100%, 520px); }
+.world .ports li { display: grid; gap: 2px; padding: 12px 18px; border-bottom: 1px solid rgba(170, 178, 255, .12); }
+.world .ports li:last-child { border-bottom: 0; }
+.world .ports .host { font-size: 13px; color: #a9afff; }
+.world .ports .page { font-family: 'Outfit', var(--font-display); font-size: 24px; line-height: 1.2; color: var(--paper); }
+
+.world .compare { display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 520px); }
+.world .compare .side { display: grid; gap: 12px; padding: 18px; }
+.world .compare .side + .side { border-left: 1px solid rgba(170, 178, 255, .14); }
+.world .compare .side > p { margin: 0; display: flex; align-items: center; gap: 10px; }
+.world .compare .who { color: var(--paper); font-size: 17px; font-weight: 500; }
+.world .compare .who img { border-radius: 5px; }
+.world .compare .ok { color: #9be8b8; font-size: 14px; }
+.world .compare dl { display: grid; gap: 8px; margin: 0; }
+.world .compare dl div { display: flex; justify-content: space-between; gap: 8px; }
+.world .compare dt { color: rgba(222, 224, 242, .6); font-size: 13px; }
+.world .compare dd { margin: 0; color: var(--paper); font-size: 13px; }
+
+.world .code { margin: 0; padding: 18px 20px; font-size: 13px; line-height: 1.6; color: #d6daf6; overflow-x: auto; max-width: 100%; }
+.world .beat:has(.code) .inner { max-width: 640px; }
+
+.world .close .display { max-width: 9.5em; }
+
+@media (max-width: 719px) {
+  .world .scrim { background: linear-gradient(180deg, rgba(var(--night), .94) 0%, rgba(var(--night), .82) 36%, rgba(var(--night), 0) 60%), linear-gradient(0deg, rgba(var(--night), .5) 0%, rgba(var(--night), 0) 20%); }
+  .world .beat { align-content: start; padding: 28px var(--edge) 48px; }
+  .world .beat.claim { min-height: calc(100vh - 4rem); }
+  .world .display { font-size: clamp(34px, 9.6vw, 44px); }
+  .world .hero .display { font-size: clamp(34px, 9.4vw, 42px); }
+  .world .lead { font-size: 17px; }
+  .world .hero .cmd { display: none; }
+  .world .hero-src { position: static; margin-top: 0; }
+  .world .hero .inner { gap: 16px; }
+  .world .say { font-size: 13px; }
+  .world .roster li { grid-template-columns: 20px 1fr 18px 44px 58px; gap: 8px; padding: 6px 12px; }
+  .world .roster .name { font-size: 14px; }
+  .world .compare .side { padding: 14px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world.moving .layer { transition: none; }
+  .world.js .beat .inner { opacity: 1; transform: none; }
+}

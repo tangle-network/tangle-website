@@ -1,24 +1,13 @@
 ---
-// The home page. Its first screen is one claim over the product's own run view (hero-run/RunHero): nine agents
-// given one task at the same moment on production, each on its own machine, replayed at real speed in the kit's
-// run rows and AgentTimeline. Every picture below is a production record with its source.
-// Brand's reading face (Source Serif), declared for the kit components that use it; files load only when used.
-import '@fontsource-variable/source-serif-4/wght.css';
+// The home page as one painted world: the Tangle switchyard, a hall feeding a row of lit rooms, is the page's only
+// scene. Scrolling moves a camera through it; each lit room is an agent, and the rooms light from a production
+// run's own timestamps (seven agents on one bug, wall5). The claims ride on the scene, each with its recording.
 import BaseLayout from '../layouts/BaseLayout.astro';
-import SandboxQuickstart from '../components/SandboxQuickstart.astro';
-import KitWall from '../components/home/KitWall';
-import { kitRun } from '../components/home/kit-sessions';
-import RunHero from '../components/hero-run/RunHero';
-import heroRun from '../components/hero-run/wall5-run.json';
-import Fleet from '../components/home/Fleet.astro';
-import Change from '../components/home/Change.astro';
-import Board from '../components/home/Board.astro';
-import CapReceipt from '../components/home/CapReceipt.astro';
-import Plans from '../components/home/Plans.astro';
 import { hourlyFrom, SIGN_UP } from '../components/home/price';
-import { knotSvg } from '@tangle-network/brand/knot';
-import benchmarks from '../data/benchmarks/sandbox.json';
+import wall from '../components/hero-run/wall5-run.json';
+import pair from '../components/home/runs/pair1.json';
 import '../components/home/site.css';
+import '../components/world/world.css';
 
 const pageTitle = 'Run many coding agents at once, each on its own machine';
 const pageDescription = 'Give Claude Code, Codex, OpenCode and Pi the same task at once, each on its own cloud machine with your repo, and get back each one\'s tests, diff and cost.';
@@ -33,199 +22,349 @@ const organizationJsonLd = {
       legalName: 'Tangle Technologies, Inc.',
       url: canonicalUrl,
       logo: 'https://tangle.tools/icons/tangle-icon-512.png',
-      description:
-        'Tangle provides isolated runtimes, model routing, browser automation, and evaluation tools for AI agents.',
-      sameAs: [
-        'https://twitter.com/tangle_network',
-        'https://github.com/tangle-network',
-        'https://www.youtube.com/@TangleNetwork',
-        'https://discord.com/invite/cv8EfJu3Tn',
-      ],
+      description: 'Tangle provides isolated runtimes, model routing, browser automation, and evaluation tools for AI agents.',
+      sameAs: ['https://twitter.com/tangle_network', 'https://github.com/tangle-network', 'https://www.youtube.com/@TangleNetwork', 'https://discord.com/invite/cv8EfJu3Tn'],
     },
-    {
-      '@type': 'WebSite',
-      '@id': `${canonicalUrl}#website`,
-      name: 'Tangle',
-      url: canonicalUrl,
-      publisher: { '@id': `${canonicalUrl}#organization` },
-      inLanguage: 'en-US',
-    },
-    {
-      '@type': 'WebPage',
-      '@id': `${canonicalUrl}#webpage`,
-      url: canonicalUrl,
-      name: pageTitle,
-      description: pageDescription,
-      isPartOf: { '@id': `${canonicalUrl}#website` },
-      about: { '@id': `${canonicalUrl}#organization` },
-      inLanguage: 'en-US',
-    },
+    { '@type': 'WebSite', '@id': `${canonicalUrl}#website`, name: 'Tangle', url: canonicalUrl, publisher: { '@id': `${canonicalUrl}#organization` }, inLanguage: 'en-US' },
+    { '@type': 'WebPage', '@id': `${canonicalUrl}#webpage`, url: canonicalUrl, name: pageTitle, description: pageDescription, isPartOf: { '@id': `${canonicalUrl}#website` }, about: { '@id': `${canonicalUrl}#organization` }, inLanguage: 'en-US' },
   ],
 };
 
 const hourly = await hourlyFrom();
-// The first screen's source line: which repository the run worked on, and when, from the run's own record.
-const runRepo = heroRun.repo.replace(/^https:\/\/github\.com\//, '').replace(/@.*$/, '');
-const recorded = new Date(heroRun.recordedAt);
-const runDay = recorded.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const runTime = recorded.toISOString().slice(11, 16);
-// The facts print the same record /benchmarks is built from, so the two pages cannot disagree.
-const p50 = (label: string) => {
-  const row = benchmarks.headline.find((h) => h.label === label);
-  if (!row) throw new Error(`Benchmark headline "${label}" is missing from src/data/benchmarks/sandbox.json`);
-  return row.p50 < 1000 ? `${row.p50} ms` : `${(row.p50 / 1000).toFixed(1)} s`;
+const icon: Record<string, string> = {
+  'claude-code': '/images/harness/claude-code.svg',
+  codex: '/images/harness/codex.png',
+  opencode: '/images/harness/opencode.svg',
+  pi: '/images/harness/pi.svg',
 };
-const weekTo = new Date(benchmarks.window.to).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const samples = benchmarks.window.samples.toLocaleString('en-US');
+
+// The run's machines that finished with every test passing, fastest first. Its two Codex machines stopped on a
+// model error that is being fixed; they are not drawn, and the bill below counts only the seven shown.
+const SPEED = 5;
+const agents = wall.agents
+  .filter((a) => a.outcome === 'done' && a.testsAfter?.fail === 0)
+  .map((a) => ({ key: a.key, agent: a.agent, harness: a.harness, start: a.steps[0]?.t ?? 0, end: a.end, cost: a.costUsd, tests: a.testsAfter }))
+  .sort((a, b) => a.end - b.end);
+if (agents.length !== 7) throw new Error(`wall5: expected 7 passing machines, found ${agents.length}`);
+const total = agents.reduce((s, a) => s + a.cost, 0);
+const cents = Math.round(total * 100);
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const usd = (n: number, d = 4) => `$${n.toFixed(d)}`;
+const wallAt = new Date(wall.recordedAt);
+const wallWhen = `${wallAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${wallAt.toISOString().slice(11, 16)} UTC`;
+const repo = wall.repo.replace(/^https:\/\/github\.com\//, '').replace(/@.*$/, '');
+
+// The rooms of the painting (company-switchyard.webp, 1654 x 923), largest first: [left, top, width, height].
+const ROOMS: [number, number, number, number][] = [
+  [1222, 730, 206, 156],
+  [1352, 648, 152, 96],
+  [1448, 584, 118, 70],
+  [1524, 526, 106, 54],
+  [1546, 480, 94, 40],
+  [1552, 446, 88, 30],
+  [1540, 418, 76, 24],
+];
+
+// Compare the fixes: the pair run, where Claude Code and Codex both passed. Cost is each machine's ledger rows.
+const pairRows = pair.panes.map((p) => ({
+  agent: p.agent,
+  harness: p.harness,
+  seconds: p.end.t,
+  tests: p.result.testsAfter,
+  diff: p.result.diffStat,
+  cost: pair.charges.filter((c) => c.sandboxId === p.sandboxId).reduce((s, c) => s + c.usd, 0),
+}));
+const pairAt = new Date(pair.recordedAt);
+const pairWhen = `${pairAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, ${pairAt.toISOString().slice(11, 16)} UTC`;
+
+// The three reasons for a room, each as the recording shows it (growth-first-touch's terminal takes and
+// growth-publish's ports1 run; every machine in them was deleted by id after the take).
+const ports = [
+  { host: 'sandbox-3a6d481b743f-3000.tangle.sh', page: 'Served by Claude Code' },
+  { host: 'sandbox-f235254c92bc-3000.tangle.sh', page: 'Served by OpenCode' },
+  { host: 'sandbox-4d2090864b2b-3000.tangle.sh', page: 'Served by Pi' },
+];
+
+// Camera shots in painting pixels: the point to frame (cx, cy), zoom over the cover fit (z), and where on the
+// screen that point sits (px, py as fractions). d is desktop, m is phone.
+const SHOTS = {
+  wide: { d: [880, 470, 1, 0.5, 0.5], m: [1400, 600, 1, 0.5, 0.64] },
+  one: { d: [1325, 808, 1.6, 0.7, 0.55], m: [1325, 808, 1.7, 0.5, 0.68] },
+  rooms: { d: [1450, 640, 1.5, 0.7, 0.54], m: [1470, 640, 1.45, 0.5, 0.66] },
+  room: { d: [1325, 800, 1.85, 0.7, 0.56], m: [1330, 800, 1.9, 0.5, 0.7] },
+  desk: { d: [1360, 812, 2.2, 0.72, 0.58], m: [1370, 812, 2.2, 0.5, 0.72] },
+  lamp: { d: [1300, 790, 2.0, 0.7, 0.56], m: [1300, 800, 2.0, 0.5, 0.72] },
+  payoff: { d: [1400, 620, 1.2, 0.66, 0.5], m: [1460, 630, 1.25, 0.5, 0.66] },
+  hall: { d: [1060, 330, 1.45, 0.66, 0.5], m: [1080, 360, 1.25, 0.5, 0.66] },
+  board: { d: [1130, 440, 1.9, 0.68, 0.55], m: [1130, 440, 1.7, 0.5, 0.7] },
+};
+const code = `import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox({ apiKey: process.env.TANGLE_API_KEY! });
+const repo = { url: "https://github.com/you/your-repo" };
+
+// One machine per agent, all at once.
+const fixes = await Promise.all(
+  ["claude-code", "codex", "opencode", "pi"].map(async (type) => {
+    const box = await client.create({ git: repo, backend: { type } });
+    return box.prompt("\`npm test\` fails. Find the cause and fix it.");
+  }),
+);`;
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
   <Fragment slot="head">
-    {/* Brand's expressive display face (presentation.css) carries the claim; the layout already loads Inter and the monos. */}
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500&display=swap" />
+    <link rel="preload" as="image" href="/images/company-switchyard.webp" fetchpriority="high" />
   </Fragment>
   <script type="application/ld+json" set:html={JSON.stringify(organizationJsonLd)} />
 
-  <div class="site">
-    <section class="hero wrap" aria-labelledby="hero-title" data-cta-placement="hero">
-      {/* The canonical knot from Brand, cropped by the wall that rises over it. */}
-      <div class="knot" aria-hidden="true" set:html={knotSvg({ id: 'hero-knot', size: 640 })} />
-      <div class="claim">
-        <h1 id="hero-title" class="t-display">Put more agents on your repo than your laptop can hold.</h1>
-        <p class="t-lead">Claude Code, Codex, OpenCode and Pi, a machine each.</p>
-        <div class="acts">
-          <a class="btn" href={SIGN_UP} data-cta="hero-start">Create account</a>
-          <code class="cmd mono">npm i @tangle-network/sandbox</code>
-          <span class="price-rule">From {hourly} a machine-hour</span>
+  <div class="site world" data-world data-shots={JSON.stringify(SHOTS)} data-speed={SPEED}>
+    <div class="scene" aria-hidden="true">
+      <div class="layer" data-layer>
+        <img class="painting" src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" decoding="async" />
+        {ROOMS.map(([x, y, w, h], i) => (
+          <div class="room" data-room={agents[i].key} data-state="pass" style={`left:${x}px;top:${y}px;width:${w}px;height:${h}px;--h:${h}px`}>
+            <span class="shade"></span><span class="glow"></span><span class="tick"></span>
+          </div>
+        ))}
+      </div>
+      <div class="night" data-night></div>
+      <div class="scrim"></div>
+    </div>
+
+    <div class="beats">
+      <section class="beat hero" data-shot="wide" aria-labelledby="hero-title" data-cta-placement="hero">
+        <div class="inner">
+          <h1 id="hero-title" class="display">Put more agents on your repo than your laptop can hold.</h1>
+          <p class="lead">Claude Code, Codex, OpenCode and Pi, each in a machine of its own.</p>
+          <div class="acts">
+            <a class="btn" href={SIGN_UP} data-cta="hero-start">Create account</a>
+            <code class="cmd mono">npm i @tangle-network/sandbox</code>
+          </div>
+          <p class="price-rule">Machines from {hourly} an hour, billed by the second.</p>
         </div>
-      </div>
-      <div class="stage">
-        <RunHero client:load />
-        <p class="src">Production run on {runRepo}, {runDay} {runTime} UTC, replayed at real speed. Costs are each machine's billing rows.</p>
-      </div>
-    </section>
+        <p class="src hero-src">The lit rooms are a production run on {repo}, {wallWhen}: seven agents on one bug, replayed at {SPEED}× from their own timestamps.</p>
+      </section>
 
-    <section class="band wrap" aria-labelledby="pair-title">
-      <div class="split">
-        <div class="text">
-          <h2 id="pair-title" class="t-h2">Hand one bug to two agents and compare the fixes.</h2>
-          <p class="t-lead">Each works in its own machine on the same repo, and each fix comes back with its tests, its diff and what it cost.</p>
+      <section class="beat" data-shot="one" data-mood="solo" aria-labelledby="dark-title">
+        <div class="inner">
+          <h2 id="dark-title" class="display">Stop watching one agent think.</h2>
+          <p class="lead">On your laptop it is one agent at a time, and it runs as you: your shell, your keys, your localhost:3000.</p>
         </div>
-        <div class="panel"><KitWall client:visible run={kitRun('pair1')} /></div>
-      </div>
-    </section>
-  </div>
+      </section>
 
-  <SandboxQuickstart />
-
-  <div class="site">
-    <section class="band wrap" aria-labelledby="change-title">
-      <div class="split">
-        <div class="text">
-          <h2 id="change-title" class="t-h2">Each task ends in a change you can check.</h2>
-          <p class="t-lead">The agent works in its machine. Your code reads the diff, runs the tests and commits, before anything reaches your branch.</p>
-          <a class="lab-source" href="/?example=sandboxes%2Ffix-and-commit#quickstart">The code behind this run</a>
+      <section class="beat" data-shot="rooms" data-replay aria-labelledby="rooms-title">
+        <div class="inner">
+          <h2 id="rooms-title" class="display">Watch seven fix the same bug.</h2>
+          <p class="lead">Each got its own machine with the repo and its three failing tests. A room lights when its agent starts and turns green when its tests pass.</p>
+          <figure class="panel roster" aria-label="Seven agents on one bug, replayed">
+            <header><span>{repo}</span><span class="clock"><span data-clock>{mmss(agents[agents.length - 1].end)}</span> · {SPEED}× speed</span></header>
+            <ol>
+              {agents.map((a) => (
+                <li data-row={a.key} data-start={a.start} data-end={a.end} data-state="pass">
+                  <img src={icon[a.harness]} alt="" width="20" height="20" />
+                  <span class="name">{a.agent}</span>
+                  <span class="mark" aria-label="tests pass"></span>
+                  <span class="time mono" data-time data-final={mmss(a.end)}>{mmss(a.end)}</span>
+                  <span class="cost mono">{usd(a.cost)}</span>
+                </li>
+              ))}
+            </ol>
+          </figure>
+          <p class="src">Each machine's own billing rows, compute and model calls together. The run's two Codex machines are not shown.</p>
         </div>
-        <div class="panel"><Change /></div>
-      </div>
-    </section>
+      </section>
 
-    <section class="band wrap" aria-labelledby="customers-title">
-      <div class="split">
-        <div class="text">
-          <h2 id="customers-title" class="t-h2">Building a product? Give each customer a machine.</h2>
-          <p class="t-lead">Every machine and every model call is its own line in the ledger, so you know what each customer's agent cost.</p>
-          <a class="lab-source" href="/pricing/">The full ledger of this run</a>
+      <section class="beat" data-shot="room" aria-labelledby="room-title">
+        <div class="inner">
+          <h2 id="room-title" class="display">Each works in a room of its own.</h2>
+          <p class="lead">Its own Linux machine, with a shell, git, a disk and your repo. Nothing on it is yours.</p>
         </div>
-        <div class="panel"><Fleet /></div>
-      </div>
-    </section>
+      </section>
 
-    <section class="band wrap" aria-labelledby="start-title">
-      <div class="split">
-        <div class="text">
-          <h2 id="start-title" class="t-h2">A machine is ready in about a second.</h2>
-          <p class="t-lead">Each agent gets a full Linux machine of its own, with a shell, git and a disk.</p>
-          <dl class="facts">
-            <div><dt>{p50('New sandbox')}</dt><dd>to a running machine, median</dd></div>
-            <div><dt>{p50('First agent reply')}</dt><dd>to the agent's first word, median</dd></div>
-            <div><dt>{samples}</dt><dd>production runs, week to {weekTo}</dd></div>
-          </dl>
-          <a class="lab-source" href="/benchmarks/">All timings, with p95</a>
+      <section class="beat claim" data-shot="desk" aria-labelledby="whoami-title">
+        <div class="inner">
+          <h2 id="whoami-title" class="display">Run whoami.</h2>
+          <p class="lead">On your laptop, an agent is you. On its own machine:</p>
+          <pre class="say mono"><span class="t">12:00:54</span> <span class="who">machine $</span> <b>whoami</b>
+agent</pre>
+          <p class="src">Recorded Dec 14, 12:00 UTC, on sandbox-66f6720b8aee, since deleted.</p>
         </div>
-        <div class="panel"><Board /></div>
-      </div>
-    </section>
+      </section>
 
-    <div class="band cap"><CapReceipt second title="Tangle never bills a key past its cap." /></div>
+      <section class="beat claim" data-shot="lamp" aria-labelledby="key-title">
+        <div class="inner">
+          <h2 id="key-title" class="display">It can use the key. Not read it.</h2>
+          <pre class="say mono"><span class="t">10:46:37</span> <span class="who">agent $</span> <b>ls .ssh .aws</b>
+ls: cannot access '.ssh': No such file or directory
+<span class="t">10:46:40</span> <span class="who">agent $</span> <b>echo $TANGLE_API_KEY | cut -c1-6</b>
+proxy-
+<span class="t">10:46:43</span> <span class="who">agent $</span> <b>curl -H "Authorization: Bearer $TANGLE_API_KEY" …/chat/completions</b>
+200</pre>
+          <p class="src">Recorded Dec 14, 10:46 UTC, run nokeys. The key on the machine is a stand-in; the call it makes still goes through.</p>
+        </div>
+      </section>
 
-    <section class="band wrap" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
-      <div class="price-head">
-        <h2 id="pricing-title" class="t-h2">Pay for the seconds your machines run.</h2>
-        <a class="btn quiet" href="/pricing/">See every price</a>
-      </div>
-      <Plans compact />
-    </section>
+      <section class="beat claim" data-shot="room" aria-labelledby="ports-title">
+        <div class="inner">
+          <h2 id="ports-title" class="display">Every agent gets its own :3000.</h2>
+          <ul class="say ports">
+            {ports.map((p) => <li><span class="mono host">{p.host}</span><span class="page">{p.page}</span></li>)}
+          </ul>
+          <p class="src">Production run ports1, Dec 14, 10:12 UTC: each agent started its own dev server on port 3000, and each link answered with its own page.</p>
+        </div>
+      </section>
 
-    <section class="band wrap close" aria-labelledby="close-title">
-      <h2 id="close-title" class="t-display">Put your next agent on its own machine.</h2>
-      <div class="acts"><a class="btn" href={SIGN_UP}>Create account</a><span class="price-rule">Machines from {hourly} an hour</span></div>
-    </section>
+      <section class="beat" data-shot="payoff" aria-labelledby="pay-title">
+        <div class="inner">
+          <h2 id="pay-title" class="display">Seven agents, one bug, {cents} cents.</h2>
+          <p class="lead">Every one made <code class="mono">npm test</code> pass. The fastest took {mmss(agents[0].end)}; the bill for all seven was {usd(total)}.</p>
+        </div>
+      </section>
+
+      <section class="beat" data-shot="hall" aria-labelledby="pair-title">
+        <div class="inner">
+          <h2 id="pair-title" class="display">Compare the fixes and keep the best.</h2>
+          <figure class="panel compare" aria-label="Two agents, one bug">
+            {pairRows.map((r) => (
+              <div class="side">
+                <p class="who"><img src={icon[r.harness]} alt="" width="22" height="22" />{r.agent}</p>
+                <p class="ok"><span class="mark" aria-hidden="true"></span>{r.tests.pass} of {r.tests.pass + r.tests.fail} tests pass</p>
+                <dl>
+                  <div><dt>Time</dt><dd class="mono">{r.seconds.toFixed(1)} s</dd></div>
+                  <div><dt>Change</dt><dd class="mono">{r.diff}</dd></div>
+                  <div><dt>Cost</dt><dd class="mono">{usd(r.cost)}</dd></div>
+                </dl>
+              </div>
+            ))}
+          </figure>
+          <p class="src">Production run pair1, {pairWhen}, on {repo}: the same bug, two machines.</p>
+        </div>
+      </section>
+
+      <section class="beat" data-shot="board" aria-labelledby="code-title">
+        <div class="inner">
+          <h2 id="code-title" class="display">Start them from your own code.</h2>
+          <pre class="code mono"><code>{code}</code></pre>
+          <a class="src link" href="https://docs.tangle.tools/sandbox/sdk-typescript">The TypeScript SDK</a>
+        </div>
+      </section>
+
+      <section class="beat close" data-shot="wide" aria-labelledby="close-title">
+        <div class="inner">
+          <h2 id="close-title" class="display">Put your next agent in a room of its own.</h2>
+          <div class="acts"><a class="btn" href={SIGN_UP}>Create account</a><span class="price-rule">Machines from {hourly} an hour</span></div>
+        </div>
+      </section>
+    </div>
   </div>
 </BaseLayout>
 
 <script>
-  // On this page Chromium sometimes lays out the quickstart editor without its contents: the editor stays a 2 px
-  // strip and its replay never starts, because nothing inside it reaches the viewport. In headless Chromium 156,
-  // about 1 cold load in 10 showed it, against none in 36 on the previous home page. A forced re-render recovered
-  // every stuck editor. So while the quickstart is in view, check once a second that the editor's contents have a
-  // layout box, and re-render the editor when they have none.
-  const quickstart = document.getElementById('quickstart');
-  const relayout = () => {
-    const editor = quickstart?.querySelector<HTMLElement>('.qs-editor');
-    const body = editor?.firstElementChild;
-    if (!quickstart || !editor || !body || body.getClientRects().length) return;
-    editor.style.display = 'none';
-    void editor.offsetHeight;
-    editor.style.display = '';
-    // Counted on the section, so a browser session can tell whether the repair ran.
-    quickstart.dataset.relayouts = String(Number(quickstart.dataset.relayouts ?? 0) + 1);
-  };
-  let check = 0;
-  if (quickstart) new IntersectionObserver(([entry]) => {
-    clearInterval(check);
-    if (entry.isIntersecting) { relayout(); check = window.setInterval(relayout, 1000); }
-  }).observe(quickstart);
-</script>
+  // The camera: each beat names a shot; the beat in the middle of the screen moves the painting to it.
+  // The replay: rooms and rows follow the run's own start and end times, sped up by data-speed.
+  const world = document.querySelector<HTMLElement>('[data-world]');
+  const layer = world?.querySelector<HTMLElement>('[data-layer]');
+  if (world && layer) {
+    const W = 1654, H = 923;
+    const shots = JSON.parse(world.dataset.shots ?? '{}') as Record<string, { d: number[]; m: number[] }>;
+    const speed = Number(world.dataset.speed ?? 5);
+    const scene = world.querySelector<HTMLElement>('.scene')!;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let current = 'wide';
+    const place = () => {
+      const vw = scene.clientWidth, vh = scene.clientHeight;
+      const s = shots[current]?.[vw < 720 ? 'm' : 'd'];
+      if (!s) return;
+      const [cx, cy, z, px, py] = s;
+      const k = Math.max(vw / W, vh / H) * z;
+      const tx = Math.min(0, Math.max(vw - W * k, px * vw - cx * k));
+      const ty = Math.min(0, Math.max(vh - H * k, py * vh - cy * k));
+      layer.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${k.toFixed(4)})`;
+      // The night's lit circle follows the framed point (after clamping) and the first room's size.
+      if (night) {
+        night.style.setProperty('--fx', `${(tx + cx * k).toFixed(0)}px`);
+        night.style.setProperty('--fy', `${(ty + cy * k).toFixed(0)}px`);
+        night.style.setProperty('--fr', `${(0.62 * 206 * k).toFixed(0)}px`);
+      }
+    };
+    const night = world.querySelector<HTMLElement>('[data-night]');
+    place();
+    addEventListener('resize', place);
+    requestAnimationFrame(() => world.classList.add('moving'));
 
-<style>
-  .hero { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: clamp(28px, 5vw, 80px); }
-  .hero > * { min-width: 0; }
-  .hero .t-display { font-family: 'Outfit', var(--font-display); font-weight: 500; font-size: clamp(36px, 4.6vw, 68px); line-height: 1.04; letter-spacing: -.03em; max-width: 13em; }
-  .claim { display: grid; gap: 20px; max-width: 860px; }
-  .claim > * { margin: 0; }
-  /* Half the first size and strength, on the right edge clear of the claim; phones leave it out. */
-  .knot { position: absolute; z-index: -1; top: clamp(24px, 6vw, 112px); right: var(--edge); width: min(15.5vw, 220px); opacity: .14; pointer-events: none; }
-  .knot :global(svg) { display: block; width: 100%; height: auto; }
-  .stage { position: relative; }
-  .stage .src { margin: 12px 2px 0; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); }
-  .cmd { display: inline-flex; align-items: center; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); font-size: 13px; background: var(--surface); }
-  .price-rule { color: var(--ink-2); font-size: 14px; }
-  .cap :global(section.second) { border-top: 0; padding-block: 0; min-height: 0; max-height: none; max-width: calc(var(--max) + 2 * var(--edge)); padding-inline: var(--edge); gap: var(--gap); align-items: start; }
-  .cap :global(.held) { border-radius: var(--r); box-shadow: none; }
-  @media (min-width: 901px) { .cap :global(section.second) { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
-  .cap :global(section.second h2) { font-size: clamp(28px, 2.5vw, 36px); line-height: 1.18; font-weight: 500; letter-spacing: -.02em; max-width: 13em; }
-  .cap :global(section.second > .copy > p), .cap :global(section.second .copy p) { font-size: clamp(17px, 1.35vw, 19px); line-height: 1.5; }
-  .price-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 32px; }
-  .close { display: grid; gap: 24px; justify-items: start; }
-  .close h2 { max-width: 14em; font-family: 'Outfit', var(--font-display); }
-  /* The quickstart sits between two .site blocks; the section after it opens with the usual band spacing. */
-  .site { min-height: 0; }
-  /* The quickstart editor takes its width from the home page (as it did on the page before this one). */
-  :global(#quickstart .quickstart-inner) { position: relative; z-index: 1; width: min(78rem, 90vw); margin: 0 auto; }
-  @media (max-width: 720px) { :global(#quickstart .quickstart-inner) { width: min(92vw, 78rem); } }
-  @media (max-width: 640px) {
-    .knot { display: none; }
-    .hero .cmd { display: none; }
+    const rooms = [...world.querySelectorAll<HTMLElement>('[data-room]')];
+    const rows = [...world.querySelectorAll<HTMLElement>('[data-row]')];
+    const clock = world.querySelector<HTMLElement>('[data-clock]');
+    const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    const set = (key: string, state: string) => {
+      for (const el of rooms) if (el.dataset.room === key) el.dataset.state = state;
+      for (const el of rows) if (el.dataset.row === key) el.dataset.state = state;
+    };
+    let timers: number[] = [];
+    let tick = 0;
+    const replay = () => {
+      if (still) return;
+      stop();
+      const t0 = performance.now();
+      const last = Math.max(...rows.map((r) => Number(r.dataset.end)));
+      for (const r of rows) {
+        const key = r.dataset.row!;
+        set(key, 'idle');
+        timers.push(window.setTimeout(() => set(key, 'run'), (Number(r.dataset.start) * 1000) / speed));
+        timers.push(window.setTimeout(() => {
+          set(key, 'pass');
+          const time = r.querySelector<HTMLElement>('[data-time]')!;
+          time.textContent = time.dataset.final ?? '';
+        }, (Number(r.dataset.end) * 1000) / speed));
+      }
+      // Rows still running show their own elapsed time; a passed row keeps its final time.
+      tick = window.setInterval(() => {
+        const t = Math.min(last, ((performance.now() - t0) / 1000) * speed);
+        if (clock) clock.textContent = mmss(t);
+        for (const r of rows) if (r.dataset.state === 'run') r.querySelector('[data-time]')!.textContent = mmss(t);
+        if (t >= last) clearInterval(tick);
+      }, 250);
+      for (const r of rows) r.querySelector('[data-time]')!.textContent = '';
+    };
+    const stop = () => { timers.forEach(clearTimeout); timers = []; clearInterval(tick); };
+    // One agent at a time: every room dark but the first, which is at work.
+    const solo = () => {
+      stop();
+      rows.forEach((r, i) => set(r.dataset.row!, i === 0 ? 'run' : 'idle'));
+    };
+    // The close shows the run finished: every room passed, every row at its own time and cost.
+    const finish = () => {
+      stop();
+      for (const r of rows) {
+        set(r.dataset.row!, 'pass');
+        const time = r.querySelector<HTMLElement>('[data-time]')!;
+        time.textContent = time.dataset.final ?? '';
+      }
+      if (clock) clock.textContent = clock.dataset.final ?? clock.textContent;
+    };
+    if (clock) clock.dataset.final = clock.textContent ?? '';
+    // The first screen plays the run once; entering the rooms beat plays it again with its ledger beside it,
+    // and again whenever the one-agent night ran in between.
+    replay();
+    let fresh = true;
+
+    const beats = [...world.querySelectorAll<HTMLElement>('.beat')];
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        const beat = e.target as HTMLElement;
+        beats.forEach((b) => b.classList.toggle('on', b === beat));
+        const mood = beat.dataset.mood ?? '';
+        if (world.dataset.mood !== mood) world.dataset.mood = mood;
+        if (beat.dataset.shot && beat.dataset.shot !== current) { current = beat.dataset.shot; place(); }
+        if (mood === 'solo' && !still) { solo(); fresh = true; }
+        if (beat.hasAttribute('data-replay') && fresh) { fresh = false; if (still) finish(); else replay(); }
+        if (beat.classList.contains('close')) finish();
+      }
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    beats.forEach((b) => io.observe(b));
+    world.classList.add('js');
   }
-</style>
+</script>
