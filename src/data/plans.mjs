@@ -12,7 +12,7 @@ export const PLANS_URL = 'https://id.tangle.tools/v1/plans';
 export const PLANS = [
   {
     id: 'free',
-    name: 'Free',
+    name: 'Pay as you go',
     monthlyPriceCents: 0,
     creditsPerMonth: 0,
     popular: false,

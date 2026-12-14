@@ -126,5 +126,7 @@ export default function CompanyExamples({ subjects, initial }: Props) {
       playOnSelect={entry.play}
       showReceipt={false}
     />
+    {/* The replay is one run, so its times can sit outside the p50 the hero states (a 4.5 s create under "New sandbox 1s"). */}
+    <p className="ce-caption">One recorded run.</p>
   </fieldset>;
 }

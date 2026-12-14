@@ -37,6 +37,14 @@ const services = config.map((service) => {
     checkedAt: current?.checkedAt ? new Date(current.checkedAt).toISOString().replace('.000Z', 'Z') : 'Not checked',
   };
 });
+
+// The three products the footer sells come first; the other apps Tangle runs are checked too, so their users can see an outage.
+const groups = ['Products', 'Other Tangle apps'].map((title) => ({
+  id: title.toLowerCase().replaceAll(' ', '-'),
+  title,
+  services: services.filter((service) => service.group === title),
+}));
+if (groups.reduce((n, group) => n + group.services.length, 0) !== services.length) throw new Error('status-services.json: every service needs a group of "Products" or "Other Tangle apps"');
 ---
 
 <BaseLayout title="Service Status" description="Latest health check of each Tangle service, run every six hours.">
@@ -47,58 +55,63 @@ const services = config.map((service) => {
       A 2xx response passes. The router check also needs <code>"status": "ok"</code> in the response body.
     </p>
 
-    <ul class="mt-12 border border-(--border-default) bg-surface-container-low divide-y divide-(--border-subtle) md:hidden">
-      {services.map((service) => (
-        <li class="px-5 py-5">
-          <div class="flex items-start justify-between gap-4">
-            <div class="min-w-0">
-              <a class="font-medium text-fg break-words hover:text-brand-cool" href={service.href}>{service.name}</a>
-              <div class="mt-1 text-sm text-(--text-secondary)">{service.description}</div>
-              <div class="mt-1 font-mono text-xs text-fg-muted break-all">{service.domain}</div>
-            </div>
-            <StatusPill className="shrink-0" tone={service.tone.tone}>{service.tone.label}</StatusPill>
-          </div>
-          <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            {service.reason && <><dt class="text-fg-muted">Reason</dt><dd class="text-(--text-secondary) font-mono text-xs leading-5">{service.reason}</dd></>}
-            <dt class="text-fg-muted">HTTP</dt><dd class="text-(--text-secondary)">{service.http}</dd>
-            <dt class="text-fg-muted">Latency</dt><dd class="text-(--text-secondary)">{service.latency}</dd>
-            <dt class="text-fg-muted">Checked</dt><dd class="text-(--text-secondary) font-mono text-xs leading-5 break-all">{service.checkedAt}</dd>
-          </dl>
-        </li>
-      ))}
-    </ul>
-
-    <div class="mt-12 hidden md:block border border-(--border-default) bg-surface-container-low">
-      <table class="w-full text-left">
-        <thead class="border-b border-(--border-default) text-xs uppercase tracking-wide text-fg-muted">
-          <tr>
-            <th class="px-5 py-4 font-medium">Service</th>
-            <th class="px-5 py-4 font-medium">Status</th>
-            <th class="px-5 py-4 font-medium">HTTP</th>
-            <th class="px-5 py-4 font-medium">Latency</th>
-            <th class="px-5 py-4 font-medium">Checked at (UTC)</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-(--border-subtle)">
-          {services.map((service) => (
-            <tr>
-              <td class="px-5 py-5 max-w-[20rem]">
-                <a class="font-medium text-fg break-words hover:text-brand-cool" href={service.href}>{service.name}</a>
-                <div class="mt-1 text-sm text-(--text-secondary)">{service.description}</div>
-                <div class="mt-1 font-mono text-xs text-fg-muted break-all">{service.domain}</div>
-              </td>
-              <td class="px-5 py-5">
-                <StatusPill tone={service.tone.tone}>{service.tone.label}</StatusPill>
-                {service.reason && <div class="mt-2 font-mono text-xs text-(--text-secondary)">{service.reason}</div>}
-              </td>
-              <td class="px-5 py-5 text-(--text-secondary)">{service.http}</td>
-              <td class="px-5 py-5 text-(--text-secondary) whitespace-nowrap">{service.latency}</td>
-              <td class="px-5 py-5 text-(--text-secondary) whitespace-nowrap">{service.checkedAt}</td>
-            </tr>
+    {groups.map((group) => (
+      <section class="mt-12" aria-labelledby={`status-${group.id}`}>
+        <h2 id={`status-${group.id}`} class="text-xl font-semibold">{group.title}</h2>
+        <ul class="mt-4 border border-(--border-default) bg-surface-container-low divide-y divide-(--border-subtle) md:hidden">
+          {group.services.map((service) => (
+            <li class="px-5 py-5">
+              <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0">
+                  <a class="font-medium text-fg break-words hover:text-brand-cool" href={service.href}>{service.name}</a>
+                  <div class="mt-1 text-sm text-(--text-secondary)">{service.description}</div>
+                  <div class="mt-1 font-mono text-xs text-fg-muted break-all">{service.domain}</div>
+                </div>
+                <StatusPill className="shrink-0" tone={service.tone.tone}>{service.tone.label}</StatusPill>
+              </div>
+              <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                {service.reason && <><dt class="text-fg-muted">Reason</dt><dd class="text-(--text-secondary) font-mono text-xs leading-5">{service.reason}</dd></>}
+                <dt class="text-fg-muted">HTTP</dt><dd class="text-(--text-secondary)">{service.http}</dd>
+                <dt class="text-fg-muted">Latency</dt><dd class="text-(--text-secondary)">{service.latency}</dd>
+                <dt class="text-fg-muted">Checked</dt><dd class="text-(--text-secondary) font-mono text-xs leading-5 break-all">{service.checkedAt}</dd>
+              </dl>
+            </li>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </ul>
+
+        <div class="mt-4 hidden md:block border border-(--border-default) bg-surface-container-low">
+          <table class="w-full text-left">
+            <thead class="border-b border-(--border-default) text-xs uppercase tracking-wide text-fg-muted">
+              <tr>
+                <th class="px-5 py-4 font-medium">Service</th>
+                <th class="px-5 py-4 font-medium">Status</th>
+                <th class="px-5 py-4 font-medium">HTTP</th>
+                <th class="px-5 py-4 font-medium">Latency</th>
+                <th class="px-5 py-4 font-medium">Checked at (UTC)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-(--border-subtle)">
+              {group.services.map((service) => (
+                <tr>
+                  <td class="px-5 py-5 max-w-[20rem]">
+                    <a class="font-medium text-fg break-words hover:text-brand-cool" href={service.href}>{service.name}</a>
+                    <div class="mt-1 text-sm text-(--text-secondary)">{service.description}</div>
+                    <div class="mt-1 font-mono text-xs text-fg-muted break-all">{service.domain}</div>
+                  </td>
+                  <td class="px-5 py-5">
+                    <StatusPill tone={service.tone.tone}>{service.tone.label}</StatusPill>
+                    {service.reason && <div class="mt-2 font-mono text-xs text-(--text-secondary)">{service.reason}</div>}
+                  </td>
+                  <td class="px-5 py-5 text-(--text-secondary)">{service.http}</td>
+                  <td class="px-5 py-5 text-(--text-secondary) whitespace-nowrap">{service.latency}</td>
+                  <td class="px-5 py-5 text-(--text-secondary) whitespace-nowrap">{service.checkedAt}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    ))}
 
     <div class="mt-8 grid gap-8 md:grid-cols-2 border-t border-(--border-default) pt-8 text-sm leading-relaxed text-(--text-secondary)">
       <p>Last run: <span class="text-fg">{generatedLabel}</span>.</p>
