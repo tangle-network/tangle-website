@@ -102,7 +102,9 @@ function render(slot: Slot, now: number) {
     if (slot.el.dataset.phase !== phase) slot.el.dataset.phase = phase;
     // The first-word clock runs while the agent is quiet and stops at its first reply text.
     if (slot.firstEl) {
-      const t = secs(Math.min(elapsed, first));
+      const ms = Math.min(elapsed, first);
+      // A bare clock leaves its unit to the page, which sets it smaller beside the number.
+      const t = slot.firstEl.dataset.bare != null ? (ms / 1000).toFixed(1) : secs(ms);
       if (slot.firstEl.textContent !== t) slot.firstEl.textContent = t;
     }
   }

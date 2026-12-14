@@ -1,0 +1,83 @@
+---
+// Round 10, "clock": a title card with one beat. Two agents from the production race, same model and
+// failing tests, each on its own machine: the first-word clock of the quickest (Codex) stops at its
+// first reply word while the slowest (OpenClaw) keeps counting. Clocks come from each run's trace.
+import Shell from '../../../components/lab/growth-home-live/Shell.astro';
+import { hourlyPrice, SIGNUP } from '../../../components/lab/growth-home-live/facts';
+import { raceTapes, raceSource } from '../../../components/lab/growth-home-live/race';
+const hourly = await hourlyPrice();
+const byFirst = [...raceTapes].sort((a, b) => (a.firstTextMs ?? 0) - (b.firstTextMs ?? 0));
+const pair = [byFirst.find((t) => t.key === 'codex') ?? byFirst[0], byFirst.at(-1)!];
+const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+---
+<Shell title="The agent decides the wait" variant="clock" tapes={pair} dark>
+  <main class="ck" data-live-root>
+    <figure class="ck-card" data-race data-quiet data-join="16000" data-done-text="tests pass">
+      <div class="ck-pair" data-count-exclude>
+        {pair.map((t, i) => (
+          <div class="ck-side" data-slot data-mode="row" data-order={String(i)}>
+            <p class="ck-who"><span data-agent></span><span class="ck-dim"> · first word</span></p>
+            <p class="ck-big"><span data-first data-bare></span><span class="ck-unit">s</span></p>
+            <p class="ck-state">
+              <span class="ck-quiet">no reply yet</span>
+              <span class="ck-talk">replying</span>
+              <span class="ck-done">tests pass at {s(t.durationMs)}</span>
+            </p>
+            <span hidden data-clock></span><span hidden data-status></span><span hidden data-bar></span>
+            <img hidden data-logo alt="" /><span hidden data-meta></span><span hidden data-machine></span><div hidden data-body></div>
+          </div>
+        ))}
+      </div>
+      <figcaption class="ck-src"><span>npm test fails · find the cause and fix it · deepseek-v4.1-flash</span><span>{raceSource}</span></figcaption>
+    </figure>
+    <div class="ck-copy">
+      <h1 class="ghl-h1">Same model, same bug. One agent replied in a second; another took 23.</h1>
+      <div class="ck-side-copy">
+        <p class="ghl-why">Tangle runs every coding agent on its own machine, so you can race them on your own work before your customers wait on one.</p>
+        <div class="ghl-act">
+          <a class="ghl-btn" href={SIGNUP}>Create a sandbox</a>
+          <span class="ghl-price">From {hourly} an hour</span>
+        </div>
+      </div>
+    </div>
+  </main>
+</Shell>
+
+<style>
+  .ck { display: flex; flex-direction: column; justify-content: center; gap: clamp(28px, 5vh, 56px); min-height: calc(100vh - 64px); padding: 0 clamp(16px, 4vw, 48px) 28px; box-sizing: border-box; }
+  .ck-card { margin: 0; }
+  .ck-pair { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border-default); border-bottom: 1px solid var(--border-default); }
+  .ck-side { padding: clamp(14px, 3vh, 28px) 0 clamp(12px, 2.5vh, 24px); }
+  .ck-side + .ck-side { border-left: 1px solid var(--border-default); padding-left: clamp(16px, 3vw, 40px); }
+  .ck-side p { margin: 0; }
+  .ck-who { font-family: var(--font-mono); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-primary); }
+  .ck-dim { color: var(--text-dim); }
+  .ck-big { font-family: var(--font-mono); font-size: clamp(64px, 13vw, 184px); line-height: 1; letter-spacing: -.05em; font-variant-numeric: tabular-nums; color: var(--text-primary); margin: 10px 0 12px !important; white-space: nowrap; }
+  .ck-unit { font-size: .32em; letter-spacing: 0; margin-left: .18em; color: var(--text-dim); }
+  [data-phase="talking"] .ck-big, [data-state="done"] .ck-big { color: var(--accent-text); }
+  .ck-state { font-family: var(--font-mono); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+  .ck-state span { display: none; }
+  [data-phase="quiet"] .ck-quiet, [data-phase="talking"]:not([data-state="done"]) .ck-talk, [data-state="done"] .ck-done { display: inline; }
+  [data-state="done"] .ck-done { color: #3ddc84; }
+  [data-phase="quiet"] .ck-quiet::after { content: ''; display: inline-block; width: 8px; height: 13px; margin-left: 8px; vertical-align: -2px; background: var(--text-muted); animation: ck-blink 1s steps(1) infinite; }
+  @keyframes ck-blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { [data-phase="quiet"] .ck-quiet::after { animation: none; } }
+  .ck-src { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 10px; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+  .ck-copy { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 80px); align-items: end; }
+  .ck .ghl-h1 { font-size: clamp(2.2rem, 3.6vw, 3.5rem); color: var(--text-primary); }
+  .ck-side-copy { display: flex; flex-direction: column; gap: 18px; padding-bottom: 4px; }
+  .ck .ghl-why { font-size: 1.1rem; }
+  @media (max-width: 900px) { .ck-copy { grid-template-columns: 1fr; gap: 16px; } }
+  @media (max-width: 680px) {
+    .ck { justify-content: flex-start; gap: 22px; padding-top: 10px; min-height: 0; }
+    .ck-who { font-size: 10.5px; letter-spacing: .06em; }
+    .ck-dim { display: block; }
+    .ck-big { font-size: 60px; margin: 8px 0 8px !important; }
+    .ck-src span:last-child { display: none; }
+    .ck-state { font-size: 10px; letter-spacing: .04em; }
+    .ck .ghl-h1 { font-size: 2rem; }
+    .ck .ghl-why { font-size: 1.02rem; }
+    .ck-copy { gap: 14px; }
+    .ck-side-copy { gap: 14px; }
+  }
+</style>
