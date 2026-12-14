@@ -1,0 +1,113 @@
+---
+// Twelve customers' agents, each in its own machine, replayed from lane growth-home-switch's production
+// recording (fleet-12.json, 2026-12-14 06:43 UTC). Every task, tool call time, test count and ledger
+// amount is that run's. Plays about eight times real speed; the clock is the recording's.
+import fleet from './runs/fleet-12.json';
+
+const SPEED = 8;
+const rows = fleet.rows.map((r: any) => ({
+  n: String(r.customer).padStart(2, '0'),
+  agent: r.agent === 'claude-code' ? 'Claude Code' : r.agent === 'opencode' ? 'OpenCode' : r.agent,
+  task: r.label,
+  start: r.start, end: r.end, tools: r.tools as number[],
+  answer: r.answer,
+  after: r.tests?.pass ?? null,
+  usd: r.modelUsd + r.machineUsd, model: r.modelUsd, machine: r.machineUsd,
+}));
+const before = fleet.testBaseline.pass;
+const modelUsd = rows.reduce((s, r) => s + r.model, 0);
+const machineUsd = rows.reduce((s, r) => s + r.machine, 0);
+const when = new Date(fleet.recordedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' });
+const data = { rows: rows.map(({ start, end, tools, usd, model, machine }) => ({ start, end, tools, usd, model, machine })), totalMs: fleet.totalMs, speed: SPEED };
+---
+<figure class="fleet console" data-fleet={JSON.stringify(data)} aria-label={`Twelve customers' agents, each in its own machine, recorded on production ${when} UTC. All finished; the model cost ${(modelUsd / machineUsd).toFixed(0)} times the machines.`}>
+  <header><span class="dot"></span><span>12 customers · one machine each</span><span class="clock" data-clock>0.0 s</span></header>
+  <ol class="cells">
+    {rows.map((r, k) => (
+      <li data-k={k}>
+        <div class="top mono"><span>customer {r.n}</span><span>{r.agent}</span></div>
+        <p>{r.task}</p>
+        <div class="ticks" aria-hidden="true">{r.tools.map(() => <i></i>)}</div>
+        <div class="end mono"><span class="result">{r.answer ? 'answered' : <>tests {before}<span class="to">→</span>{r.after}</>}</span><span data-usd>$0.0000</span></div>
+      </li>
+    ))}
+  </ol>
+  <footer>
+    <span class="meter" aria-hidden="true"><i data-model></i><i data-machine></i></span>
+    <span>model <b data-model-usd>$0.000</b></span>
+    <span>machines <b data-machine-usd>$0.0000</b></span>
+  </footer>
+</figure>
+<p class="caption"><span class="lab-source">Recorded on production {when} UTC with @tangle-network/sandbox {fleet.sdk}. Amounts are each machine's two lines in the Tangle billing ledger.</span></p>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-fleet]')) {
+    const data = JSON.parse(root.dataset.fleet!);
+    const cells = [...root.querySelectorAll<HTMLElement>('[data-k]')];
+    const ticks = cells.map((c) => [...c.querySelectorAll<HTMLElement>('.ticks i')]);
+    const usd = cells.map((c) => c.querySelector<HTMLElement>('[data-usd]')!);
+    const clock = root.querySelector<HTMLElement>('[data-clock]')!;
+    const mBar = root.querySelector<HTMLElement>('[data-model]')!, cBar = root.querySelector<HTMLElement>('[data-machine]')!;
+    const mUsd = root.querySelector<HTMLElement>('[data-model-usd]')!, cUsd = root.querySelector<HTMLElement>('[data-machine-usd]')!;
+    const totalModel = data.rows.reduce((s: number, r: any) => s + r.model, 0), totalMachine = data.rows.reduce((s: number, r: any) => s + r.machine, 0);
+    const HOLD = 2500, LOOP = data.totalMs / data.speed + HOLD;
+    const render = (ms: number) => {
+      const t = Math.min(data.totalMs, ms * data.speed);
+      clock.textContent = `${(t / 1000).toFixed(1)} s`;
+      let model = 0, machine = 0;
+      data.rows.forEach((r: any, k: number) => {
+        const state = t >= r.end ? 'done' : t >= r.start ? 'run' : 'wait';
+        if (cells[k].dataset.state !== state) cells[k].dataset.state = state;
+        ticks[k].forEach((el, j) => el.classList.toggle('on', r.tools[j] <= t));
+        // A machine's two ledger lines are written when its run ends.
+        if (state === 'done') { model += r.model; machine += r.machine; }
+        usd[k].textContent = state === 'done' ? `$${r.usd.toFixed(4)}` : '';
+      });
+      mUsd.textContent = `$${model.toFixed(3)}`; cUsd.textContent = `$${machine.toFixed(4)}`;
+      const all = totalModel + totalMachine;
+      mBar.style.transform = `scaleX(${model / all})`;
+      cBar.style.transform = `translateX(${(model / all) * 100}%) scaleX(${machine / all})`;
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { render(LOOP); root.dataset.state = 'still'; continue; }
+    let visible = false, raf = 0, elapsed = 0, last = 0;
+    const tick = (now: number) => { if (last) elapsed = (elapsed + now - last) % LOOP; last = now; render(elapsed); raf = requestAnimationFrame(tick); };
+    const sync = () => {
+      const run = visible && !document.hidden;
+      if (run && !raf) { last = 0; raf = requestAnimationFrame(tick); }
+      if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
+      root.dataset.state = run ? 'playing' : 'paused';
+    };
+    render(LOOP); // poster: the finished run until the console scrolls into view
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }, { threshold: .1 }).observe(root);
+    document.addEventListener('visibilitychange', sync);
+  }
+</script>
+
+<style>
+  .fleet { margin: 0; }
+  .cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--line); }
+  .cells li { display: grid; grid-template-rows: auto auto 1fr auto; gap: 8px; min-height: 148px; padding: 14px 16px; background: var(--surface); transition: background-color .3s ease; }
+  .cells li[data-state='run'] { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+  .top { display: flex; justify-content: space-between; color: var(--ink-3); font-size: 11px; line-height: 16px; }
+  .cells p { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink); }
+  .ticks { display: flex; flex-wrap: wrap; align-content: start; gap: 3px; }
+  .ticks i { width: 7px; height: 7px; border-radius: 1.5px; background: var(--line); }
+  .ticks i.on { background: var(--accent); }
+  .end { display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .result { visibility: hidden; color: var(--pass); }
+  .to { margin: 0 .3em; font-family: var(--font-sans); }
+  [data-state='done'] .result { visibility: visible; }
+  footer { align-items: center; }
+  .meter { position: relative; flex: 1 1 100%; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .meter i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); }
+  [data-model] { background: var(--accent); }
+  [data-machine] { background: var(--pass); }
+  footer b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+  @media (max-width: 1100px) { .cells { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 640px) {
+    .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cells li { min-height: 128px; padding: 10px 12px; gap: 6px; }
+    .cells p { font-size: 13px; line-height: 18px; }
+    .top span:last-child { display: none; }
+  }
+</style>
