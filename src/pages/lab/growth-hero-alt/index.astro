@@ -10,13 +10,35 @@ import run from '../../../components/lab/growth-hero-alt/wall5-run.json';
 import cap from '../../../components/lab/growth-hero-alt/cap-mix3.json';
 
 const start = 'https://sandbox.tangle.tools/dashboard/new';
+// The machine price, read at build from the same production endpoint and in the same words as the live home page.
+const pricing = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
+if (!pricing.ok) throw new Error(`Sandbox pricing returned ${pricing.status}`);
+const hourly = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 })
+  .format((await pricing.json()).pools.general.minChargeHourUsd);
+// The Claude Code runs in this record: same model, same task, one machine each (39 s, 94 s, 280 s).
+const cc = run.agents.filter((a) => a.harness === 'claude-code' && a.outcome === 'done').map((a) => Math.round(a.end)).sort((x, y) => x - y);
+const SUB = 'Every agent gets its own machine with your repo.';
 const headlines = [
-  'Put more agents on your repo than your laptop can hold.',
-  'Give the bug to every agent. Keep the best fix.',
-  'Stop running coding agents on your laptop.',
-  'Every coding agent on your repo at once.',
+  { h: 'Put more agents on your repo than your laptop can hold.', s: SUB },
+  { h: 'Give the bug to every agent. Keep the best fix.', s: SUB },
+  { h: 'Stop running coding agents on your laptop.', s: SUB },
+  { h: `Claude Code fixed the same bug in ${cc[0]} seconds on one machine and ${cc[cc.length - 1]} on another.`, s: 'Run several at once and keep the first fix that passes.' },
 ];
 const shown = run.agents.find((a) => a.key === 'p9')!;
+const LOGO: Record<string, string> = { 'claude-code': '/images/harness/claude-code.svg', codex: '/images/harness/codex.png', opencode: '/images/harness/opencode.svg', pi: '/images/harness/pi.svg' };
+// Each passing agent's fix to packages/cli/src/flags.js: the number test it wrote, read from its own diff and
+// run here, at build, on the same three flag values.
+const SAMPLES = ['8080', '-12', '1.5'];
+const fixes = run.agents
+  .filter((a) => a.outcome === 'done')
+  .sort((a, b) => a.end - b.end)
+  .map((a) => {
+    const hunk = a.patch.split('diff --git').find((p) => p.split('\n')[0].includes('packages/cli/src/flags.js')) ?? '';
+    const added = hunk.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1));
+    const src = added.join('\n').match(/\/\^[^\n]*?\$\//)?.[0] ?? '';
+    const re = src ? new RegExp(src.slice(1, -1)) : null;
+    return { a, src, numbers: SAMPLES.map((v) => ({ v, n: !!re && re.test(v) })) };
+  });
 const recorded = new Date(run.recordedAt);
 const day = recorded.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const hhmm = recorded.toISOString().slice(11, 16);
@@ -29,9 +51,12 @@ const refused = cap.requests.filter((r) => r.kind === 'model' && r.status === 40
   <section class="gha-hero" aria-labelledby="gha-h">
     <span class="gha-knot" aria-hidden="true" set:html={knotSvg({ id: 'hero', size: 760 })} />
     <div class="gha-hero-copy" data-typography="expressive">
-      <h1 id="gha-h" class="gha-h" data-headlines={JSON.stringify(headlines)}>{headlines[0]}</h1>
-      <p class="gha-sub">Every agent gets its own machine with your repo.</p>
-      <a class="gha-btn" href={start} data-cta="hero-start">Create a sandbox</a>
+      <h1 id="gha-h" class="gha-h" data-headlines={JSON.stringify(headlines)}>{headlines[0].h}</h1>
+      <p class="gha-sub" id="gha-s">{headlines[0].s}</p>
+      <div class="gha-act">
+        <a class="gha-btn" href={start} data-cta="hero-start">Create a sandbox</a>
+        <span class="gha-price">From {hourly} an hour, billed per second.</span>
+      </div>
     </div>
     <div class="gha-window">
       <RunHero client:load />
@@ -42,12 +67,24 @@ const refused = cap.requests.filter((r) => r.kind === 'model' && r.status === 40
 
   <section class="gha-sec" aria-labelledby="gha-fix">
     <div class="gha-col">
-      <h2 id="gha-fix">Keep the fix you like.</h2>
-      <p>Each agent hands back a diff and the test run that proves it.</p>
-      <p class="gha-fact"><span class="gha-mono">npm test</span> {shown.testsBefore.pass} of {shown.testsBefore.pass + shown.testsBefore.fail} → {shown.testsAfter.pass} of {shown.testsAfter.pass} passing · {shown.agent} · ${shown.costUsd.toFixed(4)}</p>
+      <h2 id="gha-fix">Every fix passed. They disagree on what a number is.</h2>
+      <p>Each agent hands back a diff and its test run. Read them side by side and merge the one you would have written.</p>
     </div>
-    <div class="gha-panel">
-      <CodeBlock code={shown.patch} language="diff" filename={`${shown.agent} · ${shown.machine}`} />
+    <div class="gha-panel gha-fixes">
+      <div class="gha-fixes-head gha-mono"><span>The test each agent wrote in packages/cli/src/flags.js</span><span>becomes a number</span></div>
+      <ol>
+        {fixes.map(({ a, src, numbers }) => (
+          <li>
+            <span class="gha-who"><img src={LOGO[a.harness]} alt="" width="14" height="14" />{a.agent}<span class="gha-mono gha-dim">{Math.round(a.end)} s</span></span>
+            <code class="gha-mono">{src}</code>
+            <span class="gha-vals gha-mono">{numbers.map(({ v, n }) => <span class={n ? 'yes' : 'no'}>{v}</span>)}</span>
+          </li>
+        ))}
+      </ol>
+      <details class="gha-diff">
+        <summary>{shown.agent}'s whole diff · npm test {shown.testsBefore.pass} of {shown.testsBefore.pass + shown.testsBefore.fail} → {shown.testsAfter.pass} of {shown.testsAfter.pass} passing</summary>
+        <CodeBlock code={shown.patch} language="diff" filename={`${shown.agent} · ${shown.machine}`} />
+      </details>
     </div>
   </section>
 
@@ -88,6 +125,7 @@ const refused = cap.requests.filter((r) => r.kind === 'model' && r.status === 40
     const h = document.getElementById('gha-h');
     const n = Number(new URLSearchParams(location.search).get('h') || 1);
     const all = h ? JSON.parse(h.dataset.headlines || '[]') : [];
-    if (h && all[n - 1]) h.textContent = all[n - 1];
+    const s = document.getElementById('gha-s');
+    if (h && all[n - 1]) { h.textContent = all[n - 1].h; if (s) s.textContent = all[n - 1].s; }
   </script>
 </Shell>
