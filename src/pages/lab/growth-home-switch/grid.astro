@@ -1,0 +1,101 @@
+---
+// Variant "grid" (round 6): one production run by this lane, 14 Dec 2026, of customer tasks at once, each
+// in its own sandbox. Each tile replays its sandbox's real tool calls at their recorded times, then its
+// npm test result, then the two lines the billing ledger holds for that sandbox (model and machine).
+import Shell from '../../../components/lab/growth-home-switch/Shell.astro';
+import run from '../../../components/lab/growth-home-switch/runs/fleet-12.json';
+
+type Row = (typeof run.rows)[number];
+const rows = run.rows as Row[];
+const SPAN = Math.max(...rows.map((r) => r.end ?? 0));
+const T0 = 300;
+const PLAY = 6000;
+const at = (ms: number) => Math.round(T0 + (ms / SPAN) * PLAY);
+const clock = `${T0}:0,${T0 + PLAY}:${SPAN}`;
+const model = rows.reduce((s, r) => s + r.modelUsd, 0);
+const machine = rows.reduce((s, r) => s + r.machineUsd, 0);
+const ratio = Math.round(model / machine);
+const usd = (n: number, d = 4) => '$' + n.toFixed(d);
+const pad = (n: number) => String(n).padStart(2, '0');
+// The repository starts with 6 passing and 3 failing tests (run.testBaseline); a tile shows the change.
+const base = run.testBaseline.pass;
+const status = (r: Row) => {
+  if (r.answer) return { text: 'Answered', ok: r.outcome === 'success' };
+  const t = r.tests as { pass: number; fail: number } | null;
+  if (!t || Number.isNaN(t.pass)) return { text: r.outcome === 'success' ? 'Done' : 'Stopped', ok: r.outcome === 'success' };
+  return { text: `Tests ${base}→${t.pass}`, ok: t.pass > base };
+};
+const recorded = new Date(run.recordedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+---
+
+<Shell title="Tangle — each customer's agent on one bill" description="Tangle bills each customer's agent on one line, model included.">
+  <section class="sw-hero" aria-labelledby="h">
+    <div class="sw-copy">
+      <h1 id="h">Tangle bills each customer’s agent on one line, model included.</h1>
+      <p>The machine is the small part: in this run the model cost {ratio} times more.</p>
+      <div class="sw-act">
+        <a class="sw-btn" href="https://sandbox.tangle.tools/dashboard/new">Create a sandbox</a>
+        <span class="sw-price">From $0.04 an hour, billed by the second</span>
+      </div>
+    </div>
+
+    <figure style="margin:0; min-width:0">
+      <div class="gd" data-loop data-cycle="8000">
+        <div class="gd-head"><span>Customer agents · one sandbox each</span><span class="gd-clock" data-clock={clock}>{(SPAN / 1000).toFixed(2)} s</span><button class="sw-pause gd-pause" type="button" data-pause aria-pressed="false">Pause</button></div>
+        <div class="gd-grid">
+          {rows.map((r) => {
+            const s = status(r);
+            return (
+              <div class="gd-tile" data-at={at(r.start ?? 0)}>
+                <div class="gd-top"><span>Customer {pad(r.customer)}</span><span>{r.agent === 'claude-code' ? 'Claude Code' : 'OpenCode'}</span></div>
+                <div class="gd-task">{r.label}</div>
+                <div class="gd-ticks">{r.tools.map((t) => <i data-at={at(t)}></i>)}</div>
+                <div class={`gd-done ${s.ok ? 'ok' : 'no'}`} data-at={at(r.end ?? SPAN)}><span>{s.text}</span><b data-tick={r.modelUsd + r.machineUsd} data-tick-at={at(r.end ?? SPAN)} data-tick-dur="300">{usd(r.modelUsd + r.machineUsd)}</b></div>
+              </div>
+            );
+          })}
+        </div>
+        <div class="gd-split" data-at={at(SPAN) + 250}>
+          <div class="gd-bar"><span class="gd-model" style={`flex:${model}`}></span><span class="gd-machine" style={`flex:${machine}`}></span></div>
+          <div class="gd-legend"><span><i class="gd-model"></i>Model {usd(model, 3)}</span><span><i class="gd-machine"></i>Machine {usd(machine, 4)}</span></div>
+        </div>
+      </div>
+      <figcaption class="sw-src">Recorded on production {recorded}: each task in its own sandbox from @tangle-network/sandbox {run.sdk}, with OpenCode or Claude Code on DeepSeek V4.1 Flash. Each figure is that sandbox’s two lines in the Tangle billing ledger, model and machine. Tests count the repository’s passing npm tests before and after the agent. Playback runs about eight times real time; the clock is the recording’s.</figcaption>
+    </figure>
+  </section>
+</Shell>
+
+<style>
+  .gd { background: #0b0a13; color: #e9e7f5; border: 1px solid #37354d; border-radius: 16px; padding: .85rem .9rem 1rem; box-shadow: 0 24px 60px -30px rgb(11 10 19 / .55); font-family: var(--font-mono); }
+  .gd-head { display: flex; align-items: center; gap: .75rem; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: #a19fbd; }
+  .gd-head > :first-child { flex: 1; }
+  .gd-clock { font-variant-numeric: tabular-nums; color: #ccc7fd; }
+  .gd-pause { color: #a19fbd; border-color: #37354d; }
+  .gd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
+  .gd-tile { background: #191826; border: 1px solid #37354d; border-radius: 10px; padding: .55rem .6rem .5rem; display: grid; gap: .3rem; min-width: 0; transition: border-color .24s; }
+  .gd-top { display: flex; justify-content: space-between; gap: .4rem; font-size: .6rem; letter-spacing: .08em; text-transform: uppercase; color: #8a88a6; }
+  .gd-task { font-family: var(--font-sans, inherit); font-size: .78rem; line-height: 1.25; color: #f4f3fb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gd-ticks { display: flex; flex-wrap: wrap; gap: 2px; min-height: 6px; }
+  .gd-ticks i { width: 5px; height: 6px; border-radius: 1px; background: #5f53cc; }
+  .gd-done { display: flex; justify-content: space-between; align-items: baseline; gap: .4rem; font-size: .66rem; letter-spacing: .04em; text-transform: uppercase; padding-top: .3rem; border-top: 1px solid #2a283c; }
+  .gd-done.ok span { color: #a6eccf; }
+  .gd-done.no span { color: #f9d6d6; }
+  .gd-done b { font-weight: 500; font-size: .74rem; color: #f4f3fb; font-variant-numeric: tabular-nums; }
+  .gd-split { margin-top: .85rem; display: grid; gap: .45rem; }
+  .gd-bar { display: flex; height: .6rem; border-radius: 99px; overflow: hidden; gap: 2px; }
+  .gd-model { background: #5f53cc; }
+  .gd-machine { background: #ccc7fd; min-width: 3px; }
+  .gd-legend { display: flex; justify-content: space-between; font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: #c9c6dc; }
+  .gd-legend i { display: inline-block; width: .55rem; height: .55rem; border-radius: 2px; margin-right: .4rem; vertical-align: -1px; }
+  .js-play .gd-tile:not(.is-on) { opacity: .35; transform: none; }
+  @media (max-width: 900px) {
+    .gd { padding: .7rem .65rem .8rem; }
+    .gd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+    .gd-tile { padding: .45rem .5rem .4rem; gap: .22rem; }
+    .gd-top span:last-child { display: none; }
+    .gd-task { font-size: .7rem; }
+    .gd-done { font-size: .6rem; }
+    .gd-done b { font-size: .66rem; }
+    .gd-legend { font-size: .62rem; }
+  }
+</style>
