@@ -30,9 +30,19 @@ async function waitForDocument(url) {
   throw new Error(`Expected ${expectedRevision ?? 'a ready document'} at ${url}, received ${observed}`);
 }
 await Promise.all([home, directExample].map(waitForDocument));
+// The browser's connection can still reach an edge serving the previous release after fetch saw the new one
+// (d298c09, 14 Dec: fetch matched, the page read 2a3c2fd). Reload until the browser sees it, within the same bound.
 async function visit(page, url) {
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
-  if (expectedRevision) assert.equal(await page.locator('html').getAttribute('data-build-revision'), expectedRevision, url);
+  const deadline = Date.now() + (expectedRevision ? 150_000 : 0);
+  for (;;) {
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    const served = await page.locator('html').getAttribute('data-build-revision');
+    if (!expectedRevision || served === expectedRevision || Date.now() >= deadline) {
+      if (expectedRevision) assert.equal(served, expectedRevision, url);
+      return;
+    }
+    await wait(5000);
+  }
 }
 const read = async key => JSON.parse(await fs.readFile(`${ROOT}src/data/runs/${key}.json`, 'utf8'));
 const source = await fs.readFile(join(ROOT, 'src/examples/sandboxes/fix-a-test.mts'), 'utf8');
