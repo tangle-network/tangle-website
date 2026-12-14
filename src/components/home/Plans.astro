@@ -1,5 +1,6 @@
 ---
 // The three plans as the identity service publishes them (src/data/plans.mjs, checked before every deploy).
+// Each plan is a tinted row: the price as the lead, the facts beside it. Pro is raised.
 import { PLANS, planPrice } from '../../data/plans.mjs';
 import { SIGN_UP } from './price';
 interface Props { compact?: boolean }
@@ -7,28 +8,54 @@ const { compact = false } = Astro.props;
 ---
 <ol class:list={['plans', { compact }]}>
   {PLANS.map((plan) => (
-    <li class:list={['plan', { popular: plan.popular }]} data-plan={plan.id}>
-      <h3 class="t-h3">{plan.name}</h3>
-      <p class="price"><span>{planPrice(plan)}</span>{plan.monthlyPriceCents > 0 && <small>/ month</small>}</p>
-      <p class="t-small">{plan.creditsPerMonth > 0 ? `${planPrice(plan)} of usage included each month` : 'Pay only for what you run'}</p>
+    <li class:list={['plan', { popular: plan.popular }]} data-plan={plan.id} data-rv>
+      <div class="lead">
+        <h3 class="name">{plan.name}</h3>
+        <p class="price"><span>{planPrice(plan)}</span>{plan.monthlyPriceCents > 0 && <small>/ month</small>}</p>
+        <p class="sub">{plan.creditsPerMonth > 0 ? `${planPrice(plan)} of usage included each month` : 'Pay only for what you run'}</p>
+        {!compact && <a class:list={['btn', { quiet: !plan.popular }]} href={SIGN_UP}>{plan.monthlyPriceCents > 0 ? `Start ${plan.name}` : 'Create account'}</a>}
+      </div>
       <ul>{plan.features.map((f) => <li>{f}</li>)}</ul>
-      {!compact && <a class:list={['btn', { quiet: !plan.popular }]} href={SIGN_UP}>{plan.monthlyPriceCents > 0 ? `Start ${plan.name}` : 'Create account'}</a>}
     </li>
   ))}
 </ol>
 
+<script is:inline>
+  // Rows rise into place once, as the section reaches the screen. Without this class they are simply there.
+  (() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+    document.documentElement.classList.add('mo');
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    }, { threshold: .15 });
+    document.querySelectorAll('[data-rv]').forEach((el, i) => { el.style.setProperty('--i', String(i % 4)); io.observe(el); });
+  })();
+</script>
+
+<style is:global>
+  .mo [data-rv] { opacity: 0; transform: translateY(28px); transition: opacity .7s cubic-bezier(.2, .7, .2, 1), transform .7s cubic-bezier(.2, .7, .2, 1); transition-delay: calc(var(--i, 0) * 90ms); }
+  .mo [data-rv].in { opacity: 1; transform: none; }
+</style>
+
 <style>
-  .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
-  .plan { display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 10px; padding: 24px; background: var(--surface); }
-  .plan.popular { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
-  .price { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 0; }
-  .price span { font-size: 36px; line-height: 1; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-  .price small { color: var(--ink-2); font-size: 14px; }
-  .t-small { margin: 0; }
-  ul { display: grid; gap: 8px; margin: 8px 0 0; padding: 16px 0 0; border-top: 1px solid var(--line); list-style: none; font-size: 14px; line-height: 20px; color: var(--ink-2); }
-  ul li { padding-left: 16px; position: relative; }
-  ul li::before { content: ''; position: absolute; left: 0; top: 7px; width: 6px; height: 6px; border-radius: 1.5px; background: var(--accent); }
-  .btn { margin-top: 12px; justify-self: start; }
-  .compact .plan { padding: 20px; }
-  @media (max-width: 900px) { .plans { grid-template-columns: 1fr; } }
+  .plans { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+  .plan { --c: #5fd4f4; --c2: #1fa7dc; position: relative; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 48px; align-items: center; padding: 34px 48px; border-radius: 22px; background: linear-gradient(100deg, color-mix(in srgb, var(--c2) 52%, #0c0b1d), #12112a 80%); border: 1px solid color-mix(in srgb, var(--c2) 55%, transparent); overflow: hidden; }
+  .plan[data-plan='pro'] { --c: #9d95ff; --c2: #5f53e8; }
+  .plan[data-plan='enterprise'] { --c: #f08ad0; --c2: #d6389a; }
+  .plan.popular { padding: 48px; background: radial-gradient(90% 140% at 10% 0, #6a5cf0, #1c1768 70%); border-color: #a9a2ff; box-shadow: 0 0 0 6px #8b83f01a, 0 40px 110px -30px #7367e6; }
+  /* One light sweep across Pro as it arrives. */
+  .plan.popular::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, #ffffff26 50%, transparent 65%); transform: translateX(-120%); pointer-events: none; }
+  :global(.mo) .plan.popular.in::after { transition: transform 1.4s cubic-bezier(.2, .7, .2, 1) .5s; transform: translateX(120%); }
+  .name { margin: 0; font: 500 20px/26px 'Outfit', var(--font-display); color: #fff; opacity: .95; }
+  .price { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 8px; font-family: 'Outfit', var(--font-display); }
+  .price span { font-size: clamp(72px, 8.4vw, 124px); line-height: .9; font-weight: 500; letter-spacing: -.045em; font-variant-numeric: tabular-nums lining-nums; color: #fff; white-space: nowrap; }
+  .popular .price span { font-size: clamp(80px, 9.6vw, 144px); }
+  .price small { font: 400 16px var(--font-sans); color: #ffffffcc; }
+  .sub { margin: 0; font-size: 16px; line-height: 24px; color: #ffffffcc; }
+  ul { display: grid; margin: 0; padding: 0; list-style: none; }
+  ul li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; font-size: 16px; line-height: 24px; color: #fff; }
+  ul li:first-child { font-weight: 600; }
+  ul li::before { content: ''; flex: none; width: 18px; height: 18px; margin-top: 3px; border-radius: 6px; background: var(--c2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.4l2.6 2.6L13 6.6' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px no-repeat; }
+  .btn { margin-top: 16px; }
+  @media (max-width: 700px) { .plan, .plan.popular { grid-template-columns: 1fr; gap: 14px; padding: 26px; } .price span, .popular .price span { font-size: 88px; } .plan.popular { order: -1; padding: 30px 26px; } }
 </style>
