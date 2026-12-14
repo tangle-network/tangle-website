@@ -7,6 +7,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { hourlyFrom, SIGN_UP } from '../components/home/price';
 import Plans from '../components/home/Plans.astro';
+import SandboxQuickstart from '../components/SandboxQuickstart.astro';
 import { knotSvg } from '@tangle-network/brand/knot';
 import wall from '../components/hero-run/wall5-run.json';
 import '../components/home/site.css';
@@ -110,6 +111,8 @@ const rooms = agents.map((a, i) => {
   };
 });
 const steps = Object.fromEntries(rooms.map((r) => [r.key, r.lines]));
+// The first shot frames the three fastest rooms; the rest wait off stage there (world.css), so none is cut.
+const far = (r: { i: number }) => (r.i >= 3 ? '' : undefined);
 const harnesses = [...new Set(rooms.map((r) => r.harness))];
 const knot = knotSvg({ id: 'hall-knot', size: 64 });
 
@@ -138,8 +141,11 @@ const SHOTS = {
   // The first screen won five candidate rounds (site-pages/ROUNDS.md, r5e): the big headline left, the three
   // fastest windows turned into the screen so each lands its green band inside the first eight seconds. On a phone,
   // one window that is still working when the reader arrives.
-  // (1.2, .98 rather than r5e's 1.3, .96: at 1.3 the Pi window's title bar sat under the install command.)
-  wide: { d: [1000, 1000, 1.2, 0.55, 0.98], m: [1690, 630, 1.5, 0.103, 0.567] },
+  // At 1.3 (r5e) the Pi window's title bar sat under the install command. At 1.2 the bottoms of the second
+  // and third windows fell below the fold. Raising the frame instead (.52, .88) put the install command over
+  // the Pi window and its cable through the subhead. 1.0 lands all three whole below the install command, and
+  // the far rooms and the laptop wait off stage (world.css), so none is cut at the right edge.
+  wide: { d: [1000, 1000, 1.0, 0.56, 0.915], m: [1690, 630, 1.5, 0.103, 0.567] },
   one: { d: [-645, 930, 2.64, 0.7, 0.62], m: [-645, 930, 2.2, 0.5, 0.78] },
   rooms: { d: [1840, 1010, 0.886, 0.5, 0.904], m: [1840, 1010, 0.27, 0.5, 0.9] },
   room: { d: [850, 790, 2.02, 0.72, 0.52], m: [850, 820, 1.83, 0.5, 0.72] },
@@ -154,35 +160,14 @@ const SHOTS = {
   close: { d: [2100, 1010, 0.78, 0.62, 0.92], m: [1840, 1010, 0.27, 0.5, 0.9] },
 };
 
-// The SDK snippet, coloured by hand: one pass of a tiny tokenizer at build time, so the page ships no highlighter.
-// It opens at the client, since the first screen already gives the install command.
-const code = `const client = new Sandbox({ apiKey: process.env.TANGLE_API_KEY! });
-const repo = { url: process.env.REPO_URL! };
-
-// One machine per agent, all at once.
-const fixes = await Promise.all(
-  ["claude-code", "codex", "opencode", "pi"].map(async (type) => {
-    const box = await client.create({ git: repo, backend: { type } });
-    return box.prompt("npm test fails. Find the cause and fix it.");
-  }),
-);`;
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const codeHtml = code
-  .split('\n')
-  .map((line) => {
-    if (line.trim().startsWith('//')) return `<span class="tk-c">${esc(line)}</span>`;
-    return esc(line)
-      .replace(/("[^"]*")/g, '<span class="tk-s">$1</span>')
-      .replace(/\b(import|from|const|new|await|async|return)\b/g, '<span class="tk-k">$1</span>')
-      .replace(/\b(Sandbox|Promise)\b/g, '<span class="tk-t">$1</span>');
-  })
-  .join('\n');
+// The quickstart (the "Start them from your own code." beat) is SandboxQuickstart: it owns #quickstart,
+// #quickstart-title and the ?example= handling blog posts link to.
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
   <script type="application/ld+json" set:html={JSON.stringify(organizationJsonLd)} />
 
-  <div class="site world" data-world data-shots={JSON.stringify(SHOTS)} data-speed={SPEED} data-from={firstStart.toFixed(2)} data-tilt="-26" data-sky="violet">
+  <div class="site world" data-world data-shot="wide" data-shots={JSON.stringify(SHOTS)} data-speed={SPEED} data-from={firstStart.toFixed(2)} data-tilt="-26" data-sky="violet">
     <div class="scene" aria-hidden="true">
       <svg class="layer" data-layer width={W} height={H} viewBox={`0 0 ${W} ${H}`} xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -199,7 +184,7 @@ const codeHtml = code
         <line x1="-3000" x2="6600" y1={G} y2={G} class="ground-line" />
 
         {/* Your laptop: one desk, one lamp, one agent thinking. */}
-        <g class="laptop" data-laptop transform="translate(-1100 0)">
+        <g class="laptop" data-laptop data-far transform="translate(-1100 0)">
           <rect x="330" y={G - 78} width="240" height="8" rx="2" class="wood" />
           <rect x="346" y={G - 70} width="8" height="70" class="wood" /><rect x="546" y={G - 70} width="8" height="70" class="wood" />
           <path d={`M380 ${G - 78} L392 ${G - 86} H508 L520 ${G - 78} Z`} class="metal" />
@@ -215,14 +200,14 @@ const codeHtml = code
 
 
         <g class="cables">
-          {rooms.map((r) => <path d={r.cable} class="cable" />)}
-          {rooms.map((r) => <path d={r.cable} class="cable-lit" pathLength="1" data-cable={r.key} style={`--i:${r.i};--c:${r.color}`} />)}
-          {rooms.map((r) => <path d={r.cable} class="pulse" pathLength="1" data-pulse={r.key} style={`--c:${r.color}`} />)}
+          {rooms.map((r) => <path d={r.cable} class="cable" data-far={far(r)} />)}
+          {rooms.map((r) => <path d={r.cable} class="cable-lit" pathLength="1" data-cable={r.key} data-far={far(r)} style={`--i:${r.i};--c:${r.color}`} />)}
+          {rooms.map((r) => <path d={r.cable} class="pulse" pathLength="1" data-pulse={r.key} data-far={far(r)} style={`--c:${r.color}`} />)}
         </g>
 
         {/* The windows, fastest finisher nearest the laptop. Each is that machine's terminal. */}
         {rooms.map((r) => (
-          <g class="room" data-room={r.key} data-state="pass" style={`--i:${r.i};--c:${r.color}`}>
+          <g class="room" data-room={r.key} data-far={far(r)} data-state="pass" style={`--i:${r.i};--c:${r.color}`}>
             <ellipse cx={r.cx} cy={WIN_Y + WIN_H / 2} rx={WIN_W * 0.95} ry={WIN_H * 0.8} fill={`url(#w-glow-${r.harness})`} class="glow" />
             <rect x={r.x} y={WIN_Y} width={WIN_W} height={WIN_H} rx="12" class="win" />
             <rect x={r.x} y={WIN_Y} width={WIN_W} height="44" rx="12" class="bar" />
@@ -390,7 +375,7 @@ const codeHtml = code
       <section class="beat" data-shot="hallin" data-sky="plum" data-mood="hall" aria-labelledby="code-title">
         <div class="inner wide">
           <h2 id="code-title" class="display">Start them from your own code.</h2>
-          <pre class="code"><code set:html={codeHtml} /></pre>
+          <SandboxQuickstart />
           <a class="link" href="https://docs.tangle.tools/sandbox/sdk-typescript">Read the TypeScript SDK docs</a>
         </div>
       </section>

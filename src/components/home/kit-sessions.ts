@@ -12,7 +12,7 @@ export type Outcome = { kind: 'done' | 'error' | 'refused'; pass?: number; total
 export type Tests = { t: number; pass: number; total: number };
 // A read-only command (ls, cat, find): shown as one small line, not as a step of work.
 export type Look = { t: number; label: string };
-export type KitSession = { key: string; agent: string; logo: string; machine: string; prompt: string; end: number; failed: boolean; outcome: Outcome; steps: Step[]; tests: Tests[]; looks: Look[] };
+export type KitSession = { key: string; agent: string; logo: string; prompt: string; end: number; failed: boolean; outcome: Outcome; steps: Step[]; tests: Tests[]; looks: Look[] };
 
 const LOGOS: Record<string, string> = {
   'claude-code': '/images/harness/claude-code.svg',
@@ -88,7 +88,7 @@ function project(p: Wall['panes'][number], costUsd: number | undefined): KitSess
   // The counter starts from the suite as it was handed over (measured before the run) and climbs with each whole-suite run.
   const tests: Tests[] = [{ t: 0, pass: r.testsBefore.pass, total: r.testsBefore.pass + r.testsBefore.fail }, ...((p as any).tests ?? [])];
   seen.sort((a, b) => a.t - b.t);
-  return { key: p.id, agent: p.agent, logo: LOGOS[p.harness] ?? LOGOS['claude-code'], machine: p.sandboxId.replace(/^sandbox-/, ''), prompt, end: p.end.t, failed, outcome, steps, tests, looks: seen };
+  return { key: p.id, agent: p.agent, logo: LOGOS[p.harness] ?? LOGOS['claude-code'], prompt, end: p.end.t, failed, outcome, steps, tests, looks: seen };
 }
 
 export type KitRun = { sessions: KitSession[]; task: string; charges: { t: number; usd: number }[]; recorded: string; capUsd: number | null; limitAt: number | null };
