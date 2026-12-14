@@ -19,8 +19,10 @@ const LOGOS: Record<string, string> = {
   pi: '/images/harness/pi.svg',
 };
 const TYPES = new Set(['bash', 'read', 'write', 'edit', 'glob', 'grep', 'list']);
-const unwrap = (cmd: string) => (cmd.match(/^\/bin\/(?:ba)?sh -lc (['"])([\s\S]*)\1$/)?.[2] ?? cmd).replace(/^cd \S+ && /, '');
-const short = (p: string) => p.replace(/^\/home\/agent\/p\d+\/(sandbox-demo\/)?/, '');
+// Codex wraps each command as /bin/bash -lc "cd <repo> && <command>", and its recorded string can lack the closing quote.
+const unwrap = (cmd: string) => (cmd.match(/^\/bin\/(?:ba)?sh -lc (['"])([\s\S]*?)\1?$/)?.[2] ?? cmd).replace(/^cd \S+ && /, '');
+// Machine paths mean nothing to a reader: /home/agent/p3/sandbox-demo/x and /home/agent/sandbox-demo/x both read as x.
+const short = (p: string) => p.replace(/^\/home\/agent\/(p\d+\/)?(sandbox-demo\/)?/, '');
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 function project(p: Wall['panes'][number], costUsd: number | undefined): KitSession {
@@ -40,7 +42,7 @@ function project(p: Wall['panes'][number], costUsd: number | undefined): KitSess
       const tool = String(part.tool).toLowerCase();
       const input = part.state?.input ?? {};
       const label = tool === 'bash'
-        ? clip(unwrap(String(input.command ?? '')).split('\n')[0], 110)
+        ? clip(unwrap(String(input.command ?? input.target ?? '')).split('\n')[0], 110)
         : short(String(input.file_path ?? input.filePath ?? input.path ?? input.pattern ?? tool));
       const call = { id, type: TYPES.has(tool) ? tool : 'unknown', label };
       const s = part.state?.status;
@@ -60,7 +62,7 @@ function project(p: Wall['panes'][number], costUsd: number | undefined): KitSess
   const tone = capped ? 'warning' : failed ? 'error' : 'success';
   steps.push({ t: p.end.t, item: { id: 'end', kind: 'status', label, detail, tone } });
   steps.sort((a, b) => a.t - b.t);
-  const prompt = p.prompt.replace(/\/home\/agent\/p\d+\//, '');
+  const prompt = p.prompt.replace(/\/home\/agent\/(p\d+\/)?/, '');
   const outcome: Outcome = capped ? { kind: 'refused', costUsd } : failed ? { kind: 'error', costUsd } : { kind: 'done', before: r.testsBefore.pass, after: r.testsAfter.pass, failing: r.testsAfter.fail, diff: r.diffStat, costUsd };
   return { key: p.id, agent: p.agent, logo: LOGOS[p.harness] ?? LOGOS['claude-code'], machine: p.sandboxId.replace(/^sandbox-/, ''), prompt, end: p.end.t, failed, outcome, steps };
 }
