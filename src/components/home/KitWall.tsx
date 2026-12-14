@@ -111,7 +111,7 @@ export default function KitWall({ run }: { run: KitRun }) {
   const limited = limitAt != null && t >= limitAt;
   const bar = (
     <div className="kit-bar mono">
-      <span>{sessions.length === 2 ? 'The same bug, two agents' : `${sessions.length} agents at once`} · tangle-network/sandbox-demo</span>
+      <span>{sessions.length === 2 ? 'The same bug, two agents' : `${sessions.length} agents at once`}</span>
       <span className="meter" aria-hidden="true"><i style={{ transform: `scaleX(${total ? Math.min(1, spent / total) : 0})` }} /></span>
       <span>spent <b>${spent.toFixed(4)}</b>{reached && <> of ${capUsd!.toFixed(2)} limit</>}</span>
       {limitAt != null && <span className={`kit-limit${limited ? ' on' : ''}`}>{limited ? `refusing from ${limitAt.toFixed(1)} s` : 'under the limit'}</span>}
@@ -129,10 +129,6 @@ export default function KitWall({ run }: { run: KitRun }) {
         </details>
       )}
       <div className="kit-two">{sessions.map((s) => <Pane key={s.key} s={s} t={t} keep={6} big ask={!shared} />)}</div>
-      <p className="kit-src mono">
-        Production run, {recorded}: every agent got the same task at the same moment, each in its own copy of the repository. Replayed at real speed; spend comes from the billing ledger.
-        {reached && ' Each model call reserves the most its answer could cost, so the key refused new calls once the reserved amount would pass the limit. Nothing was charged past it, and the machines kept running.'}
-      </p>
     </div>
   );
 }
