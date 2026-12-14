@@ -1,0 +1,83 @@
+---
+// Variant B "Reel": the story's beats play in turn under the promise, each from its own production recording.
+import StoryLayout from '../../../components/lab/growth-home-story/StoryLayout.astro';
+import { machine, price, fleet, kept, action, usd, clock } from '../../../components/lab/growth-home-story/runs';
+
+const go = await action();
+const BEAT = 3200;
+const LOOP = BEAT * 4;
+const at = (beat: number, ms: number) => beat * BEAT + ms;
+const until = (beat: number) => (beat + 1) * BEAT;
+const turnMs = machine.turnEndMs - machine.turnStartMs;
+
+// Spend chart for the fleet beat: x is the recording's clock, y is dollars spent.
+const W = 420, H = 170, PAD = 28;
+const xMax = fleet.endMs, yMax = 0.25;
+const x = (ms: number) => PAD + (ms / xMax) * (W - PAD * 2);
+const y = (usdValue: number) => H - PAD - (usdValue / yMax) * (H - PAD * 2);
+const path = ['M', x(0), y(0), ...fleet.points.flatMap((p) => ['L', x(p.ms).toFixed(1), y(p.usd).toFixed(1)])].join(' ');
+---
+
+<StoryLayout title="Agent machines for your customers" variant="reel">
+  <section class="shell" aria-labelledby="promise">
+    <div class="b-top">
+      <h1 id="promise" class="promise">Tangle gives each of your customers its own agent machine.</h1>
+      <div>
+        <p class="why">So every customer's agent keeps its own files, and every turn comes back with its price.</p>
+        <div class="act"><a href={go.href}>{go.label}</a><span>{go.rule}</span></div>
+      </div>
+    </div>
+
+    <div class="reel-wrap" data-loop={LOOP} data-still={at(0, BEAT - 1)}>
+      <div class="reel">
+        <article class="beat" data-at={at(0, 0)} data-until={until(0)}>
+          <h2>A customer signs up. Their machine is ready.</h2>
+          <div class="run"><div class="run-body">
+            <div class="call"><code>client.instances.ensure({`{ key: "${machine.key}" }`})</code><span class="state"><b data-count="s1" data-t0={at(0, 200)} data-t1={at(0, 900)} data-to={machine.readyMs}></b> <span class="ok" data-at={at(0, 900)} data-until={until(0)}>running</span></span></div>
+            <div class="call" data-at={at(0, 1100)} data-until={until(0)}><code>instance.turn("Review contracts/msa.md …")</code><span class="state"><b data-count="s1" data-t0={at(0, 1100)} data-t1={at(0, 2100)} data-to={turnMs}></b> <span class="ok" data-at={at(0, 2100)} data-until={until(0)}>completed</span></span></div>
+            <div class="out" data-at={at(0, 2200)} data-until={until(0)}><p data-type={machine.findings[0]} data-t0={at(0, 2200)} data-t1={at(0, 2900)}></p></div>
+          </div><div class="run-foot"><span>{machine.runId}</span><span>production, {machine.recorded}</span></div></div>
+        </article>
+
+        <article class="beat" data-at={at(1, 0)} data-until={until(1)}>
+          <h2>Every turn comes back with its price.</h2>
+          <div class="run"><div class="run-body">
+            <div class="call"><code>box.prompt("What does queue.js do?")</code><span class="state"><b data-count="s1" data-t0={at(1, 200)} data-t1={at(1, 1100)} data-to={price.turnMs}></b></span></div>
+            <div class="out" data-at={at(1, 1100)} data-until={until(1)}><p data-type={price.answer.slice(0, 120) + '…'} data-t0={at(1, 1100)} data-t1={at(1, 1900)}></p></div>
+            <div class="call" data-at={at(1, 2000)} data-until={until(1)}><code>model</code><span class="state"><b>{usd(price.modelUsd)}</b></span></div>
+            <div class="call" data-at={at(1, 2300)} data-until={until(1)}><code>machine</code><span class="state"><b>{usd(price.machineUsd)}</b></span></div>
+            <div class="call" data-at={at(1, 2600)} data-until={until(1)}><code>invoice at your markup</code><span class="state"><b class="ok">{usd(price.machineUsd * price.margin)}</b></span></div>
+          </div><div class="run-foot"><span>{price.runId}</span><span>production, {price.recorded}</span></div></div>
+        </article>
+
+        <article class="beat" data-at={at(2, 0)} data-until={until(2)}>
+          <h2>The spend is live, and the fleet stops at your number.</h2>
+          <div class="run"><div class="run-body">
+            <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Fleet spend rising to ${usd(fleet.stoppedUsd, 2)}, cancelled at ${clock(fleet.cancelMs)}`}>
+              <line class="grid" x1={PAD} x2={W - PAD} y1={y(0)} y2={y(0)} />
+              <line class="cap" x1={PAD} x2={W - PAD} y1={y(fleet.softCapUsd)} y2={y(fleet.softCapUsd)} />
+              <text x={W - PAD} y={y(fleet.softCapUsd) - 6} text-anchor="end">cap {usd(fleet.softCapUsd, 2)}</text>
+              <path class="line" d={path} pathLength="1" data-draw data-t0={at(2, 200)} data-t1={at(2, 2000)} />
+              <text x={PAD} y={H - 8}>0:00</text>
+              <text x={x(fleet.cancelMs)} y={H - 8} text-anchor="end">{clock(fleet.cancelMs)}</text>
+            </svg>
+            <div class="call" data-at={at(2, 2100)} data-until={until(2)}><code>fleet.cancel()</code><span class="state"><b>{usd(fleet.stoppedUsd, 2)}</b> · interrupted <b>{fleet.interrupted}</b></span></div>
+          </div><div class="run-foot"><span>{fleet.runId}</span><span>production, {fleet.recorded}</span></div></div>
+        </article>
+
+        <article class="beat" data-at={at(3, 0)} data-until={until(3)}>
+          <h2>Stop it between visits. Its files are still there.</h2>
+          <div class="run"><div class="run-body">
+            <div class="call"><code>box.exec("echo 'first draft' &gt; {kept.file}")</code><span class="state"><span class="ok">ok</span></span></div>
+            <div class="call" data-at={at(3, 500)} data-until={until(3)}><code>box.stop()</code><span class="state"><b>stopped</b></span></div>
+            <div class="call" data-at={at(3, 1100)} data-until={until(3)}><code>box.resume()</code><span class="state"><b data-count="s1" data-t0={at(3, 1100)} data-t1={at(3, 1900)} data-to={kept.resumeMs}></b> <span class="ok" data-at={at(3, 1900)} data-until={until(3)}>running</span></span></div>
+            <div class="call" data-at={at(3, 2100)} data-until={until(3)}><code>box.exec("cat {kept.file}")</code><span class="state"><b class="ok">{kept.text}</b></span></div>
+          </div><div class="run-foot"><span>{kept.runId}</span><span>production, {kept.recorded}</span></div></div>
+        </article>
+      </div>
+      <div class="ticks" aria-hidden="true">
+        {[0, 1, 2, 3].map((beat) => <i><b data-at={at(beat, 0)} data-until={until(beat)}></b></i>)}
+      </div>
+    </div>
+  </section>
+</StoryLayout>

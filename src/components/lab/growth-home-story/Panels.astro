@@ -1,0 +1,78 @@
+---
+// One recorded run per panel, each on its own loop that starts when it scrolls into view.
+import { machine, price, fleet, kept, usd, clock } from './runs';
+
+interface Props { kind: 'machine' | 'price' | 'fleet' | 'kept' }
+const { kind } = Astro.props;
+const turnMs = machine.turnEndMs - machine.turnStartMs;
+
+const W = 520, H = 210, PAD = 30;
+const x = (ms: number) => PAD + (ms / fleet.endMs) * (W - PAD * 2);
+const y = (v: number) => H - PAD - (v / 0.25) * (H - PAD * 2);
+const path = ['M', x(0), y(0), ...fleet.points.flatMap((p) => ['L', x(p.ms).toFixed(1), y(p.usd).toFixed(1)])].join(' ');
+const M = { ready0: 300, ready1: 1400, turn: 1700, turn1: 4300, out: 4500, loop: 9500 };
+const step = (M.loop - 1500 - M.out) / machine.findings.length;
+---
+
+{kind === 'machine' && (
+  <div class="run" data-loop={M.loop} aria-label={`Recorded run ${machine.runId}`}>
+    <div class="run-body">
+      <div class="call">
+        <code>client.instances.ensure({`{ key: "${machine.key}" }`})</code>
+        <span class="state"><span class="dot ok" data-at={M.ready1}></span><b data-count="s1" data-t0={M.ready0} data-t1={M.ready1} data-to={machine.readyMs}></b> <span data-at={M.ready1}>running</span></span>
+      </div>
+      <div class="call" data-at={M.turn}>
+        <code>instance.turn("Review contracts/msa.md …")</code>
+        <span class="state"><b data-count="s1" data-t0={M.turn} data-t1={M.turn1} data-to={turnMs}></b> <span class="ok" data-at={M.turn1}>completed</span></span>
+      </div>
+      <div class="out" data-at={M.out}>
+        <p class="h">Indemnity risks</p>
+        {machine.findings.map((line, i) => <p data-type={line} data-t0={M.out + i * step} data-t1={M.out + (i + 1) * step - 150}></p>)}
+      </div>
+    </div>
+    <div class="run-foot"><span>{machine.runId}, production, {machine.recorded}</span><a href="/?example=products%2Flegal-agent#quickstart">Replay</a></div>
+  </div>
+)}
+
+{kind === 'price' && (
+  <div class="run" data-loop={7000} aria-label={`Recorded run ${price.runId}`}>
+    <div class="run-body">
+      <div class="call"><code>box.prompt("What does queue.js do?")</code><span class="state"><b data-count="s1" data-t0={200} data-t1={1600} data-to={price.turnMs}></b></span></div>
+      <div class="out" data-at={1600}><p data-type={price.answer} data-t0={1600} data-t1={3200}></p></div>
+      <div class="call" data-at={3400}><code>run.costUsd</code><span class="state">model <b>{usd(price.modelUsd)}</b></span></div>
+      <div class="call" data-at={3800}><code>client.fleets.sandboxChargeUsd(box.id)</code><span class="state">machine <b>{usd(price.machineUsd)}</b></span></div>
+      <div class="call" data-at={4300}><code>charged * {price.margin}</code><span class="state">invoice <b class="ok">{usd(price.machineUsd * price.margin)}</b></span></div>
+    </div>
+    <div class="run-foot"><span>{price.runId}, production, {price.recorded}</span><a href="/?example=products%2Fcharge-per-turn#quickstart">Replay</a></div>
+  </div>
+)}
+
+{kind === 'fleet' && (
+  <div class="run" data-loop={7000} aria-label={`Recorded run ${fleet.runId}`}>
+    <div class="run-body">
+      <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Fleet spend rising to ${usd(fleet.stoppedUsd, 2)}, cancelled at ${clock(fleet.cancelMs)}`}>
+        <line class="grid" x1={PAD} x2={W - PAD} y1={y(0)} y2={y(0)} />
+        <line class="cap" x1={PAD} x2={W - PAD} y1={y(fleet.softCapUsd)} y2={y(fleet.softCapUsd)} />
+        <text x={W - PAD} y={y(fleet.softCapUsd) - 8} text-anchor="end">your number {usd(fleet.softCapUsd, 2)}</text>
+        <path class="line" d={path} pathLength="1" data-draw data-t0={200} data-t1={3600} />
+        <text x={PAD} y={H - 8}>0:00</text>
+        <text x={x(fleet.cancelMs)} y={H - 8} text-anchor="end" data-at={3600}>{clock(fleet.cancelMs)}</text>
+      </svg>
+      <div class="call"><code>fleet.spend()</code><span class="state">spent <b data-count="usd2" data-t0={200} data-t1={3600} data-to={fleet.stoppedUsd}></b></span></div>
+      <div class="call" data-at={3800}><code>fleet.cancel()</code><span class="state">interrupted <b class="ok">{fleet.interrupted}</b></span></div>
+    </div>
+    <div class="run-foot"><span>{fleet.runId}, production, {fleet.recorded}</span><a href="/?example=fleets%2Fcancel-on-cap#quickstart">Replay</a></div>
+  </div>
+)}
+
+{kind === 'kept' && (
+  <div class="run" data-loop={6500} aria-label={`Recorded run ${kept.runId}`}>
+    <div class="run-body">
+      <div class="call"><code>box.exec("echo 'first draft' &gt; {kept.file}")</code><span class="state"><span class="ok">ok</span></span></div>
+      <div class="call" data-at={700}><code>box.stop()</code><span class="state"><b>stopped</b></span></div>
+      <div class="call" data-at={1500}><code>box.resume()</code><span class="state"><b data-count="s1" data-t0={1500} data-t1={2900} data-to={kept.resumeMs}></b> <span class="ok" data-at={2900}>running</span></span></div>
+      <div class="call" data-at={3200}><code>box.exec("cat {kept.file}")</code><span class="state"><b class="ok">{kept.text}</b></span></div>
+    </div>
+    <div class="run-foot"><span>{kept.runId}, production, {kept.recorded}</span><a href="/?example=sandboxes%2Fstop-and-resume#quickstart">Replay</a></div>
+  </div>
+)}
