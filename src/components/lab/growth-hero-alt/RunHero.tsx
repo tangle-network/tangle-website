@@ -5,29 +5,92 @@
 import { AgentTimeline, type AgentTimelineItem } from '@tangle-network/ui/chat';
 import { RunRowShell } from '@tangle-network/ui/run';
 import { TextShimmer } from '@tangle-network/ui/primitives';
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import run from './wall5-run.json';
 import './run-hero.css';
 
 type Step = { t: number; item: any };
-type Agent = (typeof run.agents)[number] & { steps: Step[] };
+export type Agent = (typeof run.agents)[number] & { steps: Step[] };
 
-const AGENTS = (run.agents as Agent[]).slice().sort((a, b) => a.end - b.end);
-const END = Math.max(...AGENTS.map((a) => a.end));
+export const AGENTS = (run.agents as Agent[]).slice().sort((a, b) => a.end - b.end);
+export const END = Math.max(...AGENTS.map((a) => a.end));
 // No agent prints before its CLI is up (about 8 s in), so the replay starts just before the first recorded step.
-const START = Math.max(0, Math.min(...AGENTS.map((a) => a.steps[0]?.t ?? 0)) - 0.6);
-const FIRST = 'p9';
-const LOGO: Record<string, string> = {
+export const START = Math.max(0, Math.min(...AGENTS.map((a) => a.steps[0]?.t ?? 0)) - 0.6);
+export const FIRST = 'p9';
+export const LOGO: Record<string, string> = {
   'claude-code': '/images/harness/claude-code.svg',
   codex: '/images/harness/codex.png',
   opencode: '/images/harness/opencode.svg',
   pi: '/images/harness/pi.svg',
 };
-const usd = (n: number) => `$${n.toFixed(4)}`;
-const secs = (n: number) => `${n < 10 ? n.toFixed(1) : n.toFixed(0)} s`;
+export const usd = (n: number) => `$${n.toFixed(4)}`;
+export const secs = (n: number) => `${n < 10 ? n.toFixed(1) : n.toFixed(0)} s`;
 const TASK = run.task;
+// The billing ledger's rows as they were written (machine time and model calls); the finished run sums to the bill.
+export const spentAt = (t: number) => (run.charges as number[][]).reduce((sum, [ct, u]) => sum + (ct <= t ? u : 0), 0);
 
-function stepsAt(a: Agent, t: number) {
+// The replay clock: the finished run for 2 s on first view, then the recording at real speed from the first output,
+// looping. It redraws twice a second (a step lands within 0.5 s of its recorded time; 51.1 fps at 2 Hz against 34.9
+// at 5 Hz in round r5 at 1440). Paused off screen and in hidden tabs; reduced motion keeps the finished run.
+export function useReplay(root: RefObject<HTMLElement | null>) {
+  const [t, setT] = useState(END);
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const hz = Math.max(1, Math.min(10, Number(new URLSearchParams(location.search).get('hz')) || 2));
+    const HOLD = 2000, TAIL = 5000;
+    const LOOP = (END - START) * 1000 + TAIL;
+    let raf = 0, last = 0, elapsed = -HOLD, visible = false;
+    const tick = (now: number) => {
+      if (last) elapsed = elapsed < 0 ? elapsed + now - last : (elapsed + now - last) % LOOP;
+      last = now;
+      const next = elapsed < 0 ? END : Math.min(END, Math.floor(((START * 1000 + elapsed) / 1000) * hz) / hz);
+      setT((cur) => (cur === next ? cur : next));
+      raf = requestAnimationFrame(tick);
+    };
+    const sync = () => {
+      const on = visible && !document.hidden;
+      if (on && !raf) { last = 0; raf = requestAnimationFrame(tick); }
+      if (!on && raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (root.current) root.current.dataset.state = on ? 'playing' : 'paused';
+    };
+    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }, { threshold: 0.05 });
+    if (root.current) io.observe(root.current);
+    document.addEventListener('visibilitychange', sync);
+    return () => { io.disconnect(); document.removeEventListener('visibilitychange', sync); cancelAnimationFrame(raf); };
+  }, []);
+  return t;
+}
+
+// The open session's items at time t: the task as the user's message, the newest 16 recorded steps (the pane shows
+// about ten, and a short list keeps each update's layout small), then the agent's result once it ends.
+export function sessionItems(a: Agent, t: number): AgentTimelineItem[] {
+  const items: AgentTimelineItem[] = [{ id: 'task', kind: 'message', role: 'user', content: TASK } as AgentTimelineItem, ...stepsAt(a, t).slice(-16)];
+  if (t >= a.end) {
+    items.push(a.outcome === 'done'
+      ? { id: 'result', kind: 'artifact', title: `Changes ready: ${a.diffStat}`, description: `npm test: ${a.testsAfter.pass} passing, ${a.testsAfter.fail} failing`, meta: <span className="rh-mono">{usd(a.costUsd)} · {secs(a.end)}</span>, tone: 'success' }
+      : { id: 'result', kind: 'status', label: 'Stopped with an error', detail: a.error, tone: 'error' });
+  }
+  return items;
+}
+export const itemsSig = (items: AgentTimelineItem[]) => items.map((i: any) => `${i.id}:${i.call?.status ?? (i.content?.length ?? i.kind)}`).join('|');
+
+// Until the reader picks an agent, the open session follows the work: when the open agent has been finished for
+// 6 s, it moves to the next agent still working that went on to finish (failed runs stay one click away).
+export function useFollow(t: number) {
+  const [sel, setSel] = useState(FIRST);
+  const picked = useRef(false);
+  useEffect(() => {
+    if (picked.current) return;
+    if (t >= END || t < START + 0.5) { if (sel !== FIRST) setSel(FIRST); return; }
+    const cur = AGENTS.find((a) => a.key === sel)!;
+    if (t < cur.end + 6) return;
+    const next = AGENTS.find((a) => a.outcome === 'done' && a.end > t);
+    if (next && next.key !== sel) setSel(next.key);
+  }, [t, sel]);
+  return [sel, (key: string) => { picked.current = true; setSel(key); }] as const;
+}
+
+export function stepsAt(a: Agent, t: number) {
   const byId = new Map<string, any>();
   for (const s of a.steps) if (s.t <= t) byId.set(s.item.id, s.item);
   return [...byId.values()];
@@ -48,7 +111,7 @@ function resultLine(a: Agent) {
 }
 
 // The open session: the task as the user's message, then the agent's own recorded steps, newest at the bottom.
-const Session = memo(function Session({ a, items, done, running }: { a: Agent; sig: string; items: AgentTimelineItem[]; done: boolean; running: boolean }) {
+export const Session = memo(function Session({ a, items, done, running }: { a: Agent; sig: string; items: AgentTimelineItem[]; done: boolean; running: boolean }) {
   const body = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   useLayoutEffect(() => {
@@ -78,71 +141,19 @@ const Session = memo(function Session({ a, items, done, running }: { a: Agent; s
 }, (p, n) => p.sig === n.sig && p.done === n.done && p.running === n.running && p.a === n.a);
 
 export default function RunHero() {
-  const [t, setT] = useState(END);
-  const [sel, setSel] = useState(FIRST);
+  const root = useRef<HTMLDivElement>(null);
+  const t = useReplay(root);
+  const [sel, pick] = useFollow(t);
   // Lab measurement only: ?calm draws running rows without the shimmer and the session without the thinking dots.
   const [calm, setCalm] = useState(false);
-  // The replay redraws twice a second: a step lands within 0.5 s of its recorded time. Measured in the build box
-  // at 1440 (round r5): 51.1 fps at 2 Hz against 34.9 fps at 5 Hz. ?hz=N overrides it for comparison.
-  const hz = useRef(2);
-  useEffect(() => {
-    const q = new URLSearchParams(location.search);
-    setCalm(q.has('calm'));
-    hz.current = Math.max(1, Math.min(10, Number(q.get('hz')) || 2));
-  }, []);
-  const picked = useRef(false);
-  const root = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    // Hold the finished run for 2 s on first view, then replay from the first output at real speed.
-    const HOLD = 2000, TAIL = 5000;
-    const LOOP = (END - START) * 1000 + TAIL;
-    let raf = 0, last = 0, elapsed = -HOLD, visible = false;
-    const tick = (now: number) => {
-      if (last) elapsed = elapsed < 0 ? elapsed + now - last : (elapsed + now - last) % LOOP;
-      last = now;
-      // State moves in steps of 1/hz seconds, so React renders at most hz times a second.
-      const next = elapsed < 0 ? END : Math.min(END, Math.floor(((START * 1000 + elapsed) / 1000) * hz.current) / hz.current);
-      setT((cur) => (cur === next ? cur : next));
-      raf = requestAnimationFrame(tick);
-    };
-    const sync = () => {
-      const on = visible && !document.hidden;
-      if (on && !raf) { last = 0; raf = requestAnimationFrame(tick); }
-      if (!on && raf) { cancelAnimationFrame(raf); raf = 0; }
-      if (root.current) root.current.dataset.state = on ? 'playing' : 'paused';
-    };
-    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }, { threshold: 0.05 });
-    if (root.current) io.observe(root.current);
-    document.addEventListener('visibilitychange', sync);
-    return () => { io.disconnect(); document.removeEventListener('visibilitychange', sync); cancelAnimationFrame(raf); };
-  }, []);
-
-  // Until the reader picks an agent, the open session follows the work: when the open agent has been finished
-  // for 6 s, it moves to the next agent still working that went on to finish (failed runs stay one click away).
-  useEffect(() => {
-    if (picked.current) return;
-    if (t >= END || t < START + 0.5) { if (sel !== FIRST) setSel(FIRST); return; }
-    const cur = AGENTS.find((a) => a.key === sel)!;
-    if (t < cur.end + 6) return;
-    const next = AGENTS.find((a) => a.outcome === 'done' && a.end > t);
-    if (next && next.key !== sel) setSel(next.key);
-  }, [t, sel]);
+  useEffect(() => { setCalm(new URLSearchParams(location.search).has('calm')); }, []);
 
   const a = AGENTS.find((x) => x.key === sel)!;
   const done = t >= a.end;
   const started = (a.steps[0]?.t ?? 0) <= t;
-  // The newest 16 steps: the pane shows about ten, and a shorter list keeps each update's layout and paint small.
-  const items: AgentTimelineItem[] = [{ id: 'task', kind: 'message', role: 'user', content: TASK } as AgentTimelineItem, ...stepsAt(a, t).slice(-16)];
-  if (done) {
-    items.push(a.outcome === 'done'
-      ? { id: 'result', kind: 'artifact', title: `Changes ready: ${a.diffStat}`, description: `npm test: ${a.testsAfter.pass} passing, ${a.testsAfter.fail} failing`, meta: <span className="rh-mono">{usd(a.costUsd)} · {secs(a.end)}</span>, tone: 'success' }
-      : { id: 'result', kind: 'status', label: 'Stopped with an error', detail: a.error, tone: 'error' });
-  }
-  const sig = items.map((i: any) => `${i.id}:${i.call?.status ?? (i.content?.length ?? i.kind)}`).join('|');
-  // The billing ledger's rows as they were written (machine time and model calls); the finished run sums to the bill.
-  const spent = (run.charges as number[][]).reduce((sum, [ct, u]) => sum + (ct <= t ? u : 0), 0);
+  const items = sessionItems(a, t);
+  const sig = itemsSig(items);
+  const spent = spentAt(t);
   const finished = AGENTS.filter((x) => t >= x.end).length;
 
   return (
@@ -169,8 +180,8 @@ export default function RunHero() {
                   tabIndex={0}
                   className={`rh-row${x.key === sel ? ' on' : ''}`}
                   aria-pressed={x.key === sel}
-                  onClick={() => { picked.current = true; setSel(x.key); }}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); picked.current = true; setSel(x.key); } }}
+                  onClick={() => pick(x.key)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(x.key); } }}
                 >
                   <RunRowShell
                     icon={<img src={LOGO[x.harness]} alt="" width={14} height={14} />}
