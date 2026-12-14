@@ -150,7 +150,7 @@ export default function KitWall({ run, layout }: { run: KitRun; layout: Layout }
         </div>
       )}
       <p className="kit-src mono">
-        Production run recorded {recorded}: every agent got the same task at the same moment, each in its own copy of the repository, replayed at real speed in Tangle's own session view. Spend is the billing ledger's own rows.
+        Production run, {recorded}: every agent got the same task at the same moment, each in its own copy of the repository. Replayed at real speed; spend comes from the billing ledger.
         {reached && ' Each model call reserves the most its answer could cost, so the key refused new calls once the reserved amount would pass the limit. Nothing was charged past it, and the machines kept running.'}
       </p>
     </div>
