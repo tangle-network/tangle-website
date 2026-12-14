@@ -2,7 +2,6 @@
 // terminal shows is a real step at the second it happened (a command, or a message as it streamed). The loop stops
 // before 46 s, so a Codex lane never reaches its error; only lanes that passed show an end state.
 import wall5 from '../../hero-run/wall5-run.json';
-import { LOGO } from '../harness';
 
 export const LOOP_FROM = 16;
 export const LOOP_TO = 45.5;
