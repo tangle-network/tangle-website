@@ -21,19 +21,23 @@ const lanes: Lane[] = wall5.agents.map((a) => ({
   says: a.steps.filter((s) => s.item.kind === 'message').map((s) => s.t),
 }));
 function laneArt(lane: Lane, y: number, x: (t: number) => number, w: number, tick: number) {
-  const stop = Math.min(x(lane.end), w);
+  const stop = r1(Math.min(x(lane.end), w));
+  const dot = (t: number) => `M${r1(x(t))} ${y}h0`;
   return {
-    line: `M${x(0)} ${y}H${r1(stop)}`,
+    line: `M${x(0)} ${y}H${stop}`,
     tools: lane.tools.filter((t) => x(t) <= w).map((t) => `M${r1(x(t))} ${y - tick}V${y + tick}`).join(''),
-    says: lane.says.filter((t) => x(t) <= w).map((t) => `M${r1(x(t)) - 3} ${y}a3 3 0 1 0 6 0a3 3 0 1 0 -6 0`).join(''),
-    endAt: x(lane.end) <= w ? r1(x(lane.end)) : null,
+    says: lane.says.filter((t) => x(t) <= w).map(dot).join(''),
+    start: dot(0),
+    end: x(lane.end) <= w ? dot(lane.end) : '',
   };
 }
 // The first screen: the first 100 seconds of all nine, one lane under another.
 const HERO_W = 1200;
 const heroX = (t: number) => 24 + t * 11.5;
-const hero = lanes.map((lane, i) => ({ ...laneArt(lane, 20 + i * 34, heroX, HERO_W - 8, 8), y: 20 + i * 34 }));
+const hero = lanes.map((lane, i) => laneArt(lane, 20 + i * 34, heroX, HERO_W - 8, 8));
 const HERO_H = 20 + 8 * 34 + 20;
+const heroAxis = [0, 25, 50, 75, 100].map((t) => ({ label: `${t} s`, left: `${((heroX(t) / HERO_W) * 100).toFixed(2)}%` }));
+const all = (key: 'line' | 'tools' | 'says' | 'start' | 'end', set: ReturnType<typeof laneArt>[]) => set.map((l) => l[key]).join('');
 
 // The camera: one agent's lane alone (the longest, 4 min 40 s), then the other eight join it at the same scale.
 const FOCUS = wall5.agents.reduce((best, a, i) => (a.end > wall5.agents[best].end ? i : best), 0);
@@ -42,11 +46,14 @@ const CAM_W = 1200;
 const camX = (t: number) => 16 + t * ((CAM_W - 40) / Math.ceil(focus.end / 10) / 10);
 const camOrder = [FOCUS, ...lanes.map((_, i) => i).filter((i) => i !== FOCUS)];
 const cam = camOrder.map((i, k) => ({ ...laneArt(lanes[i], 22, camX, CAM_W, 10), k }));
+const camAxis = [0, 60, 120, 180, 240].map((t) => ({ label: t ? `${t / 60} min` : '0', left: `${((camX(t) / CAM_W) * 100).toFixed(2)}%` }));
 const focusSteps = focus.steps.length;
 const focusTime = `${Math.floor(focus.end / 60)} min ${Math.round(focus.end % 60)} s`;
 
 // The bill: wall5's nine machines in the ledger, each one's machine and model rows, summing to chargedUsd.
-const bill = wall5.agents.map((a) => a.costUsd);
+const bill = wall5.agents.map((a) => ({ usd: a.costUsd, model: a.inferenceUsd, compute: a.computeUsd }));
+const modelTotal = bill.reduce((sum, b) => sum + b.model, 0);
+const computeTotal = bill.reduce((sum, b) => sum + b.compute, 0);
 const billTotal = wall5.chargedUsd;
 const cents = Math.round(billTotal * 100);
 
@@ -106,21 +113,23 @@ const ports = [
       </div>
       <figure class="lanes-art" aria-label={`Nine lanes, one per machine, with a mark for every step its agent took in the first 100 seconds of a production run.`}>
         <div class="art-frame">
-          <svg viewBox={`0 0 ${HERO_W} ${HERO_H}`} role="presentation">
+          <svg class="run-art" viewBox={`0 0 ${HERO_W} ${HERO_H}`} preserveAspectRatio="none" role="presentation">
             <defs>
               <linearGradient id="edge" x1="0" x2="1"><stop offset=".9" stop-color="#fff" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
-              <mask id="edge-mask"><rect width={HERO_W} height={HERO_H} fill="url(#edge)" /></mask>
+              <mask id="edge-mask" maskUnits="userSpaceOnUse" x="0" y="-20" width={HERO_W} height={HERO_H + 40}><rect y="-20" width={HERO_W} height={HERO_H + 40} fill="url(#edge)" /></mask>
             </defs>
             <g mask="url(#edge-mask)">
-              {hero.map((l) => <path class="lane" d={l.line} />)}
-              <path class="tool" d={hero.map((l) => l.tools).join('')} />
-              <path class="say" d={hero.map((l) => l.says).join('')} />
-              {hero.map((l) => l.endAt !== null && <circle class="end" cx={l.endAt} cy={l.y} r="5" />)}
-              {hero.map((l) => <circle class="start" cx={heroX(0)} cy={l.y} r="4" />)}
+              <path class="track" d={all('line', hero)} />
+              <path class="lane" d={all('line', hero)} />
+              <path class="tool" d={all('tools', hero)} />
+              <path class="say" d={all('says', hero)} />
+              <path class="start" d={all('start', hero)} />
+              <path class="end" d={all('end', hero)} />
             </g>
           </svg>
           <div class="veil" aria-hidden="true"></div>
         </div>
+        <div class="axis" aria-hidden="true">{heroAxis.map((a) => <span style={`left: ${a.left}`}>{a.label}</span>)}</div>
         <figcaption class="caption">Nine agents on one repo, a machine each. Every mark is a step one of them took: a stroke for a command, a dot for a message. First 100 seconds of a production run, {wallWhen}.</figcaption>
       </figure>
     </section>
@@ -140,16 +149,18 @@ const ports = [
         <ol class="cam-lanes" aria-label="The same run: one agent’s lane, then all nine.">
           {cam.map((l) => (
             <li class="cam-lane" style={`--i: ${l.k}`}>
-              <svg viewBox={`0 0 ${CAM_W} 44`} role="presentation">
+              <svg class="run-art" viewBox={`0 0 ${CAM_W} 44`} preserveAspectRatio="none" role="presentation">
+                <path class="track" d={l.line} />
                 <path class="lane" d={l.line} />
                 <path class="tool" d={l.tools} />
                 <path class="say" d={l.says} />
-                {l.endAt !== null && <circle class="end" cx={l.endAt} cy="22" r="5" />}
-                <circle class="start" cx={camX(0)} cy="22" r="4" />
+                <path class="start" d={l.start} />
+                <path class="end" d={l.end} />
               </svg>
             </li>
           ))}
         </ol>
+        <div class="axis" aria-hidden="true">{camAxis.map((a) => <span style={`left: ${a.left}`}>{a.label}</span>)}</div>
         <p class="caption cam-note"><span class="one">One agent: {focusSteps} steps over {focusTime}.</span><span class="nine">Nine agents, nine machines, started together. Production run, {wallWhen}.</span></p>
       </div>
     </section>
@@ -205,10 +216,15 @@ const ports = [
       <h2 id="bill-title" class="display">Nine agents on one bug. {cents}&nbsp;cents on the bill.</h2>
       <figure class="ledger" aria-label={`Nine machines’ ledger rows, end to end: $${billTotal.toFixed(3)} in all.`}>
         <div class="segs">
-          {bill.map((usd, i) => <span class="seg" style={`--w: ${(usd / billTotal * 100).toFixed(2)}%; --i: ${i}`} title={`Machine ${i + 1}: $${usd.toFixed(4)}`}></span>)}
+          {bill.map((b, i) => (
+            <span class="seg" style={`--w: ${(b.usd / billTotal * 100).toFixed(2)}%; --i: ${i}`} title={`Machine ${i + 1}: $${b.usd.toFixed(4)}`}>
+              <span class="model" style={`flex-grow: ${b.model.toFixed(5)}`}></span><span class="compute" style={`flex-grow: ${b.compute.toFixed(5)}`}></span>
+            </span>
+          ))}
         </div>
         <div class="seg-scale"><span>$0</span><span class="sum">${billTotal.toFixed(3)}</span></div>
-        <figcaption class="caption">Each block is one machine: its compute and its model calls, from the billing ledger. Production run, {wallWhen}, on tangle-network/sandbox-demo.</figcaption>
+        <p class="key"><span class="k-model">Model calls ${modelTotal.toFixed(3)}</span><span class="k-compute">Nine machines’ time ${computeTotal.toFixed(3)}</span></p>
+        <figcaption class="caption">Each block is one machine, from the billing ledger. Production run, {wallWhen}, on tangle-network/sandbox-demo.</figcaption>
       </figure>
     </section>
 
@@ -221,7 +237,7 @@ const ports = [
             <span class="who"><img src={p.logo} width="28" height="28" alt="" loading="lazy" />{p.agent}</span>
             <span class="tests"><span class="was">{p.before} of {p.total}</span><span class="now">{p.after} of {p.total}</span></span>
             <span class="tests-label">tests passing</span>
-            <dl class="facts">
+            <dl class="stats">
               <div><dt>Time</dt><dd>{p.seconds} s</dd></div>
               <div><dt>Cost</dt><dd>{p.usd}</dd></div>
               <div><dt>Change</dt><dd>{p.diff}</dd></div>
@@ -337,12 +353,20 @@ const ports = [
   .claim .caption { margin-top: -4px; }
   .lanes-art { display: grid; gap: 14px; margin: 0; }
   .art-frame { position: relative; overflow: hidden; }
-  .art-frame svg, .cam-lane svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .lane { stroke: var(--lane); stroke-width: 1.5; fill: none; }
-  .tool { stroke: var(--mark); stroke-width: 1.6; stroke-linecap: round; fill: none; }
-  .say { fill: var(--warm); }
-  .start { fill: var(--ink); }
-  .end { fill: var(--ground); stroke: var(--mark); stroke-width: 1.6; }
+  /* Every mark keeps its pixel width however the drawing is stretched, so it reads the same at 1440 and 390. */
+  .run-art { display: block; width: 100%; overflow: visible; }
+  .art-frame .run-art { height: clamp(230px, 24vw, 340px); }
+  .cam-lane .run-art { height: clamp(28px, 3vw, 42px); }
+  .run-art path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+  .track { stroke: rgb(148 155 255 / .09); stroke-width: 16; }
+  .lane { stroke: var(--lane); stroke-width: 1.5; }
+  .tool { stroke: var(--mark); stroke-width: 1.75; }
+  .say { stroke: var(--warm); stroke-width: 6; }
+  .start { stroke: var(--ink); stroke-width: 8; }
+  .end { stroke: var(--mark); stroke-width: 11; }
+  .axis { position: relative; height: 18px; font-size: var(--caption); color: var(--ink-3); }
+  .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+  .axis span:first-child { transform: none; }
   /* The replay: a veil that dims the drawing slides off it at ten times real speed, so every mark lights in the
      order and at the moment it happened. The drawing is whole from the first frame. */
   .veil {
@@ -373,7 +397,7 @@ const ports = [
   }
 
   /* A claim screen: its line, one sentence, then the recording, set large and annotated. */
-  .screen { display: grid; gap: 24px; align-content: center; padding-block: clamp(72px, 9vw, 136px); }
+  .screen { display: grid; gap: 24px; align-content: center; padding-block: clamp(56px, 6.5vw, 100px); }
   .rec { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18em); gap: 12px 48px; align-items: end; margin-top: 16px; }
   .term { grid-column: 1; grid-row: 1 / span 3; display: grid; gap: 2px; font: clamp(14px, 1.5vw, 21px)/1.7 var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
   .term .ln { display: block; white-space: pre-wrap; }
@@ -399,7 +423,13 @@ const ports = [
   /* The bill, drawn from the ledger: nine machines end to end. */
   .ledger { display: grid; gap: 12px; margin: 24px 0 0; }
   .segs { display: flex; gap: 3px; height: clamp(56px, 7vw, 96px); }
-  .seg { flex: 0 0 calc(var(--w) - 3px); border-radius: 6px; background: linear-gradient(180deg, #8d93ff, #5b54e0); }
+  .seg { display: flex; flex-direction: column; flex: 0 0 calc(var(--w) - 3px); overflow: hidden; border-radius: 6px; }
+  .seg .model { background: linear-gradient(180deg, #f6c487, #e39d4e); }
+  .seg .compute { min-height: 6px; background: #6a63ea; }
+  .key { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; font-size: 15px; color: var(--ink); }
+  .key span { display: inline-flex; align-items: center; gap: 8px; }
+  .key span::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: #eaa95e; }
+  .key .k-compute::before { background: #6a63ea; }
   .seg-scale { display: flex; justify-content: space-between; font-size: var(--caption); color: var(--ink-2); }
   .seg-scale .sum { color: var(--ink); font-weight: 600; }
 
@@ -413,10 +443,10 @@ const ports = [
   .was { color: var(--ink-3); }
   .now { color: var(--pass); }
   .tests-label { font-size: 15px; color: var(--ink-2); }
-  .facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 4px 28px; margin: 18px 0 0; }
-  .facts div { display: grid; gap: 2px; }
-  .facts dt { font-size: var(--caption); color: var(--ink-3); }
-  .facts dd { margin: 0; font-size: 15px; color: var(--ink); }
+  .stats { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--line); }
+  .stats div { display: grid; gap: 2px; }
+  .stats dt { font-size: var(--caption); color: var(--ink-3); }
+  .stats dd { margin: 0; font-size: 15px; color: var(--ink); white-space: nowrap; }
 
   /* The code, with what each part does beside it. */
   .code-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 17em); gap: 16px 40px; align-items: start; margin-top: 16px; }
@@ -478,7 +508,7 @@ const ports = [
   @media (max-width: 640px) {
     .btn-copy { display: none; }
     .pair { grid-template-columns: 1fr; }
-    .facts { gap: 4px 20px; }
+    .stats { gap: 10px 24px; }
     .code { white-space: pre; overflow-x: auto; padding: 18px 20px; font-size: 13px; }
     .motion .camera { height: 220vh; }
   }
