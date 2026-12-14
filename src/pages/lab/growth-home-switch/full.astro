@@ -1,0 +1,142 @@
+---
+// The complete page grown from the "film" first screen (final deliverable of lane growth-home-switch).
+// Every section shows a recorded thing: the fleet run and its ledger (runs/fleet-12.json), the E2B
+// REST exchange (runs/e2b-rest-version-run.json), the site's published E2B diff (data/compare.json)
+// and the public sandbox rates, read at build.
+import Shell from '../../../components/lab/growth-home-switch/Shell.astro';
+import Film from '../../../components/lab/growth-home-switch/Film.astro';
+import run from '../../../components/lab/growth-home-switch/runs/fleet-12.json';
+import rest from '../../../components/lab/growth-home-switch/runs/e2b-rest-version-run.json';
+import compare from '../../../data/compare.json';
+
+const model = run.rows.reduce((s, r) => s + r.modelUsd, 0);
+const machine = run.rows.reduce((s, r) => s + r.machineUsd, 0);
+const share = Math.round((machine / (model + machine)) * 100);
+
+// One customer's receipt: the costliest sandbox in the run.
+const top = [...run.rows].sort((a, b) => b.modelUsd + b.machineUsd - (a.modelUsd + a.machineUsd))[0];
+const line = (type: string) => top.ledger.find((l) => l.type === type)!.amountUsd;
+
+type Http = { atMs: number; method: string; path: string; body: Record<string, unknown> | null; status: number; durationMs: number; response: any };
+const calls = rest.events as Http[];
+const templates = (calls.find((c) => c.path === '/templates')!.response as { templateID: string }[]).map((t) => t.templateID);
+const [create, proc, kill] = calls.filter((c) => c.path !== '/templates');
+const sid = rest.run.id as string;
+const short = (p: string) => p.replace(sid, '{id}');
+const sec = (ms: number) => (ms / 1000).toFixed(2) + ' s';
+
+const diff = (compare as any).rivals.find((r: any) => r.slug === 'e2b').sell.switch.text as string;
+const diffLines = diff.split('\n').filter((l) => l.startsWith('+') || l.startsWith('-'));
+
+const pricing = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
+if (!pricing.ok) throw new Error(`Sandbox pricing returned ${pricing.status}`);
+const pool = (await pricing.json()).pools.general;
+const money = (n: number, d: number) => '$' + n.toFixed(d);
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+---
+
+<Shell title="Tangle — the whole agent on one bill" description="Tangle bills the whole agent, per customer: the model and the machine it ran on.">
+  <section class="sw-hero" aria-labelledby="h">
+    <div class="sw-copy">
+      <h1 id="h">Tangle bills the whole agent, per customer.</h1>
+      <p>A sandbox bill shows the machine. Across these customers that was {share}% of the cost; the model was the rest.</p>
+      <div class="sw-act">
+        <a class="sw-btn" href="https://sandbox.tangle.tools/dashboard/new">Create a sandbox</a>
+        <span class="sw-price">From $0.04 an hour, billed by the second</span>
+      </div>
+    </div>
+    <Film />
+  </section>
+
+  <section class="fp" aria-labelledby="receipt">
+    <div class="fp-text">
+      <h2 id="receipt">Each sandbox keeps its own bill.</h2>
+      <p>Ask the ledger for a sandbox by its id and you get its machine time and its model calls. Hand that figure to the customer whose task it ran.</p>
+    </div>
+    <figure class="fp-fig">
+      <pre class="fp-term"><span class="d">GET</span> id.tangle.tools/v1/billing/transactions
+    ?groupBy=resource&amp;groupKey=sandbox:{top.sandboxId}
+
+<span class="d">compute  </span> Machine, 2 vCPU · 4 GB      <b>{money(line('compute'), 6)}</b>
+<span class="d">inference</span> Model, DeepSeek V4.1 Flash  <b>{money(line('inference'), 6)}</b>
+<span class="rule">                                       {money(line('compute') + line('inference'), 6)}</span></pre>
+      <figcaption class="sw-src">Customer {String(top.customer).padStart(2, '0')} of the run above, “{top.label}”, read from the Tangle billing ledger at {new Date(run.ledgerReadAt).toISOString().slice(11, 16)} UTC on {day(run.ledgerReadAt)}.</figcaption>
+    </figure>
+  </section>
+
+  <section class="fp" aria-labelledby="move">
+    <div class="fp-text">
+      <h2 id="move">E2B’s REST requests work here.</h2>
+      <p>Point them at <code>sandbox.tangle.tools/e2b</code> with a Tangle key. Start from <code>tangle/claude-code</code> and Claude Code is already installed. With the E2B SDK, the change is the diff below.</p>
+    </div>
+    <figure class="fp-fig">
+      <pre class="fp-term"><span class="a">POST</span> /sandboxes  {JSON.stringify(create.body)}
+  <span class="ok">{create.status}</span> {create.response.sandboxID}  <span class="d">{sec(create.durationMs)}</span>
+<span class="a">POST</span> {short(proc.path)}  {JSON.stringify({ cmd: (proc.body as any).cmd })}
+  <span class="ok">{proc.status}</span> {String(proc.response.stdout).trim()}  <span class="d">{sec(proc.durationMs)}</span>
+<span class="a">DELETE</span> {short(kill.path)}
+  <span class="ok">{kill.status}</span>  <span class="d">{sec(kill.durationMs)}</span></pre>
+      <ul class="fp-chips" aria-label="Templates">
+        {templates.map((t) => <li>{t}</li>)}
+      </ul>
+      <pre class="fp-term fp-diff">{diffLines.map((l) => <span class={l.startsWith('+') ? 'add' : 'del'}>{l}{'\n'}</span>)}</pre>
+      <figcaption class="sw-src">Requests in E2B’s shapes sent to Tangle on production, {day(rest.run.recordedAt)}; the templates are the route’s own list. The diff is the one Tangle publishes for the E2B SDK.</figcaption>
+    </figure>
+  </section>
+
+  <section class="fp" aria-labelledby="price">
+    <div class="fp-text">
+      <h2 id="price">The machine bills by the second.</h2>
+      <p>Choose the cores, memory and disk; the rate is their sum, with an hourly floor. Model calls arrive as their own line beside it.</p>
+    </div>
+    <figure class="fp-fig">
+      <table class="fp-rates">
+        <tbody>
+          <tr><th scope="row">CPU core</th><td>{money(pool.cpuCoreHourUsd, 4)} an hour</td></tr>
+          <tr><th scope="row">Memory, per GB</th><td>{money(pool.memoryGBHourUsd, 4)} an hour</td></tr>
+          <tr><th scope="row">Disk, per GB</th><td>{money(pool.diskGBHourUsd, 4)} an hour</td></tr>
+          <tr><th scope="row">Floor</th><td>{money(pool.minChargeHourUsd, 2)} an hour</td></tr>
+        </tbody>
+      </table>
+      <figcaption class="sw-src">Read from sandbox.tangle.tools/v1/pricing/sandboxes when this page was built.</figcaption>
+    </figure>
+  </section>
+
+  <footer class="fp-foot"><span>Tangle</span></footer>
+</Shell>
+
+<style is:global>
+  body.sw { --sw-ink: #f4f3fb; --sw-muted: #a19fbd; --sw-rule: #37354d; background: #0b0a13; color: #f4f3fb; }
+  body.sw .sw-copy h1 { color: #f4f3fb; }
+  body.sw .sw-src { color: #8a88a6; }
+</style>
+
+<style>
+  .fp { max-width: 80rem; margin: 0 auto; padding: clamp(4rem, 3rem + 4vw, 7rem) 1.5rem 0; display: grid; grid-template-columns: .9fr 1.1fr; gap: clamp(2rem, 4vw, 4.5rem); align-items: start; border-top: 1px solid #1f1d2e; }
+  .fp-text h2 { font-family: var(--font-reading, serif); font-weight: 600; font-size: clamp(1.9rem, 1.2rem + 2vw, 3rem); line-height: 1.05; letter-spacing: -.035em; margin: 0 0 1rem; color: #f4f3fb; }
+  .fp-text p { color: #c9c6dc; font-size: 1.08rem; line-height: 1.6; margin: 0; max-width: 34rem; }
+  .fp-text code { font-family: var(--font-mono); font-size: .92em; color: #ccc7fd; }
+  .fp-fig { margin: 0; min-width: 0; display: grid; gap: .75rem; }
+  .fp-term { margin: 0; background: #12111d; border: 1px solid #2a283c; border-radius: 12px; padding: 1rem 1.1rem; font-family: var(--font-mono); font-size: .8rem; line-height: 1.65; color: #e9e7f5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .fp-term .d { color: #8a88a6; }
+  .fp-term .a { color: #ccc7fd; }
+  .fp-term .ok { color: #a6eccf; }
+  .fp-term b { font-weight: 500; color: #f4f3fb; }
+  .fp-term .rule { display: inline-block; border-top: 1px solid #37354d; padding-top: .2rem; color: #f4f3fb; }
+  .fp-diff .add { color: #a6eccf; background: #21342c; display: block; }
+  .fp-diff .del { color: #f9d6d6; background: #412a2a; display: block; }
+  .fp-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+  .fp-chips li { font-family: var(--font-mono); font-size: .72rem; color: #c9c6dc; border: 1px solid #2f2d44; border-radius: 99px; padding: .2rem .6rem; }
+  .fp-rates { border-collapse: collapse; font-family: var(--font-mono); font-size: .86rem; width: 100%; background: #12111d; border: 1px solid #2a283c; border-radius: 12px; overflow: hidden; }
+  .fp-rates th, .fp-rates td { text-align: left; padding: .7rem 1rem; border-top: 1px solid #22203a; font-weight: 400; }
+  .fp-rates tr:first-child th, .fp-rates tr:first-child td { border-top: 0; }
+  .fp-rates th { color: #a19fbd; }
+  .fp-rates td { color: #f4f3fb; text-align: right; font-variant-numeric: tabular-nums; }
+  .fp-foot { max-width: 80rem; margin: clamp(4rem, 3rem + 4vw, 7rem) auto 0; padding: 1.5rem; border-top: 1px solid #1f1d2e; display: flex; justify-content: space-between; color: #8a88a6; font-size: .9rem; }
+  .fp-foot a { color: #c9c6dc; }
+  @media (max-width: 900px) {
+    .fp { grid-template-columns: 1fr; padding: 3.5rem 1rem 0; gap: 1.5rem; }
+    .fp-term { font-size: .68rem; padding: .8rem .85rem; }
+    .fp-foot { padding: 1.25rem 1rem; }
+  }
+</style>
