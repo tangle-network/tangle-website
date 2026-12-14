@@ -34,7 +34,7 @@ html:has(.world), html:has(.world) body { overflow-x: clip !important; overflow-
 .world code, .world pre { font-family: var(--mono); }
 
 /* The sky: a colour per beat, and a dawn that rises over the bill and the close. */
-.world .scene { position: sticky; top: 4rem; height: calc(100vh - 4rem); overflow: hidden; contain: layout paint; perspective: 1400px; background-color: #0b1030; transition: background-color var(--t3) var(--ease); }
+.world .scene { position: sticky; top: 4rem; height: calc(100vh - 4rem); overflow: hidden; contain: layout paint; background-color: #0b1030; transition: background-color var(--t3) var(--ease); }
 .world[data-sky="black"] .scene { background-color: #04050d; }
 .world[data-sky="violet"] .scene { background-color: #150f3a; }
 .world[data-sky="plum"] .scene { background-color: #1e0f30; }
@@ -43,7 +43,8 @@ html:has(.world), html:has(.world) body { overflow-x: clip !important; overflow-
 .world .scene::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(27, 18, 64, 0) 0%, rgba(120, 48, 96, .55) 48%, rgba(240, 132, 84, .7) 78%, rgba(255, 196, 120, .8) 100%); opacity: 0; transition: opacity var(--t3) var(--ease); }
 .world[data-sky="dawn"] .scene::before { opacity: 1; }
 .world .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; }
-.world.moving .layer { transition: transform var(--t3) var(--ease); }
+/* The camera takes the state-change duration: a scaled layer costs a full compositor redraw per frame. */
+.world.moving .layer { transition: transform var(--t2) var(--ease); }
 
 /* The land. */
 .world .ridge { fill: #0f1645; }
@@ -122,20 +123,28 @@ html:has(.world), html:has(.world) body { overflow-x: clip !important; overflow-
 
 /* One agent at a time. */
 .world[data-mood="solo"] .glow { opacity: 0 !important; }
+/* In the hall the building is the subject: the rooms step back so no window sits under the words. */
+.world .room { transition: opacity var(--t2) var(--ease); }
+.world .cables { transition: opacity var(--t2) var(--ease); }
+.world[data-mood="hall"] .room, .world[data-mood="hall"] .cables { opacity: 0; }
 
 /* Beats. Text sits on the sky; on beats that sit beside the drawing, the scrim keeps it readable. */
 .world .scene::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(var(--night), .9) 0%, rgba(var(--night), .8) 34%, rgba(var(--night), 0) 56%); opacity: 0; transition: opacity var(--t2) var(--ease); }
 .world[data-side="left"] .scene::after { opacity: 1; }
+/* On a wide screen every shot keeps the drawing clear of the words, so the scrim (a full-screen layer the
+   compositor redraws on every scroll frame, measured at about 5 ms a frame without a GPU) is for phones only. */
+@media (min-width: 720px) { .world .scene::after { display: none; } }
 .world .beats { position: relative; z-index: 1; margin-top: calc(-100vh + 4rem); }
 .world .beat { position: relative; min-height: calc(100vh - 4rem); display: grid; align-content: center; padding: 72px var(--edge); max-width: calc(var(--max) + 2 * var(--edge)); margin: 0 auto; }
 .world .beat.top { align-content: start; padding-top: 56px; }
+/* A beat above the drawing gets a wide measure, so its headline takes two lines and clears the windows. */
+.world .beat.top:not(.hero) .inner { max-width: 920px; }
 .world .beat .inner { display: grid; gap: 24px; max-width: 560px; justify-items: start; }
 .world .beat .inner.wide { max-width: 680px; }
 .world .hero .inner { max-width: 860px; }
 .world .beat .inner > * { margin: 0; }
 
 .world .display { font-family: var(--sans); font-weight: 650; font-size: var(--display); line-height: 1; letter-spacing: -.04em; color: var(--paper); text-wrap: balance; }
-.world .close .display { max-width: 10em; }
 .world .lead { font-size: var(--body); line-height: 1.5; color: var(--soft); max-width: 32em; text-wrap: pretty; }
 .world .lead code { font-size: .88em; color: var(--paper); }
 
@@ -189,6 +198,20 @@ html:has(.world), html:has(.world) body { overflow-x: clip !important; overflow-
 .world .reads code { font-size: .95em; }
 .world .reads .arrow { color: var(--dim); }
 .world .reads .val { color: var(--paper); font-weight: 500; }
+
+/* The plans, as the identity service serves them: three panels on the sky, no rules or borders, the price large. */
+.world .beat .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; width: 100%; margin: 0; padding: 0; list-style: none; background: none; border: 0; border-radius: 0; }
+.world .beat .plan { display: grid; grid-template-rows: none; align-content: start; gap: 12px; padding: 28px; border-radius: 16px; background: rgba(var(--night), .72); color: var(--paper); }
+.world .beat .plan.popular { background: linear-gradient(160deg, rgba(180, 157, 255, .3), rgba(var(--night), .82) 62%); }
+.world .beat .plan h3 { margin: 0; font: 600 var(--body)/1.2 var(--sans); color: var(--soft); }
+.world .beat .plan .price { margin: 0; display: flex; align-items: baseline; gap: 8px; }
+.world .beat .plan .price span { font-size: calc(var(--body) * 2.4); font-weight: 650; letter-spacing: -.03em; line-height: 1; color: var(--paper); }
+.world .beat .plan .price small { font-size: var(--small); color: var(--dim); }
+.world .beat .plan .t-small { margin: 0; font-size: var(--small); line-height: 1.45; color: var(--soft); }
+.world .beat .plan ul { display: grid; gap: 8px; margin: 4px 0 0; padding: 0; border: 0; list-style: none; font-size: var(--small); line-height: 1.45; color: var(--soft); }
+.world .beat .plan ul li { padding-left: 18px; position: relative; }
+.world .beat .plan ul li::before { content: ''; position: absolute; left: 0; top: .5em; width: 8px; height: 8px; border-radius: 50%; background: var(--lilac); }
+@media (max-width: 900px) { .world .beat .plans { grid-template-columns: 1fr; } }
 
 /* The SDK snippet, coloured, on the sky rather than in a box. */
 .world .code { margin: 0; padding: 24px 0 24px 24px; font-size: 15px; line-height: 1.7; color: #dfe3fb; overflow-x: auto; max-width: 100%; border-left: 3px solid rgba(169, 175, 255, .5); background: linear-gradient(90deg, rgba(var(--night), .7), rgba(var(--night), 0)); }
