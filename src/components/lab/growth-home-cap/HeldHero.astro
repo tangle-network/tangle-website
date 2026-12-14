@@ -7,10 +7,14 @@
 import held from './held-run.json';
 import { hourlyFrom, SIGN_UP } from './price';
 
-interface Props { title?: string; why?: string; clock?: boolean; quiet?: boolean }
+interface Props { title?: string; why?: string; clock?: boolean; quiet?: boolean; billFirst?: boolean; priceShort?: boolean; refusedLabel?: string; note?: string }
 const {
+  note,
+  refusedLabel = 'refused',
   clock = true,
   quiet = true,
+  billFirst = true,
+  priceShort = false,
   title = "Tangle never bills a customer's agents past their cap.",
   why = 'Every model call and every machine second draws on it, so a runaway agent costs you its cap and never your margin.',
 } = Astro.props;
@@ -43,16 +47,16 @@ const data = {
     <p>{why}</p>
     <div class="act">
       <a class="lab-cta" href={SIGN_UP}>Create your account</a>
-      <span class="lab-price">Machines from {hourly} an hour</span>
+      <span class="lab-price">{priceShort ? `From ${hourly} an hour` : `Machines from ${hourly} an hour`}</span>
     </div>
   </div>
 
-  <figure class:list={["held", { quiet }]} data-replay aria-label={`One ${cap} cap. Model calls fired at once: ${charged} charged, ${refused} refused. ${machines.length} machines stopped. Billed ${usd5(held.billedUsd)}.`}>
+  <figure class:list={["held", { quiet, "bill-first": billFirst }]} data-replay aria-label={`One ${cap} cap. Model calls fired at once: ${charged} charged, ${refused} refused. ${machines.length} machines stopped. Billed ${usd5(held.billedUsd)}.`}>
     <div class="top lab-mono">
       <span>A customer's {cap} cap</span>
       <span data-clock hidden={!clock}>{wall(0)} UTC</span>
     </div>
-    <div class="row-label lab-mono"><span>{requests.length} model calls, sent at once</span><span class="counts"><i class="k charged"></i>{charged} charged <i class="k refused"></i>{refused} refused</span></div>
+    <div class="row-label lab-mono"><span>{requests.length} model calls, sent at once</span><span class="counts"><i class="k charged"></i>{charged} charged <i class="k refused"></i>{refused} {refusedLabel}</span></div>
     <ol class="grid" aria-hidden="true">
       {requests.map((r) => <li data-i={r.i} data-state={r.state}></li>)}
     </ol>
@@ -66,7 +70,7 @@ const data = {
       <span class="of lab-mono">of {cap}</span>
     </div>
     <div class="bar" aria-hidden="true"><i data-bar></i></div>
-    <figcaption class="lab-source">Production test, <span data-day>{day}</span>. Amounts from the Platform ledger.</figcaption>
+    <figcaption class="lab-source">Production test, <span data-day>{day}</span>. {note && `${note} `}Amounts from the Platform ledger.</figcaption>
   </figure>
 </section>
 <script type="application/json" id="held-data" set:html={JSON.stringify(data)} />
@@ -173,13 +177,19 @@ const data = {
   .bar i { position: absolute; inset: 0; background: var(--brand-glow); transform: scaleX(0); transform-origin: left; will-change: transform; }
   .settled .bar i { background: var(--longform-ink); }
   figcaption { display: block; margin-top: .9rem; text-decoration: none; }
+  /* Bill first: the proof number sits directly under the cap line, above the calls. */
+  .bill-first { display: flex; flex-direction: column; }
+  .bill-first .top { order: -3; }
+  .bill-first .bill { order: -2; margin-top: .7rem; }
+  .bill-first .bar { order: -1; margin-bottom: .2rem; }
+  .bill-first .machines { margin-bottom: 0; }
 
   @media (prefers-reduced-motion: reduce) { .machines li i::after { animation: none; } }
   @media (max-width: 760px) {
     .hero { grid-template-columns: 1fr; min-height: 0; max-height: none; gap: 1.1rem; padding-block: .4rem 2rem; }
     h1 { font-size: 2.2rem; max-width: 16ch; }
     .copy p { font-size: 1rem; margin-top: .7rem; }
-    .act { margin-top: 1rem; }
+    .act { margin-top: 1rem; gap: .6rem 1rem; }
     .held { padding: .85rem .9rem; }
     .row-label { margin-top: .75rem; font-size: .7rem; }
     .grid, .machines { gap: .28rem; }
