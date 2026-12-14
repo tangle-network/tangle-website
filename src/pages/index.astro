@@ -44,30 +44,40 @@ const hue: Record<string, string> = { 'claude-code': '#f08c5e', opencode: '#4fd8
 
 // The run's machines that finished with every test passing, fastest first. Its two Codex machines stopped on a
 // model error that is being fixed (board #11482); they are not drawn, and the bill counts only the seven shown.
-const SPEED = 10;
+const SPEED = 6;
 const LINES = 9;
 type Item = { kind?: string; role?: string; content?: string; call?: { label?: string; status?: string } };
 const oneLine = (s: string) => {
   const first = s.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')) ?? '';
   const plain = first.replace(/[`*_]/g, '').replace(/\s+/g, ' ');
-  return plain.length > 40 ? `${plain.slice(0, 39)}…` : plain;
+  return plain.length > 30 ? `${plain.slice(0, 29)}…` : plain;
 };
-const toLine = (i: Item): [string, string] | null => {
-  if (i.kind === 'tool' && i.call?.status === 'running') return ['$', oneLine(i.call.label ?? '')];
-  if (i.kind === 'message' && i.role === 'assistant') return ['›', oneLine(i.content ?? '')];
-  return null;
+// A reply streams in as repeated steps under one id: it becomes one line, at the time its first words arrived,
+// with its final wording. A tool call becomes one line when it starts.
+const linesOf = (steps: { t: number; item: unknown }[], end: number) => {
+  const out: { t: number; pre: string; body: string; reply: boolean }[] = [];
+  const byId = new Map<string, number>();
+  for (const s of steps) {
+    if (s.t > end) continue;
+    const i = s.item as Item & { id?: string };
+    if (i.kind === 'tool' && i.call?.status === 'running') out.push({ t: s.t, pre: '$', body: oneLine(i.call.label ?? ''), reply: false });
+    else if (i.kind === 'message' && i.role === 'assistant') {
+      const body = oneLine(i.content ?? '');
+      const seen = i.id ? byId.get(i.id) : undefined;
+      if (seen !== undefined) out[seen].body = body;
+      else { if (i.id) byId.set(i.id, out.length); out.push({ t: s.t, pre: '›', body, reply: true }); }
+    }
+  }
+  return out.filter((l) => l.body);
 };
 const agents = wall.agents
   .filter((a) => a.outcome === 'done' && a.testsAfter?.fail === 0)
   .map((a) => {
-    const steps = a.steps
-      .filter((s) => s.t <= a.end)
-      .map((s) => ({ t: s.t, item: s.item as Item, line: toLine(s.item as Item) }))
-      .filter((s) => s.line && s.line[1]);
+    const lines = linesOf(a.steps, a.end);
     return {
       key: a.key, agent: a.agent, harness: a.harness, start: a.steps[0]?.t ?? 0, end: a.end, cost: a.costUsd, tests: a.testsAfter, patch: a.patch,
-      lines: steps.map((s) => [Number(s.t.toFixed(2)), s.line![0], s.line![1]] as [number, string, string]),
-      calls: steps.filter((s) => s.item.kind === 'message').map((s) => s.t.toFixed(2)).join(' '),
+      lines: lines.map((l) => [Number(l.t.toFixed(2)), l.pre, l.body] as [number, string, string]),
+      calls: lines.filter((l) => l.reply).map((l) => l.t.toFixed(2)).join(' '),
     };
   })
   .sort((a, b) => a.end - b.end);
@@ -80,7 +90,7 @@ const usd = (n: number, d = 4) => `$${n.toFixed(d)}`;
 
 // The drawing, in its own units. G is the ground line; the land runs far past both edges, so any shot is covered.
 const W = 3600, H = 1300, G = 1010;
-const WIN_W = 300, WIN_H = 380, WIN_X0 = 700, WIN_STEP = 330, WIN_Y = G - 410, ROOF = G - 440;
+const WIN_W = 300, WIN_H = 380, WIN_X0 = 700, WIN_STEP = 330, WIN_Y = G - 410;
 const HALL_X = 3060;
 const rooms = agents.map((a, i) => {
   const x = WIN_X0 + i * WIN_STEP;
@@ -89,8 +99,8 @@ const rooms = agents.map((a, i) => {
   const cy = 506 + 8 * i;
   return {
     ...a, i, x, cx, color: hue[a.harness] ?? '#a9afff',
-    cable: `M${HALL_X} ${cy} H${cx + 16} Q${cx} ${cy} ${cx} ${cy + 16} V${ROOF}`,
-    bar: Math.round(a.cost * 1500),
+    cable: `M${HALL_X} ${cy} H${cx + 16} Q${cx} ${cy} ${cx} ${cy + 16} V${WIN_Y}`,
+    bar: Math.round(a.cost * 2200),
     last: a.lines.slice(-LINES),
   };
 });
@@ -119,15 +129,18 @@ const ports = [
 // Camera shots, in drawing units: the point to frame (cx, cy), zoom over the cover fit (z), and where on screen
 // the point lands (px, py, as fractions of the scene). d is desktop, m is phone.
 const SHOTS = {
-  wide: { d: [700, 1010, 1.166, 0.486, 0.957], m: [700, 630, 1.67, 0.115, 0.423] },
-  one: { d: [220, 930, 2.64, 0.7, 0.62], m: [220, 930, 2.2, 0.5, 0.78] },
+  // The first screen won five candidate rounds (site-pages/ROUNDS.md, r5e): the big headline left, the three
+  // fastest windows turned into the screen so each lands its green band inside the first eight seconds. On a phone,
+  // one window that is still working when the reader arrives.
+  wide: { d: [1000, 1000, 1.3, 0.55, 0.96], m: [1690, 630, 1.5, 0.103, 0.567] },
+  one: { d: [-645, 930, 2.64, 0.7, 0.62], m: [-645, 930, 2.2, 0.5, 0.78] },
   rooms: { d: [1840, 1010, 0.886, 0.5, 0.904], m: [1840, 1010, 0.27, 0.5, 0.9] },
-  room: { d: [850, 820, 2.49, 0.72, 0.52], m: [850, 820, 1.83, 0.5, 0.72] },
-  desk: { d: [800, 760, 4.04, 0.75, 0.5], m: [800, 760, 2.6, 0.5, 0.75] },
+  room: { d: [850, 790, 2.02, 0.72, 0.52], m: [850, 820, 1.83, 0.5, 0.72] },
+  desk: { d: [850, 790, 2.95, 0.7, 0.5], m: [850, 760, 2.6, 0.5, 0.75] },
   hall: { d: [3290, 700, 1.87, 0.72, 0.55], m: [3290, 700, 1.3, 0.5, 0.75] },
   three: { d: [1180, 820, 1.32, 0.7, 0.6], m: [1180, 820, 0.5, 0.5, 0.75] },
-  ledger: { d: [1840, 1010, 0.886, 0.5, 0.823], m: [1840, 1010, 0.27, 0.5, 0.9] },
-  pair: { d: [1180, 820, 1.4, 0.74, 0.6], m: [1180, 820, 0.6, 0.5, 0.8] },
+  ledger: { d: [1840, 1010, 0.886, 0.5, 0.78], m: [1840, 1010, 0.27, 0.5, 0.88] },
+  pair: { d: [1180, 820, 1.4, 0.83, 0.6], m: [1180, 820, 0.6, 0.5, 0.8] },
   hallin: { d: [3290, 760, 2.5, 0.78, 0.5], m: [3290, 760, 1.5, 0.5, 0.8] },
   close: { d: [2100, 1010, 0.78, 0.62, 0.92], m: [1840, 1010, 0.27, 0.5, 0.9] },
 };
@@ -180,7 +193,7 @@ const codeHtml = code
         <line x1="-3000" x2="6600" y1={G} y2={G} class="ground-line" />
 
         {/* Your laptop: one desk, one lamp, one agent thinking. */}
-        <g class="laptop" data-laptop transform="translate(-230 0)">
+        <g class="laptop" data-laptop transform="translate(-1100 0)">
           <rect x="330" y={G - 78} width="240" height="8" rx="2" class="wood" />
           <rect x="346" y={G - 70} width="8" height="70" class="wood" /><rect x="546" y={G - 70} width="8" height="70" class="wood" />
           <path d={`M380 ${G - 78} L392 ${G - 86} H508 L520 ${G - 78} Z`} class="metal" />
@@ -194,8 +207,6 @@ const codeHtml = code
           <rect x="350" y={G - 96} width="16" height="18" rx="3" class="metal" />
         </g>
 
-        {/* The building the windows belong to. */}
-        <rect x={WIN_X0 - 40} y={ROOF} width={WIN_STEP * 6 + WIN_W + 80} height={G - ROOF} rx="6" class="facade" />
 
         <g class="cables">
           {rooms.map((r) => <path d={r.cable} class="cable" />)}
@@ -219,14 +230,15 @@ const codeHtml = code
                 return <text x={r.x + 16} y={WIN_Y + 76 + n * 26} class={`t-line ${l?.[1] === '›' ? 'say' : ''}`}><tspan class="pre">{l?.[1] ?? ''}</tspan><tspan dx="8">{l?.[2] ?? ''}</tspan></text>;
               })}
             </g>
+            <g class="working">
+              <circle cx={r.x + 22} cy={WIN_Y + WIN_H - 30} r="5" class="dot" />
+              <text x={r.x + 36} y={WIN_Y + WIN_H - 24} class="t-working">working</text>
+            </g>
             <g class="done">
               <rect x={r.x} y={WIN_Y + WIN_H - 62} width={WIN_W} height="62" class="done-band" />
               <rect x={r.x} y={WIN_Y + WIN_H - 62} width={WIN_W} height="50" class="done-band" />
               <text x={r.x + 16} y={WIN_Y + WIN_H - 24} class="t-done">✓ {r.tests.pass} passed</text>
               <text x={r.x + WIN_W - 16} y={WIN_Y + WIN_H - 24} class="t-done-cost">{usd(r.cost)}</text>
-            </g>
-            <g transform={`translate(${r.x + WIN_W - 6} ${WIN_Y + 6})`}>
-              <g class="check"><circle r="20" /><path d="M-8.5 0.5 L-2 7 L9 -6.5" /></g>
             </g>
             <g class="label">
               <text x={r.cx} y={G + 60} class="t-name">{r.agent}</text>
@@ -347,7 +359,7 @@ const codeHtml = code
       <section class="beat top" data-shot="ledger" data-sky="dawn" data-mood="ledger" aria-labelledby="pay-title">
         <div class="inner">
           <h2 id="pay-title" class="display">Seven agents, one bug, {cents} cents.</h2>
-          <p class="lead">Every one made <code>npm test</code> pass. Each bar is one machine’s whole bill.</p>
+          <p class="lead">Each bar is one machine’s whole bill.</p>
         </div>
       </section>
 
@@ -415,6 +427,47 @@ const codeHtml = code
       j: { tags: 'accent violet', d: [1000, 980, 0.95, 0.5, 0.98] },
       k: { tags: 'center accent', tilt: 14, d: [2200, 1000, 0.8, 0.5, 0.99] },
       l: { tags: 'accent', d: [1170, 1000, 0.8, 0.5, 0.99] },
+      // Round 2: keepers f (centred, receding row) and h (big headline, left), one change each.
+      f1: { tags: 'center accent', tilt: -20, d: [1600, 1000, 0.8, 0.5, 0.99] },
+      f2: { tags: 'center accent', tilt: -12, d: [1400, 1000, 0.95, 0.5, 0.99] },
+      f3: { tags: 'center accent violet', tilt: -12, d: [1600, 1000, 0.8, 0.5, 0.99] },
+      f4: { tags: 'center accent big', tilt: -12, d: [1600, 1000, 0.8, 0.5, 0.99] },
+      f5: { tags: 'center accent', tilt: -12, d: [1100, 1000, 0.8, 0.36, 0.99] },
+      f6: { tags: 'center accent', tilt: -28, d: [1300, 990, 1.0, 0.42, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      h1: { tags: 'accent big', d: [700, 1010, 1.25, 0.5, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      h2: { tags: 'accent big', tilt: -10, d: [700, 1010, 1.0, 0.52, 0.99] },
+      h3: { tags: 'accent big violet', d: [700, 1010, 1.0, 0.52, 0.99] },
+      h4: { tags: 'accent big', tilt: -18, d: [900, 1000, 1.15, 0.55, 0.99] },
+      // Round 3: keepers f6 (centred, deep street) and h4 (big left headline, tilted bigger windows); phone shows a
+      // window still working at 4 s.
+      r3a: { tags: 'center accent', tilt: -28, d: [1300, 990, 1.0, 0.42, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r3b: { tags: 'center accent violet', tilt: -28, d: [1300, 990, 1.0, 0.42, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r3c: { tags: 'center accent big', tilt: -28, d: [1300, 990, 1.0, 0.42, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r3d: { tags: 'center accent', tilt: -34, d: [1300, 990, 1.1, 0.4, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r3e: { tags: 'center accent', tilt: -28, d: [1300, 990, 1.18, 0.38, 1.02], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r3f: { tags: 'accent big', tilt: -18, d: [900, 1000, 1.15, 0.55, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r3g: { tags: 'accent big violet', tilt: -18, d: [900, 1000, 1.15, 0.55, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r3h: { tags: 'accent big', tilt: -26, d: [900, 1000, 1.2, 0.55, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r3i: { tags: 'accent big', tilt: -18, d: [900, 1000, 1.35, 0.56, 1.02], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r3j: { tags: 'accent big violet', tilt: -26, d: [1000, 1000, 1.3, 0.55, 1.0], m: [1690, 630, 1.5, 0.103, 0.567] },
+      // Round 4: keepers r3e (centred street, near windows readable) and r3j (violet, big left headline, big tilt).
+      r4a: { tags: 'center accent', tilt: -28, d: [1300, 990, 1.18, 0.38, 1.02], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r4b: { tags: 'center accent violet', tilt: -28, d: [1300, 990, 1.18, 0.38, 1.02], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r4c: { tags: 'center accent violet big', tilt: -28, d: [1300, 990, 1.18, 0.38, 1.02], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r4d: { tags: 'center accent violet', tilt: -28, d: [1300, 990, 1.25, 0.37, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r4e: { tags: 'accent big violet', tilt: -26, d: [1000, 1000, 1.3, 0.55, 1.0], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r4f: { tags: 'accent big violet', tilt: -26, d: [1000, 1000, 1.3, 0.55, 0.96], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r4g: { tags: 'accent big violet', tilt: -20, d: [1000, 1000, 1.3, 0.55, 0.97], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r4h: { tags: 'accent big violet', tilt: -26, d: [1000, 1000, 1.42, 0.58, 0.97], m: [1690, 630, 1.5, 0.103, 0.567] },
+      // Round 5: keepers r4d (centred, violet, zoom 1.25) and r4f (big left headline, violet, tilted trio).
+      r5a: { tags: 'center accent violet', tilt: -28, d: [1300, 990, 1.25, 0.37, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r5b: { tags: 'center accent violet big', tilt: -28, d: [1300, 990, 1.25, 0.37, 1.02], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r5c: { tags: 'center accent violet', tilt: -32, d: [1300, 990, 1.3, 0.36, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r5d: { tags: 'center accent violet', tilt: -28, d: [1450, 990, 1.25, 0.42, 0.99], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r5e: { tags: 'accent big violet', tilt: -26, d: [1000, 1000, 1.3, 0.55, 0.96], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r5f: { tags: 'accent big violet', tilt: -22, d: [1000, 1000, 1.3, 0.55, 0.95], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r5g: { tags: 'accent big violet', tilt: -26, d: [1080, 1000, 1.3, 0.57, 0.96], m: [1690, 630, 1.5, 0.103, 0.567] },
+      r5h: { tags: 'accent big', tilt: -26, d: [1000, 1000, 1.3, 0.55, 0.96], m: [1690, 630, 1.5, 0.103, 0.567] },
     };
     const vid = new URLSearchParams(location.search).get('v') ?? '';
     const variant = VARIANTS[vid];
