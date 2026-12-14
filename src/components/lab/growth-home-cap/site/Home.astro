@@ -5,6 +5,9 @@
 import Fleet from './Fleet.astro';
 import Board from './Board.astro';
 import Change from './Change.astro';
+import KitWall from './KitWall';
+import { kitSessions } from './kit-sessions';
+import { recordedSpan } from './tapes';
 import CodeRun from './CodeRun.astro';
 import Plans from './Plans.astro';
 import HeldHero from '../HeldHero.astro';
@@ -15,8 +18,18 @@ import resumeSource from '../../../../examples/sandboxes/stop-and-resume.mts?raw
 import budgetRun from '../../../../data/runs/fleets/under-a-budget.json';
 import budgetSource from '../../../../examples/fleets/under-a-budget.mts?raw';
 
-interface Props { hero?: 'fleet' | 'change' }
+interface Props { hero?: 'fleet' | 'change' | 'wall' | 'pair' | 'focus' }
 const { hero = 'fleet' } = Astro.props;
+// The wall, pair and focus heroes are three compositions of the same recorded sessions in the product's own AgentTimeline.
+const kit = hero === 'wall' || hero === 'pair' || hero === 'focus' ? hero : null;
+// The lead's five candidate headlines, previewed with ?h=1..5 (wall hero only).
+const HEADLINES = [
+  'Run any coding agent, many at once, on your own repo, with a spending limit that holds.',
+  'Claude Code, Codex and more on your repo at once, never billed past your limit.',
+  'Put more agents on your repo than your laptop can hold, and set the most they can spend.',
+  'Every coding agent, side by side on your repo, under one spending limit.',
+  'Hand your backlog to many agents at once. Tangle holds the bill to your limit.',
+];
 const hourly = await hourlyFrom();
 const p50 = (label: string) => {
   const row = benchmarks.headline.find((h) => h.label === label);
@@ -36,26 +49,50 @@ const fleetOutput = (run: any) => {
 };
 ---
 
-  <section class="hero wrap" aria-labelledby="hero-title">
-    <h1 id="hero-title" class="t-display">Tangle gives each of your customers their own agent machine.</h1>
-    <p class="t-lead">Your agent works there with a shell, git and its own disk, keeps its files when it stops, and spends only up to the cap you set.</p>
-    <div class="acts">
-      <a class="btn" href={SIGN_UP}>Create account</a>
-      <a class="btn quiet" href="https://docs.tangle.tools">Read the docs</a>
-      <span class="lab-price">Machines from {hourly} an hour</span>
-    </div>
+  <section class={`hero wrap${kit ? ` kit-hero kit-hero-${kit}` : ''}`} aria-labelledby="hero-title">
+    {kit ? (<>
+      <div class="kit-claim">
+      <h1 id="hero-title" class="t-display" data-headlines={JSON.stringify(HEADLINES)}>{HEADLINES[0]}</h1>
+      <p class="t-lead">Claude Code, Codex, OpenCode and Pi come installed. Each agent gets its own machine with your repo.</p>
+      <div class="acts">
+        <a class="btn" href={SIGN_UP}>Create account</a>
+        <code class="cmd mono">npm i @tangle-network/sandbox</code>
+        <span class="lab-price">Machines from {hourly} an hour</span>
+      </div>
+      </div>
+      <div class="kit-stage"><KitWall client:visible sessions={kitSessions} layout={kit} span={recordedSpan} /></div>
+    </>) : (<>
+      <h1 id="hero-title" class="t-display">Tangle gives each of your customers their own agent machine.</h1>
+      <p class="t-lead">Your agent works there with a shell, git and its own disk, keeps its files when it stops, and spends only up to the cap you set.</p>
+      <div class="acts">
+        <a class="btn" href={SIGN_UP}>Create account</a>
+        <a class="btn quiet" href="https://docs.tangle.tools">Read the docs</a>
+        <span class="lab-price">Machines from {hourly} an hour</span>
+      </div>
+    </>)}
   </section>
 
-  <section class="wrap stage" aria-label={hero === 'fleet' ? "Twelve customers' agents, recorded on production" : 'An agent finishing a task, recorded on production'}>
+  {!kit && <section class="wrap stage" aria-label={hero === 'fleet' ? "Twelve customers' agents, recorded on production" : 'An agent finishing a task, recorded on production'}>
     {hero === 'fleet' ? <Fleet /> : <Change />}
-  </section>
+  </section>}
 
-  <section class="wrap agents" aria-labelledby="agents-title">
+  {!kit && <section class="wrap agents" aria-labelledby="agents-title">
     <h2 id="agents-title" class="t-small">Agents installed in every machine</h2>
     <ul>{agents.map(([f, n]) => <li><img src={`/images/harness/${f}`} alt="" width="20" height="20" /><span>{n}</span></li>)}</ul>
-  </section>
+  </section>}
 
-  {hero === 'fleet' ? (
+  {kit && <section class="band wrap" aria-labelledby="customers-title">
+    <div class="split">
+      <div class="text">
+        <h2 id="customers-title" class="t-h2">Building a product? Give each customer a machine.</h2>
+        <p class="t-lead">Every machine and every model call is its own line in the ledger, so you know what each customer's agent cost.</p>
+        <a class="lab-source" href="/lab/growth-home-cap/site/pricing/">The full ledger of this run</a>
+      </div>
+      <div class="panel"><Fleet /></div>
+    </div>
+  </section>}
+
+  {hero !== 'change' ? (
   <section class="band wrap" aria-labelledby="change-title">
     <div class="split">
       <div class="text">
@@ -137,7 +174,25 @@ const fleetOutput = (run: any) => {
   </section>
 
 
+<script>
+  // ?h=1..5 previews the lead's candidate headlines on the wall hero.
+  const h1 = document.querySelector<HTMLElement>('h1[data-headlines]');
+  const n = Number(new URLSearchParams(location.search).get('h'));
+  if (h1 && n >= 1 && n <= 5) h1.textContent = JSON.parse(h1.dataset.headlines!)[n - 1];
+</script>
+
 <style>
+  .kit-hero .t-display { font-family: var(--font-display); font-weight: 600; letter-spacing: -.03em; }
+  .kit-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .kit-hero > * { min-width: 0; }
+  .kit-claim { display: grid; gap: 20px; max-width: 860px; }
+  .kit-claim > * { margin: 0; }
+  .kit-hero-pair { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); align-items: start; }
+  .kit-hero-pair .t-display { font-size: clamp(32px, 3vw, 44px); }
+  .kit-hero-focus .kit-claim { max-width: none; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px 32px; align-items: end; }
+  .kit-hero-focus .kit-claim .acts { grid-column: 1 / -1; }
+  @media (max-width: 900px) { .kit-hero-pair, .kit-hero-focus .kit-claim { grid-template-columns: minmax(0, 1fr); } }
+  .cmd { display: inline-flex; align-items: center; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); font-size: 13px; background: var(--surface); }
   .hero { display: grid; gap: 20px; justify-items: start; padding-top: clamp(48px, 8vw, 112px); }
   .hero h1 { max-width: 15em; }
   .hero .t-lead { max-width: 36em; }
