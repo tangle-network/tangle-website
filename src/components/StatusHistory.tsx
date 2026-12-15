@@ -48,9 +48,10 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
     const gaps = times.slice(1).map((t, i) => t - times[i]).filter(gap => gap > 0);
     gaps.sort((a, b) => a - b);
     const interval = Math.max(1_000, gaps[expanded ? 0 : Math.floor(gaps.length / 2)] ?? DAY);
-    return Math.max(620, (end - start) / interval * 7);
+    return Math.min(8_000_000, Math.max(620, (end - start) / interval * (expanded ? 16 : 2.5)));
   }, [times, start, end, expanded]);
   const plot = Math.max(width, view.width) - 12;
+  const tickWidth = Math.min(5, Math.max(1, plot / Math.max(1, rows.length) * .52));
   const x = (time: number) => 6 + (time - start) / (end - start) * plot;
   const timeAt = (px: number) => start + (px - 6) / plot * (end - start);
   const leftIndex = lowerBound(times, timeAt(view.left - 12));
@@ -115,7 +116,7 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
         {times.slice(leftIndex, rightIndex).map((time, i) => {
           const index = i + leftIndex, row = rows[index];
           return <i key={row.checkedAt} data-ok={row.ok} data-active={index === active} data-at={row.checkedAt}
-            style={{ left: x(time), height: 8 + 24 * row.latencyMs / Math.max(1, peak) }} />;
+            style={{ left: x(time), width: tickWidth, height: 8 + 24 * row.latencyMs / Math.max(1, peak) }} />;
         })}
         <div className="status-axis" aria-hidden="true">{axis}</div>
       </div>
