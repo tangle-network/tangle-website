@@ -1,0 +1,295 @@
+---
+// The price of a machine and the three plans, drawn as one matrix: each row reads across the plans.
+// Prices and facts come from src/data/plans.mjs (checked before every deploy) and the live Sandbox price list,
+// and every bar is drawn from those numbers, so the picture cannot say more than the plans do.
+import { PLANS, planPrice } from '../../data/plans.mjs';
+import { rateCard } from './price';
+
+const card = await rateCard();
+
+// A plan feature reads "<figure> <what>" ("2 TB egress per account each month, then $0.05/GB"). The figure is drawn
+// large; anything after the first comma is the condition and takes the warm colour. A feature that does not read that
+// way is printed whole, so the page never claims more than the plan says.
+const FIGURE = /^(Unlimited|\d+(?:\.\d+)?(?: (?:GiB|TB))?)\s+(.+)$/;
+function read(feature: string) {
+  const match = FIGURE.exec(feature);
+  if (!match) return { figure: '', what: feature, hot: '' };
+  const [lead, ...rest] = match[2].split(', ');
+  return { figure: match[1], what: lead, hot: rest.join(', ') };
+}
+const rows = PLANS[0].features.map((_, i) => PLANS.map((plan) => read(plan.features[i])));
+
+const LABELS = ['Concurrent sandboxes', 'Snapshots', 'Egress'];
+const count = (figure: string) => (/^\d+$/.test(figure) ? Number(figure) : 0);
+const gib = (figure: string) => {
+  const match = /^(\d+(?:\.\d+)?) (GiB|TB)$/.exec(figure);
+  return match ? Number(match[1]) * (match[2] === 'TB' ? 1024 : 1) : 0;
+};
+const maxSnapshots = Math.max(...rows[1].map((cell) => count(cell.figure)), 1);
+const maxEgress = Math.max(...rows[2].map((cell) => gib(cell.figure)), 1);
+const maxUsage = Math.max(...PLANS.map((plan) => plan.creditsPerMonth), 1);
+const TILES = 14;
+const BELT = 24;
+---
+<div class="pm" data-plan-matrix>
+  <div class="machine">
+    <div class="m-sweep" aria-hidden="true"></div>
+    <p class="m-from"><span class="m-a">Machines from</span> <span class="m-p">{card.from}</span> <span class="m-b">an hour.</span></p>
+    <div class="rates">
+      {card.units.map((unit) => (
+        <div class="rate"><span class="r-l">{unit.label}</span><span class="r-p">{unit.value}</span><span class="r-u">per hour</span></div>
+      ))}
+    </div>
+    <div class="ruler" aria-hidden="true"><i></i></div>
+  </div>
+
+  <div class="matrix" role="table" aria-label="Plans">
+    <div class="glow" aria-hidden="true"><i></i></div>
+
+    <div class="row head" role="row">
+      <div class="lab" role="columnheader"></div>
+      {PLANS.map((plan) => (
+        <div class:list={['cell', { pro: plan.popular }]} role="columnheader" data-plan={plan.id}>
+          <div class="pn">{plan.name}</div>
+          <div class="pp">{planPrice(plan)}</div>
+          <div class="pmo">{plan.monthlyPriceCents > 0 ? '/ month' : ''}</div>
+        </div>
+      ))}
+    </div>
+
+    <div class="row r r1" role="row">
+      <div class="sweep" aria-hidden="true"></div>
+      <div class="lab" role="rowheader"><span>Included usage</span></div>
+      {PLANS.map((plan) => plan.creditsPerMonth > 0 ? (
+        <div class="cell" role="cell">
+          <div class="val teal">{planPrice({ monthlyPriceCents: plan.creditsPerMonth })}</div>
+          <div class="vis" aria-hidden="true"><div class="bar"><div class="fill" style={`width:${((plan.creditsPerMonth / maxUsage) * 100).toFixed(1)}%`}></div></div></div>
+          <p class="txt">of usage included each month.</p>
+        </div>
+      ) : (
+        <div class="cell" role="cell">
+          <div class="val sm">Pay only for what you run.</div>
+          <div class="vis" aria-hidden="true"><div class="bar"><div class="runs"></div></div></div>
+        </div>
+      ))}
+    </div>
+
+    <div class="row r r2" role="row">
+      <div class="sweep" aria-hidden="true"></div>
+      <div class="lab" role="rowheader"><span>{LABELS[0]}</span></div>
+      {rows[0].map((cell, i) => (
+        <div class="cell" role="cell">
+          <div class="val">{cell.figure}</div>
+          <div class="vis" aria-hidden="true">
+            {count(cell.figure) > 0 ? (
+              <div class="tiles">{Array.from({ length: TILES }, (_, t) => <b class:list={{ on: t < count(cell.figure) }}></b>)}</div>
+            ) : (
+              <div class="tiles stream"><div class:list={['belt', { b2: i % 2 === 1 }]}>{Array.from({ length: BELT }, () => <b></b>)}</div></div>
+            )}
+          </div>
+          <p class="txt">{cell.what}{cell.hot && <>, <span class="or">{cell.hot}</span></>}</p>
+        </div>
+      ))}
+    </div>
+
+    <div class="row r r3" role="row">
+      <div class="sweep" aria-hidden="true"></div>
+      <div class="lab" role="rowheader"><span>{LABELS[1]}</span></div>
+      {rows[1].map((cell) => (
+        <div class="cell" role="cell">
+          <div class="val">{cell.figure}</div>
+          <div class="vis" aria-hidden="true">
+            <div class="pips">{Array.from({ length: maxSnapshots }, (_, p) => <b class:list={{ on: p < count(cell.figure) }}></b>)}</div>
+          </div>
+          <p class="txt">{cell.what}{cell.hot && <>, <span class="or">{cell.hot}</span></>}</p>
+        </div>
+      ))}
+    </div>
+
+    <div class="row r r4" role="row">
+      <div class="sweep" aria-hidden="true"></div>
+      <div class="lab" role="rowheader"><span>{LABELS[2]}</span></div>
+      {rows[2].map((cell) => {
+        const capped = cell.hot.startsWith('refused');
+        const share = Math.max(gib(cell.figure) / maxEgress, 0);
+        return (
+          <div class="cell" role="cell">
+            <div class="val">{cell.figure}</div>
+            <div class:list={['vis', 'eg', { cap: capped }]} aria-hidden="true" style={capped ? `--w:max(6px, ${(share * 100).toFixed(1)}%)` : undefined}>
+              <div class="bar"><div class="in"></div>{!capped && <div class="over"></div>}</div>
+              {capped ? <><div class="wall"></div><div class="refused"></div></> : <div class="mark"></div>}
+            </div>
+            <p class="txt">{cell.what}{cell.hot && <>, <span class="or">{cell.hot}</span></>}</p>
+          </div>
+        );
+      })}
+    </div>
+  </div>
+</div>
+
+<style>
+  .pm {
+    --violet: #5f53cc; --k1: #8e59ff; --k2: #6888f9; --lav: #ccc7fd;
+    --teal: #19e1c6; --tealD: #1d9b85; --or: #ec8d55; --orL: #f4bd9c;
+    --ink: #f4f2ff; --mut: rgba(226, 223, 255, .76);
+    --display: var(--font-display, 'Outfit', system-ui, sans-serif);
+    position: relative; width: 100%; container: pm / inline-size;
+    font-family: var(--font-sans, 'Inter', system-ui, sans-serif); color: var(--ink);
+  }
+
+  /* machine band */
+  .machine { position: relative; overflow: hidden; border-radius: 24px; padding: 32px 40px 56px; display: grid; grid-template-columns: auto 1fr; gap: 48px; align-items: end;
+    background: linear-gradient(100deg, rgba(25, 225, 198, .18) 0%, rgba(29, 155, 133, .08) 30%, rgba(95, 83, 204, .22) 72%, rgba(142, 89, 255, .18) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 32px 64px -32px rgba(0, 0, 0, .7); }
+  .m-sweep { position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    background: linear-gradient(100deg, transparent 42%, rgba(25, 225, 198, .16) 50%, transparent 58%); background-size: 250% 100%; background-repeat: no-repeat; animation: msweep 5s linear infinite; }
+  @keyframes msweep { from { background-position: 100% 0 } to { background-position: 0% 0 } }
+  .m-from, .rates { position: relative; z-index: 1; }
+  .m-from { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 16px; row-gap: 4px; margin: 0; }
+  .m-a, .m-b { font-family: var(--display); font-size: 24px; font-weight: 400; color: var(--lav); }
+  .m-p { font-family: var(--display); font-weight: 600; font-size: 80px; line-height: .9; letter-spacing: -.045em; color: var(--teal); text-shadow: 0 0 48px rgba(25, 225, 198, .5); }
+  .rates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rate { position: relative; padding-left: 32px; display: flex; flex-direction: column; gap: 4px; }
+  .rate::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: linear-gradient(180deg, transparent, rgba(204, 199, 253, .4), transparent); }
+  .r-l { font-size: 14px; font-weight: 500; color: var(--lav); }
+  .r-p { font-family: var(--display); font-size: 40px; font-weight: 500; line-height: 1.05; letter-spacing: -.025em; color: #fff; }
+  .r-u { font-size: 13px; color: var(--mut); }
+  .ruler { position: absolute; left: 40px; right: 40px; bottom: 16px; height: 16px; z-index: 1;
+    background: repeating-linear-gradient(90deg, rgba(204, 199, 253, .34) 0 1px, transparent 1px 48px), repeating-linear-gradient(90deg, rgba(204, 199, 253, .18) 0 1px, transparent 1px 8px);
+    background-size: 100% 100%, 100% 50%; background-position: 0 0, 0 100%; background-repeat: no-repeat;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+  .ruler i { position: absolute; inset: 0;
+    background: repeating-linear-gradient(90deg, #19e1c6 0 1px, transparent 1px 48px), repeating-linear-gradient(90deg, #19e1c6 0 1px, transparent 1px 8px);
+    background-size: 100% 100%, 100% 50%; background-position: 0 0, 0 100%; background-repeat: no-repeat; filter: drop-shadow(0 0 4px rgba(25, 225, 198, .9));
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 70%, transparent); mask-image: linear-gradient(90deg, transparent, #000 70%, transparent);
+    -webkit-mask-size: 28% 100%; mask-size: 28% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: tick 5s linear infinite; }
+  @keyframes tick { from { -webkit-mask-position: -45% 0; mask-position: -45% 0 } to { -webkit-mask-position: 145% 0; mask-position: 145% 0 } }
+
+  /* matrix */
+  .matrix { position: relative; margin-top: 64px; --lab: 184px; }
+  .glow { position: absolute; top: 0; bottom: 0; z-index: 0; overflow: hidden; border-radius: 24px;
+    left: calc(var(--lab) + (100% - var(--lab)) / 3); width: calc((100% - var(--lab)) / 3);
+    background: linear-gradient(180deg, rgba(142, 89, 255, .34) 0%, rgba(104, 136, 249, .18) 26%, rgba(95, 83, 204, .10) 70%, rgba(95, 83, 204, .06) 100%);
+    box-shadow: inset 0 1px 0 rgba(204, 199, 253, .45), inset 0 0 0 1px rgba(204, 199, 253, .08), 0 40px 120px -24px rgba(142, 89, 255, .55), 0 0 72px rgba(104, 136, 249, .16); }
+  .glow i { position: absolute; left: -10%; right: -10%; height: 360px; top: -360px; background: radial-gradient(50% 50% at 50% 50%, rgba(204, 199, 253, .20), transparent 72%); animation: fall 10s linear infinite; }
+  @keyframes fall { from { top: -360px } to { top: 100% } }
+
+  .row { position: relative; z-index: 1; display: grid; grid-template-columns: var(--lab) repeat(3, minmax(0, 1fr)); }
+  .row.r::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; z-index: 1; background: linear-gradient(90deg, rgba(204, 199, 253, .26), rgba(204, 199, 253, .10) 70%, rgba(204, 199, 253, .04)); }
+  .sweep { position: absolute; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
+  .sweep::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 36%;
+    background: linear-gradient(90deg, transparent, rgba(142, 89, 255, .13) 40%, rgba(25, 225, 198, .10) 62%, transparent); transform: translateX(-100%); animation: sweep 10s linear infinite; animation-delay: var(--sd); }
+  @keyframes sweep { 0% { transform: translateX(-100%) } 25% { transform: translateX(285%) } 100% { transform: translateX(285%) } }
+  .r1 { --sd: -.2s } .r2 { --sd: -7.7s } .r3 { --sd: -5.2s } .r4 { --sd: -2.7s }
+
+  .cell, .lab { position: relative; z-index: 1; min-width: 0; }
+  .cell { padding: 32px 24px; }
+  .head .cell { padding: 40px 24px 32px; }
+  .pn { font-size: 16px; font-weight: 600; color: var(--lav); letter-spacing: .01em; margin-bottom: 16px; }
+  .pp { font-family: var(--display); font-weight: 600; line-height: .95; letter-spacing: -.045em; padding: 0 .06em .04em 0;
+    font-size: min(100px, calc(((100cqw - var(--lab)) / 3 - 48px) / 3.1));
+    background: linear-gradient(180deg, #ffffff 30%, #d6d0ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .pro .pp { background: linear-gradient(180deg, #ffffff 0%, #efebff 45%, #b49bff 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 28px rgba(142, 89, 255, .65)); }
+  .pro .pn { color: #fff; }
+  .pmo { font-size: 16px; color: var(--mut); margin-top: 16px; min-height: 24px; }
+
+  .lab { padding: 32px 24px 32px 0; }
+  .lab span { display: flex; align-items: flex-end; height: 56px; font-family: var(--display); font-size: 20px; font-weight: 500; line-height: 1.15; color: #ece9ff; }
+
+  .val { height: 56px; display: flex; align-items: flex-end; font-family: var(--display); font-weight: 600; line-height: 1; letter-spacing: -.03em; color: #fff; white-space: nowrap;
+    font-size: min(44px, calc(((100cqw - var(--lab)) / 3 - 48px) / 4.9)); }
+  .val.teal { color: var(--teal); text-shadow: 0 0 32px rgba(25, 225, 198, .4); }
+  .val.sm { font-size: 24px; font-weight: 500; line-height: 1.15; letter-spacing: -.01em; white-space: normal; color: #ece9ff; }
+  .vis { position: relative; height: 24px; margin-top: 16px; }
+  .txt { margin: 16px 0 0; font-size: 15px; line-height: 1.5; color: var(--mut); max-width: 32ch; }
+  .or { color: var(--orL); }
+
+  /* bars */
+  .bar { position: absolute; left: 0; right: 0; top: 7px; height: 10px; border-radius: 5px; background: rgba(204, 199, 253, .09); }
+  .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; overflow: hidden; background: linear-gradient(90deg, var(--tealD), var(--teal)); box-shadow: 0 0 16px rgba(25, 225, 198, .45); }
+  .fill::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .6), transparent); transform: translateX(-100%); animation: shim 2.5s linear infinite; }
+  @keyframes shim { to { transform: translateX(250%) } }
+  .runs { position: absolute; inset: 0; border-radius: 5px;
+    background-image: linear-gradient(90deg, var(--teal) 0 20px, transparent 20px 44px, var(--teal) 44px 52px, transparent 52px 88px, var(--teal) 88px 124px, transparent 124px 156px, var(--teal) 156px 164px, transparent 164px 200px);
+    background-size: 200px 100%; background-repeat: repeat-x; filter: drop-shadow(0 0 6px rgba(25, 225, 198, .7)); animation: runs 5s linear infinite; }
+  @keyframes runs { from { background-position: 0 0 } to { background-position: 200px 0 } }
+
+  /* sandboxes */
+  .tiles { position: absolute; inset: 0; overflow: hidden; display: flex; align-items: center; --t: 18px; --g: 8px; }
+  .tiles b, .belt b { flex: none; width: var(--t); height: var(--t); border-radius: 5px; margin-right: var(--g); background: rgba(204, 199, 253, .07); }
+  .tiles b.on, .belt b { background: linear-gradient(160deg, #6ff3e0 0%, #19e1c6 45%, #1d9b85 100%); box-shadow: 0 0 14px rgba(25, 225, 198, .5), inset 0 1px 0 rgba(255, 255, 255, .55); }
+  .tiles b.on { animation: breathe 2.5s ease-in-out infinite; }
+  @keyframes breathe { 0%, 100% { box-shadow: 0 0 10px rgba(25, 225, 198, .45), inset 0 1px 0 rgba(255, 255, 255, .55) } 50% { box-shadow: 0 0 22px rgba(25, 225, 198, .9), inset 0 1px 0 rgba(255, 255, 255, .55) } }
+  .stream { -webkit-mask-image: linear-gradient(90deg, #000 62%, transparent); mask-image: linear-gradient(90deg, #000 62%, transparent); }
+  .belt { display: flex; align-items: center; animation: belt 10s linear infinite; }
+  .belt.b2 { animation-delay: -3s; }
+  .belt b:nth-child(5n+3) { opacity: .62; }
+  .belt b:nth-child(10n+7) { opacity: .82; }
+  @keyframes belt { from { transform: translateX(0) } to { transform: translateX(calc((var(--t) + var(--g)) * -10)) } }
+
+  /* snapshots */
+  .pips { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: flex; flex-wrap: wrap; gap: 4px; }
+  .pips b { width: 8px; height: 8px; border-radius: 2px; background: rgba(204, 199, 253, .11); }
+  .pips b.on { background: linear-gradient(160deg, #ffffff, #ccc7fd 55%, #9d8cff); box-shadow: 0 0 8px rgba(204, 199, 253, .55); }
+
+  /* egress */
+  .eg { --w: 78%; }
+  .eg .in { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); border-radius: 5px;
+    background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0) 0 8px, rgba(255, 255, 255, .38) 8px 10px), linear-gradient(90deg, var(--tealD), var(--teal));
+    background-size: 20px 100%, 100% 100%; box-shadow: 0 0 16px rgba(25, 225, 198, .4); animation: flow 1.25s linear infinite; }
+  .eg .over { position: absolute; left: calc(var(--w) + 4px); right: 0; top: 0; bottom: 0; border-radius: 5px;
+    background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0) 0 8px, rgba(255, 255, 255, .35) 8px 10px), linear-gradient(90deg, var(--or), var(--orL));
+    background-size: 20px 100%, 100% 100%; animation: flow 1.25s linear infinite;
+    -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent); mask-image: linear-gradient(90deg, #000 45%, transparent); }
+  @keyframes flow { from { background-position: 0 0, 0 0 } to { background-position: 20px 0, 0 0 } }
+  .eg .mark { position: absolute; left: calc(var(--w) + 1px); top: 0; width: 2px; height: 24px; border-radius: 1px; background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, .6); }
+  .eg .wall { position: absolute; left: calc(var(--w) + 3px); top: 0; width: 4px; height: 24px; border-radius: 2px; background: var(--or); animation: wall 2s ease-in-out infinite; }
+  @keyframes wall { 0%, 100% { box-shadow: 0 0 6px rgba(236, 141, 85, .5) } 50% { box-shadow: 0 0 20px rgba(236, 141, 85, 1) } }
+  .eg .refused { position: absolute; left: calc(var(--w) + 12px); right: 0; top: 7px; height: 10px; border-radius: 5px;
+    background: repeating-linear-gradient(135deg, rgba(236, 141, 85, .30) 0 2px, transparent 2px 7px);
+    -webkit-mask-image: linear-gradient(90deg, #000, rgba(0, 0, 0, .25)); mask-image: linear-gradient(90deg, #000, rgba(0, 0, 0, .25)); }
+
+  @container pm (max-width: 1100px) {
+    .machine { grid-template-columns: 1fr; gap: 32px; }
+    .rate:first-child { padding-left: 0; }
+    .rate:first-child::before { display: none; }
+  }
+
+  /* phone: the plan names and prices stay in three columns; each row gets a small caption above its figures */
+  @container pm (max-width: 760px) {
+    .machine { padding: 24px 16px 48px; gap: 24px; border-radius: 16px; }
+    .m-a, .m-b { font-size: 18px; }
+    .m-a { flex-basis: 100%; }
+    .m-p { font-size: 64px; }
+    .rate { padding-left: 12px; }
+    .r-l { font-size: 12px; line-height: 1.3; }
+    .r-p { font-size: 20px; }
+    .r-u { font-size: 12px; }
+    .ruler { left: 16px; right: 16px; }
+
+    .matrix { --lab: 0px; margin-top: 48px; }
+    .glow { left: calc(100% / 3); width: calc(100% / 3); border-radius: 16px; }
+    .row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .head .lab { display: none; }
+    .lab { grid-column: 1 / -1; padding: 24px 8px 0; }
+    .lab span { height: auto; font-family: var(--font-sans, 'Inter', system-ui, sans-serif); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--lav); }
+    .cell { padding: 12px 8px 24px; }
+    .head .cell { padding: 24px 8px 16px; }
+    .pn { font-size: 12px; margin-bottom: 8px; }
+    .pp { font-size: 32px; letter-spacing: -.04em; }
+    .pmo { font-size: 12px; margin-top: 8px; min-height: 16px; }
+    .val { height: auto; min-height: 24px; font-size: 19px; letter-spacing: -.02em; }
+    .r1 .val { height: 48px; }
+    .val.sm { font-size: 13px; line-height: 1.2; }
+    .vis { margin-top: 12px; }
+    .txt { margin-top: 12px; font-size: 12px; line-height: 1.45; }
+    .tiles { --t: 12px; --g: 6px; }
+    .tiles b, .belt b { border-radius: 4px; }
+    .pips { gap: 3px; }
+    .pips b { width: 6px; height: 6px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pm *, .pm *::before, .pm *::after { animation: none !important; }
+  }
+</style>
