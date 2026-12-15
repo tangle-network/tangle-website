@@ -1,121 +1,19 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { StatusPill } from '@tangle-network/ui/primitives';
-import status from '../../public/status/history.json';
-import config from '../data/status-services.json';
+import StatusHistory from '../components/StatusHistory';
+import { readSnapshot } from '../lib/status-history';
+import snapshot from '../../public/status/history.json';
 
-const generatedAt = new Date(status.generatedAt);
-const generatedLabel = Number.isNaN(generatedAt.valueOf())
-  ? 'Unavailable'
-  : new Intl.DateTimeFormat('en-US', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone: 'UTC',
-    }).format(generatedAt) + ' UTC';
-
-// Collector state -> shared StatusPill tone. A state the collector did not record stays neutral.
-const tones = {
-  operational: { label: 'Operational', tone: 'success' },
-  down: { label: 'Check failed', tone: 'danger' },
-} as const;
-const unknownTone = { label: 'Not checked', tone: 'neutral' } as const;
-
-type Check = { ok?: boolean; status?: string; httpStatus?: number | null; latencyMs?: number; checkedAt?: string; reason?: string };
-const latest = new Map<string, Check>(status.services.map((service) => [service.id, service.current] as const));
-
-const services = config.map((service) => {
-  const current = latest.get(service.id);
-  const http = current?.httpStatus;
-  // Checks recorded before the collector wrote `reason`: a failed 2xx JSON check means the status field was wrong.
-  const reason = current?.reason ?? (current?.ok === false && service.jsonStatusField && http && http < 300 ? `${service.jsonStatusField} not ${service.jsonStatusValue}` : undefined);
-  return {
-    ...service,
-    tone: tones[current?.status as keyof typeof tones] ?? unknownTone,
-    reason,
-    http: http ?? 'No response',
-    latency: typeof current?.latencyMs === 'number' ? `${current.latencyMs} ms` : 'No reading',
-    checkedAt: current?.checkedAt ? new Date(current.checkedAt).toISOString().replace('.000Z', 'Z') : 'Not checked',
-  };
-});
-
-// The three products the footer sells come first; the other apps Tangle runs are checked too, so their users can see an outage.
-const groups = ['Products', 'Other Tangle apps'].map((title) => ({
-  id: title.toLowerCase().replaceAll(' ', '-'),
-  title,
-  services: services.filter((service) => service.group === title),
-}));
-if (groups.reduce((n, group) => n + group.services.length, 0) !== services.length) throw new Error('status-services.json: every service needs a group of "Products" or "Other Tangle apps"');
+const initial = readSnapshot(snapshot, 7);
 ---
 
-<BaseLayout title="Service Status" description="Latest health check of each Tangle service, run every six hours.">
-  <section class="max-w-5xl mx-auto px-6 pt-32 pb-24">
-    <h1 class="text-4xl md:text-5xl font-bold">Latest endpoint checks</h1>
-    <p class="mt-5 max-w-2xl text-(--text-secondary) leading-relaxed">
-      Every six hours, a Tangle CI server sends a GET request to each endpoint below with a 12-second timeout.
-      A 2xx response passes. The router check also needs <code>"status": "ok"</code> in the response body.
-    </p>
-
-    {groups.map((group) => (
-      <section class="mt-12" aria-labelledby={`status-${group.id}`}>
-        <h2 id={`status-${group.id}`} class="text-xl font-semibold">{group.title}</h2>
-        <ul class="mt-4 border border-(--border-default) bg-surface-container-low divide-y divide-(--border-subtle) md:hidden">
-          {group.services.map((service) => (
-            <li class="px-5 py-5">
-              <div class="flex items-start justify-between gap-4">
-                <div class="min-w-0">
-                  <a class="font-medium text-fg break-words hover:text-brand-cool" href={service.href}>{service.name}</a>
-                  <div class="mt-1 text-sm text-(--text-secondary)">{service.description}</div>
-                  <div class="mt-1 font-mono text-xs text-fg-muted break-all">{service.domain}</div>
-                </div>
-                <StatusPill className="shrink-0" tone={service.tone.tone}>{service.tone.label}</StatusPill>
-              </div>
-              <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                {service.reason && <><dt class="text-fg-muted">Reason</dt><dd class="text-(--text-secondary) font-mono text-xs leading-5">{service.reason}</dd></>}
-                <dt class="text-fg-muted">HTTP</dt><dd class="text-(--text-secondary)">{service.http}</dd>
-                <dt class="text-fg-muted">Latency</dt><dd class="text-(--text-secondary)">{service.latency}</dd>
-                <dt class="text-fg-muted">Checked</dt><dd class="text-(--text-secondary) font-mono text-xs leading-5 break-all">{service.checkedAt}</dd>
-              </dl>
-            </li>
-          ))}
-        </ul>
-
-        <div class="mt-4 hidden md:block border border-(--border-default) bg-surface-container-low">
-          <table class="w-full text-left">
-            <thead class="border-b border-(--border-default) text-xs uppercase tracking-wide text-fg-muted">
-              <tr>
-                <th class="px-5 py-4 font-medium">Service</th>
-                <th class="px-5 py-4 font-medium">Status</th>
-                <th class="px-5 py-4 font-medium">HTTP</th>
-                <th class="px-5 py-4 font-medium">Latency</th>
-                <th class="px-5 py-4 font-medium">Checked at (UTC)</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-(--border-subtle)">
-              {group.services.map((service) => (
-                <tr>
-                  <td class="px-5 py-5 max-w-[20rem]">
-                    <a class="font-medium text-fg break-words hover:text-brand-cool" href={service.href}>{service.name}</a>
-                    <div class="mt-1 text-sm text-(--text-secondary)">{service.description}</div>
-                    <div class="mt-1 font-mono text-xs text-fg-muted break-all">{service.domain}</div>
-                  </td>
-                  <td class="px-5 py-5">
-                    <StatusPill tone={service.tone.tone}>{service.tone.label}</StatusPill>
-                    {service.reason && <div class="mt-2 font-mono text-xs text-(--text-secondary)">{service.reason}</div>}
-                  </td>
-                  <td class="px-5 py-5 text-(--text-secondary)">{service.http}</td>
-                  <td class="px-5 py-5 text-(--text-secondary) whitespace-nowrap">{service.latency}</td>
-                  <td class="px-5 py-5 text-(--text-secondary) whitespace-nowrap">{service.checkedAt}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    ))}
-
-    <div class="mt-8 grid gap-8 md:grid-cols-2 border-t border-(--border-default) pt-8 text-sm leading-relaxed text-(--text-secondary)">
-      <p>Last run: <span class="text-fg">{generatedLabel}</span>.</p>
-      <p>For a security concern or service-impacting issue, email <a class="underline text-fg" href="mailto:security@tangle.tools">security@tangle.tools</a>.</p>
-    </div>
+<BaseLayout title="Service status" description="Inspect uptime, response times and individual endpoint checks for Tangle services.">
+  <section class="mx-auto max-w-5xl px-5 pt-12 pb-24 md:px-6 md:pt-16">
+    <h1 class="text-4xl font-bold tracking-tight md:text-5xl">Service status</h1>
+    <StatusHistory client:load initial={initial} />
+    <footer class="mt-10 border-t border-(--border-default) pt-5 text-sm leading-relaxed text-(--text-secondary)">
+      Each endpoint has 12 seconds to return a 2xx response. Router also checks for <code>"status": "ok"</code>.
+      For a service-impacting issue, email <a class="underline text-fg" href="mailto:security@tangle.tools">security@tangle.tools</a>.
+    </footer>
   </section>
 </BaseLayout>
