@@ -47,6 +47,7 @@ function include(id, record) {
 
 if (snapshot.generatedAt !== previous.snapshotAt) {
   for (const service of snapshot.services) {
+    include(service.id, service.current);
     for (const day of service.history) {
       for (const sample of day.samples ?? []) include(service.id, sample);
     }

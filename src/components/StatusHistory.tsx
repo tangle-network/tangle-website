@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { SeriesSparkline, StatusPill } from '@tangle-network/ui/primitives';
+import { Button, SeriesSparkline, StatusPill } from '@tangle-network/ui/primitives';
 import services from '../data/status-services.json';
 import { DAY, loadSnapshotHistory, loadStatusHistory, type Check, type Days, type History } from '../lib/status-history';
 import './status-history.css';
@@ -37,8 +37,8 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
   const times = useMemo(() => rows.map(row => Date.parse(row.checkedAt)), [rows]);
   const passed = useMemo(() => rows.filter(row => row.ok).length, [rows]);
   const peak = useMemo(() => rows.reduce((ms, row) => Math.max(ms, row.latencyMs), 0), [rows]);
-  const [selected, select] = useState<number | null>(null);
-  const active = Math.min(selected ?? rows.length - 1, rows.length - 1);
+  const [selectedTime, select] = useState<number | null>(null);
+  const active = selectedTime === null ? rows.length - 1 : Math.min(lowerBound(times, selectedTime), rows.length - 1);
   const check = rows[active];
   const scroller = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ left: 0, width: 640 });
@@ -59,7 +59,12 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
   useLayoutEffect(() => {
     const node = scroller.current;
     if (!node) return;
-    node.scrollLeft = node.scrollWidth;
+    // A feed refresh can move both edges. Keep a selected timestamp in view.
+    const selected = selectedTime === null ? null : x(selectedTime);
+    if (selected === null) node.scrollLeft = node.scrollWidth;
+    else if (selected < node.scrollLeft || selected > node.scrollLeft + node.clientWidth) {
+      node.scrollLeft = selected - node.clientWidth / 2;
+    }
     const measure = () => setView({ left: node.scrollLeft, width: node.clientWidth });
     measure();
     const observer = new ResizeObserver(measure);
@@ -71,13 +76,14 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
     if (!node || !times.length) return;
     const time = timeAt(clientX - node.getBoundingClientRect().left + node.scrollLeft);
     const right = lowerBound(times, time);
-    select(right === times.length || (right > 0 && time - times[right - 1] < times[right] - time) ? right - 1 : right);
+    const index = right === times.length || (right > 0 && time - times[right - 1] < times[right] - time) ? right - 1 : right;
+    select(times[index]);
   }
   function navigate(index: number) {
     const node = scroller.current;
     if (!node || !times.length) return;
     const next = Math.max(0, Math.min(index, times.length - 1));
-    select(next);
+    select(times[next]);
     const position = x(times[next]);
     if (position < node.scrollLeft + 6 || position > node.scrollLeft + node.clientWidth - 6) {
       node.scrollLeft = position - node.clientWidth / 2;
@@ -85,8 +91,8 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
   }
   const detail = check && `${stamp(check.checkedAt)} · ${check.ok ? 'Passed' : 'Failed'} · ${check.httpStatus === null ? 'No HTTP response' : 'HTTP ' + check.httpStatus} · ${number.format(check.latencyMs)} ms`;
   const reason = check?.reason ?? (check && !check.ok && service.jsonStatusField && check.httpStatus !== null && check.httpStatus >= 200 && check.httpStatus < 300 ? `${service.jsonStatusField} did not equal ${service.jsonStatusValue}` : '');
-  const tickStep = [DAY / 288, DAY / 96, DAY / 24, DAY / 4, DAY, 7 * DAY, 30 * DAY]
-    .find(step => step / (end - start) * plot >= 100) ?? 30 * DAY;
+  const tickStep = [DAY / 288, DAY / 96, DAY / 24, DAY / 4, DAY / 2, DAY, 2 * DAY, 3 * DAY, 7 * DAY, 14 * DAY, 30 * DAY]
+    .find(step => step / (end - start) * plot >= (step < DAY ? 100 : 72)) ?? 30 * DAY;
   const axis = [];
   for (let t = Math.ceil(timeAt(view.left) / tickStep) * tickStep; t <= Math.min(end, timeAt(view.left + view.width)); t += tickStep) {
     axis.push(<span key={t} style={{ left: x(t) }}>{axisLabel.format(t)}{tickStep < DAY && ' ' + new Date(t).toISOString().slice(11, 16)}</span>);
@@ -115,14 +121,14 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
       <div className="status-track" style={{ minWidth: width }}>
         {times.slice(leftIndex, rightIndex).map((time, i) => {
           const index = i + leftIndex, row = rows[index];
-          return <i key={row.checkedAt} data-ok={row.ok} data-active={index === active} data-at={row.checkedAt}
+          return <i key={row.checkedAt} data-ok={row.ok} className={index === active ? 'selected-check' : undefined} data-at={row.checkedAt}
             style={{ left: x(time), width: tickWidth, height: 8 + 24 * row.latencyMs / Math.max(1, peak) }} />;
         })}
         <div className="status-axis" aria-hidden="true">{axis}</div>
       </div>
     </div>}
     <div className="status-inspector"><p className="status-detail">{detail ?? 'No checks recorded in this period.'}{reason && <span> · {reason}</span>}</p>
-      {rows.length > 1 && <button type="button" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Fit period' : 'Expand ticks'}</button>}
+      {rows.length > 1 && <Button type="button" variant="link" size="sm" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Fit period' : 'Expand ticks'}</Button>}
     </div>
   </article>;
 }
@@ -204,7 +210,11 @@ export default function StatusHistory({ initial }: { initial: History }) {
       <div><strong>{number.format(all.length - passed)}</strong><span>Failed checks of {number.format(all.length)}</span></div>
     </div>
     <div className="status-controls">
-      <div role="group" aria-label="Check history period">{([7, 90] as const).map(n => <button key={n} type="button" aria-pressed={days === n} disabled={busy && request.days === n} onClick={() => setRequest(current => ({ days: n, refresh: current.refresh + 1 }))}>{n} days</button>)}</div>
+      <div role="group" aria-label="Check history period">
+        {([7, 90] as const).map(n => <Button key={n} type="button" variant={days === n ? 'secondary' : 'ghost'}
+          size="sm" aria-pressed={days === n} disabled={busy && request.days === n}
+          onClick={() => setRequest(current => ({ days: n, refresh: current.refresh + 1 }))}>{n} days</Button>)}
+      </div>
       <p>Each tick is one check. Taller ticks took longer.</p>
     </div>
     {busy && <p role="status">Loading check history…</p>}

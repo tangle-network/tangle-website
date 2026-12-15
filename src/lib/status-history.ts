@@ -49,7 +49,12 @@ async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
 export async function loadStatusHistory(days: Days, initial: History, signal: AbortSignal): Promise<History & { feedAt: string }> {
   const manifest = await getJson<Manifest>(raw + '/status-data/index.json', signal);
   if (manifest.version !== 1 || !/^[a-f0-9]{40}$/.test(manifest.revision)) throw new Error('Unknown check feed');
-  const generatedAt = manifest.generatedAt > initial.generatedAt ? manifest.generatedAt : initial.generatedAt;
+  // A site deploy can publish its snapshot before the next feed writer imports it.
+  let snapshot: History | undefined;
+  if (initial.generatedAt > manifest.snapshotAt) {
+    snapshot = days === 7 ? initial : await loadSnapshotHistory(days, signal);
+  }
+  const generatedAt = snapshot && snapshot.generatedAt > manifest.generatedAt ? snapshot.generatedAt : manifest.generatedAt;
   const end = Date.parse(generatedAt), start = end - days * DAY;
   const samples: History['samples'] = {};
   const weeks = Object.entries(manifest.weeks).filter(([date]) => {
@@ -78,9 +83,7 @@ export async function loadStatusHistory(days: Days, initial: History, signal: Ab
   });
   for (const date of weekCache.keys()) if (!(date in manifest.weeks)) weekCache.delete(date);
 
-  // A site deploy can publish its snapshot before the next feed writer imports it.
-  if (initial.generatedAt > manifest.snapshotAt) {
-    const snapshot = days === 7 ? initial : await loadSnapshotHistory(days, signal);
+  if (snapshot) {
     for (const [id, rows] of Object.entries(snapshot.samples)) {
       const service = samples[id] ??= [];
       const recorded = new Set(service.map(row => row.checkedAt));
