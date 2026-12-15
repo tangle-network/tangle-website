@@ -1,0 +1,233 @@
+---
+// The cap meter, drawn in the world's palette: one key capped at $1.00, replayed from the run's own charges
+// (./runs/cap-run.json). Each model call is a block as wide as its charge over the cap, standing on the world's
+// floor; the machines' compute is the pale strip at the left. The calls the cap refused are thrown out past the wall.
+// The number is the running total of the charges.
+// The server draws the held end, which reduced motion and a page without scripts keep. With motion, the figure
+// rewinds to the run's opening (the bill past its first cent) and plays once when it comes into view.
+import held from './runs/cap-run.json';
+
+const cap = held.capUsd;
+const charges = [...held.charges].sort((a, b) => a.tMs - b.tMs);
+const model = charges.filter((c) => c.type !== 'compute');
+const computeUsd = charges.filter((c) => c.type === 'compute').reduce((sum, c) => sum + c.usd, 0);
+const billed = charges.reduce((sum, c) => sum + c.usd, 0);
+const charged = held.requests.filter((r) => r.state === 'charged').length;
+const refused = held.requests.filter((r) => r.state === 'refused').length;
+const cut5 = (v: number) => (Math.floor(v * 1e5) / 1e5).toFixed(5);
+const capText = `$${cap.toFixed(2)}`;
+// An edited clock over the run's own times: it opens once the bill passes a cent, the model charges land over
+// 1.7 s, and the machines' tail follows by 2.6 s. Every value drawn is the running total at that time.
+let run = 0;
+const opening = charges.find((c) => (run += c.usd) >= 0.01)!.tMs;
+const knots = [[0, opening], [1700, model.at(-1)!.tMs], [2600, charges.at(-1)!.tMs]];
+const data = { computeUsd, knots, charges: charges.map((c) => [c.tMs, c.usd, c.type === 'compute' ? 0 : 1]) };
+const ticks = [0, 0.25, 0.5, 0.75];
+const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} refused, $${cut5(billed)} billed.`;
+---
+<figure class="capm" data-capm={JSON.stringify(data)} aria-label={label}>
+  <div class="answer"><b><span data-num>${cut5(billed)}</span><span class="of">/ {capText}</span></b></div>
+  <div class="stage">
+    <div class="blocks" style={`--n1:${model.length}`}>
+      <i class="cstrip" style={`--u:${computeUsd / cap}`}></i>
+      {model.map((c) => <i class="on" style={`--u:${c.usd / cap}`}></i>)}
+    </div>
+    <div class="refused" aria-hidden="true">{Array.from({ length: refused }, () => <i class="in"></i>)}</div>
+    <i class="wall"></i>
+  </div>
+  <div class="labels">
+    <div>
+      <div class="scale" aria-hidden="true">
+        {ticks.map((f) => <><i style={`left:${f * 100}%`}></i><span style={`left:${f * 100}%`}>{f ? `${f * 100}¢` : '$0'}</span></>)}
+        <span class="cap1" style="left:100%">{capText}</span>
+      </div>
+      <span class="ran"><b>{charged}</b> calls ran <i class="dot"></i> <b>{held.machines.length}</b> machines</span>
+    </div>
+    <span class="rcount"><b>{refused}</b> refused</span>
+  </div>
+</figure>
+
+<style>
+  /* min-width 0: the number never wraps, and as the beat's grid item it would otherwise widen the whole column. */
+  .capm {
+    position: relative; isolation: isolate; width: 100%; min-width: 0; margin: 48px 0 0;
+    --h: 104px; --zone: clamp(120px, 16%, 220px); --gc: 24px; --g: 3px;
+  }
+  /* A glow of the bill's two colours, faded to nothing inside its own box; it drifts against the scroll. */
+  .capm::before {
+    content: ''; position: absolute; z-index: -1; inset: -10% 0 -20% 20%; pointer-events: none;
+    background:
+      radial-gradient(closest-side at 62% 62%, color-mix(in srgb, var(--lilac) 24%, transparent), transparent),
+      radial-gradient(closest-side at 88% 64%, color-mix(in srgb, var(--warm) 12%, transparent), transparent 80%);
+  }
+  @supports (animation-timeline: view()) {
+    .capm::before { animation: cap-drift linear both; animation-timeline: view(); animation-range: entry 0% exit 100%; }
+  }
+  @keyframes cap-drift { from { transform: translateY(56px); } to { transform: translateY(-56px); } }
+
+  /* The number ends at the wall, the cap beside it. */
+  .answer { display: grid; justify-items: end; text-align: right; margin: 0 calc(var(--zone) + var(--gc)) 40px 0; }
+  .answer b { font-size: calc(var(--display) * 1.3); font-weight: 600; line-height: .92; letter-spacing: -.05em; color: var(--paper); white-space: nowrap; }
+  .of { margin-left: .25em; font-size: .34em; font-weight: 500; letter-spacing: -.02em; color: var(--dim); }
+
+  /* Stage: the cap is the floor the calls stand on; the zone past its wall holds what the cap refused. */
+  .stage { position: relative; display: grid; grid-template-columns: 1fr var(--zone); column-gap: var(--gc); align-items: center; }
+  .stage::after {
+    content: ''; position: absolute; left: 0; right: 0; top: calc(50% + var(--h) / 2 + 6px); height: 2px;
+    background: color-mix(in srgb, var(--lilac) 22%, transparent);
+  }
+  .wall {
+    position: absolute; top: -12px; left: calc(100% - var(--zone) - var(--gc) - 2px); width: 4px; height: calc(var(--h) + 24px);
+    border-radius: 2px; background: var(--paper);
+  }
+  .wall::after { content: ''; position: absolute; inset: -6px; border-radius: 6px; opacity: 0; }
+  .capm[data-state='held'] .wall::after { animation: cap-wallpulse var(--t3) var(--ease) 1; }
+  @keyframes cap-wallpulse {
+    from { opacity: 1; box-shadow: 0 0 0 0 color-mix(in srgb, var(--lilac) 70%, transparent); }
+    to { opacity: 0; box-shadow: 0 0 0 18px transparent; }
+  }
+
+  /* One block per charged call, as wide as its charge over the cap. Hatched while the call runs; when it is charged
+     its fill falls into place like a split-flap leaf, hinged at the top, and its top edge stays lit until the next
+     call lands. */
+  .blocks { display: flex; gap: var(--g); height: var(--h); }
+  .blocks i {
+    position: relative; flex: none; width: calc((100% - var(--g) * var(--n1)) * var(--u)); height: 100%;
+    overflow: hidden; border-radius: 4px; perspective: 260px;
+    background:
+      repeating-linear-gradient(135deg, color-mix(in srgb, var(--lilac) 40%, transparent) 0 2px, transparent 2px 8px),
+      rgba(var(--night), .7);
+  }
+  .blocks i::after {
+    content: ''; position: absolute; inset: 0; transform-origin: top; transform: rotateX(-90deg); backface-visibility: hidden;
+    background: linear-gradient(
+      180deg, color-mix(in srgb, var(--lilac), var(--paper) 22%), var(--lilac) 55%, color-mix(in srgb, var(--lilac), rgb(var(--night)) 18%)
+    );
+    transition: transform var(--t2) var(--ease);
+  }
+  .blocks i.on::after { transform: none; }
+  .blocks i::before {
+    content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 2px; background: var(--paper);
+    opacity: 0; transition: opacity var(--t2) linear;
+  }
+  .blocks i.lead::before { opacity: 1; transition: none; }
+  .blocks .cstrip { background: color-mix(in srgb, var(--paper) 72%, transparent); transform-origin: left; }
+  .blocks .cstrip::after { display: none; }
+
+  /* The refused calls: bare marks past the wall, in the colour of the world's answers. */
+  .refused { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; align-content: center; }
+  .refused i { position: relative; aspect-ratio: 1; }
+  .refused i::before, .refused i::after {
+    content: ''; position: absolute; left: 12%; right: 12%; top: calc(50% - 1px); height: 2px; border-radius: 1px;
+    background: var(--warm); transform: rotate(45deg);
+  }
+  .refused i::after { transform: rotate(-45deg); }
+  .capm[data-motion] .refused i { opacity: 0; transform: translateX(var(--dx, -28px)) scale(.4); }
+  .capm[data-motion] .refused i.in { opacity: 1; transform: none; transition: transform var(--t2) var(--ease), opacity var(--t1) linear; }
+  .capm.instant *, .capm.instant *::before, .capm.instant *::after { transition: none !important; }
+
+  .labels { display: grid; grid-template-columns: 1fr var(--zone); column-gap: var(--gc); margin-top: 20px; }
+  .scale { position: relative; height: 22px; margin-top: 4px; }
+  .scale i { position: absolute; top: 0; width: 1px; height: 5px; background: color-mix(in srgb, var(--lilac) 40%, transparent); }
+  .scale span { position: absolute; top: 8px; transform: translateX(-50%); font-size: var(--small); line-height: 1; color: var(--dim); }
+  .scale span:first-of-type { transform: none; }
+  .scale .cap1 { transform: translateX(-100%); color: var(--paper); font-weight: 600; }
+  .ran {
+    display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-top: 16px;
+    font-size: var(--small); line-height: 1.3; color: var(--soft);
+  }
+  .ran b { color: var(--paper); font-weight: 600; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--paper) 72%, transparent); }
+  /* The refusals are half of the story: their count is the second number. */
+  .rcount { display: grid; align-content: start; gap: 4px; font-size: var(--small); line-height: 1.3; color: var(--soft); }
+  .rcount b { font-size: calc(var(--display) * .62); font-weight: 600; line-height: 1; letter-spacing: -.03em; color: var(--warm); }
+
+  @media (max-width: 719px) {
+    .capm { --h: 72px; --zone: 96px; --gc: 12px; --g: 2px; margin-top: 32px; }
+    .answer { justify-items: start; margin: 0 0 28px; }
+    .answer b { font-size: 54px; }
+    .of { font-size: .36em; }
+    .refused { gap: 3px; }
+    .rcount b { font-size: 30px; }
+  }
+</style>
+
+<script>
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cut5 = (v: number) => (Math.floor(v * 1e5) / 1e5).toFixed(5);
+
+  for (const fig of document.querySelectorAll<HTMLElement>('figure[data-capm]')) {
+    if (reduce) continue;
+    type Data = { computeUsd: number; knots: number[][]; charges: [number, number, number][] };
+    const { computeUsd, knots, charges } = JSON.parse(fig.dataset.capm!) as Data;
+    const END = knots.at(-1)![0];
+    // Screen time to run time, along the edited clock's knots.
+    const realAt = (ms: number) => {
+      for (let k = 1; k < knots.length; k++) {
+        const [a, ra] = knots[k - 1], [b, rb] = knots[k];
+        if (ms <= b) return ra + ((rb - ra) * (ms - a)) / (b - a);
+      }
+      return knots.at(-1)![1];
+    };
+    const modelAt = charges.filter((c) => c[2]).map((c) => c[0]);
+    const num = fig.querySelector<HTMLElement>('[data-num]')!;
+    const [strip, ...calls] = fig.querySelectorAll<HTMLElement>('.blocks i');
+    const chips = [...fig.querySelectorAll<HTMLElement>('.refused i')];
+    const wall = fig.querySelector<HTMLElement>('.wall')!;
+
+    // Writes only what changed since the last frame: a block's state, the strip, the number's text.
+    let lastN = -1, lastText = '', lastStrip = -1;
+    const draw = (ms: number) => {
+      const t = realAt(ms);
+      let sum = 0, compute = 0;
+      for (const [at, usd, isModel] of charges) { if (at > t) break; sum += usd; if (!isModel) compute += usd; }
+      const n = modelAt.filter((at) => at <= t).length;
+      if (n !== lastN) {
+        calls.forEach((el, k) => { el.classList.toggle('on', k < n); el.classList.toggle('lead', k === n - 1 && n < calls.length); });
+        lastN = n;
+      }
+      const s = Math.round((compute / computeUsd) * 1000) / 1000;
+      if (s !== lastStrip) { strip.style.transform = `scaleX(${s})`; lastStrip = s; }
+      const text = `$${cut5(sum)}`;
+      if (text !== lastText) { num.textContent = text; lastText = text; }
+    };
+    // Each refused call starts at the wall and is thrown out to its place past it.
+    const fromWall = () => {
+      const wx = wall.getBoundingClientRect().left;
+      for (const el of chips) el.style.setProperty('--dx', `${wx - el.getBoundingClientRect().left - el.offsetWidth / 2}px`);
+    };
+    const chipsIn = (on: boolean, stagger: boolean) => chips.forEach((el, k) => {
+      el.style.transitionDelay = stagger ? `${k * 14}ms` : '0ms';
+      el.classList.toggle('in', on);
+    });
+    // Rewinds without playing the change backwards.
+    const rewind = () => {
+      fig.classList.add('instant');
+      draw(0); chipsIn(false, false);
+      void fig.offsetWidth;
+      fig.classList.remove('instant');
+    };
+
+    fig.dataset.motion = '';
+    rewind();
+    fig.dataset.state = 'still';
+    let raf = 0, t0 = 0, armed = true;
+    const tick = (now: number) => {
+      if (!t0) t0 = now;
+      const ms = Math.min(END, now - t0);
+      draw(ms);
+      if (ms < END) raf = requestAnimationFrame(tick);
+      else { raf = 0; fig.dataset.state = 'held'; }
+    };
+    // Arrival throws the refusals out of the wall and plays the bill to its end once. Leaving view after it held
+    // rewinds it offscreen, so a return never sees the jump back.
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting && armed && !raf) {
+        armed = false; t0 = 0; fig.dataset.state = 'playing'; fromWall();
+        requestAnimationFrame(() => { chipsIn(true, true); raf = requestAnimationFrame(tick); });
+      } else if (!e.isIntersecting && fig.dataset.state === 'held') {
+        armed = true; rewind(); fig.dataset.state = 'still';
+      }
+    }, { threshold: 0.45 }).observe(fig);
+  }
+</script>
