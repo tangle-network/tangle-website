@@ -6,7 +6,7 @@ import './live-demo.css';
 // A real Pi TUI in a real sandbox, no account: id.tangle.tools issues the session after Turnstile.
 const API = 'https://id.tangle.tools/v1/live-demo';
 const SITE_KEY = '0x4AAAAAAF6YxRKOtEeWYryk';
-const SIGN_UP = 'https://sandbox.tangle.tools/dashboard/new?harness=pi';
+const SIGN_UP = 'https://sandbox.tangle.tools/login?mode=signup&returnTo=%2Fdashboard%2Fnew%3Fharness%3Dpi&utm_source=tangle-website';
 const IDLE_MS = 60_000;
 
 // xterm loads only once a session starts, never during the static build.
