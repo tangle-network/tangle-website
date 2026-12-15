@@ -9,7 +9,18 @@ const files = import.meta.glob<string>('../examples/*/*.{mts,tsx}', { query: '?r
 // recorded from other bytes gets no recorded output; `pnpm check:runs` fails the gate for both.
 const records = import.meta.glob<{ source: { sha256: string }; run: { id: string; recordedAt: string; costUsd: number | null; exitCode: number; sdk: Record<string, string> }; events: { atMs: number; durationMs?: number; kind: string; name?: string; result?: any; data?: any }[] }>(
   './runs/*/*.json', { import: 'default', eager: true });
-const recordUrls = import.meta.glob<string>('./runs/*/*.json', { query: '?url&no-inline', import: 'default', eager: true });
+type Run = (typeof records)[string];
+// The editor prints what each call returned beside its line, and a create call returns the new machine's id. An id
+// is a record, not something a reader needs (TASTE), so the replay says the machine is ready instead. A create
+// that returns a preview URL or a fleet keeps it: that is what the reader opens next.
+const present = (events: Run['events']) => events.map((event) =>
+  event.name === 'create' && /^sandbox-[0-9a-f]+$/.test(event.result?.id ?? '') && !event.result?.url
+    ? { ...event, result: { outcome: 'machine ready' } } : event);
+/** Each run as the editor replays it, keyed by `<subject>/<idea>`; src/pages/example-runs serves one per file. */
+export const presentedRuns: Record<string, Run> = Object.fromEntries(Object.entries(records)
+  .map(([path, record]) => [path.slice('./runs/'.length, -'.json'.length), { ...record, events: present(record.events) }]));
+/** The paths of src/pages/example-runs: one presented record per example file. */
+export const exampleRunPaths = () => Object.keys(presentedRuns).map((run) => ({ params: { run } }));
 export const featuredExamples = ['sandboxes/fix-a-test', 'sandboxes/browser-task', 'sandboxes/host-a-page', 'sandboxes/branch-into-two', 'sandboxes/stop-and-resume', 'evals/compare-harnesses'];
 const views: Record<string, ExampleIdea['view']> = {
   'sandboxes/fix-a-test': 'timeline', 'sandboxes/browser-task': 'timeline', 'sandboxes/host-a-page': 'page',
@@ -20,7 +31,10 @@ const recorded = (path: string, code: string) => {
   if (record?.run.exitCode !== 0 || record.source.sha256 !== sourceDigest(code)) return undefined;
   const { id, recordedAt, costUsd, exitCode, sdk } = record.run;
   const ms = Math.max(0, ...record.events.map((event) => event.atMs + (event.durationMs ?? 0))); // how long the job took
-  return { url: recordUrls[path], recordedAt, runId: id, sha: record.source.sha256, sdk: sdk['@tangle-network/sandbox'], costUsd, exitCode, ms, events: [...featuredExamples, 'fleets/cancel-on-cap'].some(key => path === `./runs/${key}.json`) ? record.events : undefined };
+  const key = path.slice('./runs/'.length, -'.json'.length);
+  const inline = [...featuredExamples, 'fleets/cancel-on-cap'].includes(key);
+  return { url: `/example-runs/${key}.json`, recordedAt, runId: id, sha: record.source.sha256, sdk: sdk['@tangle-network/sandbox'], costUsd,
+    exitCode, ms, events: inline ? presentedRuns[key].events : undefined };
 };
 const SANDBOX = 'npm install @tangle-network/sandbox';
 // Each row is one task in plain words; the file beside it is the whole answer.
