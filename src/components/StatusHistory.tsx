@@ -85,8 +85,8 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
   }
   const detail = check && `${stamp(check.checkedAt)} · ${check.ok ? 'Passed' : 'Failed'} · ${check.httpStatus === null ? 'No HTTP response' : 'HTTP ' + check.httpStatus} · ${number.format(check.latencyMs)} ms`;
   const reason = check?.reason ?? (check && !check.ok && service.jsonStatusField && check.httpStatus !== null && check.httpStatus >= 200 && check.httpStatus < 300 ? `${service.jsonStatusField} did not equal ${service.jsonStatusValue}` : '');
-  const tickStep = [DAY / 288, DAY / 96, DAY / 24, DAY / 4, DAY, 7 * DAY, 30 * DAY]
-    .find(step => step / (end - start) * plot >= 100) ?? 30 * DAY;
+  const tickStep = [DAY / 288, DAY / 96, DAY / 24, DAY / 4, DAY / 2, DAY, 2 * DAY, 3 * DAY, 7 * DAY, 14 * DAY, 30 * DAY]
+    .find(step => step / (end - start) * plot >= (step < DAY ? 100 : 72)) ?? 30 * DAY;
   const axis = [];
   for (let t = Math.ceil(timeAt(view.left) / tickStep) * tickStep; t <= Math.min(end, timeAt(view.left + view.width)); t += tickStep) {
     axis.push(<span key={t} style={{ left: x(t) }}>{axisLabel.format(t)}{tickStep < DAY && ' ' + new Date(t).toISOString().slice(11, 16)}</span>);
