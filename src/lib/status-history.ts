@@ -1,3 +1,5 @@
+import { combineHistory, readWorkerHistory } from './worker-status';
+
 export type Check = {
   checkedAt: string;
   ok: boolean;
@@ -7,7 +9,7 @@ export type Check = {
 };
 
 export type Days = 7 | 90;
-export type History = { generatedAt: string; samples: Record<string, Check[]> };
+export type History = { generatedAt: string; samples: Record<string, Check[]>; interval?: { seconds: number; count: number } };
 export const DAY = 86_400_000;
 
 type Snapshot = {
@@ -46,7 +48,7 @@ async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
   return await response.json();
 }
 
-export async function loadStatusHistory(days: Days, initial: History, signal: AbortSignal): Promise<History & { feedAt: string }> {
+async function loadArchive(days: Days, initial: History, signal: AbortSignal): Promise<History & { feedAt: string }> {
   const manifest = await getJson<Manifest>(raw + '/status-data/index.json', signal);
   if (manifest.version !== 1 || !/^[a-f0-9]{40}$/.test(manifest.revision)) throw new Error('Unknown check feed');
   // A site deploy can publish its snapshot before the next feed writer imports it.
@@ -94,4 +96,12 @@ export async function loadStatusHistory(days: Days, initial: History, signal: Ab
     }
   }
   return { generatedAt, samples, feedAt: manifest.generatedAt };
+}
+
+export async function loadStatusHistory(days: Days, initial: History, signal: AbortSignal) {
+  const [archive, worker] = await Promise.all([
+    loadArchive(days, initial, signal), readWorkerHistory(days, signal).catch(() => undefined)
+  ]);
+  if (!worker) return { ...archive, workerUnavailable: true };
+  return { ...combineHistory(archive, worker, days), feedAt: worker.generatedAt, workerUnavailable: false };
 }
