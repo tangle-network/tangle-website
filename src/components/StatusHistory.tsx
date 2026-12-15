@@ -1,7 +1,7 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SeriesSparkline, StatusPill } from '@tangle-network/ui/primitives';
 import services from '../data/status-services.json';
-import { DAY, loadStatusHistory, type Check, type Days, type History } from '../lib/status-history';
+import { DAY, loadSnapshotHistory, loadStatusHistory, type Check, type Days, type History } from '../lib/status-history';
 import './status-history.css';
 
 type Service = (typeof services)[number];
@@ -131,18 +131,66 @@ export default function StatusHistory({ initial }: { initial: History }) {
   const [days, setDays] = useState<Days>(7);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const archive = useRef<History | null>(null);
-  async function choose(next: Days) {
-    if (busy || next === days) return;
-    setError('');
-    setBusy(true);
-    try {
-      if (next === 90 && !archive.current) archive.current = await loadStatusHistory(next);
-      setHistory(next === 90 ? archive.current! : initial);
+  const [request, setRequest] = useState({ days: 7 as Days, refresh: 0 });
+  const seen = useRef(new Map<Days, History>([[7, initial]]));
+
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden) setRequest(current => ({ ...current, refresh: current.refresh + 1 }));
+    };
+    const timer = window.setInterval(refresh, 5 * 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    // Bound a stalled upstream read and keep the last complete window on screen.
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
+    const next = request.days;
+    async function update() {
+      setBusy(true);
+      setError('');
+      let message = '';
+      let result: History;
+      try {
+        const live = await loadStatusHistory(next, initial, signal);
+        result = live;
+        if (Date.now() - Date.parse(live.feedAt) > 15 * 60_000) {
+          message = 'The latest scheduled check is more than 15 minutes old.';
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        const previous = seen.current.get(next);
+        if (previous) {
+          result = previous;
+          message = 'The five-minute feed is unavailable. Showing the last loaded checks.';
+        } else {
+          try {
+            result = await loadSnapshotHistory(next, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+            message = 'The five-minute feed is unavailable. Showing the six-hour snapshot.';
+          } catch {
+            if (!controller.signal.aborted) {
+              setError('Could not load this period. Select the period to retry.');
+              setBusy(false);
+            }
+            return;
+          }
+        }
+      }
+      if (controller.signal.aborted) return;
+      seen.current.set(next, result);
+      setHistory(result);
       setDays(next);
-    } catch { setError('Could not load the 90-day history. Select 90 days to retry.'); }
-    finally { setBusy(false); }
-  }
+      setError(message);
+      setBusy(false);
+    }
+    void update();
+    return () => controller.abort();
+  }, [initial, request]);
   const end = Date.parse(history.generatedAt), start = end - days * DAY;
   const all = Object.values(history.samples).flat();
   const operational = services.filter(s => history.samples[s.id]?.at(-1)?.ok).length;
@@ -155,7 +203,7 @@ export default function StatusHistory({ initial }: { initial: History }) {
       <div><strong>{number.format(all.length - passed)}</strong><span>Failed checks of {number.format(all.length)}</span></div>
     </div>
     <div className="status-controls">
-      <div role="group" aria-label="Check history period">{([7, 90] as const).map(n => <button key={n} type="button" aria-pressed={days === n} disabled={busy} onClick={() => choose(n)}>{n} days</button>)}</div>
+      <div role="group" aria-label="Check history period">{([7, 90] as const).map(n => <button key={n} type="button" aria-pressed={days === n} disabled={busy && request.days === n} onClick={() => setRequest(current => ({ days: n, refresh: current.refresh + 1 }))}>{n} days</button>)}</div>
       <p>Each tick is one check. Taller ticks took longer.</p>
     </div>
     {busy && <p role="status">Loading check history…</p>}

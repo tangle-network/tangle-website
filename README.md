@@ -34,6 +34,18 @@ Brand tokens and shared components come from `@tangle-network/brand` and `@tangl
 
 Merging to `master` runs `.github/workflows/deploy.yml`.
 That workflow builds with the commit SHA, runs `pnpm check:version` against it, and deploys `dist/client` to the `tangle-website` Pages project.
-`.github/workflows/collect-status.yml` refreshes the public status history every six hours.
+The website maintainers own the [five-minute endpoint sampler](.github/workflows/status-feed.yml).
+It uses the repository’s built-in token and a standard Ubuntu runner, which costs $0 in this public repository.
+A Cloudflare Worker with KV could also fit its [free allowance](https://developers.cloudflare.com/kv/platform/pricing/),
+but would require a Worker, a namespace and deploy access for both. The repository already has the
+runner, storage and publication permissions for this feed.
+The schedule starts at minute 2 to avoid the top of the hour. GitHub can delay or drop scheduled jobs during high load.
+[Runner pricing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) · [Schedule behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+
+Each run appends the measured HTTP result, time and latency to the `status-data` branch.
+The public manifest pins one immutable data commit. The seven-day view reads at most two UTC-week files,
+and zooming to 90 days reads the other overlapping weeks. Completed checks retain their millisecond timestamps.
+The [six-hour snapshot workflow](.github/workflows/collect-status.yml) continues to supply the shared site footer and the
+server-rendered status page. The sampler imports those observations when the snapshot changes.
 
 Agent instructions are in [AGENTS.md](AGENTS.md).
