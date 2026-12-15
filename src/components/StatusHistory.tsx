@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { SeriesSparkline, StatusPill } from '@tangle-network/ui/primitives';
+import { Button, SeriesSparkline, StatusPill } from '@tangle-network/ui/primitives';
 import services from '../data/status-services.json';
 import { DAY, loadStatusHistory, type Check, type Days, type History } from '../lib/status-history';
 import './status-history.css';
@@ -115,14 +115,14 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
       <div className="status-track" style={{ minWidth: width }}>
         {times.slice(leftIndex, rightIndex).map((time, i) => {
           const index = i + leftIndex, row = rows[index];
-          return <i key={row.checkedAt} data-ok={row.ok} data-active={index === active} data-at={row.checkedAt}
+          return <i key={row.checkedAt} data-ok={row.ok} className={index === active ? 'selected-check' : undefined} data-at={row.checkedAt}
             style={{ left: x(time), width: tickWidth, height: 8 + 24 * row.latencyMs / Math.max(1, peak) }} />;
         })}
         <div className="status-axis" aria-hidden="true">{axis}</div>
       </div>
     </div>}
     <div className="status-inspector"><p className="status-detail">{detail ?? 'No checks recorded in this period.'}{reason && <span> · {reason}</span>}</p>
-      {rows.length > 1 && <button type="button" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Fit period' : 'Expand ticks'}</button>}
+      {rows.length > 1 && <Button type="button" variant="link" size="sm" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Fit period' : 'Expand ticks'}</Button>}
     </div>
   </article>;
 }
@@ -156,7 +156,7 @@ export default function StatusHistory({ initial }: { initial: History }) {
       <div><strong>{number.format(all.length - passed)}</strong><span>Failed checks of {number.format(all.length)}</span></div>
     </div>
     <div className="status-controls">
-      <div role="group" aria-label="Check history period">{([7, 90] as const).map(n => <button key={n} type="button" aria-pressed={days === n} disabled={busy} onClick={() => choose(n)}>{n} days</button>)}</div>
+      <div role="group" aria-label="Check history period">{([7, 90] as const).map(n => <Button key={n} type="button" variant={days === n ? 'secondary' : 'ghost'} size="sm" aria-pressed={days === n} disabled={busy} onClick={() => choose(n)}>{n} days</Button>)}</div>
       <p>Each tick is one check. Taller ticks took longer.</p>
     </div>
     {busy && <p role="status">Loading check history…</p>}
