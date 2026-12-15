@@ -1,6 +1,6 @@
 ---
-// The home page as one world drawn in code from a production record (wall5: seven agents on one bug). Your laptop
-// sits at the left. A row of seven lit windows runs to the hall. Each window is one machine's terminal, and it
+// The home page as one world drawn in code from a production record (wall12: nine agents on one bug). Your laptop
+// sits at the left. A row of nine lit windows runs to the hall. Each window is one machine's terminal, and it
 // replays that agent's own tool calls and replies at the run's timestamps. A pulse runs down the agent's cable for
 // each model reply, and the window's band turns green when its tests pass. Scrolling moves a camera through the
 // drawing. The record's source, date and repo live in the JSON and on /benchmarks, never as captions on the page.
@@ -11,7 +11,7 @@ import SandboxQuickstart from '../components/SandboxQuickstart.astro';
 import FleetWindows from '../components/home/FleetWindows.astro';
 import CapMeter from '../components/home/CapMeter.astro';
 import { knotSvg } from '@tangle-network/brand/knot';
-import wall from '../components/hero-run/wall5-run.json';
+import wall from '../components/hero-run/wall12-run.json';
 import '../components/home/site.css';
 import '../components/world/world.css';
 
@@ -46,8 +46,7 @@ const icon: Record<string, string> = {
 // Each agent keeps one colour everywhere: its window, its cable, its bar and its name.
 const hue: Record<string, string> = { 'claude-code': '#f08c5e', opencode: '#4fd8c4', pi: '#b49dff', codex: '#7cc4ff' };
 
-// The run's machines that finished with every test passing, fastest first. Its two Codex machines stopped on a
-// model error that is being fixed (board #11482); they are not drawn, and the bill counts only the seven shown.
+// The run's machines, fastest first. Every one finished with every test passing, and the bill is all nine.
 const SPEED = 6;
 const LINES = 9;
 type Item = { kind?: string; role?: string; content?: string; call?: { label?: string; status?: string } };
@@ -88,7 +87,11 @@ const agents = wall.agents
     };
   })
   .sort((a, b) => a.end - b.end);
-if (agents.length !== 7) throw new Error(`wall5: expected 7 passing machines, found ${agents.length}`);
+if (agents.length !== wall.agents.length) throw new Error(`wall12: ${wall.agents.length - agents.length} machines did not pass; the copy says every one did`);
+const N = agents.length;
+const count = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][N];
+if (!count) throw new Error(`no word for ${N} machines`);
+const Count = count[0].toUpperCase() + count.slice(1);
 const total = agents.reduce((s, a) => s + a.cost, 0);
 const cents = Math.round(total * 100);
 const firstStart = Math.min(...agents.map((a) => a.start));
@@ -96,9 +99,18 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 const usd = (n: number, d = 4) => `$${n.toFixed(d)}`;
 
 // The drawing, in its own units. G is the ground line; the land runs far past both edges, so any shot is covered.
-const W = 3600, H = 1300, G = 1010;
+// The street is as long as the run has machines: the hall stands 80 past the last window, and the canvas ends 540
+// past the hall (with seven machines that was the original 3600 x 1300 drawing).
+const H = 1300, G = 1010;
 const WIN_W = 300, WIN_H = 380, WIN_X0 = 700, WIN_STEP = 330, WIN_Y = G - 410;
-const HALL_X = 3060;
+const STREET_END = WIN_X0 + (N - 1) * WIN_STEP + WIN_W;
+const HALL_X = STREET_END + 80;
+const W = HALL_X + 540;
+// Shots of the whole street frame its middle, zoomed out so nine windows take the screen width seven did.
+const MID = (WIN_X0 + STREET_END) / 2;
+const FIT = 2280 / (STREET_END - WIN_X0);
+// The tallest bill keeps the height the tallest had with seven machines.
+const BAR = 154 / Math.max(...agents.map((a) => a.cost));
 const rooms = agents.map((a, i) => {
   const x = WIN_X0 + i * WIN_STEP;
   const cx = x + WIN_W / 2;
@@ -107,25 +119,32 @@ const rooms = agents.map((a, i) => {
   return {
     ...a, i, x, cx, color: hue[a.harness] ?? '#a9afff',
     cable: `M${HALL_X} ${cy} H${cx + 16} Q${cx} ${cy} ${cx} ${cy + 16} V${WIN_Y}`,
-    bar: Math.round(a.cost * 2200),
+    bar: Math.round(a.cost * BAR),
     last: a.lines.slice(-LINES),
   };
 });
 const steps = Object.fromEntries(rooms.map((r) => [r.key, r.lines]));
 // The first shot frames the three fastest rooms; the rest wait off stage there (world.css), so none is cut.
 const far = (r: { i: number }) => (r.i >= 3 ? '' : undefined);
+// On a phone the first shot lands the fourth room alone (SHOTS.wide.m); its neighbours wait off stage there.
+const side = (r: { i: number }) => (r.i === 3 ? undefined : '');
 const harnesses = [...new Set(rooms.map((r) => r.harness))];
 const knot = knotSvg({ id: 'hall-knot', size: 64 });
 
-// Compare the fixes: crop to the one pattern where the two fastest passing fixes differ.
-const patternOf = (patch: string) => (patch.split('\n').find((l) => l.startsWith('+') && l.includes('flags[name] =')) ?? '').match(/\/\^.*?\$\//)?.[0] ?? '';
-const pi = rooms.find((r) => r.harness === 'pi')!;
-const cc = rooms.find((r) => r.harness === 'claude-code')!;
-const piPattern = patternOf(pi.patch);
-const ccPattern = patternOf(cc.patch);
-const EXTRA = '(?:\\.\\d+)?';
-if (!piPattern.includes(EXTRA) || ccPattern.includes(EXTRA)) throw new Error('compare: the two fixes no longer differ on decimals');
-const [piHead, piTail] = piPattern.split(EXTRA);
+// Compare the fixes: every fix passes every test, but they read a flag's value two ways. The fastest Pi accepts only
+// plain decimals (a regex); the fastest Claude Code accepts anything JavaScript's Number() parses. Both
+// expressions are evaluated here on one value, so the page shows what each fix returns, not what we expect it to.
+const added = (patch: string) => patch.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++'));
+const NUMBER = '!Number.isNaN(Number(next))';
+const pi = rooms.find((r) => r.harness === 'pi' && added(r.patch).some((l) => /\/\^.*?\$\//.test(l)))!;
+const cc = rooms.find((r) => r.harness === 'claude-code' && added(r.patch).some((l) => l.includes(NUMBER)))!;
+if (!pi || !cc) throw new Error('compare: no Pi regex fix or no Claude Code Number() fix in the run');
+const piPattern = added(pi.patch).map((l) => l.match(/\/\^.*?\$\//)?.[0]).find(Boolean)!;
+const PROBE = '0x1F90';
+const piReads = new RegExp(piPattern.slice(1, -1)).test(PROBE) ? Number(PROBE) : PROBE;
+const ccReads = PROBE.trim() !== '' && !Number.isNaN(Number(PROBE)) ? Number(PROBE) : PROBE;
+if (typeof piReads !== 'string' || typeof ccReads !== 'number') throw new Error('compare: the two fixes no longer differ on a hex value');
+const shown = (v: string | number) => (typeof v === 'string' ? `“${v}”` : String(v));
 
 // The three reasons for a room, as the recordings show them (growth-first-touch's terminal takes and
 // growth-publish's ports1 run; every machine in them was deleted by id after the take). Each page is what that
@@ -148,17 +167,17 @@ const SHOTS = {
   // the far rooms and the laptop wait off stage (world.css), so none is cut at the right edge.
   wide: { d: [1000, 1000, 1.0, 0.56, 0.915], m: [1690, 630, 1.5, 0.103, 0.567] },
   one: { d: [-645, 930, 2.64, 0.7, 0.62], m: [-645, 930, 2.2, 0.5, 0.78] },
-  rooms: { d: [1840, 1010, 0.886, 0.5, 0.904], m: [1840, 1010, 0.27, 0.5, 0.9] },
+  rooms: { d: [MID, 1010, 0.886 * FIT, 0.5, 0.904], m: [MID, 1010, 0.27 * FIT, 0.5, 0.9] },
   room: { d: [850, 790, 2.02, 0.72, 0.52], m: [850, 820, 1.83, 0.5, 0.72] },
   desk: { d: [850, 790, 2.95, 0.7, 0.5], m: [850, 760, 2.0, 0.5, 0.75] },
-  hall: { d: [3290, 700, 1.87, 0.72, 0.55], m: [3290, 700, 1.3, 0.5, 0.75] },
+  hall: { d: [HALL_X + 230, 700, 1.87, 0.72, 0.55], m: [HALL_X + 230, 700, 1.3, 0.5, 0.75] },
   three: { d: [1180, 820, 1.32, 0.7, 0.6], m: [1180, 820, 0.5, 0.5, 0.75] },
-  ledger: { d: [1840, 1010, 0.886, 0.5, 0.78], m: [1840, 1010, 0.27, 0.5, 0.88] },
+  ledger: { d: [MID, 1010, 0.886 * FIT, 0.5, 0.78], m: [MID, 1010, 0.27 * FIT, 0.5, 0.88] },
   pair: { d: [1180, 820, 1.4, 0.83, 0.6], m: [1180, 820, 0.6, 0.5, 0.8] },
-  hallin: { d: [3290, 760, 2.5, 0.78, 0.5], m: [3290, 760, 1.5, 0.5, 1.25] },
+  hallin: { d: [HALL_X + 230, 760, 2.5, 0.78, 0.5], m: [HALL_X + 230, 760, 1.5, 0.5, 1.25] },
   // Open land west of the laptop: the plans, the customers' windows and the cap get the sky to themselves.
   plans: { d: [-2000, 1010, 1.2, 0.5, 0.97], m: [-2000, 1010, 0.5, 0.5, 0.97] },
-  close: { d: [2100, 1010, 0.78, 0.62, 0.92], m: [1840, 1010, 0.27, 0.5, 0.9] },
+  close: { d: [MID + 260 / FIT, 1010, 0.78 * FIT, 0.62, 0.92], m: [MID, 1010, 0.27 * FIT, 0.5, 0.9] },
 };
 
 // The quickstart (the "Start them from your own code." beat) is SandboxQuickstart: it owns #quickstart,
@@ -201,14 +220,14 @@ const SHOTS = {
 
 
         <g class="cables">
-          {rooms.map((r) => <path d={r.cable} class="cable" data-far={far(r)} />)}
-          {rooms.map((r) => <path d={r.cable} class="cable-lit" pathLength="1" data-cable={r.key} data-far={far(r)} style={`--i:${r.i};--c:${r.color}`} />)}
-          {rooms.map((r) => <path d={r.cable} class="pulse" pathLength="1" data-pulse={r.key} data-far={far(r)} style={`--c:${r.color}`} />)}
+          {rooms.map((r) => <path d={r.cable} class="cable" data-far={far(r)} data-side={side(r)} />)}
+          {rooms.map((r) => <path d={r.cable} class="cable-lit" pathLength="1" data-cable={r.key} data-far={far(r)} data-side={side(r)} style={`--i:${r.i};--c:${r.color}`} />)}
+          {rooms.map((r) => <path d={r.cable} class="pulse" pathLength="1" data-pulse={r.key} data-far={far(r)} data-side={side(r)} style={`--c:${r.color}`} />)}
         </g>
 
         {/* The windows, fastest finisher nearest the laptop. Each is that machine's terminal. */}
         {rooms.map((r) => (
-          <g class="room" data-room={r.key} data-far={far(r)} data-state="pass" style={`--i:${r.i};--c:${r.color}`}>
+          <g class="room" data-room={r.key} data-far={far(r)} data-side={side(r)} data-state="pass" style={`--i:${r.i};--c:${r.color}`}>
             <ellipse cx={r.cx} cy={WIN_Y + WIN_H / 2} rx={WIN_W * 0.95} ry={WIN_H * 0.8} fill={`url(#w-glow-${r.harness})`} class="glow" />
             <rect x={r.x} y={WIN_Y} width={WIN_W} height={WIN_H} rx="12" class="win" />
             <rect x={r.x} y={WIN_Y} width={WIN_W} height="44" rx="12" class="bar" />
@@ -250,9 +269,11 @@ const SHOTS = {
           <path d="M2258 620 V500 Q 2283 470 2308 500 V620 Z" class="hall-window" />
           <rect x="2020" y="630" width="200" height="146" rx="6" class="board" />
           <g transform="translate(2088 316)" set:html={knot} />
-          {Array.from({ length: 5 }, (_, row) => Array.from({ length: 8 }, (_, col) => {
+          {/* One jack per machine on the second row, centred on the board (2020 to 2220). */}
+          {Array.from({ length: 5 }, (_, row) => Array.from({ length: Math.max(8, N) }, (_, col, all) => {
             const r = row === 1 && col < rooms.length ? rooms[col] : undefined;
-            return <circle cx={2043 + col * 22} cy={656 + row * 24} r="5.5" class="jack" data-jack={r?.key} style={r ? `--i:${col};--c:${r.color}` : undefined} />;
+            const step = Math.min(22, 176 / (all.length - 1));
+            return <circle cx={2120 + (col - (all.length - 1) / 2) * step} cy={656 + row * 24} r="5.5" class="jack" data-jack={r?.key} style={r ? `--i:${col};--c:${r.color}` : undefined} />;
           }))}
         </g>
       </svg>
@@ -290,10 +311,10 @@ const SHOTS = {
 
       <section class="beat top" data-shot="rooms" data-sky="violet" data-replay aria-labelledby="rooms-title">
         <div class="inner">
-          <h2 id="rooms-title" class="display">Watch seven fix the same bug.</h2>
-          <p class="lead">Same repo, same three failing tests, seven machines at once.</p>
+          <h2 id="rooms-title" class="display">Watch {count} fix the same bug.</h2>
+          <p class="lead">Same repo, same three failing tests, {count} machines at once.</p>
         </div>
-        <ol class="roster" aria-label="Seven agents on one bug">
+        <ol class="roster" aria-label={`${Count} agents on one bug`}>
             {rooms.map((r) => (
               <li data-row={r.key} data-state="pass" data-start={r.start.toFixed(2)} data-end={r.end.toFixed(2)} data-calls={r.calls} style={`--c:${r.color}`}>
                 <img src={icon[r.harness]} alt="" width="18" height="18" />
@@ -350,7 +371,7 @@ const SHOTS = {
 
       <section class="beat top" data-shot="ledger" data-sky="dawn" data-mood="ledger" aria-labelledby="pay-title">
         <div class="inner">
-          <h2 id="pay-title" class="display">Seven agents, one bug, {cents} cents.</h2>
+          <h2 id="pay-title" class="display">{Count} agents, one bug, {cents} cents.</h2>
           <p class="lead">Each bar is one machine’s whole bill.</p>
         </div>
       </section>
@@ -361,13 +382,13 @@ const SHOTS = {
           <div class="fixes">
             <div class="fix" style={`--c:${pi.color}`}>
               <p class="who"><img src={icon.pi} alt="" width="22" height="22" />Pi</p>
-              <p class="pattern"><code>{piHead}<mark>{EXTRA}</mark>{piTail}</code></p>
-              <p class="reads"><code>--retries 2.5</code><span class="arrow">→</span><code class="val">2.5</code></p>
+              <p class="pattern"><code>{piPattern}</code></p>
+              <p class="reads"><code>--port {PROBE}</code><span class="arrow">→</span><code class="val">{shown(piReads)}</code></p>
             </div>
             <div class="fix" style={`--c:${cc.color}`}>
               <p class="who"><img src={icon['claude-code']} alt="" width="22" height="22" />Claude Code</p>
-              <p class="pattern"><code>{ccPattern}</code></p>
-              <p class="reads"><code>--retries 2.5</code><span class="arrow">→</span><code class="val">“2.5”</code></p>
+              <p class="pattern"><code>!Number.isNaN(<mark>Number(next)</mark>)</code></p>
+              <p class="reads"><code>--port {PROBE}</code><span class="arrow">→</span><code class="val">{shown(ccReads)}</code></p>
             </div>
           </div>
         </div>
@@ -424,6 +445,8 @@ const SHOTS = {
   const world = document.querySelector<HTMLElement>('[data-world]');
   const layer = world?.querySelector<SVGSVGElement>('[data-layer]');
   if (world && layer) {
+    // The cover fit's reference size: the original drawing's. A longer street widens the canvas, not this, so
+    // every shot keeps its framing.
     const W = 3600, H = 1300;
     const shots = JSON.parse(world.dataset.shots ?? '{}') as Record<string, { d: number[]; m: number[] }>;
     const speed = Number(world.dataset.speed ?? 10);
