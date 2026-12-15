@@ -8,4 +8,4 @@ export async function hourlyFrom() {
 }
 
 // The home's one action: opens the Sign Up form directly and lands on New sandbox once the account exists.
-export const SIGN_UP = 'https://sandbox.tangle.tools/login?mode=signup&returnTo=%2Fdashboard%2Fnew';
+export const SIGN_UP = 'https://sandbox.tangle.tools/login?mode=signup&returnTo=%2Fdashboard%2Fnew&utm_source=tangle-website';
