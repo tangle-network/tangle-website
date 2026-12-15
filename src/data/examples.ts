@@ -10,12 +10,13 @@ const files = import.meta.glob<string>('../examples/*/*.{mts,tsx}', { query: '?r
 const records = import.meta.glob<{ source: { sha256: string }; run: { id: string; recordedAt: string; costUsd: number | null; exitCode: number; sdk: Record<string, string> }; events: { atMs: number; durationMs?: number; kind: string; name?: string; result?: any; data?: any }[] }>(
   './runs/*/*.json', { import: 'default', eager: true });
 type Run = (typeof records)[string];
-// The editor prints what each call returned beside its line, and a create call returns the new machine's id. An id
-// is a record, not something a reader needs (TASTE), so the replay says the machine is ready instead. A create
-// that returns a preview URL or a fleet keeps it: that is what the reader opens next.
+// The editor prints what each call returned beside its line, and for a create call that is the new machine's id
+// (@tangle-network/ui run-replay prints `result.id`). An id is a record, not something a reader needs (TASTE), so
+// the presented create result carries "machine ready" in that field. A create that returns a preview URL or a
+// fleet keeps it: that is what the reader opens next.
 const present = (events: Run['events']) => events.map((event) =>
   event.name === 'create' && /^sandbox-[0-9a-f]+$/.test(event.result?.id ?? '') && !event.result?.url
-    ? { ...event, result: { outcome: 'machine ready' } } : event);
+    ? { ...event, result: { id: 'machine ready' } } : event);
 /** Each run as the editor replays it, keyed by `<subject>/<idea>`; src/pages/example-runs serves one per file. */
 export const presentedRuns: Record<string, Run> = Object.fromEntries(Object.entries(records)
   .map(([path, record]) => [path.slice('./runs/'.length, -'.json'.length), { ...record, events: present(record.events) }]));
