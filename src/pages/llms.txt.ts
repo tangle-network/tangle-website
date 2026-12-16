@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
 import { fetchRates, renderLlms } from '../data/llms-full.mjs';
+import { fetchPlanLimits } from '../data/plan-limits.mjs';
 
 // https://tangle.tools/llms.txt: src/data/llms.md with its figures filled in from the site's sources each deploy.
-export const GET: APIRoute = async () => new Response(renderLlms({ rates: await fetchRates() }), {
+export const GET: APIRoute = async () => new Response(renderLlms({ rates: await fetchRates(), limits: await fetchPlanLimits() }), {
   headers: { 'Content-Type': 'text/plain; charset=utf-8' },
 });

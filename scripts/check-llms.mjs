@@ -19,6 +19,7 @@ import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { PLANS } from '../src/data/plans.mjs';
 import { SANDBOX_SDK, UPLOAD_LIMITS } from '../src/data/sandbox-limits.mjs';
 import { buildLlmsFull, fetchRates, renderLlms } from '../src/data/llms-full.mjs';
+import { fetchPlanLimits } from '../src/data/plan-limits.mjs';
 import { startNowMarkdown } from '../src/data/start-now.mjs';
 
 const ORIGIN = 'https://tangle.tools';
@@ -285,8 +286,8 @@ async function distMode() {
   for (const file of FILES) if (!existsSync(join(DIST, file.path))) problems.push(`${file.path} is not in the build`);
   if (problems.length) return fail(problems);
 
-  const rates = await fetchRates();
-  const generated = { '/llms.txt': renderLlms({ root: '.', rates }), '/llms-full.txt': buildLlmsFull({ root: '.', rates }) };
+  const [rates, limits] = await Promise.all([fetchRates(), fetchPlanLimits()]);
+  const generated = { '/llms.txt': renderLlms({ root: '.', rates, limits }), '/llms-full.txt': buildLlmsFull({ root: '.', rates, limits }) };
   const text = (path) => generated[path] ?? source(path);
   const llms = generated['/llms.txt'];
   const setup = source('agent-setup.md');
