@@ -1,0 +1,117 @@
+---
+// The Ralph loop, from one recorded production run of src/examples/sandboxes/ralph-loop.mts: its code, what each pass
+// changed, and charts drawn from that run's own test counts and timings (src/data/ralph.ts).
+import '@tangle-network/charts/figure.css';
+import { ralph, renderRalph } from '../../data/ralph';
+
+const { passes, baseline } = ralph;
+const last = passes.at(-1)!;
+const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`;
+const usd = (value: number) => value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`;
+const day = new Date(ralph.recordedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const thousands = (n: number) => `${Math.round(n / 1000)}k`;
+const SOURCE = 'https://github.com/tangle-network/tangle-website/blob/master/src/examples/sandboxes/ralph-loop.mts';
+const TASK = 'https://github.com/tangle-network/sandbox-demo/tree/ralph-cron';
+---
+<section class="band ralph" id="ralph-loop" aria-labelledby="ralph-title" data-cta-placement="ralph-loop">
+  <div class="intro">
+    <h2 class="display" id="ralph-title">A Ralph loop: one prompt, run until the tests pass.</h2>
+    <p class="lead">Each pass starts a fresh Claude Code session in the same sandbox. The agent reads the spec and its notes from files, does one item and commits. The loop stops when <code>npm test</code> exits 0, not when the agent says it is done.</p>
+  </div>
+
+  <dl class="ralph-facts">
+    <div><dt>Tests passing</dt><dd>{baseline.pass} → {last.passing} of {last.tests}</dd></div>
+    <div><dt>Passes</dt><dd>{passes.length}</dd></div>
+    <div><dt>Wall time</dt><dd>{clock(ralph.totalMs)}</dd></div>
+    <div><dt>Compute</dt><dd>{usd(ralph.computeUsd)}</dd></div>
+    <div><dt>Model</dt><dd>Claude plan, {thousands(ralph.tokens)} tokens</dd></div>
+  </dl>
+
+  <div class="ralph-grid">
+    <figure class="ralph-code">
+      <figcaption><span>ralph-loop.mts</span><a href={SOURCE}>Source <span aria-hidden="true">↗</span></a></figcaption>
+      <pre tabindex="0"><code>{ralph.source.trimEnd()}</code></pre>
+    </figure>
+    <div class="ralph-chart" role="group" aria-label="Tests passing, seconds and compute cost for each pass">
+      <Fragment set:html={renderRalph()} />
+    </div>
+  </div>
+
+  <ol class="ralph-passes" aria-label="What each pass changed">
+    <li class="ralph-pass start">
+      <span class="n">start</span>
+      <span class="what"><span><a href={TASK}>SPEC.md</a> with nine items, {baseline.tests} tests and an empty <code>src/cron.js</code></span></span>
+      <span class="meter" style={`--done:${baseline.pass / baseline.tests}`}><span></span></span>
+      <span class="count">{baseline.pass}/{baseline.tests}</span>
+    </li>
+    {passes.map(pass => (
+      <li class:list={['ralph-pass', { stop: pass === last }]}>
+        <span class="n">{pass.n}</span>
+        <span class="what">
+          <span class="subject">{pass.subject}</span>
+          <span class="meta">{Math.round(pass.ms / 1000)} s · +{pass.inserted} −{pass.deleted} lines · {thousands(pass.tokens)} tokens</span>
+          {pass.edits.length > 0 && (
+            <details>
+              <summary>The agent's edit{pass.edits.length > 1 ? 's' : ''}</summary>
+              {pass.edits.map(edit => (
+                <pre tabindex="0" aria-label={`${edit.tool} ${edit.file}`}><code><span class="file">{edit.tool} {edit.file}</span>{'\n'}{edit.removed && edit.removed.split('\n').map(line => <span class="removed">-{line}{'\n'}</span>)}{edit.added.split('\n').map(line => <span class="added">+{line}{'\n'}</span>)}</code></pre>
+              ))}
+            </details>
+          )}
+        </span>
+        <span class="meter" style={`--done:${pass.passing / pass.tests}`}><span></span></span>
+        <span class="count">{pass.passing}/{pass.tests}</span>
+        {pass === last && <span class="verdict">npm test exits 0, so the loop breaks</span>}
+      </li>
+    ))}
+  </ol>
+  <p class="ralph-note">Recorded on production on {day}, run <code>{ralph.runId}</code>. Compute is the box's seconds ({ralph.cpu} vCPU, {ralph.memoryGB} GB) at the published rate of {usd(ralph.hourly)} an hour. The model ran on a Claude subscription stored as an account secret, so it used plan tokens, not Tangle credit.</p>
+</section>
+
+<style>
+  .ralph .intro code, .ralph-note code, .ralph-pass code { font-family: var(--mono); font-size: .92em; }
+  .ralph-facts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; margin: 2.5rem 0 0; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .ralph-facts > div { padding: 1rem 1.25rem; background: var(--ink); }
+  .ralph-facts dt { font-size: var(--font-size-sm); color: var(--soft); }
+  .ralph-facts dd { margin: .25rem 0 0; font-size: clamp(1.125rem, 1.6vw, 1.5rem); font-weight: 600; letter-spacing: -.02em; color: var(--paper); font-variant-numeric: tabular-nums; }
+  .ralph-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.5rem; margin-top: 1.5rem; align-items: start; }
+  .ralph-code { margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, .02); overflow: hidden; }
+  .ralph-code figcaption { display: flex; justify-content: space-between; gap: 1rem; padding: .625rem 1rem; border-bottom: 1px solid var(--line); font: 500 13px/20px var(--mono); color: var(--soft); }
+  .ralph-code figcaption a { color: var(--soft); text-decoration: none; }
+  .ralph-code figcaption a:hover { color: var(--paper); }
+  .ralph-code pre { margin: 0; padding: 1rem; overflow: auto; max-height: 34rem; font: 12px/1.6 var(--mono); color: var(--paper); }
+  .ralph-chart { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, .02); --chart-canvas: transparent; }
+  .ralph-chart :global(svg) { max-width: 100%; height: auto; }
+  /* Room for y labels wider than the plot's left gutter. */
+  .ralph-chart :global(.tgc-wide), .ralph-chart :global(.tgc-narrow) { padding-left: 1.25rem; }
+  .ralph-passes { list-style: none; margin: 1.5rem 0 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .ralph-pass { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) minmax(6rem, 12rem) 3.5rem; align-items: start; gap: 1rem; padding: .875rem 1.25rem; border-top: 1px solid var(--line); }
+  .ralph-pass:first-child { border-top: 0; }
+  .ralph-pass .n { font: 500 13px/24px var(--mono); color: var(--soft); }
+  .ralph-pass .what { display: grid; gap: .125rem; min-width: 0; color: var(--paper); }
+  .ralph-pass.start .what { color: var(--soft); }
+  .ralph-pass.start a { color: var(--lilac); }
+  .ralph-pass .meta { font-size: var(--font-size-sm); color: var(--soft); font-variant-numeric: tabular-nums; }
+  .ralph-pass .meter { position: relative; height: 6px; margin-top: 9px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+  .ralph-pass .meter > span { position: absolute; inset: 0 auto 0 0; width: calc(var(--done) * 100%); background: var(--lilac); border-radius: 3px; }
+  .ralph-pass.stop .meter > span { background: var(--surface-success-text, #4ade80); }
+  .ralph-pass .count { font: 500 13px/24px var(--mono); text-align: right; color: var(--paper); font-variant-numeric: tabular-nums; }
+  .ralph-pass .verdict { grid-column: 2 / -1; font: 500 13px/20px var(--mono); color: var(--surface-success-text, #4ade80); }
+  .ralph-pass details { margin-top: .375rem; }
+  .ralph-pass summary { cursor: pointer; font-size: var(--font-size-sm); color: var(--lilac); width: fit-content; }
+  .ralph-pass details pre { margin: .5rem 0 0; padding: .75rem; max-height: 22rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: rgba(0, 0, 0, .25); font: 12px/1.55 var(--mono); }
+  .ralph-pass .file { color: var(--soft); }
+  .ralph-pass .added { color: var(--surface-success-text, #4ade80); }
+  .ralph-pass .removed { color: var(--surface-danger-text, #f87171); }
+  .ralph-note { margin: 1rem 0 0; max-width: 60em; font-size: var(--font-size-sm); color: var(--soft); }
+  @media (max-width: 960px) {
+    .ralph-grid { grid-template-columns: minmax(0, 1fr); }
+    .ralph-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ralph-facts > div:last-child { grid-column: 1 / -1; }
+  }
+  @media (max-width: 560px) {
+    .ralph-pass { grid-template-columns: 2.5rem minmax(0, 1fr) 3rem; gap: .5rem .75rem; padding: .75rem 1rem; }
+    .ralph-pass .meter { grid-column: 2 / 3; grid-row: 2; margin-top: 0; }
+    .ralph-pass .count { grid-row: 1; grid-column: 3; }
+  }
+</style>
