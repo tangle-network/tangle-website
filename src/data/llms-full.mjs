@@ -6,7 +6,7 @@
  * src/data/compare.json, src/data/blogSeries.json and the live Sandbox rate card that /pricing also reads at build time.
  * `pnpm check:llms` rebuilds it from the same sources and fails when the built file differs.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLANS, PLANS_URL, planPrice, formatUsdCents } from './plans.mjs';
 
@@ -92,10 +92,23 @@ function compareSection(compare) {
   return out;
 }
 
-function seriesSection(series) {
+/** The series slugs that have a page: those a published post names, slugged as src/data/blogSeries.ts does. */
+function seriesWithPosts(root) {
+  const dir = join(root, 'src/content/blog');
+  const slugs = new Set();
+  for (const file of readdirSync(dir).filter((name) => /\.mdx?$/.test(name))) {
+    const front = readFileSync(join(dir, file), 'utf8').split(/^---\s*$/m)[1] ?? '';
+    const name = /^series:\s*['"]?(.+?)['"]?\s*$/m.exec(front)?.[1];
+    if (!name || /^draft:\s*true/m.test(front)) continue;
+    slugs.add(name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''));
+  }
+  return slugs;
+}
+
+function seriesSection(series, published) {
   const out = ['## Blog series', '', `From src/data/blogSeries.json. All posts: ${SITE}/blog/`, ''];
   for (const [slug, details] of Object.entries(series)) {
-    if (details.network) continue;
+    if (details.network || !published.has(slug)) continue;
     out.push(`- [${details.title}](${SITE}/blog/series/${slug}/): ${details.description}`);
   }
   out.push('');
@@ -132,6 +145,6 @@ export function buildLlmsFull({ root = process.cwd(), rates }) {
     ...productSection(catalog),
     ...pricingSection(rates),
     ...compareSection(compare),
-    ...seriesSection(series),
+    ...seriesSection(series, seriesWithPosts(root)),
   ].join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }
