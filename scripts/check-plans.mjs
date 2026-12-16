@@ -170,7 +170,9 @@ async function main() {
     console.error(`check:plans failed:\n- ${problems.join('\n- ')}`);
     process.exit(1);
   }
-  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage and /pricing, with the limits ${LIMITS_URL} serves; ${files.length} compare, guide and llms files state the first top-up ${RATE_CARD_URL} serves (${formatUsdCents(Math.round(topup * 100))})`);
+  const want = `prepaid credit, from ${formatUsdCents(Math.round(topup * 100))}`;
+  const stating = files.filter(([path, raw]) => (path.endsWith('.html') ? visibleText(raw) : raw).includes(want)).length;
+  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage and /pricing, with the limits ${LIMITS_URL} serves; ${stating} of ${files.length} compare, guide and llms files say "${want}", as ${RATE_CARD_URL} serves`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) await main();
