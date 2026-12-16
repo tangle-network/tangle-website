@@ -1,141 +1,318 @@
 ---
-import { Button, Input } from '@tangle-network/ui/primitives';
-import FestivalArt from './FestivalArt.astro';
+import { Button } from '@tangle-network/ui/primitives';
+import record from '../../data/recordings/festival-sites.json';
 
-const directions = [
-  { id: 'dusk', name: 'Twilight' },
-  { id: 'press', name: 'Print' },
-  { id: 'pulse', name: 'Frequency' },
-] as const;
+// Everything below is read from one production run (src/data/recordings/festival-sites.json); nothing is drawn by the page.
+const SPEED = 10;
+const { run, agents, brief } = record;
+const end = run.finishedAtMs;
+const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+const usd = (n: number) => '$' + n.toFixed(4);
+const kb = (bytes: number) => (bytes / 1024).toFixed(1) + ' KB';
+const plain = (text: string) => text.replaceAll('**', '').trim();
+const compute = Object.values(run.charges).reduce((sum, n) => sum + n, 0);
+const tokens = agents.reduce((sum, a) => sum + (a.modelCostUsd ?? 0), 0);
+const deleted = run.deleted.filter(d => d.status === 'deleted').length;
+const failed = agents.filter(a => a.status !== 'completed');
+const source = 'https://github.com/tangle-network/tangle-website/blob/master/src/data/recordings/festival-sites.json';
+
+type Event = (typeof agents)[number]['events'][number] & Record<string, any>;
+const toolLabel = (e: Event) => e.tool === 'Bash' ? '$' : e.tool;
+const firstLines = (text: string, n: number) => {
+  const lines = text.split('\n').filter(l => l.trim());
+  return lines.slice(0, n).join('\n') + (lines.length > n ? `\n… ${lines.length - n} more lines` : '');
+};
+const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
 ---
 <div class="brief">
-  <div>
-    <h3>Pitch three working sites from one brief.</h3>
-    <p>Give each agent a different art direction. Let your client try the sites side by side, then keep building on the one they choose.</p>
+  <h3>Pitch three working sites from one brief.</h3>
+  <p>Three Claude Code agents got the same festival brief and a different art direction, each on its own sandbox. This is the recording of that run: what each agent ran, checked and fixed, and the site it handed back.</p>
+</div>
+
+<div class="fleet-run" data-end={end} data-speed={SPEED}>
+  <div class="bar">
+    <span class="id"><code>{run.fleetId}</code> · {agents.length} sandboxes</span>
+    <span class="clock" aria-live="off"><span data-clock>{clock(end)}</span> <span class="of">/ {clock(end)}</span></span>
+    <Button type="button" variant="ghost" data-replay data-cta="build-studio-replay">Replay run</Button>
   </div>
-  <label for="festival-name">Try the prototype. Name the festival.
-    <Input id="festival-name" type="text" placeholder="Sunfold" defaultValue="Sunfold" maxLength={12} spellCheck={false} autoComplete="off" />
-  </label>
+  <blockquote class="ask"><span>Brief</span> {brief}</blockquote>
+
+  <div class="agents">
+    {agents.map(agent => (
+      <section class="agent" data-phase="done" data-agent={agent.agentId} data-start={agent.startedAtMs} data-finish={agent.finishedAtMs} aria-label={agent.label + ' agent'}>
+        <header>
+          <div>
+            <strong>{agent.label}</strong>
+            <span>{agent.direction}</span>
+          </div>
+          <div class="state" data-state>
+            <span class="done">{agent.status === 'completed' ? 'Done' : agent.status} in {clock(agent.durationMs)}</span>
+            <span class="busy">Working</span>
+            <span class="wait">Starting</span>
+          </div>
+        </header>
+        <div class="term" tabindex="0" aria-label={agent.label + ' terminal'}>
+          <div class="host"><code>{agent.sandboxId}</code> <span>claude-code · {agent.model}</span></div>
+          {agent.events.map((e: Event) => (
+            e.kind === 'task' ? (
+              <p class="line task" data-t={e.t}><span class="mark">›</span><span>{plain(e.text)}</span></p>
+            ) : e.kind === 'think' ? (
+              <p class="line think" data-t={e.t} data-stream={JSON.stringify(e.stream)}><span class="mark">✻</span><span class="text">{plain(e.text)}</span></p>
+            ) : e.kind === 'say' ? (
+              <p class="line say" data-t={e.t} data-stream={JSON.stringify(e.stream)}><span class="mark">●</span><span class="text">{plain(e.text)}</span></p>
+            ) : e.kind === 'tool' ? (
+              <div class={'line tool ' + (e.status === 'completed' ? 'ok' : 'bad')} data-t={e.t} data-end={e.end ?? e.t}>
+                <p class="call">
+                  <span class="mark">{toolLabel(e)}</span>
+                  <code>{e.command ? firstLines(e.command, 3) : e.path}</code>
+                  {e.bytes ? <span class="meta">{kb(e.bytes)}</span> : null}
+                  <span class="spin" aria-hidden="true"></span>
+                </p>
+                {e.image ? (
+                  <img class="seen" src={e.image.src} width={e.image.shown[0]} height={e.image.shown[1]} loading="lazy" decoding="async"
+                    alt={`Screenshot the ${agent.label} agent took of its own page in the sandbox (${e.image.width} by ${e.image.height} pixels)`} />
+                ) : e.output ? (
+                  <pre class="out">{firstLines(e.output, e.status === 'completed' ? 3 : 4)}</pre>
+                ) : null}
+                {e.status !== 'completed' && <p class="exit">{e.status}{exitOf(e) ? ', exit code ' + exitOf(e) : ''}</p>}
+              </div>
+            ) : null
+          ))}
+          <p class="line end" data-t={agent.finishedAtMs}><span class="mark">■</span>Turn ended {agent.status} · {usd(agent.machineCostUsd)} for this sandbox</p>
+        </div>
+      </section>
+    ))}
+  </div>
+
+  <div class="sites">
+    {agents.map(agent => (
+      <figure class="site" data-agent={agent.agentId} data-finish={agent.finishedAtMs}>
+        <Button type="button" variant="ghost" className="open-site" data-href={agent.site.href} data-label={agent.label}
+          aria-haspopup="dialog" data-cta={'build-site-' + agent.agentId}>
+          <picture>
+            <source media="(max-width: 700px)" srcset={`/recordings/festival-sites/${agent.agentId}-390.webp`} width="780" height="1688" />
+            <img src={`/recordings/festival-sites/${agent.agentId}-1440.webp`} width="1440" height="900" loading="lazy" decoding="async"
+              alt={`The ${agent.label} site the agent built, first screen`} />
+          </picture>
+          <span class="pending">Building</span>
+        </Button>
+        <figcaption><span>{agent.label}</span> <span class="meta">{kb(agent.site.bytes)} · one HTML file</span> <span class="go" aria-hidden="true">Open ↗</span></figcaption>
+      </figure>
+    ))}
+  </div>
+
+  <dl class="ledger">
+    <div><dt>Wall time</dt><dd>{clock(end)} from create to the last site</dd></div>
+    <div><dt>Sandbox compute</dt><dd>{usd(compute)} for {agents.length} machines</dd></div>
+    <div><dt>Model tokens</dt><dd>{usd(tokens)}. Each agent ran on a Claude plan</dd></div>
+    <div><dt>Cleanup</dt><dd>{deleted} of {agents.length} sandboxes deleted after the run</dd></div>
+  </dl>
+  {failed.length > 0 && <p class="note">{failed.map(a => a.label + ' ended ' + a.status).join('; ')}.</p>}
+  <p class="note">Recorded {run.startedAt.slice(0, 16).replace('T', ' ')} UTC on sandbox.tangle.tools. Replays at {SPEED}× speed. <a href={source} data-cta="build-studio-record">Recorded run ↗</a></p>
 </div>
-<div class="split" aria-hidden="true">
-  <svg viewBox="0 0 600 42" preserveAspectRatio="none" fill="none">
-    <path d="M300 3V40M300 3V7Q300 21 280 21H112Q96 21 96 38M300 3V7Q300 21 320 21H488Q504 21 504 38" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-  </svg>
-</div>
-<div class="drafts">
-  {directions.map(({ id,name }) => (
-    <div class="draft">
-      <Button type="button" variant="ghost" className="open-site" data-variant={id} aria-label={'Preview ' + name + ' website'} aria-haspopup="dialog" data-cta={'build-' + id}>
-        <FestivalArt styleId={id} />
-        <span>{name} <span aria-hidden="true">↗</span></span>
-      </Button>
-    </div>
-  ))}
-</div>
-<dialog id="site-view" aria-label="Festival site preview">
+
+<dialog id="site-view" aria-label="Site the agent built">
   <div class="site-controls">
-    <span>Site preview</span>
-    <a id="save-site" class="jump" data-cta="build-download">Save HTML <span aria-hidden="true">↓</span></a>
+    <span data-site-title>Site preview</span>
+    <a id="site-tab" class="jump" target="_blank" rel="noopener" data-cta="build-site-tab">New tab ↗</a>
     <Button type="button" variant="ghost" id="close-site" aria-label="Close site preview">✕</Button>
   </div>
-  <iframe title="Festival website with interactive lineup" sandbox=""></iframe>
+  <iframe title="Festival site written by an agent" sandbox="allow-scripts"></iframe>
 </dialog>
 
 <script>
-  import { eventPage } from './event-page';
-  const name = document.querySelector<HTMLInputElement>('#festival-name')!;
-  const preview = document.querySelector<HTMLDialogElement>('#site-view')!;
-  const site = preview.querySelector('iframe')!;
-  const save = preview.querySelector<HTMLAnchorElement>('#save-site')!;
-  const covers = document.querySelectorAll<SVGTextElement>('text[data-festival]');
-  const title = () => name.value.trim() || 'Sunfold';
-  function renderTitle() {
-    covers.forEach(el => {
-      const direction = el.closest('svg')!.dataset.cover;
-      el.textContent = direction === 'press' ? title().toUpperCase() : title();
-      if (direction === 'dusk') {
-        // Account for proportional glyph widths, including short names such as "WWWWW".
-        el.removeAttribute('textLength');
-        el.removeAttribute('lengthAdjust');
-        if (el.getComputedTextLength() > 445) {
-          el.setAttribute('textLength','445');
-          el.setAttribute('lengthAdjust','spacingAndGlyphs');
+  const root = document.querySelector<HTMLElement>('.fleet-run')!;
+  const end = Number(root.dataset.end);
+  const speed = Number(root.dataset.speed);
+  const clock = root.querySelector<HTMLElement>('[data-clock]')!;
+  const replay = root.querySelector<HTMLButtonElement>('[data-replay]')!;
+  const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+  const agents = [...root.querySelectorAll<HTMLElement>('.agent')].map(el => ({
+    el, start: Number(el.dataset.start), finish: Number(el.dataset.finish),
+    term: el.querySelector<HTMLElement>('.term')!,
+    lines: [...el.querySelectorAll<HTMLElement>('.line')].map(line => {
+      const text = line.querySelector<HTMLElement>('.text');
+      return {
+        line, t: Number(line.dataset.t), end: Number(line.dataset.end ?? line.dataset.t), text, full: text?.textContent ?? '',
+        stream: line.dataset.stream ? JSON.parse(line.dataset.stream) as [number, number][] : null,
+      };
+    }),
+  }));
+  const sites = [...root.querySelectorAll<HTMLElement>('.site')];
+
+  // Text shows as much as the recording had seen by then; between two polls it grows evenly.
+  function shown(stream: [number, number][], full: number, ms: number) {
+    let i = stream.findIndex(([t]) => t > ms);
+    if (i === -1) return full;
+    if (i === 0) return 0;
+    const [t0, n0] = stream[i - 1], [t1, n1] = stream[i];
+    return Math.round(n0 + (n1 - n0) * (ms - t0) / Math.max(1, t1 - t0));
+  }
+  function draw(ms: number) {
+    clock.textContent = fmt(ms);
+    for (const a of agents) {
+      a.el.dataset.phase = ms >= a.finish ? 'done' : ms >= a.start ? 'busy' : 'wait';
+      let changed = false;
+      for (const l of a.lines) {
+        const hidden = l.t > ms;
+        if (l.line.hidden !== hidden) { l.line.hidden = hidden; changed = true; }
+        l.line.classList.toggle('running', !hidden && ms < l.end);
+        if (l.text && l.stream) {
+          const n = shown(l.stream, l.full.length, ms);
+          if (l.text.textContent!.length !== n) { l.text.textContent = l.full.slice(0, n); changed = true; }
         }
       }
-    });
+      if (changed) a.term.scrollTop = a.term.scrollHeight;
+    }
+    for (const site of sites) site.dataset.ready = String(ms >= Number(site.dataset.finish));
   }
-  name.addEventListener('input', renderTitle);
-  document.getElementById('tab-studio')!.addEventListener('click', () => requestAnimationFrame(renderTitle));
-  window.addEventListener('pageshow', renderTitle);
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.open-site')) {
+  let request = 0;
+  function finish() {
+    if (request) cancelAnimationFrame(request);
+    request = 0;
+    root.dataset.playing = 'false';
+    replay.textContent = 'Replay run';
+    draw(end);
+  }
+  replay.addEventListener('click', () => {
+    if (request) return finish();
+    const began = performance.now();
+    root.dataset.playing = 'true';
+    replay.textContent = 'Show the end';
+    const tick = () => {
+      const ms = (performance.now() - began) * speed;
+      if (ms >= end || root.closest('[hidden]')) return finish();
+      draw(ms);
+      request = requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  draw(end);
+  for (const a of agents) a.term.scrollTop = a.term.scrollHeight;
+
+  const preview = document.querySelector<HTMLDialogElement>('#site-view')!;
+  const frame = preview.querySelector('iframe')!;
+  const tab = preview.querySelector<HTMLAnchorElement>('#site-tab')!;
+  const title = preview.querySelector<HTMLElement>('[data-site-title]')!;
+  for (const button of root.querySelectorAll<HTMLButtonElement>('.open-site')) {
     button.addEventListener('click', () => {
-      const svg = button.querySelector<SVGSVGElement>('svg[data-cover]')!;
-      site.srcdoc = eventPage(title(), svg);
-      save.href = URL.createObjectURL(new Blob([site.srcdoc], {type: 'text/html'}));
-      save.download = 'festival-' + svg.dataset.cover + '.html';
+      frame.src = button.dataset.href!;
+      tab.href = button.dataset.href!;
+      title.textContent = button.dataset.label + ', as the agent wrote it';
       preview.showModal();
     });
   }
   preview.querySelector('#close-site')!.addEventListener('click', () => preview.close());
-  preview.addEventListener('close', () => {
-    URL.revokeObjectURL(save.href);
-    save.removeAttribute('href');
-    site.removeAttribute('srcdoc');
-  });
+  preview.addEventListener('close', () => frame.removeAttribute('src'));
 </script>
 
 <style>
-  .brief { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.25rem; }
-  .brief > div { flex: 1 1 30rem; }
-  .brief label { flex: 0 1 20rem; font-size: var(--font-size-sm); color: var(--soft); }
-  .brief :global(input) {
-    display: block; background: var(--panel); color: var(--paper); border-radius: .625rem;
-    border: 1px solid color-mix(in srgb, var(--paper) 22%, transparent); font-size: var(--font-size-base);
-    width: 100%; padding: .75rem 1rem; margin-top: .5rem; height: 2.875rem;
+  .brief p { max-width: 62ch; }
+  .fleet-run { margin-top: 2rem; background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; padding: .875rem clamp(1rem, 2.5vw, 1.5rem); border-bottom: 1px solid var(--line); color: var(--soft); font-size: var(--font-size-sm); }
+  .bar code { color: var(--paper); font-family: var(--mono); font-size: inherit; }
+  .clock { margin-left: auto; font-family: var(--mono); color: var(--paper); font-variant-numeric: tabular-nums; }
+  .clock .of { color: var(--soft); }
+  .bar :global([data-replay]) { background: var(--paper); color: var(--ink); min-height: 44px; min-width: 8.5rem; border-radius: .6rem; cursor: pointer; }
+  .ask { margin: 0; padding: .875rem clamp(1rem, 2.5vw, 1.5rem); border-bottom: 1px solid var(--line); color: var(--paper); font-size: var(--font-size-sm); line-height: 1.55; }
+  .ask span { color: var(--lilac); font-family: var(--mono); margin-right: .5rem; }
+
+  .agents, .sites { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .agent { min-width: 0; border-right: 1px solid var(--line); }
+  .agent:last-child { border-right: 0; }
+  .agent header { display: flex; align-items: start; justify-content: space-between; gap: .75rem; padding: .875rem 1rem .625rem; }
+  .agent header strong { display: block; color: var(--paper); font-weight: 550; font-size: var(--font-size-base); }
+  .agent header div > span { color: var(--soft); font-size: var(--font-size-xs); }
+  .state { font-family: var(--mono); font-size: var(--font-size-xs); white-space: nowrap; padding-top: .2rem; }
+  .state > span { display: none; }
+  .agent[data-phase="done"] .done { display: inline; color: hsl(150 60% 72%); }
+  .agent[data-phase="busy"] .busy { display: inline; color: hsl(33 96% 74%); }
+  .agent[data-phase="wait"] .wait { display: inline; color: var(--soft); }
+  .agent[data-phase="busy"] .busy::before { content: ''; display: inline-block; width: .45rem; height: .45rem; margin-right: .4rem; border-radius: 50%; background: currentColor; animation: pulse 1s ease-in-out infinite; }
+
+  .term {
+    height: 27rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    margin: 0 .625rem; padding: .75rem .875rem 1rem; border-radius: .625rem;
+    background: hsl(235 30% 4%); border: 1px solid var(--line);
+    font-family: var(--mono); font-size: var(--font-size-xs); line-height: 1.55; color: var(--soft);
   }
-  .brief :global(input:focus-visible) { outline: 2px solid var(--lilac); outline-offset: 2px; }
-  .split { position: relative; color: var(--lilac); height: clamp(3rem, 5vw, 4.25rem); margin-top: 1rem; }
-  .split svg { width: 100%; height: 100%; opacity: .53; }
-  .split::before, .draft::before {
-    content: ''; position: absolute; left: 50%; top: 0; width: .5rem; aspect-ratio: 1;
-    background: var(--lilac); border-radius: 50%; transform: translateX(-50%); box-shadow: 0 0 12px currentColor;
+  .term:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }
+  .host { display: flex; flex-wrap: wrap; gap: .25rem .75rem; padding-bottom: .625rem; margin-bottom: .625rem; border-bottom: 1px dashed var(--line); }
+  .host code { color: var(--lilac); font-size: inherit; }
+  .line { margin: 0 0 .625rem; display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); overflow-wrap: anywhere; white-space: pre-wrap; animation: arrive var(--t1) var(--ease); }
+  .line[hidden] { display: none; }
+  .mark { color: var(--lilac); }
+  .task { color: var(--paper); }
+  .task span:last-child { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .think { font-style: italic; opacity: .72; }
+  .think .text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .say { color: var(--paper); }
+  .say .mark { color: hsl(150 60% 72%); }
+  .say .text { display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; overflow: hidden; }
+  .tool { display: block; }
+  .call { display: grid; grid-template-columns: minmax(.75rem, auto) minmax(0, 1fr) auto; gap: 0 .5rem; margin: 0; }
+  .call .mark { color: hsl(33 96% 74%); }
+  .call code { color: var(--paper); font-size: inherit; white-space: pre-wrap; }
+  .meta { color: var(--soft); }
+  .spin { display: none; width: .75rem; height: .75rem; border: 2px solid var(--line); border-top-color: hsl(33 96% 74%); border-radius: 50%; animation: spin .7s linear infinite; }
+  .tool.running .spin { display: block; }
+  .tool.running :is(.out, .seen, .exit) { display: none; }
+  .out { margin: .25rem 0 0 1.75rem; color: var(--soft); white-space: pre-wrap; font: inherit; opacity: .8; }
+  .seen { display: block; margin: .375rem 0 0 1.75rem; width: min(10rem, 70%); height: auto; border-radius: .375rem; border: 1px solid var(--line); }
+  .exit { margin: .25rem 0 0 1.75rem; color: hsl(0 85% 75%); }
+  .end { color: var(--soft); border-top: 1px dashed var(--line); padding-top: .625rem; }
+
+  .sites { padding: .625rem .625rem 0; gap: .625rem; }
+  .site { margin: 0; min-width: 0; }
+  .site :global(.open-site) {
+    position: relative; display: block; width: 100%; height: auto; padding: 0; overflow: hidden; cursor: pointer;
+    background: hsl(235 30% 4%); border: 1px solid var(--line); border-radius: .625rem;
   }
-  .drafts { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 2%; }
-  .draft { position: relative; min-width: 0; color: var(--lilac); }
-  .draft::before { top: -.5rem; }
-  .draft :global(.open-site) {
-    display: block; width: 100%; height: auto; padding: 0; background: transparent; border: 0;
-    color: var(--paper); font-size: var(--font-size-base); cursor: pointer; text-align: left;
-  }
-  .draft :global(.open-site svg) {
-    width: 100%; max-width: none; height: auto; border-radius: .75rem; display: block;
-    transition: transform var(--t1) var(--ease), box-shadow var(--t1) var(--ease);
-  }
-  .draft :global(.open-site:hover svg), .draft :global(.open-site:focus-visible svg) {
-    transform: translateY(-.25rem); box-shadow: 0 0 0 2px var(--lilac), 0 .5rem 2rem hsl(245 96% 65% / .2);
-  }
-  .draft :global(.open-site span) { display: flex; align-items: center; gap: .5rem; margin-top: .875rem; }
-  .draft :global(.open-site span span) { margin: 0; color: var(--lilac); }
+  .site img { display: block; width: 100%; height: auto; transition: opacity .5s var(--ease), transform var(--t1) var(--ease); }
+  .site :global(.open-site:hover) img, .site :global(.open-site:focus-visible) img { transform: scale(1.015); }
+  .site :global(.open-site:focus-visible) { outline: 2px solid var(--lilac); outline-offset: 2px; }
+  .pending { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: var(--font-size-xs); color: var(--soft); opacity: 0; transition: opacity .3s; }
+  .site[data-ready="false"] img { opacity: .06; }
+  .site[data-ready="false"] .pending { opacity: 1; }
+  figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: .625rem .25rem 0; color: var(--paper); font-size: var(--font-size-sm); }
+  figcaption .meta { font-size: var(--font-size-xs); font-family: var(--mono); }
+  figcaption .go { margin-left: auto; color: var(--lilac); }
+
+  .ledger { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 1rem 0 0; background: var(--line); border-top: 1px solid var(--line); }
+  .ledger div { background: var(--panel); padding: .875rem 1rem; }
+  .ledger dt { color: var(--soft); font-size: var(--font-size-xs); }
+  .ledger dd { margin: .25rem 0 0; color: var(--paper); font-size: var(--font-size-sm); line-height: 1.4; }
+  .note { margin: 0; padding: .75rem clamp(1rem, 2.5vw, 1.5rem); color: var(--soft); font-size: var(--font-size-xs); border-top: 1px solid var(--line); }
+  .note a { color: var(--lilac); text-underline-offset: .25em; }
+
   :global(html:has(#site-view[open])) { overflow: hidden; }
   #site-view {
-    padding: 0; margin: auto; width: min(64rem, calc(100% - 1.5rem));
-    height: min(44rem, calc(100dvh - 2rem)); color: var(--paper); background: var(--panel);
-    border: 1px solid color-mix(in srgb, var(--paper) 25%, transparent); border-radius: 1rem; overflow: hidden;
+    padding: 0; margin: auto; width: min(72rem, calc(100% - 1.5rem)); height: min(48rem, calc(100dvh - 2rem));
+    color: var(--paper); background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden;
   }
   #site-view[open] { display: flex; flex-direction: column; }
   #site-view::backdrop { background: hsl(240 35% 3% / .8); backdrop-filter: blur(.5rem); }
-  .site-controls { display: flex; align-items: center; gap: .5rem; padding: .625rem; }
-  .site-controls > span { padding-left: .75rem; font-size: var(--font-size-sm); color: var(--soft); }
-  #save-site { margin-left: auto; }
+  .site-controls { display: flex; align-items: center; gap: .5rem; padding: .5rem .5rem .5rem 1rem; font-size: var(--font-size-sm); color: var(--soft); }
+  #site-tab { margin-left: auto; color: var(--lilac); }
   .site-controls :global(#close-site) { width: 44px; height: 44px; color: var(--paper); cursor: pointer; }
-  #site-view iframe { display: block; width: 100%; flex: 1; border: 0; background: var(--panel); }
-  @media (max-width: 700px) {
-    .drafts { gap: .875rem; grid-template-columns: 1fr 1fr; padding-top: 1.5rem; }
-    .draft:first-child { grid-column: 1 / -1; }
-    .split, .draft::before { display: none; }
-    .draft :global(.open-site span) { margin-top: .5rem; font-size: var(--font-size-sm); }
-    .draft :global(.open-site span span) { margin-top: 0; }
-    .brief label { flex-grow: 1; }
+  #site-view iframe { display: block; width: 100%; flex: 1; border: 0; background: var(--paper); }
+
+  @keyframes arrive { from { opacity: 0; transform: translateY(.25rem); } }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  @keyframes pulse { 50% { opacity: .3; } }
+  @media (prefers-reduced-motion: reduce) { .line, .spin, .busy::before { animation: none; } }
+
+  @media (max-width: 980px) {
+    .agents { grid-template-columns: 1fr; }
+    .agent { border-right: 0; border-bottom: 1px solid var(--line); padding-bottom: .625rem; }
+    .term { height: 17rem; }
+    .ledger { grid-template-columns: 1fr 1fr; }
   }
-  @media (max-width: 375px) { .site-controls > span { display: none; } }
+  @media (max-width: 700px) {
+    .sites { gap: .5rem; }
+    figcaption { flex-direction: column; gap: .125rem; font-size: var(--font-size-xs); }
+    figcaption .go { margin-left: 0; }
+    .bar :global([data-replay]) { width: 100%; }
+    .clock { margin-left: 0; }
+  }
 </style>
