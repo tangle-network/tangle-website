@@ -23,4 +23,11 @@ const actual = JSON.parse(body);
 assert.deepEqual(actual, expected);
 assert.equal(body, `${JSON.stringify(expected)}\n`);
 
+// Check the built HTML before the browser starts waiting for a new release at the edge.
+for (const page of ['index.html', 'examples/index.html', 'examples/apps/index.html']) {
+  const html = await readFile(new URL(page, versionUrl), 'utf8');
+  const revision = html.match(/<html\b[^>]*\bdata-build-revision="([^"]+)"/)?.[1] ?? null;
+  assert.equal(revision, expected.revision, `Unexpected build revision in ${page}`);
+}
+
 console.log(`Version sentinel matches ${JSON.stringify(expected)}`);
