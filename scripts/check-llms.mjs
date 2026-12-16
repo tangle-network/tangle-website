@@ -12,9 +12,11 @@
 // answers with an HTML page. A 5xx or a timeout is printed and does not fail, so a product's outage does not
 // block this site's deploy.
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { PLANS } from '../src/data/plans.mjs';
+import { SANDBOX_SDK, UPLOAD_LIMITS } from '../src/data/sandbox-limits.mjs';
 import { buildLlmsFull, fetchRates, renderLlms } from '../src/data/llms-full.mjs';
 
 const ORIGIN = 'https://tangle.tools';
@@ -121,6 +123,62 @@ export function offerProblems(html) {
   });
 }
 
+/**
+ * src/data/llms.md types no byte size: sizes come from src/data/sandbox-limits.mjs (checked against the SDK) or the
+ * generated plan facts, so a stale docs page cannot be copied in.
+ */
+export function typedSizeProblems(template) {
+  return [...template.matchAll(/\b\d+(?:\.\d+)?\s?(?:bytes|KiB|MiB|GiB|TiB|KB|MB|GB|TB)\b/g)]
+    .map((m) => `src/data/llms.md types the size "${m[0]}"; state it in src/data/sandbox-limits.mjs and print it from there`);
+}
+
+/** Files of an npm tarball (gzip of ustar), as { path: text }, for paths the filter keeps. */
+export function untar(gzipped, keep) {
+  const tar = gunzipSync(gzipped);
+  const files = {};
+  for (let at = 0; at + 512 <= tar.length;) {
+    const header = tar.subarray(at, at + 512);
+    if (header.every((b) => b === 0)) break;
+    const field = (from, to) => header.subarray(from, to).toString('utf8').replace(/\0.*$/s, '');
+    const path = [field(345, 500), field(0, 100)].filter(Boolean).join('/');
+    const size = parseInt(field(124, 136).trim() || '0', 8);
+    if (keep(path)) files[path] = tar.subarray(at + 512, at + 512 + size).toString('utf8');
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return files;
+}
+
+/** Evaluates each NAME = a * b * OTHER constant in the given sources; names may carry a bundler's $n suffix. */
+export function byteConstants(sources) {
+  const raw = new Map();
+  for (const text of sources) {
+    for (const m of text.matchAll(/\b([A-Z][A-Z0-9_]*)(?:\$\d+)?\s*=\s*((?:\d+|[A-Z][A-Z0-9_]*(?:\$\d+)?)(?:\s*\*\s*(?:\d+|[A-Z][A-Z0-9_]*(?:\$\d+)?))*)\s*[;,\n]/g)) {
+      if (!raw.has(m[1])) raw.set(m[1], m[2]);
+    }
+  }
+  const value = (name, depth = 0) => {
+    const expr = raw.get(name);
+    if (expr === undefined || depth > 8) return undefined;
+    return expr.split('*').map((t) => t.trim().replace(/\$\d+$/, '')).reduce((product, token) => {
+      const n = /^\d+$/.test(token) ? Number(token) : value(token, depth + 1);
+      return product === undefined || n === undefined ? undefined : product * n;
+    }, 1);
+  };
+  return (name) => value(name);
+}
+
+/** Each UPLOAD_LIMITS value against the same-named constant in the latest published Sandbox SDK. */
+export async function sdkLimitProblems() {
+  const meta = await (await fetch(`https://registry.npmjs.org/${SANDBOX_SDK.replace('/', '%2f')}/latest`, { headers: { 'user-agent': UA } })).json();
+  const tarball = Buffer.from(await (await fetch(meta.dist.tarball, { headers: { 'user-agent': UA } })).arrayBuffer());
+  const lookup = byteConstants(Object.values(untar(tarball, (p) => /^package\/dist\/.*\.js$/.test(p))));
+  return Object.values(UPLOAD_LIMITS).flatMap(({ constant, bytes }) => {
+    const shipped = lookup(constant);
+    if (shipped === undefined) return [`${SANDBOX_SDK}@${meta.version} has no ${constant}; update src/data/sandbox-limits.mjs`];
+    return shipped === bytes ? [] : [`src/data/sandbox-limits.mjs says ${constant} is ${bytes} bytes; ${SANDBOX_SDK}@${meta.version} ships ${shipped}`];
+  });
+}
+
 async function probe(url) {
   let last = { status: 0, error: 'no attempt' };
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -197,6 +255,8 @@ async function distMode() {
   }));
 
   problems.push(...offerProblems(readFileSync(join(DIST, 'pricing/index.html'), 'utf8')));
+  problems.push(...typedSizeProblems(readFileSync('src/data/llms.md', 'utf8')));
+  problems.push(...await sdkLimitProblems());
 
   const links = await linkProblems(Object.fromEntries(FILES.map((f) => [f.path, extractUrls(text(f.path))])));
   problems.push(...links.problems);

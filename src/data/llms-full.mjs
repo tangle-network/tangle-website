@@ -11,6 +11,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLANS, PLANS_URL, planPrice, formatUsdCents } from './plans.mjs';
+import { uploadLimitsText } from './sandbox-limits.mjs';
 
 export const RATE_CARD_URL = 'https://sandbox.tangle.tools/v1/pricing/sandboxes';
 const SITE = 'https://tangle.tools';
@@ -51,12 +52,15 @@ export function factLines({ rates, benchmarks }) {
   ];
 }
 
-/** The served llms.txt: src/data/llms.md with its {{FACTS}} line replaced by factLines. */
+/** The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines and {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs. */
 export function renderLlms({ root = process.cwd(), rates }) {
   const template = read(root, 'src/data/llms.md');
   if (!template.includes('{{FACTS}}\n')) throw new Error('src/data/llms.md has no {{FACTS}} line');
   const benchmarks = JSON.parse(read(root, 'src/data/benchmarks/sandbox.json'));
-  return template.replace('{{FACTS}}\n', `${factLines({ rates, benchmarks }).join('\n')}\n`);
+  if (!template.includes('{{UPLOAD_LIMITS}}')) throw new Error('src/data/llms.md has no {{UPLOAD_LIMITS}}');
+  return template
+    .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks }).join('\n')}\n`)
+    .replace('{{UPLOAD_LIMITS}}', uploadLimitsText());
 }
 
 const stripFrontmatter = (markdown) => markdown.replace(/^---\n[\s\S]*?\n---\n+/, '');
