@@ -38,13 +38,40 @@ export const PLANS = [
 
 /**
  * New accounts start with no credit: the first sandbox create is refused (HTTP 402) until the owner adds prepaid credit.
- * The smallest top-up Platform accepts, in dollars: agent-container products/platform/api/src/routes/billing/topup-routes.ts
- * (`amount` min 1) and products/platform/web/src/client/pages/Billing.formatters.ts (CUSTOM_TOPUP_MIN).
+ * The smallest first top-up a new account is offered is never typed here. Tangle Sandbox's public rate card serves it as
+ * `firstTopupMinUsd` (agent-container products/sandbox/api/src/routes/pricing.ts). Platform's top-up route accepts less,
+ * but this is the amount the create wall offers. src/data/first-topup.mjs and fetchRates in llms-full.mjs read it at build
+ * time; `pnpm check:plans` reads it again and fails when a built page, llms.txt or llms-full.txt states another amount.
  */
-export const MIN_TOPUP_USD = 1;
+export const RATE_CARD_URL = 'https://sandbox.tangle.tools/v1/pricing/sandboxes';
+
+/** The rate card body's first top-up, in dollars, or an error naming what the body lacks. */
+export function firstTopupFrom(card) {
+  const usd = card?.firstTopupMinUsd;
+  if (typeof usd !== 'number' || !(usd > 0)) throw new Error(`${RATE_CARD_URL} serves no positive firstTopupMinUsd`);
+  return usd;
+}
+
+/** Fetches the rate card's firstTopupMinUsd, trying three times. */
+export async function fetchFirstTopupMinUsd() {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await fetch(RATE_CARD_URL, { headers: { accept: 'application/json' } });
+      if (response.status !== 200) throw new Error(`${RATE_CARD_URL} answered ${response.status}`);
+      return firstTopupFrom(await response.json());
+    } catch (error) {
+      if (attempt === 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+    }
+  }
+}
+
+/** "A new account starts with no credit, ... from $5": the site's one statement of the first top-up. */
+export const firstTopupSentence = (usd) =>
+  `A new account starts with no credit, so its first sandbox create is refused until you add prepaid credit, from ${formatUsdCents(Math.round(usd * 100))}`;
 
 /** The site's one answer to "is there free credit?". */
-export const NO_FREE_CREDIT = `No. A new account starts with no credit, so its first sandbox create is refused until you add prepaid credit, from $${MIN_TOPUP_USD}`;
+export const noFreeCredit = (usd) => `No. ${firstTopupSentence(usd)}`;
 
 /** "$29.99" or "$0": the price the way the plans page prints it. */
 export function formatUsdCents(cents) {
