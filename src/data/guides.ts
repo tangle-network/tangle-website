@@ -6,6 +6,7 @@ import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { tangleFacts, usd, PRICE_LIST, type TangleFacts } from './facts';
 import { BLOCKED_STILL_REACHES, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
+import { NO_FREE_CREDIT } from './plans.mjs';
 
 export type Block =
   | { h2: string }
@@ -115,7 +116,7 @@ console.log(result.success, result.response);`,
       { q: 'Does the budget cover model calls or only compute?', a: 'Both, when the agent’s model runs on Tangle Router. With your own Claude or ChatGPT subscription, model usage goes to that plan and the budget covers the compute.' },
       { q: 'Can Claude Code use my Claude Pro or Max plan?', a: 'Yes. Store the token from `claude setup-token` as a Tangle secret and name it in `backend.model.cliAuth`; Tangle then bills only the sandbox.' },
       { q: 'How long can a sandbox run?', a: 'As long as the `maxLifetimeSeconds` you set. A stopped sandbox keeps its files and resumes.' },
-      { q: 'Is there free credit?', a: 'No. The card-checked free start ended on 11 December; a new account adds $25 to create its first sandbox.' },
+      { q: 'Is there free credit?', a: `${NO_FREE_CREDIT}.` },
     ],
   };
 }

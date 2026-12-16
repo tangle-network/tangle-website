@@ -205,8 +205,4 @@ Follow the first call and verification of each part you set up exactly, and repo
 
 ## Start now
 
-Paste this into Claude Code, Codex, Cursor or another coding agent, with your email in place of `<your email>`. Signing up charges nothing. There is no free credit: paid calls draw on credit you add.
-
-```text
-Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md?utm_source=assistant&utm_medium=agent-setup-md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded, then tell me which of the setup file's four parts (sandboxes, inference, integrations, products) this project needs next. Never print, log or commit the API key.
-```
+Try it: [set up Tangle with your coding agent](https://tangle.tools/agent-setup.md?utm_source=assistant&utm_medium=agent-setup-md). Give the link to Claude Code, Codex, Cursor or another coding agent. It asks for your email, Tangle emails you one approval link, and the agent gets no key until you approve it. Signing up charges nothing. There is no free credit: paid calls draw on credit you add.
