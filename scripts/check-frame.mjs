@@ -82,7 +82,8 @@ const results = [];
 const failures = [];
 for (const width of widths) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, ...(width <= 680 ? { isMobile: true, hasTouch: true } : {}) });
-  const visit = async route => {
+  // A load that errors (a busy preview, a dropped connection) is tried once more before it counts as a failure.
+  const visit = async (route, attempt = 1) => {
     const page = await context.newPage();
     try {
       const response = await page.goto(base + route, { waitUntil: 'load', timeout: 60000 });
@@ -91,6 +92,7 @@ for (const width of widths) {
       await page.waitForTimeout(300);
       return { route, width, ...(await page.evaluate(measure)) };
     } catch (error) {
+      if (attempt < 2) return visit(route, attempt + 1);
       return { route, width, error: String(error).split('\n')[0] };
     } finally {
       await page.close();
@@ -105,6 +107,7 @@ for (const width of widths) {
   for (const page of results.filter(result => result.width === width)) {
     const fail = message => failures.push({ route: page.route, width, message });
     if (page.error) { fail(page.error); continue; }
+    if (home.error) { fail(`home did not load (${home.error}), so nothing can be compared with it`); continue; }
     const labels = page.items.map(item => item.label).join(' | ');
     const homeLabels = home.items.map(item => item.label).join(' | ');
     if (labels !== homeLabels) fail(`header reads "${labels}", home reads "${homeLabels}"`);
