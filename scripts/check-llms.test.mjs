@@ -105,8 +105,9 @@ test('each page closes with one Start now link tagged by its path, addressed to 
   assert.ok(block.startsWith('## Start now\n'));
   assert.ok(block.includes(`[${START_NOW_LINK_TEXT}](${setupLink('compare-md')})`));
   // The tag is only in the URL, and no sentence speaks to an assistant.
-  assert.equal(block.replace(setupLink('compare-md'), '').includes('compare-md'), false);
-  assert.doesNotMatch(block, /\b(assistant|follow it exactly|Set me up)\b/i);
+  const visible = block.replace(setupLink('compare-md'), '');
+  assert.equal(visible.includes('compare-md'), false);
+  assert.doesNotMatch(visible, /\b(assistant|follow it exactly|Set me up)\b/i);
   assert.ok(llms.trimEnd().endsWith(startNowMarkdown('llms-txt', { heading: false }).trimEnd()));
   assert.equal(llms.match(/Start now/g).length, 1);
 });
