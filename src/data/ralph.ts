@@ -80,6 +80,8 @@ export const ralphFigure = ok(smallMultiples([
   { id: 'cost', label: 'Compute, cumulative USD', unit: 'USD',
     domain: [0, Math.ceil(passes.reduce((s, p) => s + p.costUsd, 0) * 1000) / 1000 * 1.2],
     format: v => v.toFixed(3), points: [{ x: 0, y: 0 }, ...passes.map(p => ({ x: p.n, y: Number((cumulative += p.costUsd).toFixed(5)) }))] },
-], { x: passAxis, y: { label: '', unit: 'value', domain: [0, 1] }, shared: 'x', columns: 1, noun: 'measure', width: 720, id: 'ralph-passes' }), 'Ralph loop figure');
+], {
+  x: passAxis, y: { label: '', unit: 'value', domain: [0, 1] }, shared: 'x', columns: 1, noun: 'measure', width: 720, id: 'ralph-passes',
+}), 'Ralph loop figure');
 
 export const renderRalph = () => renderFigure(ralphFigure, 1, { presentation: 'plot' });
