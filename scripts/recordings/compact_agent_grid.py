@@ -18,8 +18,9 @@ manifest = json.loads((run / 'manifest.json').read_text())
 ORDER = ['claude-code-1', 'codex-1', 'claude-code-2', 'codex-2', 'kimi-code']
 TAIL_S = 3.0
 # Where the recorder's "last output" is not the agent's: claude-code-1 printed its summary and "Worked for 21s · done"
-# at 25.11 s, then Claude Code drew an "Install this LSP plugin?" prompt that sat until the recorder's Escape redrew the
-# screen at 49.95 s. The tile ends when the agent finished; the prompt stays in its last frame, as recorded.
+# at 25.11 s. Claude Code had drawn an "Install this LSP plugin?" prompt below the agent's work about 20 s in, and the
+# prompt stayed until the recorder's Escape redrew the screen at 49.95 s. The tile ends when the agent finished, and the
+# prompt stays in its last frame, as recorded.
 DONE_AT_S = {'claude-code-1': 25.11}
 SHORT_MODEL = {'claude-code': 'Sonnet 5.5', 'codex': 'GPT-6.3-Astra', 'kimi-code': 'kimi-for-coding'}
 
