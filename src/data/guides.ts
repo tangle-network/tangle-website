@@ -355,8 +355,10 @@ const client = new OpenAI({
   baseURL: "https://router.tangle.tools/v1",
 });
 
-// OpenAI's types do not declare usage.cost, OpenRouter's field for the charge.
-type Charged = OpenAI.ChatCompletion & { usage: OpenAI.CompletionUsage & { cost?: number } };
+// OpenAI's types omit usage.cost, OpenRouter's field for the charge.
+type Charged = OpenAI.ChatCompletion & {
+  usage: OpenAI.CompletionUsage & { cost?: number };
+};
 
 const response = (await client.chat.completions.create({
   model: "openai/gpt-4o-mini",
