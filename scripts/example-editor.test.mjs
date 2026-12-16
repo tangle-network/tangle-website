@@ -294,8 +294,11 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(sections.join(',') === 'hero,integrations,quickstart,pricing', 'The app picker follows the hero', item);
     check(await page.locator('.hero .acts a').count() === 1 && await page.locator('#pricing .acts a').count() === 1,
       'One primary action at the opening and one after the plans', item);
-    check(await page.locator('#quickstart pre').count() === 1 && await page.locator('.ce-result,.qs-editor,#ralph-loop,#fleet-code,.app-tabs').count() === 0,
+    check(await page.locator('#quickstart pre').count() === 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
       'One homepage example with no additional editor or transcript', item);
+    // The Ralph loop is a recorded run's results (passes, tests, chart), not a second code example.
+    check(await page.locator('#ralph-loop').count() === 1 && await page.locator('#ralph-loop :is(.qs-editor,.ce-result)').count() === 0,
+      'The Ralph loop shows its recorded run without an editor', item);
     check((await page.locator('#quickstart pre').innerText()).includes('parent.branch(2)'), 'Show the branching call', item);
     const sheet = page.locator('#quick-start');
     await page.locator('.hero [data-open-start]').click();
