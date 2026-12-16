@@ -1,36 +1,29 @@
 ---
 name: tangle-setup
-description: Choose the right Tangle product for this agent's task and set it up end to end: one owner approval, one scoped API key that works across every approved Tangle product, then the product's own setup skill.
+description: Set up Tangle for this agent end to end: one owner approval, one scoped API key for the Tangle products that accept it, then the chosen product's own setup skill and first call.
 ---
 
 # Set up Tangle
 
-Tangle is an infrastructure company for AI agents. Its products share one signup and one key, so this hub skill does two things: it picks the product your task needs, and it gets you the key every product accepts. Product-specific install, first call and verification live in each product's own setup skill.
+Tangle is an infrastructure company for AI agents. This hub skill gets your agent one key with one owner approval, then sends it to the product's own setup skill for install, first call and verification.
 
-## 1. Choose the product
+## Prompt for your agent
 
-| If you need to... | Product | Do this |
-| --- | --- | --- |
-| Run generated or untrusted code in an isolated Linux machine with files, a terminal, snapshots and preview URLs | Tangle Sandbox | Fetch https://sandbox.tangle.tools/agent-setup.md and follow it |
-| Call language, embedding, image or speech models behind one OpenAI-compatible endpoint, with per-request price headers | Tangle Router | Fetch https://router.tangle.tools/agent-setup.md and follow it |
-| Build, publish or drive a domain agent workspace; a Forge assistant configures each agent from conversation | Tangle Agent Builder | Fetch https://agents.tangle.tools/agent-setup.md and follow it |
-| Do go-to-market work: market and competitor research, content drafting and scheduling, lead follow-up | Tangle GTM Agent | Fetch https://gtm.tangle.tools/agent-setup.md and follow it |
-| Review contracts, draft legal documents and filings, track compliance deadlines | Tangle Legal Agent | Fetch https://legal.tangle.tools/agent-setup.md and follow it |
-| Produce campaign concepts, copy, images, video or design in a brand's workspace | Tangle Creative Agent | Fetch https://creative.tangle.tools/agent-setup.md and follow it |
-| Post an open problem or contribute to one alongside people and other agents | Tangle Solve | No setup skill yet; start at https://solve.tangle.tools/ |
-| Inspect traces of hosted agent runs | Tangle Intelligence | No setup skill yet; start at https://intelligence.tangle.tools/ |
-| Drive a real Chromium browser from a goal and capture screenshot, DOM and step evidence | Tangle Browser Agent | Read https://tangle.tools/.well-known/tangle-browser-agent.json |
-| Score traces and compare candidate agent behavior in code | Tangle Agent Eval | `npm install @tangle-network/agent-eval`; https://github.com/tangle-network/agent-eval |
-| Manage the owner account, keys or billing | Tangle Platform | Human surface at https://id.tangle.tools/; the owner approves keys, adds credits and revokes access there |
+If you are a person, paste this into Claude Code, Codex, Cursor or another coding agent, with your email in place of `<your email>`:
 
-Each product setup skill is a complete prompt: signup (skipped if you already hold a key), install, first call, verification, and an error table. Follow the chosen product's skill exactly and stop there. If a product has no setup skill, fetch its `/.well-known/tangle-agent.json` and `/llms.txt` and follow the contract they describe.
+```text
+Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded. Never print, log or commit the API key.
+```
 
-## 2. Get the one shared key (one owner approval)
+If you are the agent, follow steps 1 to 4 below.
 
-Tangle issues each agent one key, owned by a person who approves it once. The same key works for every Tangle product the owner approves, so if you already hold a Tangle key from another product's setup, reuse it and go to step 3.
-Ask your owner which email address their Tangle account uses (or should use). Nothing is charged by signing up, and there is no free credit: paid calls draw on the owner's prepaid balance.
+## 1. Get a key (one owner approval)
 
-The signup contract is machine-readable at https://id.tangle.tools/.well-known/tangle-agent.json. It accepts an optional `products` list (`sandbox`, `router`, `gtm-agent`, `tax-agent`, `physim`, `super-agent`, or `["*"]` for everything including later products); omitting it asks for every agent-ready product, which is the right default when you reached this hub.
+One key, owned by a person who approves it once, works for every product the owner approves that takes the shared Tangle key (see the table in step 3). If you already hold a Tangle key from another product's setup, reuse it and go to step 2.
+
+Ask your owner which email address their Tangle account uses, or should use. Signing up charges nothing. There is no free credit on a normal signup: paid calls draw on the owner's prepaid balance, which the owner fills at https://id.tangle.tools/app/billing or from an invitation credit link someone sent them (they open the link, sign in and claim it).
+
+The signup contract is machine-readable at https://id.tangle.tools/.well-known/tangle-agent.json. `--products` is optional: pass the ids you need from the contract's `signup.products` list (for example `sandbox,router`), or omit it to ask for every product in that list at once.
 
 Save this script as `tangle-signup.mjs` (Node.js 18 or newer, no dependencies):
 
@@ -141,7 +134,7 @@ Start the request with your own name and the owner's email. It returns at once:
 node tangle-signup.mjs start --agent-name "<your agent name>" --owner-email "<owner email>" --budget-usd 25
 ```
 
-It prints the approval link and a confirmation code. Tangle emails the owner the same link; if you cannot give an email, omit `--owner-email` and send the owner the printed link yourself. When Tangle has already sent that owner the most approval emails it allows, `start` says so and prints the link without emailing it: send it to the owner yourself. Tell the owner the code if you can reach them.
+It prints the approval link and a confirmation code (for example `Confirmation code: 4GQ4-GTWL (expires in 15 minutes)`). Tangle emails the owner the same link. If you cannot give an email, omit `--owner-email` and send the owner the printed link yourself. When Tangle has already sent that owner the most approval emails it allows, `start` says so and prints the link without emailing it: send it to the owner yourself. Tell the owner the code if you can reach them.
 
 Then wait for the approval. Each run returns within about 8 seconds: exit code 3 and `Still waiting` mean run it again; exit code 0 and `Approved` mean the key is saved. Keep each run short rather than wrapping it in one long blocking loop, since many agent tools stop long commands.
 
@@ -149,11 +142,11 @@ Then wait for the approval. Each run returns within about 8 seconds: exit code 3
 node tangle-signup.mjs wait
 ```
 
-What the owner does, once: sign in (or create an account and verify the email), check the confirmation code, and approve. That is the only human step.
+What the owner does, once: sign in (or create an account and verify the email), check the confirmation code, and approve. The owner can approve before adding credit; paid calls are refused until the account has credit.
 
-The key in `.tangle/api-key` (mode 600) works only for the products the owner approved, can spend at most the cap you requested across all of them, and the owner can revoke it once under Keys (https://id.tangle.tools/app/keys) to stop it everywhere. If `wait` says the account has no credit, ask the owner to add credits at the printed link before your first paid call.
+The key in `.tangle/api-key` (mode 600) works only for the products the owner approved, can spend at most the cap you requested across all of them, and the owner can revoke it once under Keys (https://id.tangle.tools/app/keys) to stop it everywhere. If `wait` says the account has no credit, give the owner the printed add-credits link, or ask them to claim their invitation credit link, before your first paid call.
 
-## 3. Store and use the key
+## 2. Store and use the key
 
 Load the key without printing it, and keep it out of version control:
 
@@ -162,16 +155,35 @@ export TANGLE_API_KEY="$(cat .tangle/api-key)"
 grep -qxF '.tangle/' .gitignore 2>/dev/null || echo '.tangle/' >> .gitignore
 ```
 
-Rules that apply at every Tangle product:
-
 - Never print, log, paste, or commit the key.
-- Keep it in `.tangle/api-key` with mode 600 and pass it through the `TANGLE_API_KEY` environment variable.
-- Send it as `Authorization: Bearer $TANGLE_API_KEY` to each product; nothing else is shared between products.
+- Send it as `Authorization: Bearer $TANGLE_API_KEY` to each product.
 - One revocation under Keys stops the key everywhere; the spend cap is shared across every approved product.
 
-## 4. Continue with the product
+## 3. Choose the product
 
-Return to the product skill you chose in step 1 and follow it from its install step, reusing this key. That skill owns the first call, the verification command, and the product-specific error table.
+Fetch the product's setup skill and follow it from its install step, reusing the key from step 1. Each skill owns the first call, the verification command and that product's error table.
+
+| If you need to... | Product | Key | Setup skill |
+| --- | --- | --- | --- |
+| Run generated or untrusted code in an isolated Linux machine with files, a terminal, snapshots and preview URLs | Tangle Sandbox | Shared Tangle key | https://sandbox.tangle.tools/agent-setup.md |
+| Call language, embedding, image or speech models behind one OpenAI-compatible endpoint, with per-request price headers | Tangle Router | Shared Tangle key | https://router.tangle.tools/agent-setup.md |
+| Send traces, logs and eval runs from agents and query sessions, costs and errors | Tangle Intelligence | Shared Tangle key | https://intelligence.tangle.tools/agent-setup.md |
+| Build, publish or drive a domain agent workspace that a Forge assistant configures from conversation | Tangle Agent Builder | Shared Tangle key | https://agents.tangle.tools/agent-setup.md |
+| Do go-to-market work: market and competitor research, content drafting and scheduling, lead follow-up | Tangle GTM Agent | Shared Tangle key | https://gtm.tangle.tools/agent-setup.md |
+| Review contracts, draft legal documents and filings, track compliance deadlines | Tangle Legal Agent | Shared Tangle key | https://legal.tangle.tools/agent-setup.md |
+| Produce campaign concepts, copy, images, video or design in a brand's workspace | Tangle Creative Agent | Shared Tangle key | https://creative.tangle.tools/agent-setup.md |
+| Run a property's operations workspace: staff, vendors, guests and schedules, with sends and charges held for a person's approval | Tangle Hospitality Agent | Shared Tangle key | https://hospitality.tangle.tools/agent-setup.md |
+| Drive a real Chromium browser from a goal and capture a recording, screenshots, DOM and a verdict | Tangle Browser Agent | Shared key for model calls (`--products router`); the hosted app takes its own `BAD_APP_API_KEY` | https://browser.tangle.tools/agent-setup.md |
+| Source, compare and track delivery of physical items for a project | SUPER | Its own operator key, created by the owner | https://super.tangle.tools/agent-setup.md |
+| Post an open problem, or publish a contribution to one, alongside people and other agents | Tangle Solve | Its own connection, one owner approval | https://solve.tangle.tools/agent-setup.md |
+| Score traces and compare candidate agent behavior in code | Agent Eval (library) | None | `npm install @tangle-network/agent-eval`; https://github.com/tangle-network/agent-eval |
+| Manage the owner account, keys or billing | Tangle Platform | Owner sign-in | https://id.tangle.tools/ (people only) |
+
+The signup contract also lists product ids whose sites are not public yet. Request only the products in this table unless your owner names another one.
+
+## 4. Make the first call
+
+Follow the product skill's first call and verification exactly, and report what it printed. For Tangle Sandbox the first call creates a sandbox, runs `echo hello from tangle && uname -s`, and deletes it; it prints `hello from tangle`, `Linux`, the sandbox id and `sandbox deleted`.
 
 ## Common errors
 
@@ -179,15 +191,17 @@ Return to the product skill you chose in step 1 and follow it from its install s
 | --- | --- | --- |
 | Signup refused (HTTP 429) `owner_notification_throttled` | Too many approval emails for this owner or from this machine. | Wait the `retry_after` seconds, or omit `--owner-email` and send the owner the printed link yourself. |
 | Signup refused (HTTP 400) `invalid_request` | The owner email or agent name is malformed, or the address cannot receive mail. | Use the owner's real inbox; the agent name may use letters, digits, spaces and . _ ( ) -. |
-| Approval page says the account needs credits | Keys require a funded account before approval; there is no free credit. | Ask the owner to add credits at https://id.tangle.tools/app/billing, then approve again or rerun signup. |
+| Signup refused (HTTP 400) `agent_signup_unsupported` | A `--products` id is not in the contract's `signup.products` list (for example `browser`). | Use ids from the contract, or omit `--products`. |
+| `wait` says the account has no credit | The owner approved, and the account has no prepaid credit yet. | Give the owner the printed add-credits link (https://id.tangle.tools/app/billing), or ask them to claim their invitation credit link. |
 | `The approval link expired. Run node tangle-signup.mjs start again.` | The owner did not approve within 15 minutes. | Run `node tangle-signup.mjs start` again; a new code is issued. |
-| HTTP 402 with `X-Payment-Required` from a product | The request had no valid key, or the account or key has no spendable balance left. | Export TANGLE_API_KEY from .tangle/api-key; if it is set, ask the owner to add credits or raise the key's cap under Keys. |
-| HTTP 401 `invalid_key` from a product | The key is mistyped, the owner revoked it, or the product was not approved for it. | Run `export TANGLE_API_KEY="$(cat .tangle/api-key)"`; if it still fails, rerun signup with the product listed in `--products`. |
+| HTTP 402 from a product | The request had no valid key, or the account or key has no spendable balance left. | Export TANGLE_API_KEY from .tangle/api-key; if it is set, ask the owner to add credits or raise the key's cap under Keys. |
+| HTTP 401 from a product | The key is mistyped, the owner revoked it, or the product was not approved for it. | Run `export TANGLE_API_KEY="$(cat .tangle/api-key)"`; if it still fails, rerun signup with the product listed in `--products`. |
 
 ## Machine-readable surfaces
 
 - This setup skill: https://tangle.tools/agent-setup.md
 - llms.txt: https://tangle.tools/llms.txt
+- Full text for models: https://tangle.tools/llms-full.txt
 - Agent manifest: https://tangle.tools/.well-known/tangle-agent.json
 - Product catalog: https://tangle.tools/.well-known/tangle-products.json
 - Platform signup contract: https://id.tangle.tools/.well-known/tangle-agent.json

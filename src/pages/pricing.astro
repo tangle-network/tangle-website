@@ -7,7 +7,8 @@ import Plans from '../components/home/Plans.astro';
 import Ledger from '../components/home/Ledger.astro';
 import cap from '../components/home/runs/cap-receipt.json';
 import fleet from '../components/home/runs/fleet-12.json';
-import { PLANS } from '../data/plans.mjs';
+import { PLANS, planPrice } from '../data/plans.mjs';
+import { ORGANIZATION } from '../data/organization.mjs';
 import '../components/home/site.css';
 
 const res = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
@@ -29,6 +30,33 @@ const paid = cap.outcomes['model:200'];
 const refusedFirst = cap.modelCalls - paid;
 const followUps = cap.outcomes['model:402:key_budget_exhausted'] - refusedFirst;
 const payGo = PLANS.find((p) => p.monthlyPriceCents === 0)?.name ?? 'Pay as you go';
+// Structured data for search and answer engines: each plan as an Offer at its real price, and the live per-hour rates.
+const productJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Tangle Sandbox',
+  url: 'https://tangle.tools/pricing/',
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Linux (hosted)',
+  provider: { '@id': ORGANIZATION['@id'] },
+  offers: [
+    ...PLANS.map((plan) => ({
+      '@type': 'Offer',
+      name: plan.name,
+      price: (plan.monthlyPriceCents / 100).toFixed(2),
+      priceCurrency: 'USD',
+      description: `${planPrice(plan)} a month. ${plan.features.join('. ')}.`,
+      url: 'https://tangle.tools/pricing/',
+    })),
+    {
+      '@type': 'Offer',
+      name: 'Sandbox usage',
+      priceCurrency: 'USD',
+      url: 'https://sandbox.tangle.tools/v1/pricing/sandboxes',
+      priceSpecification: rates.map((rate) => ({ '@type': 'UnitPriceSpecification', name: rate.what, price: rate.hour, priceCurrency: 'USD', unitText: `${rate.unit.replace(/^per /, '')}-hour` })),
+    },
+  ],
+};
 const faq = [
   ['What happens when a customer reaches their cap?', 'Tangle refuses any model call or machine charge that would take them past it. Each model call reserves its worst case before it starts, so calls that arrive together cannot overshoot. A machine stops when its own next charge is refused.'],
   ['What does a stopped machine cost?', 'Nothing. Its disk stays, and it resumes where it left off.'],
@@ -38,6 +66,7 @@ const faq = [
 ];
 ---
 <BaseLayout title="Pricing" description="Pay for the seconds your machines run. Plans, per-second rates, and what a cap does.">
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(productJsonLd)} />
   <div class="site">
   <section class="head wrap" aria-labelledby="title">
     <h1 id="title" class="t-display">Pay for the seconds your machines run.</h1>
