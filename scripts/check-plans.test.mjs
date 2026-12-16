@@ -60,5 +60,5 @@ test('built files must state the first top-up the rate card serves', () => {
   const files = (amount) => [['compare/e2b/index.html', said(amount)], ['llms.txt', `${said(amount)}.`], ['guides/x.md', 'no credit question here']];
   assert.deepEqual(firstTopupProblems(files('$5'), 5), []);
   assert.equal(firstTopupProblems(files('$1'), 5).length, 4);
-  assert.equal(firstTopupProblems([['compare.md', 'no amount'], ['guides/y.md', 'Is there free credit? Yes.']], 5).length, 2);
+  assert.equal(firstTopupProblems([['compare.md', 'no amount'], ['guides/y.md', 'A new account starts with no credit.']], 5).length, 2);
 });

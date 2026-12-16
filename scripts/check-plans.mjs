@@ -109,10 +109,12 @@ export function renderedMatrixProblems(html) {
   return problems;
 }
 
+const TOPUP_CARRIERS = new Set(['compare.md', 'compare/index.html', 'llms.txt', 'llms-full.txt']);
+
 /**
  * The first top-up, over built files as [path, text]: a file that states "prepaid credit, from $X" must state the amount
- * the rate card serves, and every compare page, compare.md, llms.txt, llms-full.txt and any guide asking "Is there free
- * credit?" must state it.
+ * the rate card serves, and compare.md, /compare/, llms.txt, llms-full.txt and any page saying a new account "starts
+ * with no credit" (the compare tables' credit row, the guides' free-credit answer) must state it.
  */
 export function firstTopupProblems(files, usd) {
   const want = formatUsdCents(Math.round(usd * 100));
@@ -123,7 +125,7 @@ export function firstTopupProblems(files, usd) {
     for (const amount of new Set(stated)) {
       if (amount !== want) problems.push(`${path} says the first top-up is from ${amount}; ${RATE_CARD_URL} serves firstTopupMinUsd ${usd}`);
     }
-    const required = !path.startsWith('guides/') || text.includes('Is there free credit?');
+    const required = TOPUP_CARRIERS.has(path) || text.includes('starts with no credit');
     if (required && !stated.includes(want)) problems.push(`${path} does not state the first top-up, "prepaid credit, from ${want}"`);
   }
   return problems;
