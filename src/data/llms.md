@@ -42,9 +42,19 @@ Read the sources below for the rest; prices on every side change.
 - [Network access](https://docs.tangle.tools/sandbox/egress): open, strict allowlist and blocked outbound policies; every mode, blocked included, still reaches the Tangle control plane (sandbox.tangle.tools)
 - [Limits and timeouts](https://docs.tangle.tools/sandbox/limits): account limits, the API rate limit, and fixed size and time limits (one chunked upload is up to 64 MiB)
 - [Isolation and compliance](https://docs.tangle.tools/sandbox/security): the sandbox security boundary
-- [Compare](https://tangle.tools/compare/): Tangle Sandbox against E2B, Daytona, Modal and others, one page per provider (for example https://tangle.tools/compare/daytona/)
+- [Compare](https://tangle.tools/compare/): dated fact tables for every rival, each cell linked to the rival's own page (Markdown: https://tangle.tools/compare.md); one page per provider, for example https://tangle.tools/compare/daytona/
 - [Benchmarks](https://tangle.tools/benchmarks/): sandbox start and first-reply times measured against production
 - [Status](https://tangle.tools/status/): live health of each service
+
+## Buying questions
+
+Each answer has a plain Markdown copy (.md) with the same numbers, code and sources.
+
+- [Run Claude Code or Codex in the cloud for hours, with a hard spend cap](https://tangle.tools/guides/claude-code-codex-cloud-spend-cap/): Markdown copy https://tangle.tools/guides/claude-code-codex-cloud-spend-cap.md
+- [A sandbox for untrusted LLM-generated code, isolation and egress](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/): Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
+- [The cheapest agent sandbox per vCPU-hour, for burst batch jobs](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md
+- [One sandbox per customer, with a spend cap and a bill for each](https://tangle.tools/guides/sandbox-per-customer-billing/): Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md
+- [An OpenAI-compatible router that reports each request's cost](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md
 
 ## Infrastructure
 

@@ -42,10 +42,12 @@ export function factLines({ rates, benchmarks }) {
   const hour = (n) => `$${n.toFixed(4)}`;
   const timing = benchmarks.headline.slice(0, 3).map((h) => `${h.label.toLowerCase()} ${seconds(h.p50)} median, ${seconds(h.p95)} p95`);
   const { from, to, samples } = benchmarks.window;
+  const regions = benchmarks.panels.find((p) => p.title === 'By region')?.rows.filter((r) => r.label.startsWith('Create, ')).map((r) => r.label.slice(8)) ?? [];
+  if (!regions.length) throw new Error('llms: src/data/benchmarks/sandbox.json has no "By region" create rows');
   return [
     `- Plans: ${plans.join('. ')}. Plan list: https://tangle.tools/pricing/`,
     `- Sandbox rates: ${hour(rates.cpuCoreHourUsd)} per vCPU-hour, ${hour(rates.memoryGBHourUsd)} per GB-hour of memory and ${hour(rates.diskGBHourUsd)} per GB-hour of disk, charged per second while a sandbox runs and never below $${rates.minChargeHourUsd.toFixed(2)} an hour.`,
-    `- Speed, measured against production over ${samples.toLocaleString('en-US')} runs from ${from.slice(0, 10)} to ${to.slice(0, 10)}: ${timing.join('; ')}. Details: https://tangle.tools/benchmarks/`,
+    `- Speed, measured against production over ${samples.toLocaleString('en-US')} runs from ${from.slice(0, 10)} to ${to.slice(0, 10)}: ${timing.join('; ')}. Regions measured: ${regions.join(', ')}. Details: https://tangle.tools/benchmarks/`,
   ];
 }
 
