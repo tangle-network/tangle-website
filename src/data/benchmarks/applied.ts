@@ -2,7 +2,7 @@
 import { verifyBoardRecord, type BoardRecord } from './board-record';
 
 export interface AppliedRow { id: string; model: string; harness: string; score: number; lower: number; upper: number; samples: string; detail?: string; cost?: number }
-export interface AppliedBoard { id: string; title: string; measure: string; max: number; percent: boolean; interval: 'student-t' | 'task-cluster-bootstrap'; date: string; by: string; url?: string; costTitle?: string; rows: AppliedRow[] }
+export interface AppliedBoard { id: string; title: string; measure: string; max: number; percent: boolean; digits?: number; interval: 'student-t' | 'task-cluster-bootstrap'; date: string; by: string; url?: string; costTitle?: string; rows: AppliedRow[] }
 
 const HARNESSES: Record<string, { label: string; src?: string }> = {
   'claude-code': { label: 'Claude Code', src: '/images/harness/claude-code.svg' },
@@ -15,8 +15,23 @@ const MAKERS: Record<string, string> = { Claude: 'anthropic', GPT: 'openai', Gem
 
 const modelName = (id: string) => id.replace(/^gpt-([\d.]+)-(\w)(\w*)/, (_, version, first, rest) => `GPT-${version} ${first.toUpperCase()}${rest}`);
 
+// A suite whose grader defines no pass ranks by its own mean score, shown to the precision its publisher uses.
+const scored = (board: BoardRecord): AppliedBoard => ({
+  id: board.suite.id,
+  title: board.suite.name,
+  measure: board.suite.metric?.label ?? 'Mean score',
+  max: board.suite.metric?.max ?? 100,
+  percent: false,
+  digits: 2,
+  interval: 'task-cluster-bootstrap',
+  date: board.campaign.completedAt.slice(0, 10),
+  by: 'Tangle',
+  costTitle: `${board.suite.name}: cost per task`,
+  rows: board.profiles.map((p) => ({ id: p.id, model: modelName(p.model), harness: p.harness, score: p.nativeScore!.mean, lower: p.nativeScore!.interval.lower, upper: p.nativeScore!.interval.upper, samples: `${p.attempts} tasks`, cost: p.cost.meanUsd })),
+});
+
 // The sealed records `vb-publish` writes. A board that does not verify stops the build.
-const sealed = (board: BoardRecord): AppliedBoard => ({
+const sealed = (board: BoardRecord): AppliedBoard => board.profiles.every((p) => p.rate === null) ? scored(board) : ({
   id: board.suite.id,
   title: board.suite.name.split(' on ')[0],
   measure: 'Tasks solved',
@@ -27,7 +42,7 @@ const sealed = (board: BoardRecord): AppliedBoard => ({
   by: 'VerticalBench',
   url: 'https://github.com/tangle-network/blueprint-agent',
   costTitle: `${board.suite.name.split(' ')[0]}: cost per solved task`,
-  rows: board.profiles.map((p) => ({ id: p.id, model: modelName(p.model), harness: p.harness, score: p.rate, lower: p.interval!.lower, upper: p.interval!.upper, samples: `${p.solved} of ${p.attempts} attempts`, ...(p.cost.perSolvedUsd === null ? {} : { cost: p.cost.perSolvedUsd }) })),
+  rows: board.profiles.map((p) => ({ id: p.id, model: modelName(p.model), harness: p.harness, score: p.rate!, lower: p.interval!.lower, upper: p.interval!.upper, samples: `${p.solved} of ${p.attempts} attempts`, ...(p.cost.perSolvedUsd === null ? {} : { cost: p.cost.perSolvedUsd }) })),
 });
 
 const records = import.meta.glob<unknown>('./boards/*.json', { eager: true, import: 'default' });
