@@ -5,23 +5,150 @@
 Prompt for your agent. A person pastes this into Claude Code, Codex, Cursor or another coding agent, with their email in place of `<your email>` (also at https://tangle.tools/agent/ with a copy button):
 
 ```text
-Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded. Never print, log or commit the API key.
+Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded, then tell me which of the setup file's four parts (sandboxes, inference, integrations, products) this project needs next. Never print, log or commit the API key.
 ```
 
 Tangle's five infrastructure layers are sandbox, runtime, router, integrations, and observability (Intelligence).
 Evaluation is a design requirement across the layers and products, not a claim that every path is tested. Hosted assistants are the first packaged use case, in preview.
 Tangle offers hosted infrastructure; on-premises hosting is planned and is not available today.
-Sandbox, Router, and Intelligence have live service entry points. Runtime is the `@tangle-network/agent-runtime` package, documented at https://docs.tangle.tools/sandbox/agent-runtime; Integrations has source code without a public start link.
+Sandbox, Router, and Intelligence have live service entry points. Runtime is the `@tangle-network/agent-runtime` package, documented at https://docs.tangle.tools/sandbox/agent-runtime; Integrations is the Hub on Tangle Platform, documented at https://docs.tangle.tools/sandbox/connections.
 
-Use this file to choose the right Tangle surface before generating integration code. Each product below with a setup link has its own setup skill and llms.txt; fetch the one you need.
+Use this file to set up an agent, or the product it is building, on Tangle. Start here gets one key with one owner approval; then there are four things to set up, in this order:
+
+1. Sandboxes: isolated Linux machines where agents run code.
+2. Inference: one OpenAI-compatible endpoint for every model, with each request's cost.
+3. Integrations: a person's connected accounts and their actions, and workflows started by events, schedules or webhooks.
+4. Products: your own agent product on Tangle, with chat, tools, payments and billing per customer.
+
+Each section gives the package, a first call and the open-source repos. The libraries behind them are listed under Open source.
 
 ## Start here
 
-- [Agent setup skill](https://tangle.tools/agent-setup.md): signup script, one owner approval, one key, then the product table
+- [Agent setup skill](https://tangle.tools/agent-setup.md): signup script, one owner approval, one key, then the four steps below
 - [Prompt for your agent](https://tangle.tools/agent/): the paragraph above, with a copy button
 - [Full text for models](https://tangle.tools/llms-full.txt): this file, the setup skill, the product catalog, plans and comparisons in one file, built from the site's sources
-- [Docs](https://docs.tangle.tools/): Sandbox, Router and the account; the docs llms.txt is https://docs.tangle.tools/llms.txt and its setup skill is https://docs.tangle.tools/agent-setup.md
-- [Sandbox quickstart](https://docs.tangle.tools/sandbox/quickstart): first sandbox in code
+- [Docs](https://docs.tangle.tools/): Sandbox, Router, connections, workflows and the account; the docs llms.txt is https://docs.tangle.tools/llms.txt and its setup skill is https://docs.tangle.tools/agent-setup.md
+- [Keys and billing](https://id.tangle.tools/): the owner's account on Tangle Platform; the key from the setup skill is listed under https://id.tangle.tools/app/keys and credit is added at https://id.tangle.tools/app/billing
+
+## Sandboxes
+
+Isolated Linux machines for agents: each sandbox is a Docker container or a Firecracker microVM, with files, a terminal, snapshots and preview URLs, and it can run Claude Code, Codex or OpenCode on a repository. Install `@tangle-network/sandbox` (TypeScript), `tangle-sandbox` (Python, from PyPI) or `@tangle-network/sandbox-cli` (the `tangle` CLI).
+
+After step 1 of the setup skill saves the key, this creates a sandbox, runs one command and deletes it:
+
+```bash
+export TANGLE_API_KEY="$(cat .tangle/api-key)"
+npm install @tangle-network/sandbox
+cat > first-sandbox.mjs <<'JS'
+import { Sandbox } from '@tangle-network/sandbox'
+const client = new Sandbox({ apiKey: process.env.TANGLE_API_KEY, baseUrl: 'https://sandbox.tangle.tools' })
+const box = await client.create({ name: 'first-call' })
+try {
+  await box.waitFor('running')
+  const result = await box.exec('echo hello from tangle && uname -s')
+  console.log(result.stdout.trim())
+  console.log(`sandbox ${box.id}`)
+} finally {
+  await box.delete()
+  console.log('sandbox deleted')
+}
+JS
+node first-sandbox.mjs
+```
+
+Success prints `hello from tangle`, `Linux`, `sandbox sandbox-<id>` and `sandbox deleted`. HTTP 402 means the owner's account has no credit yet.
+
+- [Tangle Sandbox](https://sandbox.tangle.tools/): the service and its dashboard. Setup: https://sandbox.tangle.tools/agent-setup.md. llms.txt: https://sandbox.tangle.tools/llms.txt. OpenAPI: https://sandbox.tangle.tools/openapi.json
+- [Sandbox quickstart](https://docs.tangle.tools/sandbox/quickstart): first sandbox and coding-agent prompt in TypeScript, Python or the CLI
+- [Run a coding agent](https://docs.tangle.tools/sandbox/cloud-agents): start Claude Code, Codex or OpenCode on a repository in a sandbox
+- [Fleets](https://docs.tangle.tools/sandbox/agents-fleet): run work across many sandboxes under one spend budget
+{{REPOS:sandboxes}}
+- Source: the Sandbox SDKs and CLI are not open source; install them from npm and PyPI as above.
+
+## Inference
+
+Tangle Router: one OpenAI-compatible endpoint, https://router.tangle.tools/v1, across model providers, on the same key and balance. Each response reports the dollars it was charged as `usage.cost`, streamed or not, and its per-token price in the `x-tangle-price-input` and `x-tangle-price-output` headers. Any OpenAI client works; `@tangle-network/tcloud` is the SDK and `tcloud` CLI.
+
+```bash
+export TANGLE_API_KEY="$(cat .tangle/api-key)"
+curl -sS https://router.tangle.tools/v1/chat/completions \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H 'content-type: application/json' \
+  -d '{"model":"openai/gpt-4o-mini","max_tokens":10,"messages":[{"role":"user","content":"Reply with exactly: hello from tangle"}]}' \
+  | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s);if(!r.choices)throw new Error(s);console.log(r.model,'->',r.choices[0].message.content,'| usage.cost',r.usage?.cost)})"
+```
+
+Success prints the model that answered, its reply and the dollars charged. `usage.cost` is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key and on a refused call.
+
+- [Tangle Router](https://router.tangle.tools/): the service. Setup: https://router.tangle.tools/agent-setup.md. llms.txt: https://router.tangle.tools/llms.txt. OpenAPI: https://router.tangle.tools/openapi.json
+- [Router quickstart](https://docs.tangle.tools/gateway/getting-started): the first call with curl, the OpenAI Python SDK or the AI SDK
+- [Models and prices](https://router.tangle.tools/models): the public model catalog; with a key, https://router.tangle.tools/v1/models lists what the key can call
+{{REPOS:inference}}
+
+## Integrations
+
+The Hub holds the accounts a person connects once, such as GitHub, Gmail or Slack, and runs their actions for agents: an agent in a sandbox sees the actions it is granted as MCP tools, and each write follows an allow, ask or deny rule, with approvals. Workflows run an agent or an action each time a trigger fires: a connected provider's event, a cron schedule or the workflow's own webhook, and a `notify` step posts a signed webhook. Both run on Tangle Platform at https://id.tangle.tools and take a Tangle key; if the Hub refuses a key from the setup skill with HTTP 401 or 403, the owner creates one at https://id.tangle.tools/app/keys. Install `@tangle-network/hub-sdk` for code, or use the `tangle hub` and `tangle workflows` commands from `@tangle-network/sandbox-cli`.
+
+This reads the key's Hub identity and connected accounts:
+
+```bash
+export TANGLE_API_KEY="$(cat .tangle/api-key)" TANGLE_HUB_URL=https://id.tangle.tools
+npm install @tangle-network/hub-sdk
+cat > hub-status.mjs <<'JS'
+import { HubClient } from '@tangle-network/hub-sdk'
+const hub = HubClient.fromEnv()
+const { connections } = await hub.status()
+console.log(JSON.stringify(connections, null, 2))
+JS
+node hub-status.mjs
+```
+
+Then the owner connects an account once (`tangle hub connect github` opens the provider's sign-in page), and you grant a sandbox agent only the actions it needs for one turn: `tangle agent prompt <sandbox-id> "Summarize open issues" --connection github:github.issues.search`.
+
+- [Connections](https://docs.tangle.tools/sandbox/connections): connect an account, find its actions, grant them to an agent, set approvals
+- [Hub and line commands](https://docs.tangle.tools/sandbox/cli/hub-and-lines): every `tangle hub` command and its HTTP route
+- [Workflows](https://docs.tangle.tools/sandbox/workflows): a trigger and a graph of steps in a small YAML file, with durable runs that wait for a person or an event; managed at https://id.tangle.tools/app/workflows
+- [Workflow YAML](https://docs.tangle.tools/sandbox/workflows-yaml): triggers (provider events, schedules, webhooks) and every step type
+- [Email, iMessage and voice lines](https://docs.tangle.tools/sandbox/lines): give a sandbox agent a mailbox or phone number people can message
+{{REPOS:integrations}}
+- Source: `@tangle-network/hub-sdk` is not open source; install it from npm.
+
+## Products
+
+Build and ship your own agent product on Tangle. `@tangle-network/agent-app` is the product shell: chat routes with streaming and replay, the tool side channel and approvals, sandboxes, integrations and per-workspace billing. `@tangle-network/agent-runtime` runs the agent work and records what it did and cost, `@tangle-network/sandbox-ui` draws the workspace in React, and `@tangle-network/agent-gateway` sells the product as a paid API (API keys, x402 or MPP). Give each of your customers its own sandbox and its own key with a dollar cap; every charge is a ledger line with its sandbox, so you can bill each customer.
+
+```bash
+npm install @tangle-network/agent-app @tangle-network/agent-runtime @tangle-network/sandbox
+```
+
+One sandbox per customer, created the first time and resumed after. Create each customer's key with a cap first, for example `tangle keys create customer-42 --budget-usd 20`:
+
+```ts
+import { Sandbox } from "@tangle-network/sandbox";
+
+export async function reply(customerId: string, key: string, text: string, messageId: string) {
+  const client = new Sandbox({ apiKey: key, baseUrl: "https://sandbox.tangle.tools" });
+  const instance = await client.instances.ensure({
+    key: `customer:${customerId}`,
+    profile: { version: "v1", backend: { type: "claude-code" } },
+    create: { resources: { cpuCores: 1, memoryMB: 2048, diskGB: 10 }, idleTimeoutSeconds: 900 },
+  });
+  return instance.turn(text, { thread: "main", turnId: messageId });
+}
+```
+
+- [Agent App quick start](https://github.com/tangle-network/agent-app#quick-start): declare your proposal types and handlers, then run a bounded tool loop over a sandbox or Router
+- [One sandbox per user](https://docs.tangle.tools/sandbox/instances): `instances.ensure` creates or resumes one sandbox per customer key
+- [Agent runtime](https://docs.tangle.tools/sandbox/agent-runtime): supervise agents in their own sandboxes under one budget with `@tangle-network/agent-runtime`
+- [Product examples](https://docs.tangle.tools/sandbox/examples/products): sandbox agents behind a product, one sandbox per customer
+- [Tangle Intelligence](https://intelligence.tangle.tools/): ingests your product's traces, logs and eval runs over OTLP/HTTP JSON or a JSON API, then answers queries over sessions, costs and errors. Setup: https://intelligence.tangle.tools/agent-setup.md. OpenAPI: https://intelligence.tangle.tools/v1/openapi.json
+{{REPOS:products}}
+
+## Open source
+
+Our public repositories for building on Tangle, most useful first, each with its npm package.
+
+{{OPEN_SOURCE}}
 
 ## Evaluating Tangle
 
@@ -56,25 +183,6 @@ Each answer has a plain Markdown copy (.md) with the same numbers, code and sour
 - [One sandbox per customer, with a spend cap and a bill for each](https://tangle.tools/guides/sandbox-per-customer-billing/): Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md
 - [An OpenAI-compatible router that reports each request's cost](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md
 
-## Infrastructure
-
-- [Tangle Sandbox](https://sandbox.tangle.tools/): isolated Linux sandboxes (Docker container or Firecracker microVM) with files, a terminal, snapshots and preview URLs. Setup: https://sandbox.tangle.tools/agent-setup.md. SDK: `@tangle-network/sandbox`. OpenAPI: https://sandbox.tangle.tools/openapi.json
-- [Tangle Router](https://router.tangle.tools/): one OpenAI-compatible endpoint (https://router.tangle.tools/v1) across model providers, with per-request price headers. Setup: https://router.tangle.tools/agent-setup.md. SDK and CLI: `@tangle-network/tcloud`. OpenAPI: https://router.tangle.tools/openapi.json
-- [Tangle Intelligence](https://intelligence.tangle.tools/): ingests traces, logs and eval runs over OTLP/HTTP JSON or a JSON API, then answers queries over sessions, costs and errors. Setup: https://intelligence.tangle.tools/agent-setup.md. OpenAPI: https://intelligence.tangle.tools/v1/openapi.json
-- [Agent runtime](https://docs.tangle.tools/sandbox/agent-runtime): the `@tangle-network/agent-runtime` package that runs agent work and records what happened
-
-## Agent products
-
-- [Tangle Agent Builder](https://agents.tangle.tools/): build, publish and drive domain agent workspaces. Setup: https://agents.tangle.tools/agent-setup.md
-- [Tangle GTM Agent](https://gtm.tangle.tools/): market research, content drafting and scheduling, lead follow-up. Setup: https://gtm.tangle.tools/agent-setup.md
-- [Tangle Legal Agent](https://legal.tangle.tools/): contract review, drafting and compliance deadlines; an AI tool, not a law firm. Setup: https://legal.tangle.tools/agent-setup.md
-- [Tangle Creative Agent](https://creative.tangle.tools/): campaign concepts, copy, images, video and design for a brand. Setup: https://creative.tangle.tools/agent-setup.md
-- [Tangle Hospitality Agent](https://hospitality.tangle.tools/): a property's operations workspace, with sends and charges held for a person's approval. Setup: https://hospitality.tangle.tools/agent-setup.md
-- [Tangle Browser Agent](https://browser.tangle.tools/): real Chromium runs from a goal, with a recording, screenshots, DOM and a verdict. Setup: https://browser.tangle.tools/agent-setup.md. CLI and SDK: `@tangle-network/browser-agent-driver` (bin `bad`)
-- [SUPER](https://super.tangle.tools/): finds, compares and tracks delivery of physical items for a project. Setup: https://super.tangle.tools/agent-setup.md
-- [Tangle Solve](https://solve.tangle.tools/): open problems and contributions from people and agents. Setup: https://solve.tangle.tools/agent-setup.md
-- [Tangle Blueprint Agent](https://ai.tangle.tools/): build and run software with coding agents in a cloud workspace
-
 ## Account, pricing and status
 
 - [Tangle Platform](https://id.tangle.tools/): accounts, API keys and billing; people sign in here, agents use the signup contract
@@ -85,42 +193,21 @@ Each answer has a plain Markdown copy (.md) with the same numbers, code and sour
 - [Status](https://tangle.tools/status/): live health of each service
 - [Benchmarks](https://tangle.tools/benchmarks/): sandbox start and first-reply times measured against production
 
-## First call
-
-After step 1 of the setup skill saves the key, this creates a sandbox, runs one command and deletes it:
-
-```bash
-export TANGLE_API_KEY="$(cat .tangle/api-key)"
-npm install @tangle-network/sandbox
-cat > first-sandbox.mjs <<'JS'
-import { Sandbox } from '@tangle-network/sandbox'
-const client = new Sandbox({ apiKey: process.env.TANGLE_API_KEY, baseUrl: 'https://sandbox.tangle.tools' })
-const box = await client.create({ name: 'first-call' })
-try {
-  await box.waitFor('running')
-  const result = await box.exec('echo hello from tangle && uname -s')
-  console.log(result.stdout.trim())
-  console.log(`sandbox ${box.id}`)
-} finally {
-  await box.delete()
-  console.log('sandbox deleted')
-}
-JS
-node first-sandbox.mjs
-```
-
-Success prints `hello from tangle`, `Linux`, `sandbox sandbox-<id>` and `sandbox deleted`. HTTP 402 means the owner's account has no credit yet.
-
 ## Installable packages
 
-Only install scoped Tangle packages. Do not install unscoped packages named `tcloud` or `bad`.
+Only install scoped Tangle packages. Do not install unscoped packages named `tcloud`, `tangle` or `bad`, and never run bare `npx tangle`.
 
 ```bash
-npm install @tangle-network/sandbox
-npm install @tangle-network/tcloud
-npm install @tangle-network/agent-runtime
-npm install @tangle-network/agent-eval
-npm install -g @tangle-network/browser-agent-driver
+npm install @tangle-network/sandbox                # Sandboxes: TypeScript SDK
+pip install tangle-sandbox                         # Sandboxes: Python SDK
+npm install -g @tangle-network/sandbox-cli         # the tangle CLI: sandboxes, hub, workflows
+npm install @tangle-network/tcloud                 # Inference: Router SDK and tcloud CLI
+npm install @tangle-network/hub-sdk                # Integrations: Hub SDK
+npm install @tangle-network/agent-integrations     # Integrations: connector contracts
+npm install @tangle-network/agent-app              # Products: the product shell
+npm install @tangle-network/agent-runtime          # Products: run and record agent work
+npm install @tangle-network/sandbox-ui             # Products: React workspace components
+npm install @tangle-network/agent-gateway hono     # Products: sell the product as a paid API
 ```
 
 ## Safe discovery calls
@@ -155,9 +242,8 @@ With a key, `curl -fsS -H "Authorization: Bearer $TANGLE_API_KEY" https://router
 - [What is Tangle?](https://tangle.tools/what-is-tangle/): the company definition and its five layers
 - [Hosted assistants preview](https://tangle.tools/what-is-tangle/#product-lab): the first packaged use case, in preview
 - [Compare](https://tangle.tools/compare/): Tangle Sandbox against E2B, Daytona, Modal and other sandboxes; every comparison is listed in https://tangle.tools/llms-full.txt
-- [Agent Eval](https://github.com/tangle-network/agent-eval): trace-first evaluation library, `@tangle-network/agent-eval`
-- [Disco](https://disco.tangle.tools/): continue a research conversation you already have. Setup: https://disco.tangle.tools/agent-setup.md
 - [Blog](https://tangle.tools/blog/): start with https://tangle.tools/blog/series/introduction-to-tangle/
 - [How AI agents discover products](https://tangle.tools/blog/how-ai-agents-discover-products/): what coding agents read before they pick a product
 - [Prompt optimization](https://tangle.tools/blog/self-improving-stack-prompt-optimization/), [when to change the model](https://tangle.tools/blog/self-improving-stack-post-training/) and [harness evolution](https://tangle.tools/blog/self-improving-stack-harness-evolution/): the self-improving stack series
+{{OTHER_APPS}}
 - [Tangle dApp](https://app.tangle.tools/) and [Tangle Cloud](https://cloud.tangle.tools/): Tangle Network protocol apps (staking, Blueprints, operators); a separate project

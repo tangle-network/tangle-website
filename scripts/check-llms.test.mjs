@@ -27,11 +27,37 @@ test('URLs lose trailing punctuation, quotes and placeholders; POST endpoints ar
   assert.deepEqual(urls, ['https://tangle.tools/llms.txt', 'https://id.tangle.tools', 'https://a.tangle.tools/b']);
 });
 
-test('a catalog product missing from llms.txt, or an unknown setup skill, fails', () => {
-  const catalog = { products: [{ name: 'Sandbox', url: 'https://sandbox.tangle.tools/', agent_setup: 'https://sandbox.tangle.tools/agent-setup.md' }] };
-  assert.deepEqual(catalogProblems(catalog, 'https://sandbox.tangle.tools/ https://sandbox.tangle.tools/agent-setup.md', 'https://sandbox.tangle.tools/agent-setup.md'), []);
-  assert.equal(catalogProblems(catalog, 'https://sandbox.tangle.tools/', '').length, 1);
-  assert.equal(catalogProblems(catalog, 'https://sandbox.tangle.tools/ https://sandbox.tangle.tools/agent-setup.md', 'https://gone.tangle.tools/agent-setup.md').length, 1);
+test('the rendered llms.txt and agent-setup.md agree with the catalog: four parts in order, demoted apps outside them', () => {
+  const catalog = JSON.parse(readFileSync('public/.well-known/tangle-products.json', 'utf8'));
+  assert.deepEqual(catalogProblems(catalog, llms, readFileSync('public/agent-setup.md', 'utf8')), []);
+  assert.deepEqual(catalog.pillars.map((p) => p.name), ['Sandboxes', 'Inference', 'Integrations', 'Products']);
+  for (const repo of catalog.open_source) assert.ok(llms.includes(`(${repo.repo})`), repo.repo);
+});
+
+test('a pillar out of order, a demoted app inside a pillar, a missing repo or an unknown setup skill fails', () => {
+  const catalog = {
+    pillars: [{ id: 'sandboxes', name: 'Sandboxes', products: ['sandbox'] }, { id: 'inference', name: 'Inference', products: ['router'] }],
+    products: [
+      { id: 'sandbox', name: 'Sandbox', priority: 'primary', pillar: 'sandboxes', url: 'https://sandbox.tangle.tools/', agent_setup: 'https://sandbox.tangle.tools/agent-setup.md' },
+      { id: 'router', name: 'Router', priority: 'primary', pillar: 'inference', url: 'https://router.tangle.tools/' },
+      { id: 'browser', name: 'Browser Agent', priority: 'other', url: 'https://browser.tangle.tools/' },
+    ],
+    open_source: [{ name: 'agent-app', repo: 'https://github.com/tangle-network/agent-app' }],
+  };
+  const page = (sandboxes, inference, optional = '- [Browser Agent](https://browser.tangle.tools/)') => [
+    '# T', '', '> s', '', '## Start here', '', '- [Setup](https://tangle.tools/agent-setup.md)', '',
+    ...sandboxes, '', ...inference, '', '## Open source', '', '- [agent-app](https://github.com/tangle-network/agent-app): x', '', '## Optional', '', optional, '',
+  ].join('\n');
+  const sandboxes = ['## Sandboxes', '', '- [Sandbox](https://sandbox.tangle.tools/): setup https://sandbox.tangle.tools/agent-setup.md'];
+  const inference = ['## Inference', '', '- [Router](https://router.tangle.tools/)'];
+  const setup = 'https://sandbox.tangle.tools/agent-setup.md';
+  assert.deepEqual(catalogProblems(catalog, page(sandboxes, inference), setup), []);
+  assert.ok(catalogProblems(catalog, page(inference, sandboxes), setup).some((p) => p.includes('catalog\'s pillars')));
+  assert.ok(catalogProblems(catalog, page(sandboxes, [...inference, '- [Browser Agent](https://browser.tangle.tools/)'], ''), setup).some((p) => p.includes('priority "other"')));
+  assert.ok(catalogProblems(catalog, page(sandboxes, inference, ''), setup).some((p) => p.includes('Browser Agent')));
+  assert.ok(catalogProblems(catalog, page(sandboxes, inference).replace('- [agent-app]', '- [x]').replace('(https://github.com/tangle-network/agent-app)', '(https://github.com/x)'), setup).some((p) => p.includes('Open source')));
+  assert.ok(catalogProblems(catalog, page(sandboxes, inference), '').some((p) => p.includes('agent-setup.md does not name')));
+  assert.equal(catalogProblems(catalog, page(sandboxes, inference), `${setup} https://gone.tangle.tools/agent-setup.md`).length, 1);
 });
 
 test('a copy of the prompt that differs by one word fails', () => {
