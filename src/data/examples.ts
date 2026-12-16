@@ -50,11 +50,16 @@ const grid: [string, string, string, [string, string, string?][]][] = [
     ['find-todos', 'Find every TODO'],
     ['fix-a-test', 'Fix a failing test'],
     ['fix-and-commit', 'Fix a test, then commit'],
+    ['multi-turn', 'Several turns, one session'],
     ['watch-an-agent', 'Watch an agent work'],
     ['browser-task', 'Use a browser'],
     ['host-a-page', 'Put a page online'],
     ['ask-for-an-app', 'Ask an agent for an app'],
     ['worker', 'Run a long job'],
+  ]],
+  ['integrations', 'Integrations', 'npm install @tangle-network/hub-sdk @tangle-network/sandbox', [
+    ['webhook-to-agent', 'Start an agent from a webhook'],
+    ['github-issue-reply', 'Reply on GitHub, with approval'],
   ]],
   ['router', 'Router', 'npm install --save-dev tsx', [
     ['list-serving-models', 'List serving models'],
