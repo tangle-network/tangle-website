@@ -13,4 +13,7 @@ const bad = (value, depth = 0) => {
   if (value.success === false && value.status !== 'cancelled' && value.status !== 'completed') return true;
   return Object.values(value).some((item) => bad(item, depth + 1));
 };
-export const runFailed = (event) => event.kind === 'call' && (event.error !== undefined || bad(event.result));
+// A Hub write that stops for the account owner's approval (HUB_APPROVAL_REQUIRED) is the documented outcome of an
+// app's write, not a failure: the example hands the owner the approval and the record shows the refusal.
+const parked = (error) => error?.error === 'HubSdkError' && error.message === 'Hub write action requires approval';
+export const runFailed = (event) => event.kind === 'call' && ((event.error !== undefined && !parked(event.error)) || bad(event.result));
