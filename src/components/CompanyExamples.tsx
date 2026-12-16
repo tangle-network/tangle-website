@@ -149,36 +149,40 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
   const intro = introductions[subject.id];
   const fix = selection === 'sandboxes/fix-a-test';
   const sample = fix && result;
-  return <fieldset className="company-examples" aria-label="Code examples" aria-busy={!ready || loading} disabled={!ready}>
-    <header className="quickstart-heading">
-      <h2 id="quickstart-title">{fix ? 'Fix a failing build.' : intro.title}</h2>
-      <div>
-        <p>{fix ? 'Claude Code fixes three bugs in a copy of the repo. The script reruns the tests and saves a patch for you to review.' : intro.description}</p>
-        <a className="quickstart-link" href={`https://docs.tangle.tools/${intro.path}`}>{intro.link} <span aria-hidden="true">↗</span></a>
+  // The patch is output, not an editor control. Inserting it in the fieldset can collapse
+  // the workbench in Chromium when a reader switches back to this example.
+  return <>
+    <fieldset className="company-examples" aria-label="Code examples" aria-busy={!ready || loading} disabled={!ready}>
+      <header className="quickstart-heading">
+        <h2 id="quickstart-title">{fix ? 'Fix a failing build.' : intro.title}</h2>
+        <div>
+          <p>{fix ? 'Claude Code fixes three bugs in a copy of the repo. The script reruns the tests and saves a patch for you to review.' : intro.description}</p>
+          <a className="quickstart-link" href={`https://docs.tangle.tools/${intro.path}`}>{intro.link} <span aria-hidden="true">↗</span></a>
+        </div>
+      </header>
+      <nav className="ce-topics" aria-label="Example topics">
+        {subjects.map(item => <Button variant="ghost" size="sm" type="button" key={item.id} aria-pressed={item.id === subject.id} onClick={() => void chooseSubject(item.id)}>{item.label}</Button>)}
+      </nav>
+      <div className="ce-pickers">
+        <Picker label="Topic" value={subject.id} options={subjects} choose={id => void chooseSubject(id)} />
       </div>
-    </header>
-    <nav className="ce-topics" aria-label="Example topics">
-      {subjects.map(item => <Button variant="ghost" size="sm" type="button" key={item.id} aria-pressed={item.id === subject.id} onClick={() => void chooseSubject(item.id)}>{item.label}</Button>)}
-    </nav>
-    <div className="ce-pickers">
-      <Picker label="Topic" value={subject.id} options={subjects} choose={id => void chooseSubject(id)} />
-    </div>
-    {loading && <p role="status" className="ce-feedback">Loading example…</p>}
-    {failed && <div className="ce-feedback" role="alert">
-      That example didn’t load. <Button variant="outline" type="button" size="sm" onClick={() => void choose(failed)}>Try again</Button>
-    </div>}
-    <ExampleWorkbench
-      key={entry.revision}
-      subjects={[subject]}
-      value={selection}
-      initial={initial}
-      onSelect={key => void choose({ key, action: 'example' })}
-      playOnView
-      playOnSelect={entry.play}
-      showReceipt={false}
-    />
+      {loading && <p role="status" className="ce-feedback">Loading example…</p>}
+      {failed && <div className="ce-feedback" role="alert">
+        That example didn’t load. <Button variant="outline" type="button" size="sm" onClick={() => void choose(failed)}>Try again</Button>
+      </div>}
+      <ExampleWorkbench
+        key={entry.revision}
+        subjects={[subject]}
+        value={selection}
+        initial={initial}
+        onSelect={key => void choose({ key, action: 'example' })}
+        playOnView
+        playOnSelect={entry.play}
+        showReceipt={false}
+      />
+    </fieldset>
     {sample && <div className="ce-result">
-      <span><strong>{sample.tests} tests passed</strong> in {sample.duration} seconds
+      <span><strong>{sample.tests} tests passed</strong> · {sample.duration}-second run
         {sample.cost != null && <> · ${sample.cost.toFixed(2)} for the agent call</>}</span>
       <details>
         <summary>View patch</summary>
@@ -188,5 +192,5 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
         )}</code></pre>
       </details>
     </div>}
-  </fieldset>;
+  </>;
 }
