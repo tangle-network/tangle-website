@@ -6,6 +6,7 @@ import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { tangleFacts, usd, PRICE_LIST, type TangleFacts } from './facts';
 import { BLOCKED_STILL_REACHES, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
+import { NO_FREE_CREDIT } from './plans.mjs';
 
 export type Block =
   | { h2: string }
