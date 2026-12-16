@@ -1,30 +1,34 @@
-// The price rule beside the one action, read from the live Sandbox price list at build time,
-// so the page and the price list cannot disagree.
-async function generalPool() {
+// Keep all estimates on the same rate card as the pricing page.
+// https://sandbox.tangle.tools/v1/pricing/sandboxes publishes the meter's USD hourly rates.
+type Rates = {
+  cpuCoreHourUsd: number;
+  memoryGBHourUsd: number;
+  diskGBHourUsd: number;
+  minChargeHourUsd: number;
+};
+
+export async function sandboxRates(): Promise<Rates> {
   const response = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
   if (!response.ok) throw new Error(`Sandbox pricing returned ${response.status}`);
-  return (await response.json()).pools.general;
+  const pool = (await response.json()).pools?.general;
+  const required: (keyof Rates)[] = ['cpuCoreHourUsd', 'memoryGBHourUsd', 'diskGBHourUsd', 'minChargeHourUsd'];
+  if (!pool || !required.every(key => Number.isFinite(pool[key]) && pool[key] >= 0)) {
+    throw new Error('Incomplete sandbox rate card');
+  }
+  return pool;
 }
 
-const usd = (value: number, digits: number) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
-
-export async function hourlyFrom() {
-  const rate = await generalPool();
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }).format(rate.minChargeHourUsd);
+// A machine pays the hourly minimum or the sum of its resources, whichever is higher.
+export function hourlyPrice(rate: Rates, cpu: number, memoryGB: number, diskGB: number) {
+  return Math.max(rate.minChargeHourUsd,
+    cpu * rate.cpuCoreHourUsd + memoryGB * rate.memoryGBHourUsd + diskGB * rate.diskGBHourUsd);
 }
 
-// The hourly floor and the three unit rates, as the price list states them (four decimals for the unit rates).
-export async function rateCard() {
-  const rate = await generalPool();
-  return {
-    from: usd(rate.minChargeHourUsd, 2),
-    units: [
-      { label: 'CPU core', value: usd(rate.cpuCoreHourUsd, 4) },
-      { label: 'Memory, per GB', value: usd(rate.memoryGBHourUsd, 4) },
-      { label: 'Disk, per GB', value: usd(rate.diskGBHourUsd, 4) },
-    ],
-  };
+export function estimatedCompute(hourly: number, minutes: number, runs: number) {
+  const amount = hourly * minutes * runs / 60;
+  if (!Number.isFinite(amount) || amount < 0) return '—';
+  if (amount > 0 && amount < .01) return 'Under $0.01';
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
 }
 
 // The home's one action: opens the Sign Up form directly and lands on New sandbox once the account exists.

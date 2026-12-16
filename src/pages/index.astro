@@ -1,20 +1,15 @@
 ---
-// The home page on a plain dark ground: the headlines, the agents' own terminal windows from a production record
-// (wall5: seven agents on one bug), the customers' windows, the cap, the quickstart and the plans. Each window
-// replays that agent's tool calls and replies at the run's timestamps, and its band turns green when its tests pass.
-// The record's source, date and repo live in the JSON and on /benchmarks, never as captions on the page.
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { hourlyFrom, SIGN_UP } from '../components/home/price';
+import { sandboxRates, SIGN_UP } from '../components/home/price';
 import PlanMatrix from '../components/home/PlanMatrix.astro';
 import SandboxQuickstart from '../components/SandboxQuickstart.astro';
-import FleetWindows from '../components/home/FleetWindows.astro';
-import CapMeter from '../components/home/CapMeter.astro';
-import wall from '../components/hero-run/wall5-run.json';
-import '../components/home/site.css';
 import '../components/world/world.css';
 
-const pageTitle = 'Run many coding agents at once, each on its own machine';
-const pageDescription = 'Give Claude Code, Codex, OpenCode and Pi the same task at once, each on its own cloud machine with your repo, and get back each one\'s tests, diff and cost.';
+const rates = await sandboxRates();
+const hourly = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 })
+  .format(rates.minChargeHourUsd);
+const pageTitle = 'Cloud sandboxes for AI agents';
+const pageDescription = 'Run Claude Code, Codex or your own agent in an isolated Linux sandbox. Start a fresh machine for each task or keep a workspace for each customer.';
 const canonicalUrl = 'https://tangle.tools/';
 const organizationJsonLd = {
   '@context': 'https://schema.org',
@@ -33,370 +28,80 @@ const organizationJsonLd = {
     { '@type': 'WebPage', '@id': `${canonicalUrl}#webpage`, url: canonicalUrl, name: pageTitle, description: pageDescription, isPartOf: { '@id': `${canonicalUrl}#website` }, about: { '@id': `${canonicalUrl}#organization` }, inLanguage: 'en-US' },
   ],
 };
-
-const hourly = await hourlyFrom();
-const icon: Record<string, string> = {
-  'claude-code': '/images/harness/claude-code.svg',
-  codex: '/images/harness/codex.png',
-  opencode: '/images/harness/opencode.svg',
-  pi: '/images/harness/pi.svg',
-};
-// Each agent keeps one colour everywhere: its window, its name and its fix.
-const hue: Record<string, string> = { 'claude-code': '#f08c5e', opencode: '#4fd8c4', pi: '#b49dff', codex: '#7cc4ff' };
-
-// The run's machines that finished with every test passing, fastest first. Its two Codex machines stopped on a
-// model error that is being fixed (board #11482); they are not shown, and the bill counts only the seven shown.
-const SPEED = 6;
-const LINES = 9;
-type Item = { kind?: string; role?: string; content?: string; call?: { label?: string; status?: string } };
-const oneLine = (s: string) => {
-  const first = s.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#')) ?? '';
-  const plain = first.replace(/[`*_]/g, '').replace(/\s+/g, ' ');
-  return plain.length > 30 ? `${plain.slice(0, 29)}…` : plain;
-};
-// A line that reads as a record rather than as work (a commit sha, a version, a machine id, a date) stays out of
-// the windows: the page shows the agents working, not where the run came from (TASTE.md).
-const RECORD = /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b|\d+\.\d+\.\d+|\b(?:sandbox|run)[-_][0-9a-f]{6,}|github\.com\/|tangle-network\/|\b20\d\d-\d\d-\d\d\b|\butc\b|\brecorded\b|\breplay/i;
-// A reply streams in as repeated steps under one id: it becomes one line, at the time its first words arrived,
-// with its final wording. A tool call becomes one line when it starts.
-const linesOf = (steps: { t: number; item: unknown }[], end: number) => {
-  const out: { t: number; pre: string; body: string; reply: boolean }[] = [];
-  const byId = new Map<string, number>();
-  for (const s of steps) {
-    if (s.t > end) continue;
-    const i = s.item as Item & { id?: string };
-    if (i.kind === 'tool' && i.call?.status === 'running') out.push({ t: s.t, pre: '$', body: oneLine(i.call.label ?? ''), reply: false });
-    else if (i.kind === 'message' && i.role === 'assistant') {
-      const body = oneLine(i.content ?? '');
-      const seen = i.id ? byId.get(i.id) : undefined;
-      if (seen !== undefined) out[seen].body = body;
-      else { if (i.id) byId.set(i.id, out.length); out.push({ t: s.t, pre: '›', body, reply: true }); }
-    }
-  }
-  return out.filter((l) => l.body && !RECORD.test(l.body));
-};
-const agents = wall.agents
-  .filter((a) => a.outcome === 'done' && a.testsAfter?.fail === 0)
-  .map((a) => {
-    const lines = linesOf(a.steps, a.end);
-    return {
-      key: a.key, agent: a.agent, harness: a.harness, start: a.steps[0]?.t ?? 0, end: a.end, cost: a.costUsd, tests: a.testsAfter, patch: a.patch,
-      lines: lines.map((l) => [Number(l.t.toFixed(2)), l.pre, l.body] as [number, string, string]),
-    };
-  })
-  .sort((a, b) => a.end - b.end);
-if (agents.length !== 7) throw new Error(`wall5: expected 7 passing machines, found ${agents.length}`);
-const total = agents.reduce((s, a) => s + a.cost, 0);
-const cents = Math.round(total * 100);
-const firstStart = Math.min(...agents.map((a) => a.start));
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const usd = (n: number, d = 4) => `$${n.toFixed(d)}`;
-
-// The windows open LEAD record-seconds into the run, so the first frame already shows work. The server draws that
-// opening (its lines, its clock, who is running) and the replay plays on from it, so the first paint never jumps.
-const LEAD = 4;
-const openClock = mmss(firstStart + LEAD);
-const rooms = agents.map((a, i) => {
-  const open = a.lines.filter(([t]) => t - firstStart <= LEAD).slice(-LINES);
-  const pad = LINES - open.length;
-  return {
-    ...a, i, color: hue[a.harness] ?? '#a9afff',
-    opening: Array.from({ length: LINES }, (_, n) => open[n - pad]),
-    openState: a.start - firstStart <= LEAD ? 'run' : 'idle',
-  };
-});
-const steps = Object.fromEntries(rooms.map((r) => [r.key, r.lines]));
-
-// Compare the fixes: crop to the one pattern where the two fastest passing fixes differ.
-const patternOf = (patch: string) => (patch.split('\n').find((l) => l.startsWith('+') && l.includes('flags[name] =')) ?? '').match(/\/\^.*?\$\//)?.[0] ?? '';
-const pi = rooms.find((r) => r.harness === 'pi')!;
-const cc = rooms.find((r) => r.harness === 'claude-code')!;
-const piPattern = patternOf(pi.patch);
-const ccPattern = patternOf(cc.patch);
-const EXTRA = '(?:\\.\\d+)?';
-if (!piPattern.includes(EXTRA) || ccPattern.includes(EXTRA)) throw new Error('compare: the two fixes no longer differ on decimals');
-const [piHead, piTail] = piPattern.split(EXTRA);
-
-// The three reasons for a machine of its own, as the recordings show them (growth-first-touch's terminal takes and
-// growth-publish's ports1 run; every machine in them was deleted by id after the take). Each page is what that
-// machine's port 3000 served; the machine ids stay off the page.
-const ports = [
-  { page: 'Served by Claude Code', color: hue['claude-code'] },
-  { page: 'Served by OpenCode', color: hue.opencode },
-  { page: 'Served by Pi', color: hue.pi },
-];
-
-// The quickstart (the "Start them from your own code." section) is SandboxQuickstart: it owns #quickstart,
-// #quickstart-title and the ?example= handling blog posts link to.
+const CLI = 'npx tangle-sandbox auth login';
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
   <script type="application/ld+json" set:html={JSON.stringify(organizationJsonLd)} />
 
-  <div class="site world" data-world data-speed={SPEED} data-from={firstStart.toFixed(2)} data-lead={LEAD}>
-    <script is:inline type="application/json" data-steps set:html={JSON.stringify(steps).replace(/</g, '\\u003c')} />
-
-    <section class="beat hero" aria-labelledby="hero-title" data-cta-placement="hero">
-      <div class="inner">
-        <h1 id="hero-title" class="display">Put <em>more agents</em> on your repo than your laptop can hold.</h1>
-        <p class="lead">Claude Code, Codex, OpenCode and Pi, each in a machine of its own, from {hourly} an hour.</p>
+  <div class="world">
+    <section class="hero" aria-labelledby="hero-title" data-cta-placement="hero">
+      <div class="copyblock">
+        <h1 id="hero-title" class="display">A computer for<br /> every agent.</h1>
+        <p class="lead">Run Claude Code, Codex or your own agent in a Linux sandbox. Start one per task or keep one for each customer.</p>
         <div class="acts">
-          <a class="btn" href={SIGN_UP} data-cta="hero-start">Create a sandbox account</a>
-          <button class="copy" type="button" data-copy="npx tangle-sandbox auth login"><code>npx tangle-sandbox auth login</code><span class="copy-state" data-copy-state>Copy</span></button>
+          <a class="btn" href={SIGN_UP} data-cta="hero-start">Create account</a>
+          <a class="jump" href="#quickstart" data-cta="hero-code">Code examples <span aria-hidden="true">↓</span></a>
+          <a class="jump rate" href="#pricing" data-cta="hero-pricing">Compute from {hourly}/hr <span aria-hidden="true">↓</span></a>
         </div>
       </div>
-      {/* The windows, fastest finisher first. Each is that machine's terminal; the roster below carries the same
-          times and costs for screen readers. */}
-      <div class="agents" aria-hidden="true">
-        {rooms.map((r) => (
-          <article class="agent" data-room={r.key} data-state={r.openState} style={`--i:${r.i};--c:${r.color}`}>
-            <header>
-              <img src={icon[r.harness]} alt="" width="18" height="18" />
-              <span class="name">{r.agent}</span>
-              <span class="clock" data-time data-final={mmss(r.end)}>{openClock}</span>
-            </header>
-            <ol class="lines" data-lines>
-              {r.opening.map((l) => <li class={l?.[1] === '›' ? 'say' : undefined}><span class="pre">{l?.[1] ?? ''}</span><span class="body">{l?.[2] ?? ''}</span></li>)}
-            </ol>
-            <footer>
-              <span class="working"><i class="dot"></i>working</span>
-              <span class="done"><b>✓ {r.tests.pass} passed</b><span>{usd(r.cost)}</span></span>
-            </footer>
-          </article>
-        ))}
+      <picture class="painting">
+        <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
+        <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
+      </picture>
+    </section>
+
+    <SandboxQuickstart />
+
+    <section class="band" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
+      <div class="intro">
+        <h2 class="display" id="pricing-title">Pay as you go.</h2>
+        <p class="lead">Add credit to start. Pay by the second while a sandbox runs. Stop it and keep your files at no charge.</p>
+      </div>
+      <PlanMatrix rates={rates} />
+      <div class="acts">
+        <a class="btn" href={SIGN_UP} data-cta="plans-start">Create account</a>
+        <a class="jump" href="https://id.tangle.tools/app/plans" data-cta="plans-open">Choose a plan <span aria-hidden="true">↗</span></a>
+        <a class="jump" href="https://docs.tangle.tools/sandbox/agents-fleet#budgets" data-cta="budget-guide">Set a spending limit <span aria-hidden="true">↗</span></a>
       </div>
     </section>
 
-    <section class="beat race" aria-labelledby="rooms-title">
-      <div class="inner">
-        <h2 id="rooms-title" class="display">Watch seven fix the same bug.</h2>
-        <p class="lead">Same repo, same three failing tests, seven machines at once.</p>
-      </div>
-      <ol class="roster" aria-label="Seven agents on one bug">
-        {rooms.map((r) => (
-          <li data-row={r.key} data-state="pass" data-start={r.start.toFixed(2)} data-end={r.end.toFixed(2)} style={`--c:${r.color}`}>
-            <img src={icon[r.harness]} alt="" width="18" height="18" />
-            <span class="name">{r.agent}</span>
-            <span class="time" data-time data-final={mmss(r.end)}>{mmss(r.end)}</span>
-            <span class="cost">{usd(r.cost)}</span>
-          </li>
-        ))}
-      </ol>
-    </section>
-
-    <section class="beat machine-example" aria-labelledby="whoami-title">
-      <div class="inner">
-        <h2 id="whoami-title" class="display">Run whoami.</h2>
-        <div class="proof">
-          <p class="cmd-line"><code><span class="who">machine $</span> whoami</code></p>
-          <p class="answer"><code>agent</code></p>
-        </div>
-        <p class="lead">Not you. Not your shell, not your keys.</p>
-      </div>
-    </section>
-
-    <section class="beat machine-example" aria-labelledby="key-title">
-      <div class="inner">
-        <h2 id="key-title" class="display">It can use the key. Not read it.</h2>
-        <div class="proof two">
-          <div>
-            <p class="cmd-line"><code><span class="who">agent $</span> echo $TANGLE_API_KEY | cut -c1-6</code></p>
-            <p class="answer"><code>proxy-</code></p>
-          </div>
-          <div>
-            <p class="cmd-line"><code><span class="who">agent $</span> curl …/chat/completions</code></p>
-            <p class="answer ok"><code>200</code></p>
-          </div>
+    <aside class="builders" aria-label="Developer resources" data-cta-placement="get-started">
+      <div>
+        <h2>Switching to Tangle?</h2>
+        <div class="acts">
+          <a class="jump" href="/compare/e2b/">Compare with E2B <span aria-hidden="true">→</span></a>
+          <a class="jump" href="/compare/daytona/">Compare with Daytona <span aria-hidden="true">→</span></a>
         </div>
       </div>
-    </section>
-
-    <section class="beat machine-example" aria-labelledby="ports-title">
-      <div class="inner">
-        <h2 id="ports-title" class="display">Every agent gets its own :3000.</h2>
-        <ul class="ports">
-          {ports.map((p) => <li style={`--c:${p.color}`}><code class="host">:3000</code><span class="page">{p.page}</span></li>)}
-        </ul>
+      <div>
+        <h2>Connect your terminal</h2>
+        <button class="copy" type="button" data-copy={CLI} aria-label="Copy the sandbox login command">
+          <code>{CLI}</code><span class="copy-state" data-copy-state role="status">Copy</span>
+        </button>
       </div>
-    </section>
-
-    <section class="beat" aria-labelledby="pay-title">
-      <div class="inner">
-        <h2 id="pay-title" class="display">Seven agents, one bug, {cents} cents.</h2>
-      </div>
-    </section>
-
-    <section class="beat" aria-labelledby="pair-title">
-      <div class="inner wide">
-        <h2 id="pair-title" class="display">Compare the fixes and keep the best.</h2>
-        <div class="fixes">
-          <div class="fix" style={`--c:${pi.color}`}>
-            <p class="who"><img src={icon.pi} alt="" width="22" height="22" />Pi</p>
-            <p class="pattern"><code>{piHead}<mark>{EXTRA}</mark>{piTail}</code></p>
-            <p class="reads"><code>--retries 2.5</code><span class="arrow">→</span><code class="val">2.5</code></p>
-          </div>
-          <div class="fix" style={`--c:${cc.color}`}>
-            <p class="who"><img src={icon['claude-code']} alt="" width="22" height="22" />Claude Code</p>
-            <p class="pattern"><code>{ccPattern}</code></p>
-            <p class="reads"><code>--retries 2.5</code><span class="arrow">→</span><code class="val">“2.5”</code></p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="beat" aria-labelledby="customers-title">
-      <div class="inner">
-        <h2 id="customers-title" class="display">Building a product? Give each customer a machine.</h2>
-        <p class="lead">Every machine and every model call is billed on its own, so you know what each customer’s agent cost.</p>
-      </div>
-      <FleetWindows
-        hues={{ 'Claude Code': hue['claude-code'], OpenCode: hue.opencode }}
-        icons={{ 'Claude Code': icon['claude-code'], OpenCode: icon.opencode }}
-      />
-    </section>
-
-    <section class="beat" aria-labelledby="cap-title">
-      <div class="inner">
-        <h2 id="cap-title" class="display">Tangle never bills a key past its cap.</h2>
-        <p class="lead">Every call’s worst case is held against the cap before it runs. A call that would pass it is refused.</p>
-      </div>
-      <CapMeter />
-    </section>
-
-    <section class="beat" aria-labelledby="code-title">
-      <div class="inner wide">
-        <h2 id="code-title" class="display">Start them from your own code.</h2>
-        <SandboxQuickstart />
-        <a class="link" href="https://docs.tangle.tools/sandbox/sdk-typescript">Read the TypeScript SDK docs</a>
-      </div>
-    </section>
-
-    <section class="beat" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
-      <div class="inner">
-        <h2 id="pricing-title" class="display">Pay for the seconds your machines run.</h2>
-        <PlanMatrix />
-        <a class="link" href="/pricing/">See every price</a>
-      </div>
-    </section>
-
-    <section class="beat close" aria-labelledby="close-title">
-      <div class="inner">
-        <h2 id="close-title" class="display">Put your next agent in a room of its own.</h2>
-        <div class="acts"><a class="btn" href={SIGN_UP}>Create account</a></div>
-      </div>
-    </section>
+    </aside>
   </div>
 </BaseLayout>
 
 <script>
-  // The replay: the windows and the roster follow the run's own timestamps, sped up by data-speed.
-  const world = document.querySelector<HTMLElement>('[data-world]');
-  if (world) {
-    const speed = Number(world.dataset.speed ?? 10);
-    const from = Number(world.dataset.from ?? 0);
-    const lead = Number(world.dataset.lead ?? 0);
-    const steps = JSON.parse(world.querySelector('[data-steps]')?.textContent ?? '{}') as Record<string, [number, string, string][]>;
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    const rows = [...world.querySelectorAll<HTMLElement>('[data-row]')];
-    const keys = rows.map((r) => r.dataset.row!);
-    const timing = new Map(rows.map((r) => {
-      const k = r.dataset.row!;
-      const room = world.querySelector<HTMLElement>(`[data-room="${k}"]`)!;
-      return [k, {
-        room, row: r, start: Number(r.dataset.start), end: Number(r.dataset.end),
-        lines: [...room.querySelectorAll<HTMLElement>('[data-lines] li')],
-        shown: [] as [string, string][],
-      }];
-    }));
-    const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-    const set = (key: string, state: string) => {
-      const t = timing.get(key)!;
-      t.room.dataset.state = state;
-      t.row.dataset.state = state;
-    };
-    const showFinal = (key: string) => {
-      const t = timing.get(key)!;
-      for (const el of t.room.querySelectorAll('[data-time]')) el.textContent = el.getAttribute('data-final') ?? '';
-      const row = t.row.querySelector('[data-time]'); if (row) row.textContent = row.getAttribute('data-final') ?? '';
-    };
-    // A window shows its last few lines, newest at the bottom, like the terminal it is.
-    const paint = (key: string) => {
-      const t = timing.get(key)!;
-      const pad = t.lines.length - t.shown.length;
-      t.lines.forEach((el, n) => {
-        const l = t.shown[n - pad];
-        el.querySelector('.pre')!.textContent = l?.[0] ?? '';
-        el.querySelector('.body')!.textContent = l?.[1] ?? '';
-        el.className = l?.[0] === '›' ? 'say' : '';
-      });
-    };
-    const push = (key: string, pre: string, body: string) => {
-      const t = timing.get(key)!;
-      t.shown.push([pre, body]);
-      if (t.shown.length > t.lines.length) t.shown.shift();
-      paint(key);
-    };
-
-    let timers: number[] = [];
-    let tick = 0;
-    const stop = () => { timers.forEach(clearTimeout); timers = []; clearInterval(tick); world.classList.remove('replaying'); };
-    // The replay opens a few seconds into the run (lead seconds of record), so its first frame already shows work.
-    const replay = (lead = 0) => {
-      stop();
-      world.classList.add('replaying');
-      const t0 = performance.now() - (lead * 1000) / speed;
-      const at = (t: number) => Math.max(0, ((t - from - lead) * 1000) / speed);
-      const last = Math.max(...[...timing.values()].map((t) => t.end));
-      for (const k of keys) {
-        const t = timing.get(k)!;
-        t.shown = [];
-        set(k, t.start - from <= lead ? 'run' : 'idle');
-        if (t.start - from > lead) timers.push(window.setTimeout(() => set(k, 'run'), at(t.start)));
-        timers.push(window.setTimeout(() => { set(k, 'pass'); showFinal(k); }, at(t.end)));
-        for (const [ts, pre, body] of steps[k] ?? []) {
-          if (ts - from <= lead) { t.shown.push([pre, body]); continue; }
-          timers.push(window.setTimeout(() => push(k, pre, body), at(ts)));
-        }
-        t.shown = t.shown.slice(-t.lines.length);
-        paint(k);
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.world [data-copy]')) {
+    let clear: number;
+    const state = button.querySelector<HTMLElement>('[data-copy-state]')!;
+    button.addEventListener('click', async () => {
+      window.clearTimeout(clear);
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy!);
+        state.textContent = 'Copied';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(button.querySelector('code')!);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        state.textContent = 'Selected';
       }
-      tick = window.setInterval(() => {
-        const now = from + ((performance.now() - t0) / 1000) * speed;
-        for (const k of keys) {
-          const t = timing.get(k)!;
-          if (t.room.dataset.state !== 'run') continue;
-          const label = mmss(now);
-          for (const el of t.room.querySelectorAll('[data-time]')) el.textContent = label;
-          const row = t.row.querySelector('[data-time]'); if (row) row.textContent = label;
-        }
-        if (now >= last) clearInterval(tick);
-      }, 200);
-    };
-    const finish = () => {
-      stop();
-      keys.forEach((k) => {
-        const t = timing.get(k)!;
-        t.shown = (steps[k] ?? []).slice(-t.lines.length).map(([, pre, body]) => [pre, body]);
-        paint(k);
-        set(k, 'pass');
-        showFinal(k);
-      });
-    };
-
-    // The first screen plays the run itself from the opening the server drew; reduced motion shows the end.
-    if (still) finish();
-    else replay(lead);
-
-    // The install command copies on click, and says so.
-    for (const button of world.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
-      button.addEventListener('click', async () => {
-        const state = button.querySelector<HTMLElement>('[data-copy-state]');
-        try { await navigator.clipboard.writeText(button.dataset.copy ?? ''); if (state) state.textContent = 'Copied'; }
-        catch { if (state) state.textContent = 'Select and copy'; }
-        window.setTimeout(() => { if (state) state.textContent = 'Copy'; }, 1600);
-      });
-    }
+      clear = window.setTimeout(() => { state.textContent = 'Copy'; }, 2000);
+    });
   }
 </script>

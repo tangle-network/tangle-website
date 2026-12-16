@@ -82,7 +82,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await editor.getByRole('button', { name: 'Pause the recorded run' }).click();
     const controls = page.locator('.company-examples');
     const heading = page.locator('#quickstart-title'), guide = page.locator('.quickstart-link');
-    check(await heading.innerText() === 'Give each agent its own machine.', 'Default Sandbox heading', item);
+    check(await heading.innerText() === 'Fix a failing build.', 'Default Sandbox heading', item);
     const group = controls.getByRole('navigation', { name: 'Example topics' });
     const selectedFile = (id, filename = id + '.mts') => editor.getByRole('region', { name: `${filename} source`, exact: true });
     const providerRail = editor.getByRole('radiogroup', { name: 'Sandbox provider' });
@@ -121,7 +121,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await editor.locator('.qs-main[data-state="running"]').waitFor();
       await page.goBack();
       await selectedFile('fix-a-test').waitFor();
-      check(await heading.innerText() === 'Give each agent its own machine.', 'Back restores the Sandbox heading', item);
+      check(await heading.innerText() === 'Fix a failing build.', 'Back restores the Sandbox heading', item);
       await page.goForward();
       await selectedFile('any-cloud').waitFor();
       await settle();

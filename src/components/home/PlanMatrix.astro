@@ -3,144 +3,159 @@
 // Prices and facts come from src/data/plans.mjs (checked before every deploy) and the live Sandbox price list.
 // The row label carries the unit, so a cell prints only its figure and, where the plan has one, its condition.
 import { PLANS, featureParts, planPrice } from '../../data/plans.mjs';
-import { rateCard } from './price';
+import { estimatedCompute, hourlyPrice, type sandboxRates } from './price';
 
-const card = await rateCard();
+interface Props { rates: Awaited<ReturnType<typeof sandboxRates>> }
+const { rates } = Astro.props;
+// Examples for the calculator, using the sizes shown by 'tangle sandbox shapes'.
+const shapes = [[1, 2, 10], [2, 4, 20], [4, 8, 50], [8, 16, 100]].map(([cpu, memory, disk]) => ({
+  label: `${cpu} vCPU · ${memory} GB RAM · ${disk} GB disk`,
+  hourly: hourlyPrice(rates, cpu, memory, disk),
+}));
+const initial = { runs: 100, minutes: 10, shape: 1 };
 
 // Each cell carries its plan feature word for word in data-plan-feature; check:plans fails the deploy
 // unless the cell prints exactly that feature's figure and condition (featureParts in plans.mjs).
 const rows = PLANS[0].features.map((_, i) => PLANS.map((plan) => ({ feature: plan.features[i], ...featureParts(plan.features[i]) })));
-const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Egress per account, monthly'];
+const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Monthly data transfer'];
 ---
 <div class="pm" data-plan-matrix>
-  <div class="machine">
-    <p class="m-from"><span class="m-a">Machines from</span> <span class="m-p">{card.from}</span> <span class="m-b">an hour.</span></p>
-    <div class="rates-in">
-      <p class="r-cap">Per hour</p>
-      <div class="rates">
-        {card.units.map((unit) => (
-          <div class="rate"><span class="r-l">{unit.label}</span><span class="r-p">{unit.value}</span></div>
+  <fieldset class="estimate" data-compute-estimate>
+    <legend class="sr-only">Estimate sandbox compute cost</legend>
+    <label>Sandbox size
+      <select id="compute-size">
+        {shapes.map((option, i) => <option value={option.hourly} selected={i === initial.shape}>{option.label}</option>)}
+      </select>
+    </label>
+    <label>Runs
+      <input type="number" id="compute-runs" inputmode="numeric" min="1" step="1" required value={initial.runs} />
+    </label>
+    <label>Minutes per run
+      <input type="number" id="compute-minutes" inputmode="decimal" min="0" step="any" required value={initial.minutes} />
+    </label>
+    <div class="total">
+      Estimated compute cost
+      <output for="compute-size compute-runs compute-minutes" aria-live="polite">
+        {estimatedCompute(shapes[initial.shape].hourly, initial.minutes, initial.runs)}
+      </output>
+    </div>
+    <p>This estimate covers compute. Model calls and data transfer are priced separately. <a href="/pricing/">See rates</a></p>
+  </fieldset>
+  <table aria-label="Sandbox plans">
+    <thead>
+      <tr>
+        <th scope="col">Monthly plan</th>
+        {PLANS.map(plan => (
+          <th scope="col" data-plan={plan.id}>
+            {plan.name}
+            <strong>{planPrice(plan)}<small>/mo</small></strong>
+          </th>
         ))}
-      </div>
-    </div>
-  </div>
-
-  <div class="matrix" role="table" aria-label="Plans">
-    <div class="pro-lit" aria-hidden="true"></div>
-
-    <div class="row head" role="row">
-      <div class="lab" role="columnheader"></div>
-      {PLANS.map((plan) => (
-        <div class:list={['cell', { pro: plan.popular }]} role="columnheader" data-plan={plan.id}>
-          <div class="pn">{plan.name}</div>
-          <div class="pp">{planPrice(plan)}<span class="pmo">{plan.monthlyPriceCents > 0 ? '/mo' : ''}</span></div>
-        </div>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Included usage per month</th>
+        {PLANS.map(plan => <td>{planPrice({ monthlyPriceCents: plan.creditsPerMonth })}</td>)}
+      </tr>
+      {rows.map((row, r) => (
+        <tr>
+          <th scope="row">{LABELS[r]}</th>
+          {row.map(cell => (
+            <td data-plan-feature={cell.feature}>
+              {cell.figure}
+              {cell.condition && <small>{cell.condition}</small>}
+            </td>
+          ))}
+        </tr>
       ))}
-    </div>
-
-    <div class="row r" role="row">
-      <div class="lab" role="rowheader"><span>Included usage, monthly</span></div>
-      {PLANS.map((plan) => (
-        <div class="cell" role="cell">
-          {plan.creditsPerMonth > 0
-            ? <div class="val teal">{planPrice({ monthlyPriceCents: plan.creditsPerMonth })}</div>
-            : <div class="val sm">Pay for what you run</div>}
-        </div>
-      ))}
-    </div>
-
-    {rows.map((row, r) => (
-      <div class="row r" role="row">
-        <div class="lab" role="rowheader"><span>{LABELS[r]}</span></div>
-        {row.map((cell) => (
-          <div class="cell" role="cell" data-plan-feature={cell.feature}>
-            <div class="val">{cell.figure}</div>
-            {cell.condition && <p class="txt">{cell.condition}</p>}
-          </div>
-        ))}
-      </div>
-    ))}
-  </div>
+    </tbody>
+  </table>
 </div>
 
-<style>
-  .pm {
-    --k1: #8e59ff; --k2: #6888f9; --lav: #ccc7fd; --teal: #19e1c6; --orL: #f4bd9c;
-    --ink: #f4f2ff; --mut: rgba(226, 223, 255, .76);
-    --display: var(--font-display, 'Outfit', system-ui, sans-serif);
-    position: relative; width: 100%; container: pm / inline-size;
-    font-family: var(--font-sans, 'Inter', system-ui, sans-serif); color: var(--ink);
+<script>
+  import { estimatedCompute } from './price';
+  const estimate = document.querySelector('[data-compute-estimate]');
+  if (estimate) {
+    const size = estimate.querySelector('select')!;
+    const runs = estimate.querySelector<HTMLInputElement>('#compute-runs')!;
+    const minutes = estimate.querySelector<HTMLInputElement>('#compute-minutes')!;
+    const total = estimate.querySelector('output')!;
+    function updateEstimate() {
+      total.value = runs.validity.valid && minutes.validity.valid && minutes.valueAsNumber > 0
+        ? estimatedCompute(Number(size.value), minutes.valueAsNumber, runs.valueAsNumber) : '—';
+    }
+    estimate.addEventListener('input', updateEstimate);
+    window.addEventListener('pageshow', updateEstimate);
+    updateEstimate();
   }
+</script>
 
-  /* the home's beat caps its column at 920px; the matrix takes the beat's full width */
-  :global(.world .beat .inner:has(> [data-plan-matrix])) { max-width: none; width: 100%; justify-items: stretch; }
+<style>
+  .pm { container: rates / inline-size; margin-top: clamp(1.75rem, 3vw, 2.75rem); font-variant-numeric: tabular-nums; }
+  .estimate {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(19rem, 2fr) minmax(5.25rem, .6fr) minmax(8rem, .8fr) minmax(12rem, 1fr);
+    align-items: end;
+    gap: 1rem 1.5rem;
+    padding: 1.5rem 1.75rem;
+    border-radius: 1rem;
+    border: 1px solid var(--line);
+    background: linear-gradient(110deg, var(--panel) 33%, color-mix(in srgb, var(--lilac) 10%, var(--panel)));
+    color: var(--soft);
+    font-size: var(--font-size-sm);
+    margin: 0 0 2rem;
+    color-scheme: dark;
+  }
+  label, .total { display: grid; min-width: 0; gap: .625rem; }
+  select, input {
+    width: 100%; min-width: 0; height: 2.875rem; padding: 0 .75rem;
+    border: 1px solid color-mix(in srgb, var(--paper) 22%, transparent);
+    border-radius: .5rem; font: 500 1rem var(--sans);
+    color: var(--paper); background: var(--ink);
+  }
+  select { cursor: pointer; }
+  :is(select, input):focus-visible { outline: 2px solid var(--lilac); outline-offset: 3px; }
+  input:user-invalid { border-color: var(--surface-danger-text); }
+  .total { text-align: right; }
+  output { display: block; min-height: 2.875rem; line-height: 1.25; color: var(--lilac); font-size: clamp(1.675rem, 3cqw, 2.25rem); font-weight: 550; letter-spacing: -.04em; overflow-wrap: anywhere; }
+  .estimate p { grid-column: 1 / -1; margin: 0; }
+  .estimate a { color: var(--lilac); text-decoration: underline; text-underline-offset: .25em; }
+  table { width: 100%; }
+  thead th, tbody th { font-weight: 500; color: var(--soft); }
+  strong { display: block; margin: .45rem 0 0; font-weight: 550; letter-spacing: -.035em; line-height: 1.15; }
+  table { border-collapse: collapse; table-layout: fixed; }
+  th, td { padding: 1.25rem .75rem; text-align: center; border-bottom: 1px solid var(--line); }
+  th:first-child { padding-left: 0; text-align: left; }
+  thead th { vertical-align: bottom; }
+  strong { color: var(--paper); font-size: clamp(1.5rem, 2.5cqw, 2rem); }
+  td { font-weight: 500; font-size: var(--font-size-lg); vertical-align: top; }
+  small { color: var(--soft); font-weight: 400; font-size: var(--font-size-sm); letter-spacing: normal; }
+  strong small { margin-left: .2em; }
+  td small { display: block; max-width: 26ch; margin: .375rem auto 0; line-height: 1.45; }
 
-  /* machine band: the hourly price, then the three unit rates below it at every width. Beside it, the band's
-     1200px cap leaves each rate at most 10px short of its divider, and at 1240-1290px the figures cross it. */
-  .machine { border-radius: 24px; padding: 32px 40px; display: grid; grid-template-columns: 1fr; gap: 32px;
-    background: linear-gradient(100deg, rgba(25, 225, 198, .14) 0%, rgba(95, 83, 204, .18) 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
-  .m-from { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 16px; row-gap: 4px; margin: 0; }
-  .m-a, .m-b { font-family: var(--display); font-size: 24px; color: var(--lav); }
-  .m-p { font-family: var(--display); font-weight: 600; font-size: 80px; line-height: .9; letter-spacing: -.045em; color: var(--teal); }
-  .rates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .rate { padding-left: 32px; border-left: 1px solid rgba(204, 199, 253, .2); display: flex; flex-direction: column; gap: 4px; }
-  .rate:first-child { padding-left: 0; border-left: 0; }
-  .r-l { font-size: 14px; font-weight: 500; color: var(--lav); }
-  .r-cap { margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
-  .r-p { font-family: var(--display); font-size: 40px; font-weight: 500; line-height: 1.05; letter-spacing: -.025em; color: #fff; }
-
-  /* matrix */
-  .matrix { position: relative; margin-top: 64px; --lab: 200px; }
-  .pro-lit { position: absolute; top: 0; bottom: 0; z-index: 0; border-radius: 24px;
-    left: calc(var(--lab) + (100% - var(--lab)) / 3); width: calc((100% - var(--lab)) / 3);
-    background: linear-gradient(180deg, rgba(142, 89, 255, .45) 0%, rgba(95, 83, 204, .16) 40%, rgba(95, 83, 204, .12) 100%);
-    box-shadow: inset 0 1px 0 rgba(204, 199, 253, .4), 0 40px 120px -24px rgba(142, 89, 255, .45); }
-
-  .row { position: relative; z-index: 1; display: grid; grid-template-columns: var(--lab) repeat(3, minmax(0, 1fr)); }
-  .row.r { border-top: 1px solid rgba(204, 199, 253, .14); }
-  .cell, .lab { min-width: 0; }
-  .cell { padding: 28px 24px; }
-  .head .cell { padding: 40px 24px 32px; }
-  .pn { font-size: 16px; font-weight: 600; color: var(--lav); margin-bottom: 16px; }
-  .pro .pn { color: #fff; }
-  .pp { font-family: var(--display); font-weight: 600; line-height: .95; letter-spacing: -.045em; white-space: nowrap; color: #fff;
-    font-size: min(80px, calc(((100cqw - var(--lab)) / 3 - 48px) / 4.2)); }
-  .pmo { font-family: var(--font-sans, 'Inter', system-ui, sans-serif); font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--mut); margin-left: 6px; }
-
-  .lab { padding: 28px 24px 28px 0; display: flex; align-items: center; }
-  .lab span { font-family: var(--display); font-size: 18px; font-weight: 500; line-height: 1.2; color: #ece9ff; }
-
-  .val { font-family: var(--display); font-weight: 600; line-height: 1; letter-spacing: -.03em; color: #fff; white-space: nowrap;
-    font-size: min(40px, calc(((100cqw - var(--lab)) / 3 - 48px) / 4.9)); }
-  .val.teal { color: var(--teal); }
-  .val.sm { font-size: 20px; font-weight: 500; line-height: 1.2; letter-spacing: -.01em; white-space: normal; color: #ece9ff; }
-  .txt { margin: 10px 0 0; font-size: 14px; line-height: 1.45; color: var(--orL); max-width: 28ch; }
-
-  /* phone: names and prices stay in three columns; each row's label sits above its figures */
-  @container pm (max-width: 760px) {
-    .machine { padding: 24px 16px; gap: 24px; border-radius: 16px; }
-    .m-a, .m-b { font-size: 18px; }
-    .m-a { flex-basis: 100%; }
-    .m-p { font-size: 64px; }
-    .rate { padding-left: 12px; }
-    .r-l { font-size: 12px; line-height: 1.3; }
-    .r-p { font-size: 20px; }
-    .r-cap { margin-bottom: 8px; font-size: 11px; }
-
-    .matrix { --lab: 0px; margin-top: 48px; }
-    .pro-lit { left: calc(100% / 3); width: calc(100% / 3); border-radius: 16px; }
-    .row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .head .lab { display: none; }
-    .lab { grid-column: 1 / -1; padding: 20px 8px 0; }
-    .lab span { font-family: var(--font-sans, 'Inter', system-ui, sans-serif); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--lav); }
-    .cell { padding: 10px 8px 20px; }
-    .head .cell { padding: 24px 8px 16px; }
-    .pn { font-size: 12px; margin-bottom: 8px; }
-    .pp { font-size: 25px; letter-spacing: -.04em; }
-    .pmo { font-size: 12px; margin-left: 3px; }
-    .val { font-size: 19px; letter-spacing: -.02em; }
-    .val.sm { font-size: 13px; }
-    .txt { margin-top: 8px; font-size: 12px; }
+  @container rates (max-width: 58rem) {
+    .estimate { grid-template-columns: 1fr 1fr; padding: 1.25rem; gap: 1rem; }
+    label:first-of-type { grid-column: 1 / -1; }
+    .total { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; text-align: left; }
+    output { min-height: 0; }
+  }
+  @container rates (max-width: 48rem) {
+    thead th, tbody th { font-size: var(--font-size-sm); }
+    table, thead, tbody { display: block; }
+    tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+    th, td { border: none; padding: .75rem .125rem 1rem; }
+    th:first-child { grid-column: 1 / -1; padding: 1rem 0 0; text-align: center; }
+    thead th:first-child { display: none; }
+    thead th { display: flex; flex-direction: column; justify-content: end; }
+    strong { font-size: clamp(1.1rem, 5.25cqw, 1.65rem); }
+    small { font-size: var(--font-size-xs); }
+    td { font-size: clamp(.875rem, 3.7cqw, 1rem); }
+  }
+  @container rates (max-width: 24rem) {
+    strong small { font-size: .6875rem; }
+    .estimate { padding: 1rem; font-size: .8125rem; gap: .875rem .625rem; }
+    .estimate select { font-size: clamp(.8rem, 4cqw, 1rem); padding-inline: .375rem; }
   }
 </style>
