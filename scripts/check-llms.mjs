@@ -35,9 +35,11 @@ export const FILES = [
 ];
 
 /** Endpoints the files name as needing a key: they must answer 401 without one, which proves they exist. */
-const NEEDS_KEY = new Set(['https://router.tangle.tools/v1/models']);
+const NEEDS_KEY = new Set(['https://router.tangle.tools/v1/models', 'https://id.tangle.tools/v1/hub']);
 /** API base URLs the files name so a client can be pointed at them; they are not pages, and their routes are checked instead. */
 const API_BASES = new Set(['https://router.tangle.tools/v1']);
+/** POST-only routes the files call with curl: a GET must answer 405, which proves the route exists. */
+const POST_ONLY = new Set(['https://router.tangle.tools/v1/chat/completions']);
 
 /**
  * Every http(s) URL in a text, minus placeholders and the POST endpoints the manifests describe.
@@ -265,6 +267,7 @@ async function linkProblems(urlsByFile) {
         continue;
       }
       const r = await probe(url);
+      if (POST_ONLY.has(url)) { if (r.status !== 405) problems.push(`${url} should answer 405 to a GET, answered ${r.status || r.error} ${where}`); continue; }
       if (NEEDS_KEY.has(url)) { if (r.status !== 401) problems.push(`${url} should answer 401 without a key, answered ${r.status || r.error} ${where}`); continue; }
       if (r.status === 404 || r.status === 410 || r.error === 'ENOTFOUND') problems.push(`${url} answers ${r.status || r.error} ${where}`);
       else if (r.status >= 200 && r.status < 400 && expectText(url) && /text\/html/.test(r.type)) problems.push(`${url} answers an HTML page, not ${url.split('.').pop()} ${where}`);
