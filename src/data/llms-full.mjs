@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLANS, PLANS_URL, planPrice, formatUsdCents } from './plans.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
+import { startNowMarkdown } from './start-now.mjs';
 
 export const RATE_CARD_URL = 'https://sandbox.tangle.tools/v1/pricing/sandboxes';
 const SITE = 'https://tangle.tools';
@@ -85,9 +86,10 @@ export function otherAppsLine(catalog) {
 
 /**
  * The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines, {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs,
- * and the repo and app lists ({{REPOS:<pillar>}}, {{OPEN_SOURCE}}, {{OTHER_APPS}}) by the product catalog.
+ * and the repo and app lists ({{REPOS:<pillar>}}, {{OPEN_SOURCE}}, {{OTHER_APPS}}) by the product catalog, closed by the
+ * tagged Start now block (left off when llms-full.txt embeds it, which closes with its own).
  */
-export function renderLlms({ root = process.cwd(), rates }) {
+export function renderLlms({ root = process.cwd(), rates, startNow = true }) {
   const template = read(root, 'src/data/llms.md');
   if (!template.includes('{{FACTS}}\n')) throw new Error('src/data/llms.md has no {{FACTS}} line');
   const benchmarks = JSON.parse(read(root, 'src/data/benchmarks/sandbox.json'));
@@ -96,13 +98,17 @@ export function renderLlms({ root = process.cwd(), rates }) {
   for (const name of ['{{OPEN_SOURCE}}', '{{OTHER_APPS}}', ...catalog.pillars.map((p) => `{{REPOS:${p.id}}}`)]) {
     if (!template.includes(name)) throw new Error(`src/data/llms.md has no ${name}`);
   }
-  return template
+  const text = template
     .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks }).join('\n')}\n`)
     .replace('{{UPLOAD_LIMITS}}', uploadLimitsText())
     .replace('{{OPEN_SOURCE}}', openSourceLines(catalog).join('\n'))
     .replace('{{OTHER_APPS}}', otherAppsLine(catalog))
     .replace(/\{\{REPOS:([a-z-]+)\}\}/g, (_, pillar) => pillarRepoLine(catalog, pillar));
+  return startNow ? `${text.trimEnd()}\n\n${startNowMarkdown('llms-txt', { heading: false })}` : text;
 }
+
+/** agent-setup.md without its closing Start now block, for llms-full.txt, which closes with its own. */
+const withoutStartNow = (markdown) => markdown.replace(/\n## Start now\n[\s\S]*$/, '\n');
 
 const stripFrontmatter = (markdown) => markdown.replace(/^---\n[\s\S]*?\n---\n+/, '');
 const read = (root, path) => readFileSync(join(root, path), 'utf8');
@@ -209,13 +215,13 @@ function seriesSection(series, published) {
 
 /** The whole llms-full.txt text. `root` is the repository root; `rates` is the Sandbox rate card's general pool. */
 export function buildLlmsFull({ root = process.cwd(), rates }) {
-  const llms = renderLlms({ root, rates });
+  const llms = renderLlms({ root, rates, startNow: false });
   const [, title, rest] = /^(# [^\n]+)\n+([\s\S]*)$/.exec(llms) ?? [];
   if (!title) throw new Error('src/data/llms.md must start with an H1');
   const catalog = JSON.parse(read(root, 'public/.well-known/tangle-products.json'));
   const compare = JSON.parse(read(root, 'src/data/compare.json'));
   const series = JSON.parse(read(root, 'src/data/blogSeries.json'));
-  const setup = stripFrontmatter(read(root, 'public/agent-setup.md'));
+  const setup = withoutStartNow(stripFrontmatter(read(root, 'public/agent-setup.md')));
   const summary = /^>[^\n]*/m.exec(rest)[0];
   return [
     `${title}: full text`,
@@ -238,5 +244,6 @@ export function buildLlmsFull({ root = process.cwd(), rates }) {
     ...pricingSection(rates),
     ...compareSection(compare),
     ...seriesSection(series, seriesWithPosts(root)),
+    startNowMarkdown('llms-full-txt'),
   ].join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }

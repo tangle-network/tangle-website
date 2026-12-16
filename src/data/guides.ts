@@ -2,6 +2,7 @@
 // Every guide opens with the answer, gives numbers, one short code sample and an honest "when to choose someone else".
 // Tangle numbers come from facts.ts and rival numbers from rival-facts.ts, so no figure is typed twice.
 import { inlineText, mdCell } from './inline';
+import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { tangleFacts, usd, PRICE_LIST, type TangleFacts } from './facts';
 import { BLOCKED_STILL_REACHES, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
@@ -418,6 +419,7 @@ export function guideMarkdown(g: Guide): string {
   out.push('## When to choose someone else', '', ...g.alternatives.map((a) => `- ${a}`), '', 'Rival figures: [tangle.tools/compare](https://tangle.tools/compare/), each linked to the rival’s own page.', '');
   out.push('## Questions', '');
   for (const { q, a } of g.faq) out.push(`### ${q}`, '', a, '');
+  out.push(startNowMarkdown(startNowTag(guideMdPath(g.slug))));
   return out.join('\n').replace(/\]\(\//g, '](https://tangle.tools/');
 }
 

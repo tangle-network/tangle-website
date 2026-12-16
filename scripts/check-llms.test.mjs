@@ -87,3 +87,27 @@ test('byte constants resolve through products, other constants and bundler suffi
   assert.equal(lookup('FILE_DECODED_WRITE_MAX_BYTES'), 5 * 1024 ** 2);
   assert.equal(lookup('MISSING'), undefined);
 });
+
+test('each page closes with one Start now prompt tagged by its path, and llms.txt keeps "## Optional" last', async () => {
+  const { startNowTag, taggedPrompt, startNowMarkdown } = await import('../src/data/start-now.mjs');
+  assert.equal(startNowTag('/'), 'home');
+  assert.equal(startNowTag('/guides/sandbox-per-customer-billing.md'), 'guides-sandbox-per-customer-billing-md');
+  assert.equal(startNowTag('/llms.txt'), 'llms-txt');
+  assert.equal(startNowTag('/compare/e2b/'), 'compare-e2b');
+  const prompt = taggedPrompt('pricing');
+  assert.ok(prompt.includes('https://tangle.tools/agent-setup.md?utm_source=assistant&utm_medium=pricing and follow it exactly'));
+  assert.equal(prompt.replace('?utm_source=assistant&utm_medium=pricing', ''), AGENT_PROMPT);
+  assert.throws(() => taggedPrompt('x'.repeat(55)));
+  assert.ok(llms.trimEnd().endsWith(`${taggedPrompt('llms-txt')}\n\`\`\``));
+  assert.equal(llms.match(/Start now/g).length, 1);
+  assert.ok(startNowMarkdown('compare-md').startsWith('## Start now\n'));
+});
+
+test('the weekly read counts a tag only on verified assistants and Platform rows for that tag', async () => {
+  const { agentOf, signupsFromFunnel } = await import('./assistant-reads.mjs');
+  assert.equal(agentOf('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot', 'AI Assistant'), 'ChatGPT-User');
+  assert.equal(agentOf('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot', ''), null);
+  assert.equal(agentOf('Claude-User (claude-code/2.1.346; +https://support.anthropic.com/)', ''), 'Claude Code');
+  const rows = [{ row: 'all', signups: 9 }, { row: 'assistant (all)', signups: 2 }, { row: 'assistant pricing', signups: 2 }, { row: 'utm:assistant', signups: 1 }];
+  assert.deepEqual(signupsFromFunnel({ rows }), { total: 2, byTag: { pricing: 2 } });
+});
