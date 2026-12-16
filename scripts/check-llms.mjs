@@ -1,0 +1,215 @@
+#!/usr/bin/env node
+// Checks the files agents read first: llms.txt, llms-full.txt, agent-setup.md and the /.well-known manifests.
+//
+//   node scripts/check-llms.mjs        after `astro build`: fails on a broken link, a wrong content type, an
+//                                      llms.txt that breaks the llmstxt.org shape, a stale llms-full.txt, a product
+//                                      in the catalog that llms.txt does not list, or a copy of the agent prompt
+//                                      that differs from src/data/agent-prompt.mjs
+//   node scripts/check-llms.mjs live   after a deploy: the served files answer 200 with the right content type
+//                                      and match this checkout's build
+//
+// A link is broken when it answers 404 or 410 or its host does not resolve, or when a .txt, .md or .json link
+// answers with an HTML page. A 5xx or a timeout is printed and does not fail, so a product's outage does not
+// block this site's deploy.
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
+import { buildLlmsFull, fetchRates } from '../src/data/llms-full.mjs';
+
+const ORIGIN = 'https://tangle.tools';
+const DIST = 'dist/client';
+const UA = 'tangle-llms-check/1 (+https://github.com/tangle-network/tangle-website)';
+
+/** The files this check owns, with the content type each must be served as. */
+export const FILES = [
+  { path: '/llms.txt', type: 'text/plain' },
+  { path: '/llms-full.txt', type: 'text/plain' },
+  { path: '/agent-setup.md', type: 'text/markdown' },
+  { path: '/.well-known/tangle-agent.json', type: 'application/json' },
+  { path: '/.well-known/tangle-products.json', type: 'application/json' },
+  { path: '/.well-known/tangle-browser-agent.json', type: 'application/json' },
+];
+
+/** Endpoints the files name as needing a key: they must answer 401 without one, which proves they exist. */
+const NEEDS_KEY = new Set(['https://router.tangle.tools/v1/models']);
+/** API base URLs the files name so a client can be pointed at them; they are not pages, and their routes are checked instead. */
+const API_BASES = new Set(['https://router.tangle.tools/v1']);
+
+/**
+ * Every http(s) URL in a text, minus placeholders and the POST endpoints the manifests describe.
+ * Trailing punctuation, quotes and Markdown closers are not part of a URL.
+ */
+export function extractUrls(text) {
+  const urls = new Set();
+  for (const match of text.matchAll(/(POST\s+)?(https?:\/\/[^\s"'`<>()\]\\]+)/g)) {
+    if (match[1]) continue;
+    const url = match[2].replace(/[.,;:!?]+$/, '');
+    if (/[{}$]|example\.com/.test(url)) continue;
+    urls.add(url);
+  }
+  return [...urls];
+}
+
+/** llmstxt.org shape: an H1, a one-paragraph blockquote summary, H2 sections of "- [Title](url)" links, Optional last. */
+export function llmsFormatProblems(text) {
+  const problems = [];
+  const lines = text.split('\n');
+  if (!/^# \S/.test(lines[0] ?? '')) problems.push('the first line is not an H1');
+  if ((lines[1] ?? '') !== '') problems.push('the H1 is not followed by a blank line');
+  if (!/^> \S/.test(lines[2] ?? '')) problems.push('the H1 is not followed by a "> " blockquote summary');
+  if (/^>/.test(lines[3] ?? '')) problems.push('the blockquote summary is more than one line');
+  const sections = [];
+  let fenced = false;
+  for (const line of lines) {
+    if (/^```/.test(line)) fenced = !fenced;
+    if (fenced) continue;
+    if (/^## /.test(line)) sections.push({ title: line.slice(3).trim(), items: [] });
+    else if (/^- /.test(line) && sections.length) sections.at(-1).items.push(line);
+  }
+  if (sections.at(-1)?.title !== 'Optional') problems.push('the last H2 is not "## Optional"');
+  if (!sections.some((s) => s.items.some((i) => /^- \[[^\]]+\]\(https:\/\/[^)]+\)/.test(i)))) problems.push('no H2 section lists "- [Title](url)" links');
+  for (const section of sections) {
+    const links = section.items.filter((i) => /^- \[/.test(i));
+    if (!links.length) continue;
+    for (const item of links) if (!/^- \[[^\]]+\]\(https:\/\/[^)\s]+\)/.test(item)) problems.push(`"${section.title}" has a malformed link line: ${item.slice(0, 100)}`);
+  }
+  return problems;
+}
+
+/** Products in the catalog that llms.txt does not name by site or setup skill, and setup skills agent-setup.md names that the catalog lacks. */
+export function catalogProblems(catalog, llms, setup) {
+  const problems = [];
+  for (const product of catalog.products) {
+    for (const key of ['url', 'agent_setup']) {
+      if (product[key] && !llms.includes(product[key])) problems.push(`llms.txt does not name ${product.name}'s ${key} ${product[key]}`);
+    }
+  }
+  const known = new Set(catalog.products.map((p) => p.agent_setup).filter(Boolean));
+  for (const url of extractUrls(setup).filter((u) => u.endsWith('/agent-setup.md') && u !== `${ORIGIN}/agent-setup.md`)) {
+    if (!known.has(url)) problems.push(`agent-setup.md names ${url}, which the product catalog does not list`);
+  }
+  return problems;
+}
+
+/** Each copy of the agent prompt must be src/data/agent-prompt.mjs word for word. */
+export function promptProblems(files) {
+  return Object.entries(files).filter(([, text]) => !text.includes(AGENT_PROMPT)).map(([name]) => `${name} does not quote the agent prompt in src/data/agent-prompt.mjs word for word`);
+}
+
+const decodeHtml = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&amp;/g, '&');
+
+/** The content types public/_headers sets for each file that is not JSON (Pages infers JSON from the extension). */
+export function headerProblems(headers) {
+  const problems = [];
+  for (const file of FILES.filter((f) => f.type !== 'application/json')) {
+    const block = new RegExp(`^${file.path.replace(/[.]/g, '\\.')}\\n\\s+Content-Type: ${file.type}; charset=utf-8`, 'm');
+    if (!block.test(headers)) problems.push(`public/_headers does not serve ${file.path} as ${file.type}; charset=utf-8`);
+  }
+  return problems;
+}
+
+async function probe(url) {
+  let last = { status: 0, error: 'no attempt' };
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const response = await fetch(url, { redirect: 'follow', headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) });
+      await response.body?.cancel();
+      last = { status: response.status, type: response.headers.get('content-type') ?? '' };
+      if (response.status < 500) return last;
+    } catch (error) {
+      last = { status: 0, error: String(error.cause?.code ?? error.name) };
+      if (last.error === 'ENOTFOUND') return last;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+  }
+  return last;
+}
+
+function localTarget(url) {
+  const path = decodeURIComponent(new URL(url).pathname);
+  const base = join(DIST, path);
+  return [base, join(base, 'index.html'), `${base}.html`].find((p) => existsSync(p) && statSync(p).isFile());
+}
+
+/** Resolves every URL: tangle.tools pages against the build, everything else over the network. */
+async function linkProblems(urlsByFile) {
+  const from = new Map();
+  for (const [file, urls] of Object.entries(urlsByFile)) for (const url of urls) from.set(url, [...(from.get(url) ?? []), file]);
+  const problems = [], warnings = [];
+  const queue = [...from.keys()];
+  const expectText = (url) => /\.(txt|md|json)$/.test(new URL(url).pathname);
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (let url = queue.shift(); url; url = queue.shift()) {
+      const where = `(in ${from.get(url).join(', ')})`;
+      if (API_BASES.has(url)) continue;
+      if (new URL(url).origin === ORIGIN) {
+        if (!localTarget(url)) problems.push(`${url} is not in the build ${where}`);
+        continue;
+      }
+      const r = await probe(url);
+      if (NEEDS_KEY.has(url)) { if (r.status !== 401) problems.push(`${url} should answer 401 without a key, answered ${r.status || r.error} ${where}`); continue; }
+      if (r.status === 404 || r.status === 410 || r.error === 'ENOTFOUND') problems.push(`${url} answers ${r.status || r.error} ${where}`);
+      else if (r.status >= 200 && r.status < 400 && expectText(url) && /text\/html/.test(r.type)) problems.push(`${url} answers an HTML page, not ${url.split('.').pop()} ${where}`);
+      else if (r.status < 200 || r.status >= 400) warnings.push(`${url} answers ${r.status || r.error} ${where}`);
+    }
+  }));
+  return { problems: problems.sort(), warnings: warnings.sort(), checked: from.size };
+}
+
+async function distMode() {
+  const source = (path) => readFileSync(join('public', path), 'utf8');
+  const built = (path) => readFileSync(join(DIST, path), 'utf8');
+  const problems = [];
+  for (const file of FILES) if (!existsSync(join(DIST, file.path))) problems.push(`${file.path} is not in the build`);
+  if (problems.length) return fail(problems);
+
+  const llms = source('llms.txt');
+  const setup = source('agent-setup.md');
+  const catalog = JSON.parse(source('.well-known/tangle-products.json'));
+  for (const file of FILES.filter((f) => f.path !== '/llms-full.txt')) {
+    if (built(file.path) !== source(file.path)) problems.push(`the built ${file.path} differs from public${file.path}`);
+    if (file.type === 'application/json') { try { JSON.parse(source(file.path)); } catch (error) { problems.push(`public${file.path} is not valid JSON: ${error.message}`); } }
+  }
+  const fresh = buildLlmsFull({ root: '.', rates: await fetchRates() });
+  if (built('/llms-full.txt') !== fresh) problems.push('the built /llms-full.txt is stale: it differs from src/data/llms-full.mjs run on the current sources');
+  problems.push(...llmsFormatProblems(llms).map((p) => `llms.txt: ${p}`));
+  problems.push(...catalogProblems(catalog, llms, setup));
+  problems.push(...headerProblems(source('_headers')));
+  const agentPage = join(DIST, 'agent/index.html');
+  problems.push(...promptProblems({
+    'public/llms.txt': llms,
+    'public/agent-setup.md': setup,
+    '/agent/': existsSync(agentPage) ? decodeHtml(readFileSync(agentPage, 'utf8')) : '',
+  }));
+
+  const links = await linkProblems(Object.fromEntries(FILES.map((f) => [f.path, extractUrls(f.path === '/llms-full.txt' ? fresh : source(f.path))])));
+  problems.push(...links.problems);
+  for (const w of links.warnings) console.log(`warning: ${w}`);
+  if (problems.length) return fail(problems);
+  console.log(`check:llms ok: ${FILES.length} files, ${links.checked} links resolve, llms-full.txt matches its sources, ${catalog.products.length} catalog products listed in llms.txt`);
+}
+
+async function liveMode() {
+  const problems = [];
+  for (const file of FILES) {
+    const response = await fetch(`${ORIGIN}${file.path}`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) }).catch((error) => ({ status: 0, error }));
+    const type = response.headers?.get('content-type') ?? '';
+    const body = response.status === 200 ? await response.text() : '';
+    console.log(`${response.status} ${type} ${ORIGIN}${file.path} ${body.length} bytes`);
+    if (response.status !== 200) problems.push(`${file.path} answers ${response.status}`);
+    else if (!type.startsWith(file.type)) problems.push(`${file.path} is served as ${type}, not ${file.type}`);
+    if (body && existsSync(join(DIST, file.path)) && body !== readFileSync(join(DIST, file.path), 'utf8')) problems.push(`the served ${file.path} differs from this checkout's build`);
+  }
+  if (problems.length) return fail(problems);
+  console.log('check:llms live ok');
+}
+
+function fail(problems) {
+  console.error(`check:llms failed:\n- ${problems.join('\n- ')}`);
+  process.exit(1);
+}
+
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
+  if (process.argv[2] === 'live') await liveMode();
+  else await distMode();
+}
