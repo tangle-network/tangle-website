@@ -6,6 +6,7 @@
 export const NAV_LINKS = [
   { label: 'Sandbox', href: 'https://sandbox.tangle.tools', external: true },
   { label: 'Router', href: 'https://router.tangle.tools', external: true },
+  { label: 'Build', href: '/#build' },
   { label: 'Pricing', href: '/pricing/' },
   { label: 'Benchmarks', href: '/benchmarks/' },
   { label: 'Docs', href: 'https://docs.tangle.tools', external: true },

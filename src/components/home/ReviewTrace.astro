@@ -1,0 +1,109 @@
+---
+import { Button } from '@tangle-network/ui/primitives';
+import recording from '../../data/runs/fleets/fan-out.json';
+
+const source = 'https://github.com/tangle-network/sandbox-demo/blob/cbdb8995baf1a6a4bb6c1be61cc7baae21d56bb7/packages/';
+const issues: Record<string,[string,number,string]> = {
+  api: ['server.js',46,'A failed route can escape the request handler.'],
+  web: ['client.js',4,'A failed fetch can go unhandled.'],
+  worker: ['queue.js',12,'The queue can lose a job error.'],
+};
+const events = recording.events;
+const start = events.find(e => e.type === 'agent.started')!.atMs;
+const duration = events.find(e => e.type === 'fleet.finished')!.data!.durationMs!;
+const jobs = events.filter(e => e.type === 'agent.finished').map(event => {
+  const result = event.data!.result!;
+  const id = result.agentId;
+  if (result.status !== 'completed') throw new Error('Incomplete package review: ' + id);
+  const issue = issues[id];
+  if (issue && !result.result?.response?.includes(issue[0] + ':' + issue[1])) throw new Error('Review finding changed: ' + id);
+  return { id, issue, finish: event.atMs - start };
+});
+---
+<div class="review-intro">
+  <h3>Review every package before you merge.</h3>
+  <p>Give each pull request a team of reviewers. Five Codex agents checked this demo repo in parallel and flagged unhandled promises in three packages.</p>
+</div>
+<div class="review" data-duration={duration}>
+  <div class="ruler">
+    <a href="/example-runs/fleets/fan-out.json" data-cta="build-trace">Recorded review ↗</a>
+    <span id="review-time">{(duration / 1000).toFixed(1)}s</span>
+    <Button id="replay-trace" type="button" variant="ghost">Replay review</Button>
+  </div>
+  <ol>
+    {jobs.map(({id, issue, finish}) => (
+      <li data-finish={finish}>
+        <code>{id}</code>
+        <div class="track" aria-hidden="true"><i style={{width: (100 * finish / duration) + '%'}}></i></div>
+        <div class="outcome">
+          {issue ? (
+            <a href={source + id + '/src/' + issue[0] + '#L' + issue[1]} title={issue[2]} data-cta={'build-issue-' + id}>
+              {issue[0]}:{issue[1]} ↗
+            </a>
+          ) : 'No findings'}
+        </div>
+      </li>
+    ))}
+  </ol>
+</div>
+<p class="trace-note">Time for the review only. <a href="/?example=fleets/fan-out#quickstart-title" data-cta="build-trace-source">See the code, setup and cleanup ↑</a></p>
+<script>
+  const panel = document.querySelector<HTMLElement>('.review[data-duration]')!;
+  const items = [...panel.querySelectorAll<HTMLElement>('li')].map(row => ({
+    bar: row.querySelector('i')!, end: Number(row.dataset.finish), outcome: row.querySelector<HTMLElement>('.outcome')!,
+  }));
+  const duration = Number(panel.dataset.duration);
+  const label = panel.querySelector<HTMLElement>('#review-time')!;
+  const replay = panel.querySelector<HTMLButtonElement>('#replay-trace')!;
+  let request = 0;
+  function draw(ms: number) {
+    label.textContent = (ms / 1000).toFixed(1) + 's';
+    for (const {bar,end,outcome} of items) {
+      bar.style.transform = 'scaleX(' + Math.min(1, ms / end) + ')';
+      outcome.style.visibility = end > ms ? 'hidden' : 'visible';
+    }
+  }
+  function finish() {
+    if (request) cancelAnimationFrame(request);
+    draw(duration);
+    request = 0;
+    replay.textContent = 'Replay review';
+  }
+  replay.addEventListener('click', () => {
+    if (request) return finish();
+    const start = performance.now();
+    replay.textContent = 'Show results';
+    const tick = () => {
+      const elapsed = performance.now() - start;
+      if (elapsed >= duration || panel.closest('[hidden]')) return finish();
+      draw(elapsed);
+      request = requestAnimationFrame(tick);
+    };
+    tick();
+  });
+</script>
+<style>
+  .review { margin-top: 2rem; background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; }
+  .ruler, li { display: flex; align-items: center; gap: 1.5rem; padding: 1rem clamp(1rem, 2.5vw, 2rem); }
+  .ruler { border-bottom: 1px solid var(--line); color: var(--soft); font-size: var(--font-size-sm); flex-wrap: wrap; }
+  .ruler a, .trace-note a { color: var(--lilac); text-underline-offset: .25em; }
+  #review-time { margin-left: auto; font-family: var(--mono); }
+  .ruler :global(button) { background: var(--paper); color: var(--ink); min-height: 44px; width: 8rem; border-radius: .6rem; cursor: pointer; }
+  ol { margin: .75rem 0; padding: 0; list-style: none; }
+  li { font-size: var(--font-size-base); }
+  li code { width: 6ch; font-size: inherit; color: var(--paper); }
+  .track { flex: 1; border-radius: .25rem; background: var(--line); }
+  .track i {
+    display: block; height: 1rem; border-radius: .25rem; transform-origin: left center;
+    background: linear-gradient(to right, hsl(249 90% 66%), var(--lilac) 62%, hsl(188 96% 77%));
+  }
+  .outcome { width: 15ch; font-family: var(--mono); font-size: var(--font-size-sm); text-align: right; color: var(--soft); }
+  .outcome a { color: hsl(33 96% 74%); text-underline-offset: .25em; }
+  .trace-note { color: var(--soft); font-size: var(--font-size-sm); }
+  @media (max-width: 650px) {
+    .ruler, li { gap: .75rem; padding: 1rem; font-size: var(--font-size-sm); }
+    .ruler :global(button) { width: 100%; }
+    .outcome { font-size: var(--font-size-xs); width: 15ch; white-space: nowrap; }
+    .track i { height: .625rem; }
+  }
+</style>
