@@ -1,30 +1,29 @@
 ---
-// The "Start now" block that closes a page assistants read: one copyable prompt, tagged with this page (src/data/start-now.mjs).
+// The "Start now" block that closes a page assistants read: one line to the person, linking the setup file tagged with
+// this page (src/data/start-now.mjs). The tag is only in the link's URL.
 import { Button } from '@tangle-network/ui/primitives';
-import { START_NOW_LEAD, startNowTag, taggedPrompt } from '../data/start-now.mjs';
+import { START_NOW_DETAIL, START_NOW_LINK_TEXT, setupLink, startNowTag } from '../data/start-now.mjs';
 
 const tag = startNowTag(Astro.url.pathname);
-const prompt = taggedPrompt(tag);
-const lead = START_NOW_LEAD.replaceAll('`', '');
+const href = setupLink(tag);
 ---
 
 <section class="start-now" aria-labelledby={`start-now-${tag}`}>
   <h2 id={`start-now-${tag}`}>Start now</h2>
-  <p>{lead}</p>
-  <div class="box">
-    <pre>{prompt}</pre>
-    <Button type="button" data-start-now-copy data-track={`start-now:${tag}`}>Copy prompt</Button>
+  <p class="try">Try it: <a href={href}>{START_NOW_LINK_TEXT}</a>.</p>
+  <p>{START_NOW_DETAIL}</p>
+  <div class="actions">
+    <Button type="button" data-start-now-copy={href} data-track={`start-now:${tag}`}>Copy link</Button>
     <span class="state" role="status" aria-live="polite"></span>
   </div>
 </section>
 
 <script>
   for (const button of document.querySelectorAll<HTMLButtonElement>('.start-now [data-start-now-copy]')) {
-    const box = button.closest('.box');
-    const state = box?.querySelector<HTMLElement>('.state');
+    const state = button.parentElement?.querySelector<HTMLElement>('.state');
     button.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(box?.querySelector('pre')?.textContent ?? ''); if (state) state.textContent = 'Copied'; }
-      catch { if (state) state.textContent = 'Select the text and copy it'; }
+      try { await navigator.clipboard.writeText(button.dataset.startNowCopy ?? ''); if (state) state.textContent = 'Copied'; }
+      catch { if (state) state.textContent = 'Right-click the link to copy it'; }
     });
   }
 </script>
@@ -39,23 +38,9 @@ const lead = START_NOW_LEAD.replaceAll('`', '');
   }
   .start-now h2 { margin: 0 0 1rem; font-size: clamp(1.6rem, 2.6vw, 2.2rem); line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; }
   .start-now p { max-width: 46rem; margin: 0; color: var(--text-secondary, var(--ink-2)); font-size: 1.05rem; line-height: 1.6; }
-  .box {
-    max-width: 52rem;
-    margin-top: 1.25rem;
-    padding: 1.25rem;
-    border: 1px solid var(--border-hover, var(--line));
-    border-radius: 10px;
-    background: var(--bg-card, transparent);
-  }
-  .start-now .box pre {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    color: var(--text-primary, var(--ink));
-    font: 0.92rem/1.6 var(--font-mono, ui-monospace, monospace);
-  }
+  .start-now .try { margin-bottom: 0.75rem; color: var(--text-primary, var(--ink)); font-size: 1.2rem; }
+  .start-now .try a { color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }
+  .actions { margin-top: 0.25rem; }
   .start-now :global(button) {
     margin-top: 1rem;
     padding: 0.65rem 1.1rem;

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { featureCells, renderedMatrixProblems } from './check-plans.mjs';
+import { featureCells, renderedLimitProblems, renderedMatrixProblems } from './check-plans.mjs';
+import { LIMIT_ROWS, planLimits } from '../src/data/plan-limits.mjs';
 import { PLANS, featureCellText, planPrice } from '../src/data/plans.mjs';
 
 // A homepage the way PlanMatrix renders it: a column per plan, then a cell per feature.
@@ -35,4 +36,21 @@ test('a feature no plan states fails, and so does a missing one', () => {
     'a cell names "30 snapshots per sandbox", which no plan states',
     'the page has 0 cell(s) for "3 snapshots per sandbox", the plans state it 1 time(s)',
   ]);
+});
+
+test('the /pricing limits table must print exactly what the served limits say', () => {
+  const sandbox = { plans: {
+    free: { cpuCores: 2, memoryGB: 2, diskGB: 50, maxSnapshots: 3, maxAgentRunSeconds: 21600 },
+    pro: { cpuCores: 8, memoryGB: 16, diskGB: 256, maxSnapshots: 10, maxAgentRunSeconds: 21600 },
+    enterprise: { cpuCores: 12, memoryGB: 32, diskGB: 512, maxSnapshots: 25, maxAgentRunSeconds: 21600 },
+  } };
+  const platform = { data: [{ id: 'free', limits: { concurrent: 1 } }, { id: 'pro', limits: { concurrent: -1 } }, { id: 'enterprise', limits: { concurrent: -1 } }] };
+  const limits = planLimits(sandbox, platform);
+  const table = (edit = (t) => t) => edit(LIMIT_ROWS.map(([row, , cell]) => limits.map((l) => `<td class="num" data-limit="${row}:${l.id}">${cell(l)}</td>`).join('')).join('\n'));
+  assert.deepEqual(renderedLimitProblems(table(), limits), []);
+  assert.equal(table().includes('>No limit<'), true);
+  assert.equal(table().includes('>6 hours<'), true);
+  assert.equal(renderedLimitProblems(table((t) => t.replace('>256 GiB<', '>100 GiB<')), limits).length, 1);
+  assert.equal(renderedLimitProblems(table((t) => t.replace(/<td[^>]*data-limit="vcpu:pro"[^>]*>8<\/td>/, '')), limits).length, 1);
+  assert.throws(() => planLimits({ plans: {} }, platform));
 });

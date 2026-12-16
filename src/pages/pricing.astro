@@ -9,9 +9,11 @@ import StartNow from '../components/StartNow.astro';
 import cap from '../components/home/runs/cap-receipt.json';
 import fleet from '../components/home/runs/fleet-12.json';
 import { PLANS, planPrice } from '../data/plans.mjs';
+import { LIMITS_URL, LIMIT_ROWS, fetchPlanLimits } from '../data/plan-limits.mjs';
 import { ORGANIZATION } from '../data/organization.mjs';
 import '../components/home/site.css';
 
+const limits = await fetchPlanLimits();
 const res = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
 if (!res.ok) throw new Error(`Sandbox pricing returned ${res.status}`);
 const pool = (await res.json()).pools.general;
@@ -76,12 +78,28 @@ const faq = [
 
   <section class="wrap block" aria-label="Plans"><Plans /></section>
 
+  <section class="wrap block" aria-labelledby="limits-title">
+    <h2 id="limits-title" class="t-h3">Plan limits</h2>
+    <figure class="console limits">
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Limit</th>{limits.map((l) => <th class="num">{l.name}</th>)}</tr></thead>
+          <tbody>
+            {LIMIT_ROWS.map(([row, label, cell]) => <tr><td>{label}</td>{limits.map((l) => <td class="num mono" data-limit={`${row}:${l.id}`}>{cell(l)}</td>)}</tr>)}
+          </tbody>
+        </table>
+      </div>
+      <footer><span>Read from {LIMITS_URL.replace('https://', '')} and the plan list when this page was built. A sandbox runs as long as the <code>maxLifetimeSeconds</code> you set.</span></footer>
+    </figure>
+  </section>
+
   <section class="band wrap" aria-labelledby="rates-title">
     <div class="split">
       <div class="text">
         <h2 id="rates-title" class="t-h2">Machine rates</h2>
         <p class="t-lead">A 2 vCPU, 4 GB machine costs {usd(twoByFour)} an hour before disk, billed by the second, with a minimum of {minimum} an hour.</p>
         <a class="lab-source" href="https://docs.tangle.tools/sandbox/cost">How a machine's cost is counted</a>
+        <a class="lab-source" href="/benchmarks/">How fast a machine starts, by region and image</a>
       </div>
       <div class="panel">
         <figure class="console rates">
@@ -164,8 +182,10 @@ const faq = [
   .receipt dt { color: var(--ink-2); font-size: 14px; }
   .receipt dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
   .receipt dd.pass { color: var(--pass); }
+  .limits .scroll { overflow-x: auto; }
+  #limits-title { margin: 0 0 16px; }
   .faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px var(--gap); margin: 32px 0 0; }
   .faq div { display: grid; align-content: start; gap: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
   .faq dd { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 22px; }
-  @media (max-width: 760px) { .faq { grid-template-columns: 1fr; } th, td { padding-inline: 12px; } }
+  @media (max-width: 760px) { .faq { grid-template-columns: 1fr; } th, td { padding-inline: 12px; } .limits th, .limits td { padding: 10px 6px; font-size: 12px; } .limits td.mono { font-size: 12px; } .limits th:first-child, .limits td:first-child { padding-left: 12px; } }
 </style>

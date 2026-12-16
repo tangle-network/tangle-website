@@ -36,6 +36,16 @@ export const PLANS = [
   },
 ];
 
+/**
+ * New accounts start with no credit: the first sandbox create is refused (HTTP 402) until the owner adds prepaid credit.
+ * The smallest top-up Platform accepts, in dollars: agent-container products/platform/api/src/routes/billing/topup-routes.ts
+ * (`amount` min 1) and products/platform/web/src/client/pages/Billing.formatters.ts (CUSTOM_TOPUP_MIN).
+ */
+export const MIN_TOPUP_USD = 1;
+
+/** The site's one answer to "is there free credit?". */
+export const NO_FREE_CREDIT = `No. A new account starts with no credit, so its first sandbox create is refused until you add prepaid credit, from $${MIN_TOPUP_USD}`;
+
 /** "$29.99" or "$0": the price the way the plans page prints it. */
 export function formatUsdCents(cents) {
   const dollars = cents / 100;
