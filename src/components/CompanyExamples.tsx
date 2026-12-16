@@ -118,7 +118,8 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
     setLoading(false);
     if (action !== 'history') {
       const url = new URL(window.location.href);
-      if (url.searchParams.get('example') !== key) {
+      if (url.searchParams.get('example') !== key || url.hash === '#ralph-loop') {
+        if (url.hash === '#ralph-loop') url.hash = 'quickstart';
         url.searchParams.set('example', key);
         window.history.pushState(window.history.state, '', url);
       }
@@ -157,7 +158,7 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
   // The patch is output, not an editor control. Inserting it in the fieldset can collapse
   // the workbench in Chromium when a reader switches back to this example.
   return <>
-    <fieldset className="company-examples" aria-label="Code examples" aria-busy={!ready || loading} disabled={!ready}>
+    <fieldset className="company-examples" data-example={selection} aria-label="Code examples" aria-busy={!ready || loading} disabled={!ready}>
       <header className="quickstart-heading">
         <h2 id="quickstart-title">{fix ? 'Fix a failing build.' : intro.title}</h2>
         <div>

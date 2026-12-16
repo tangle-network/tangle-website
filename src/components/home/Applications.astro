@@ -24,10 +24,18 @@ const apps = [
         <Panel />
       </div>
     ))}
-    <details id="fleet-code">
-      <summary>Get the code</summary>
+    <div class="acts actions">
+      <Button type="button" variant="ghost" className="btn" id="open-replay" aria-haspopup="dialog" aria-controls="studio-replay" data-cta="build-studio-replay">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2a1 1 0 0 1 1.52-.85l9.6 6a1 1 0 0 1 0 1.7l-9.6 6A1 1 0 0 1 3 14Z" /></svg>
+        Watch the build
+      </Button>
+      <Button type="button" variant="ghost" className="jump" id="show-code" aria-expanded="false" aria-controls="fleet-code" data-cta="build-code">
+        Get the code <span aria-hidden="true">+</span>
+      </Button>
+    </div>
+    <div id="fleet-code" hidden>
       <FleetStarter />
-    </details>
+    </div>
   </div>
 </section>
 <script>
@@ -46,8 +54,21 @@ const apps = [
     const selected = tabs.find(t => t.id === 'tab-' + key);
     show(selected ?? tabs[0]);
   }
+  const code = document.getElementById('fleet-code')!;
+  const toggle = document.getElementById('show-code')!;
+  const setCode = (open: boolean) => {
+    code.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.querySelector('span')!.textContent = open ? '−' : '+';
+  };
+  toggle.addEventListener('click', () => {
+    setCode(code.hidden);
+    if (!code.hidden && code.getBoundingClientRect().top > innerHeight / 2) {
+      toggle.scrollIntoView({ block: 'start' });
+    }
+  });
   function openSource() {
-    if (location.hash === '#fleet-code') document.querySelector<HTMLDetailsElement>('#fleet-code')!.open = true;
+    if (location.hash === '#fleet-code') setCode(true);
   }
   openSource();
   window.addEventListener('hashchange', openSource);
@@ -67,30 +88,25 @@ const apps = [
 </script>
 <style>
   #build {
-    --sheet: color-mix(in srgb, var(--orange-12) 46%, var(--mauve-12));
-    --paper: var(--well-raised);
-    --soft: var(--mauve-7);
-    --line: color-mix(in srgb, var(--iris-3) 22%, transparent);
-    --panel: white;
-    --lilac: var(--btn-primary-bg);
-    --focus: var(--lilac);
-    background: var(--sheet);
-    color: var(--paper);
+    border-top: 1px solid var(--line);
+    background: white;
+    scroll-margin-top: 4rem;
   }
-  #build[data-app="shop"] { --sheet: color-mix(in srgb, var(--teal-12) 49%, var(--mauve-12)); --soft: var(--mauve-7); }
-  #build[data-app="review"] { --sheet: color-mix(in srgb, var(--iris-12) 70%, var(--blue-12)); --soft: var(--mauve-7); }
+  #build:not([data-app="studio"]) :global(#open-replay), #fleet-code[hidden] { display: none; }
+  .actions { margin-top: 1.75rem; }
+  #fleet-code, .actions :global(#show-code) { scroll-margin-top: 5rem; }
   .workbench {
     padding-block: clamp(2.5rem, 4.5vw, 4.25rem);
     width: min(var(--max), 100% - 2 * var(--edge)); margin-inline: auto;
   }
   .app-tabs {
-    display: flex; align-items: stretch; gap: .625rem;
+    display: flex; align-items: stretch; gap: .375rem;
     margin-bottom: clamp(1.625rem, 2.6vw, 2.5rem);
   }
   .app-tabs :global(button[role="tab"]) {
     cursor: pointer; white-space: normal; height: auto; min-height: 46px;
     font: 550 .9375rem/1.3 var(--sans); padding: .75rem 1.125rem;
-    background: white; color: var(--paper); box-shadow: 0 2px 0 color-mix(in srgb, var(--iris-3) 18%, transparent);
+    background: color-mix(in srgb, var(--iris-12) 27%, white); color: var(--paper);
     border: 1px solid var(--line); border-radius: .6875rem;
     transition: border-color var(--t1), transform var(--t1);
   }
@@ -100,7 +116,7 @@ const apps = [
   .app-tabs :global(button[role="tab"]:hover) { border-color: var(--lilac); transform: translateY(-2px); }
   .app-tabs :global(button[role="tab"]:active) { transform: translateY(1px); }
   #build :global(.choice h2) {
-    color: var(--paper); font: 600 clamp(2rem, 3.3vw, 3rem)/1.06 var(--sans);
+    color: var(--paper); font: 600 var(--display)/1.06 var(--sans);
     letter-spacing: -.043em; margin: 0; text-wrap: balance;
   }
   #build :global(.why h3) {
@@ -110,19 +126,9 @@ const apps = [
     max-width: 58ch; color: var(--soft); font-size: var(--font-size-base); line-height: 1.55;
   }
   #build :global(:is(.brief,.shop-intro,.review-intro) p) { margin: .875rem 0 0; text-wrap: pretty; }
-  #fleet-code { margin-top: 2rem; }
-  #fleet-code > summary {
-    display: flex; align-items: center; width: fit-content; gap: .75rem; min-height: 46px;
-    padding: .75rem 1.125rem; cursor: pointer; list-style: none; font-weight: 550;
-    background: var(--lilac); color: white; border-radius: .6875rem; box-shadow: 0 2px 0 var(--iris-5);
-  }
-  #fleet-code > summary::-webkit-details-marker { display: none; }
-  #fleet-code > summary::after { content: '+'; line-height: 1; font-size: var(--font-size-xl); }
-  #fleet-code[open] > summary::after { content: '−'; }
-  #fleet-code > summary:hover { background: var(--iris-7); }
-  #fleet-code > summary:active { transform: translateY(1px); box-shadow: none; }
   @media (max-width: 620px) {
-    .app-tabs { gap: .4375rem; }
+    .app-tabs { gap: .375rem; }
+    .actions :global(button) { flex: 1 1 auto; padding-inline: .5rem; }
     .app-tabs :global(button[role="tab"]) {
       flex: 1; min-width: 0; padding: .625rem .375rem; font-size: var(--font-size-sm); text-wrap: balance;
     }
