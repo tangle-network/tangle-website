@@ -84,6 +84,7 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
   const [failed, setFailed] = useState<Choice | null>(null);
   const request = useRef<Promise<void> | null>(null);
   const latest = useRef(0);
+  const loaded = useRef(false);
 
   // The first example is usable immediately. Share one fetch across choices, with a fresh request on retry.
   const load = useCallback(() => request.current ??= fetch(src, { signal: AbortSignal.timeout(15000) })
@@ -91,6 +92,7 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data: ExampleSubject[] = await response.json();
       if (!Array.isArray(data) || !data.length) throw new Error('Missing examples');
+      loaded.current = true;
       setFull(data);
     }).catch(error => { request.current = null; throw error; }), [src]);
 
@@ -98,7 +100,7 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
     const id = ++latest.current;
     const { key, action } = choice;
     setFailed(null);
-    const wait = key !== initial;
+    const wait = key !== initial && !loaded.current;
     setLoading(wait);
     if (wait) {
       try { await load(); }
@@ -123,10 +125,10 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
   }, [initial, load]);
 
   useEffect(() => {
-    const restore = () => {
+    const restore = (event?: PopStateEvent) => {
       const value = new URL(window.location.href).searchParams.get('example');
       const key = value && shell.some(s => s.ideas.some(i => `${s.id}/${i.id}` === value)) ? value : initial;
-      void choose({ key, action: 'history' });
+      if (event || key !== initial) void choose({ key, action: 'history' });
       // A background failure must leave the opening example usable. A requested choice offers a retry.
       if (key === initial) void load().catch(() => {});
     };
