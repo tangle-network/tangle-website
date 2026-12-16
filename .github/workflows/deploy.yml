@@ -47,7 +47,10 @@ jobs:
       - name: Check deploy revision
         run: pnpm check:version "${{ steps.build-revision.outputs.sha }}" github-actions
 
-      - name: Check example editor before deployment
+      # The browser checks need Playwright's image, so they run here rather than in pnpm verify. check-frame.mjs loads
+      # every sitemap route at 1440, 1024, 768 and 390 px and fails when a page's header differs from home's, its first
+      # heading leaves the logo's left edge, it scrolls sideways, or it leaves home's dark ground.
+      - name: Check example editor and site frame before deployment
         env:
           TANGLE_BUILD_REVISION: ${{ steps.build-revision.outputs.sha }}
         run: |
@@ -55,13 +58,14 @@ jobs:
           version=$(node -p 'require("./scripts/examples-typecheck/package.json").dependencies.playwright')
           docker run --rm \
             -v "$PWD:/repo" -v "$RUNNER_TEMP/example-editor/built:/out" -w /repo \
-            -e EDITOR_EVIDENCE_DIR=/out -e TANGLE_BUILD_REVISION \
+            -e EDITOR_EVIDENCE_DIR=/out -e FRAME_OUT=/out/frame -e TANGLE_BUILD_REVISION \
             "mcr.microsoft.com/playwright:v${version}-noble" bash -c '
               set -eu
               ./node_modules/.bin/astro preview --host 127.0.0.1 --port 4321 >/out/preview.log 2>&1 &
               preview_pid=$!
               trap '\''kill "$preview_pid" 2>/dev/null || true'\'' EXIT
               node scripts/example-editor.test.mjs
+              node scripts/check-frame.mjs
             '
 
       - name: Deploy to Cloudflare Pages
