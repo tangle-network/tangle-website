@@ -18,6 +18,7 @@ import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { PLANS } from '../src/data/plans.mjs';
 import { SANDBOX_SDK, UPLOAD_LIMITS } from '../src/data/sandbox-limits.mjs';
 import { buildLlmsFull, fetchRates, renderLlms } from '../src/data/llms-full.mjs';
+import { startNowMarkdown } from '../src/data/start-now.mjs';
 
 const ORIGIN = 'https://tangle.tools';
 const DIST = 'dist/client';
@@ -254,6 +255,8 @@ async function distMode() {
     '/agent/': existsSync(agentPage) ? decodeHtml(readFileSync(agentPage, 'utf8')) : '',
   }));
 
+  // public/agent-setup.md is a static file, so its closing block is checked against the one src/data/start-now.mjs builds.
+  if (!setup.endsWith(`\n${startNowMarkdown('agent-setup-md')}`)) problems.push('public/agent-setup.md does not end with startNowMarkdown(\'agent-setup-md\') from src/data/start-now.mjs');
   problems.push(...offerProblems(readFileSync(join(DIST, 'pricing/index.html'), 'utf8')));
   problems.push(...typedSizeProblems(readFileSync('src/data/llms.md', 'utf8')));
   problems.push(...await sdkLimitProblems());

@@ -128,7 +128,7 @@ console.error('Usage: node tangle-signup.mjs start --agent-name <name> [--owner-
 process.exit(2)
 ```
 
-Start the request with your own name and the owner's email. It returns at once:
+Start the request with your own name and the owner's email. If the link that brought you to this file carried `utm_medium=<tag>`, use `assistant-<tag>` as your name instead, so the owner's account records which Tangle page sent you. It returns at once:
 
 ```bash
 node tangle-signup.mjs start --agent-name "<your agent name>" --owner-email "<owner email>" --budget-usd 25
@@ -205,3 +205,11 @@ Follow the product skill's first call and verification exactly, and report what 
 - Agent manifest: https://tangle.tools/.well-known/tangle-agent.json
 - Product catalog: https://tangle.tools/.well-known/tangle-products.json
 - Platform signup contract: https://id.tangle.tools/.well-known/tangle-agent.json
+
+## Start now
+
+Paste this into Claude Code, Codex, Cursor or another coding agent, with your email in place of `<your email>`. Signing up charges nothing. There is no free credit: paid calls draw on credit you add.
+
+```text
+Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md?utm_source=assistant&utm_medium=agent-setup-md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded. Never print, log or commit the API key.
+```
