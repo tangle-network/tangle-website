@@ -1,7 +1,9 @@
-// Fails the deploy when the plans the homepage states differ from the plans
-// the identity service serves, or when the built page does not render them.
+// Fails the deploy when the plans the website states differ from the plans
+// the identity service serves, or when the built pages do not render them:
+// /pricing prints every feature whole, and the homepage matrix prints each
+// feature's figure and condition in a cell that names the feature word for word.
 import { readFile } from 'node:fs/promises';
-import { PLANS, PLANS_URL, planPrice } from '../src/data/plans.mjs';
+import { PLANS, PLANS_URL, featureCellText, planPrice } from '../src/data/plans.mjs';
 
 export function comparePlans(served) {
   const problems = [];
@@ -22,13 +24,62 @@ export function comparePlans(served) {
   return problems;
 }
 
+const decode = (value) => value.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const visibleText = (html) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+
+/** Every element carrying data-plan-feature, as { feature, text } with the element's visible text. */
+export function featureCells(html) {
+  const cells = [];
+  const open = /<(\w+)\b[^>]*\sdata-plan-feature="([^"]*)"[^>]*>/g;
+  for (let match; (match = open.exec(html));) {
+    const tag = match[1];
+    const nested = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'g');
+    nested.lastIndex = open.lastIndex;
+    let depth = 1, end = html.length;
+    for (let m; depth > 0 && (m = nested.exec(html));) {
+      depth += m[1] ? -1 : 1;
+      if (depth === 0) end = m.index;
+    }
+    cells.push({ feature: decode(match[2]), text: visibleText(html.slice(open.lastIndex, end)) });
+  }
+  return cells;
+}
+
+/** /pricing: each plan card says each of its features whole. */
 export function renderedPlanProblems(html) {
-  const text = html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  const text = visibleText(html);
   const problems = [];
   for (const plan of PLANS) {
     if (!html.includes(`data-plan="${plan.id}"`)) problems.push(`the page has no plan card for ${plan.id}`);
     if (!text.includes(planPrice(plan))) problems.push(`the page does not print ${plan.name}'s price ${planPrice(plan)}`);
     for (const feature of plan.features) if (!text.includes(feature)) problems.push(`the page does not say: ${feature}`);
+  }
+  return problems;
+}
+
+/**
+ * Homepage: each plan has its column and price, and each of its features has a cell whose
+ * data-plan-feature is the feature word for word and whose visible text is exactly that feature's
+ * figure and condition. A cell naming a feature no plan has, or printing anything else, fails.
+ */
+export function renderedMatrixProblems(html) {
+  const text = visibleText(html);
+  const problems = [];
+  const cells = featureCells(html);
+  const expected = new Map();
+  for (const plan of PLANS) {
+    if (!html.includes(`data-plan="${plan.id}"`)) problems.push(`the page has no plan column for ${plan.id}`);
+    if (!text.includes(planPrice(plan))) problems.push(`the page does not print ${plan.name}'s price ${planPrice(plan)}`);
+    for (const feature of plan.features) expected.set(feature, (expected.get(feature) ?? 0) + 1);
+  }
+  for (const [feature, count] of expected) {
+    const found = cells.filter((cell) => cell.feature === feature).length;
+    if (found !== count) problems.push(`the page has ${found} cell(s) for "${feature}", the plans state it ${count} time(s)`);
+  }
+  for (const cell of cells) {
+    if (!expected.has(cell.feature)) { problems.push(`a cell names "${cell.feature}", which no plan states`); continue; }
+    const want = featureCellText(cell.feature);
+    if (cell.text !== want) problems.push(`the cell for "${cell.feature}" prints "${cell.text}", not "${want}"`);
   }
   return problems;
 }
@@ -46,12 +97,16 @@ async function main() {
       await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
     }
   }
-  const problems = [...comparePlans(served), ...renderedPlanProblems(await readFile('dist/client/index.html', 'utf8'))];
+  const problems = [
+    ...comparePlans(served),
+    ...renderedMatrixProblems(await readFile('dist/client/index.html', 'utf8')).map((p) => `homepage: ${p}`),
+    ...renderedPlanProblems(await readFile('dist/client/pricing/index.html', 'utf8')).map((p) => `/pricing: ${p}`),
+  ];
   if (problems.length) {
     console.error(`check:plans failed:\n- ${problems.join('\n- ')}`);
     process.exit(1);
   }
-  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage`);
+  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage and /pricing`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) await main();
