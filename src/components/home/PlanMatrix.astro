@@ -2,30 +2,26 @@
 // The price of a machine and the three plans as one matrix: each row reads across the plans.
 // Prices and facts come from src/data/plans.mjs (checked before every deploy) and the live Sandbox price list.
 // The row label carries the unit, so a cell prints only its figure and, where the plan has one, its condition.
-import { PLANS, planPrice } from '../../data/plans.mjs';
+import { PLANS, featureParts, planPrice } from '../../data/plans.mjs';
 import { rateCard } from './price';
 
 const card = await rateCard();
 
-// A plan feature reads "<figure> <what>[, <condition>]" ("2 TB egress per account each month, then $0.05/GB").
-// A feature that does not read that way is printed whole, so the page never claims more than the plan says.
-const FIGURE = /^(Unlimited|\d+(?:\.\d+)?(?: (?:GiB|TB))?)\s+(.+)$/;
-function read(feature: string) {
-  const match = FIGURE.exec(feature);
-  if (!match) return { figure: feature, hot: '' };
-  const [, ...rest] = match[2].split(', ');
-  return { figure: match[1], hot: rest.join(', ') };
-}
-const rows = PLANS[0].features.map((_, i) => PLANS.map((plan) => read(plan.features[i])));
+// Each cell carries its plan feature word for word in data-plan-feature; check:plans fails the deploy
+// unless the cell prints exactly that feature's figure and condition (featureParts in plans.mjs).
+const rows = PLANS[0].features.map((_, i) => PLANS.map((plan) => ({ feature: plan.features[i], ...featureParts(plan.features[i]) })));
 const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Egress per account, monthly'];
 ---
 <div class="pm" data-plan-matrix>
   <div class="machine">
     <p class="m-from"><span class="m-a">Machines from</span> <span class="m-p">{card.from}</span> <span class="m-b">an hour.</span></p>
-    <div class="rates">
-      {card.units.map((unit) => (
-        <div class="rate"><span class="r-l">{unit.label}</span><span class="r-p">{unit.value}<span class="r-hr">/hr</span></span></div>
-      ))}
+    <div class="rates-in">
+      <p class="r-cap">Per hour</p>
+      <div class="rates">
+        {card.units.map((unit) => (
+          <div class="rate"><span class="r-l">{unit.label}</span><span class="r-p">{unit.value}</span></div>
+        ))}
+      </div>
     </div>
   </div>
 
@@ -57,9 +53,9 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Egress per acc
       <div class="row r" role="row">
         <div class="lab" role="rowheader"><span>{LABELS[r]}</span></div>
         {row.map((cell) => (
-          <div class="cell" role="cell">
+          <div class="cell" role="cell" data-plan-feature={cell.feature}>
             <div class="val">{cell.figure}</div>
-            {cell.hot && <p class="txt">{cell.hot}</p>}
+            {cell.condition && <p class="txt">{cell.condition}</p>}
           </div>
         ))}
       </div>
@@ -89,7 +85,7 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Egress per acc
   .rates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .rate { padding-left: 32px; border-left: 1px solid rgba(204, 199, 253, .2); display: flex; flex-direction: column; gap: 4px; }
   .r-l { font-size: 14px; font-weight: 500; color: var(--lav); }
-  .r-hr { font-family: var(--font-sans, 'Inter', system-ui, sans-serif); font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--mut); margin-left: 4px; }
+  .r-cap { margin: 0 0 12px; padding-left: 32px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
   .r-p { font-family: var(--display); font-size: 40px; font-weight: 500; line-height: 1.05; letter-spacing: -.025em; color: #fff; }
 
   /* matrix */
@@ -122,6 +118,7 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Egress per acc
   @container pm (max-width: 1100px) {
     .machine { grid-template-columns: 1fr; gap: 32px; }
     .rate:first-child { padding-left: 0; border-left: 0; }
+    .r-cap { padding-left: 0; }
   }
 
   /* phone: names and prices stay in three columns; each row's label sits above its figures */
@@ -133,7 +130,7 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Egress per acc
     .rate { padding-left: 12px; }
     .r-l { font-size: 12px; line-height: 1.3; }
     .r-p { font-size: 20px; }
-    .r-hr { font-size: 11px; margin-left: 2px; }
+    .r-cap { margin-bottom: 8px; font-size: 11px; }
 
     .matrix { --lab: 0px; margin-top: 48px; }
     .pro-lit { left: calc(100% / 3); width: calc(100% / 3); border-radius: 16px; }
