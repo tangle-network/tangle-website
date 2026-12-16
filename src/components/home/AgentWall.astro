@@ -2,22 +2,32 @@
 // The first screen's picture: coding agents working in their own sandboxes, replayed from one recorded production run.
 import AgentGrid from './AgentGrid';
 import { grid, tiles, totalMs } from '../../data/recordings/agent-grid';
+import { duration, fetchPlanLimits } from '../../data/plan-limits.mjs';
+
+// The recorded task took about a minute; the caption says how long one agent run may last, from the limits the service
+// enforces (the shortest plan's, so it holds on every plan).
+const longestRun = duration(Math.min(...(await fetchPlanLimits()).map(plan => plan.maxAgentRunSeconds)));
 
 const day = new Date(grid.recordedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const repo = `${grid.task.repo}/tree/${grid.task.ref}`;
 const title = `${tiles.length} coding agents, each in its own sandbox, working on the same task`;
 const words = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const count = words[tiles.length] ?? String(tiles.length);
+// The sentences after the repository link, joined with explicit spaces: Astro drops the whitespace where a line break
+// meets an expression, which ran "(the repository).Each" together on the served page.
+const after = [
+  grid.allPassed && `Each one passed all ${grid.tests} tests.`,
+  `The clock is the run's real time; on every plan, one agent run can go on for up to ${longestRun}.`,
+  grid.modelUsd === 0
+    ? `The models ran on ${grid.plans}, so the cost shown is sandbox compute.`
+    : 'The cost is what the sandboxes and models billed.',
+].filter(Boolean).join(' ');
 ---
 <figure class="agent-wall" aria-label={title}>
   <AgentGrid client:load tiles={tiles} totalMs={totalMs} title={title} />
   <figcaption>
-    Recorded on production on {day}: {count} agents, each in its own sandbox, given the same prompt:
-    <q>{grid.task.prompt}</q> (<a href={repo}>the repository</a>).
-    {grid.allPassed && `Each one passed all ${grid.tests} tests. `}The clock is the run's real time.
-    {grid.modelUsd === 0
-      ? `The models ran on ${grid.plans}, so the cost shown is sandbox compute.`
-      : 'The cost is what the sandboxes and models billed.'}
+    {`Recorded on production on ${day}: ${count} agents, each in its own sandbox, given the same prompt: `}
+    <q>{grid.task.prompt}</q>{' ('}<a href={repo}>the repository</a>{`). ${after}`}
   </figcaption>
 </figure>
 
