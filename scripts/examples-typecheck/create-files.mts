@@ -1,8 +1,10 @@
 // npm install @tangle-network/sandbox
-// Set TANGLE_API_KEY on your server. With Node 22.18 or newer, choose one:
-// node create-files.mts studio "An outdoor music festival in June"
+// Set TANGLE_API_KEY on your server. Store your Claude plan token (`claude setup-token`)
+// as the CLAUDE_TOKEN secret, so the agents use your plan instead of metered tokens:
+// docs.tangle.tools/sandbox/cloud-agents-claude-code. With Node 22.18 or newer, choose one:
+// node create-files.mts studio "Sunfold, a three-day outdoor music festival on a hillside, 12 to 14 June."
 // node create-files.mts shop "An A3 festival poster on matte paper"
-// Each command starts a paid run. The sites are generated from scratch.
+// Each command starts a paid run. The files are generated from scratch.
 // Review generated files before you open or publish them.
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,15 +17,22 @@ if ((mode !== "studio" && mode !== "shop") || !brief?.trim()) {
 const apiKey = process.env.TANGLE_API_KEY;
 if (!apiKey) throw new Error("Set TANGLE_API_KEY first.");
 const client = new Sandbox({ apiKey, baseUrl: "https://sandbox.tangle.tools" });
-const styles = { dusk: "landscape illustration", press: "Swiss poster", pulse: "electronic music flyer" };
+const styles = {
+  dusk: "landscape illustration at dusk",
+  press: "Swiss International Style poster",
+  pulse: "electronic music flyer",
+};
 const markets = { de: "German", fr: "French", es: "Spanish", pt: "Brazilian Portuguese", ja: "Japanese" };
 const specs = mode === "studio" ? styles : markets;
 const extension = mode === "studio" ? "html" : "md";
-const path = "/home/agent/draft." + extension;
+const path = mode === "studio" ? "/home/agent/site/index.html" : "/home/agent/draft.md";
 const agents = Object.entries(specs).map(([agentId, direction]) => ({
   agentId,
   task: (mode === "studio"
-    ? `Create one self-contained responsive event page in the style of a ${direction}. Use HTML, CSS and inline SVG. No scripts or external resources.`
+    ? `Build the festival's one-page website in the style of a ${direction}. ` +
+      "Include a hero, a lineup visitors can filter by day, and a ticket section. " +
+      "Use one self-contained HTML file with CSS, inline SVG and a short inline script. " +
+      "No external fonts, images or requests. Make it work from 360 to 1440 pixels wide."
     : `Write a product title and short listing in ${direction} using only the facts given.`)
     + ` Save it at ${path}. Brief: ${brief}`,
 }));
@@ -39,7 +48,17 @@ async function save(files: { label?: string; content: string }[]) {
 
 const fleet = await client.fleets.create({
   agents, placement: "dedicated", budgetUsd: 3,
-  defaults: { backend: { type: "codex" } },
+  defaults: {
+    backend: {
+      type: "claude-code",
+      model: {
+        model: "claude-opus-5-5",
+        cliAuth: { account: "me", secretEnv: "CLAUDE_TOKEN", format: "token" },
+      },
+    },
+    secrets: ["CLAUDE_TOKEN"],
+    maxLifetimeSeconds: 3600,
+  },
 });
 try {
   const results = await fleet.runAll();
