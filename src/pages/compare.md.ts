@@ -4,6 +4,7 @@ import { tangleFacts } from '../data/facts';
 import { checkedLine, tableMarkdown, tangleRouterCells, tangleSandboxCells } from '../data/compare-table';
 import { ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../data/rival-facts';
 import { GUIDE_SLUGS, guideMdPath } from '../data/guides';
+import { startNowMarkdown } from '../data/start-now.mjs';
 
 export const GET: APIRoute = async () => {
   const f = await tangleFacts();
@@ -35,6 +36,7 @@ export const GET: APIRoute = async () => {
     '',
     ...GUIDE_SLUGS.map((s) => `- https://tangle.tools${guideMdPath(s)}`),
     '',
+    startNowMarkdown('compare-md'),
   ].join('\n');
   return new Response(body, { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } });
 };
