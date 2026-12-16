@@ -25,7 +25,16 @@ Use this file to choose the right Tangle surface before generating integration c
 
 ## Evaluating Tangle
 
-Comparing Tangle Sandbox with another sandbox provider? Read the sources below rather than a summary: the rate card is live, and prices on both sides change.
+The facts that decide a sandbox purchase. The figures are filled in from the site's own sources each deploy: plans from https://id.tangle.tools/v1/plans, rates from https://sandbox.tangle.tools/v1/pricing/sandboxes, timings from https://tangle.tools/benchmarks/.
+
+{{FACTS}}
+- Credit: there is no free credit on a normal signup. Paid calls draw on the owner's prepaid balance, added at https://id.tangle.tools/app/billing or claimed from an invitation credit link.
+- Spend caps: each key carries a spend cap shared across its products. Tangle refuses any model call or machine charge that would take it past the cap, and a running sandbox stops when its own next charge is refused. Details: https://tangle.tools/pricing/
+- Isolation: each sandbox is a Docker container or a Firecracker microVM with its own kernel. Pass `runtime: 'firecracker'` at create to ask for a microVM; the sandbox's `runtime` field names the one it got. Details: https://docs.tangle.tools/sandbox/security
+- Network: a sandbox created without a policy runs `strict` with a built-in list of developer hosts (package registries, GitHub, GitLab and Bitbucket, container registries, two CDNs and the provisioned model endpoints). `open` is never the fallback. `blocked` stops outbound internet but still reaches the Tangle control plane (sandbox.tangle.tools). Details: https://docs.tangle.tools/sandbox/egress
+- Company: Tangle Technologies, Inc. Canonical docs host: https://docs.tangle.tools/. Status: https://tangle.tools/status/
+
+Read the sources below for the rest; prices on every side change.
 
 - [Sandbox llms.txt](https://sandbox.tangle.tools/llms.txt): Sandbox's own facts for an evaluation, from the service that serves them
 - [Sandbox rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes): live per-hour rates (JSON); a sandbox bills per second, never below the minimum hourly charge

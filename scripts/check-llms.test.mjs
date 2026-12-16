@@ -3,12 +3,17 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems } from './check-llms.mjs';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
-import { demote } from '../src/data/llms-full.mjs';
+import { demote, renderLlms } from '../src/data/llms-full.mjs';
 
-const llms = readFileSync('public/llms.txt', 'utf8');
+const rates = { cpuCoreHourUsd: 0.01, memoryGBHourUsd: 0.007, diskGBHourUsd: 0.0007, minChargeHourUsd: 0.04 };
+const llms = renderLlms({ root: '.', rates });
 
-test('the committed llms.txt has the llmstxt.org shape', () => {
+test('the rendered llms.txt has the llmstxt.org shape and states the plans and rates', () => {
   assert.deepEqual(llmsFormatProblems(llms), []);
+  assert.ok(!llms.includes('{{FACTS}}'));
+  assert.match(llms, /Pro \$29\.99 a month/);
+  assert.match(llms, /\$0\.0100 per vCPU-hour/);
+  assert.match(llms, /never below \$0\.04 an hour/);
 });
 
 test('a summary that is not a blockquote, or a missing Optional section, fails', () => {

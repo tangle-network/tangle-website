@@ -14,7 +14,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
-import { buildLlmsFull, fetchRates } from '../src/data/llms-full.mjs';
+import { PLANS } from '../src/data/plans.mjs';
+import { buildLlmsFull, fetchRates, renderLlms } from '../src/data/llms-full.mjs';
 
 const ORIGIN = 'https://tangle.tools';
 const DIST = 'dist/client';
@@ -108,6 +109,18 @@ export function headerProblems(headers) {
   return problems;
 }
 
+/** /pricing's SoftwareApplication data offers each plan at the price plans.mjs states. */
+export function offerProblems(html) {
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const app = blocks.find((b) => b['@type'] === 'SoftwareApplication');
+  if (!app) return ['/pricing/ has no SoftwareApplication structured data'];
+  return PLANS.flatMap((plan) => {
+    const offer = app.offers.find((o) => o.name === plan.name);
+    const want = (plan.monthlyPriceCents / 100).toFixed(2);
+    return offer?.price === want ? [] : [`/pricing/ structured data offers ${plan.name} at ${offer?.price ?? 'no price'}, plans.mjs says ${want}`];
+  });
+}
+
 async function probe(url) {
   let last = { status: 0, error: 'no attempt' };
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -163,26 +176,29 @@ async function distMode() {
   for (const file of FILES) if (!existsSync(join(DIST, file.path))) problems.push(`${file.path} is not in the build`);
   if (problems.length) return fail(problems);
 
-  const llms = source('llms.txt');
+  const rates = await fetchRates();
+  const generated = { '/llms.txt': renderLlms({ root: '.', rates }), '/llms-full.txt': buildLlmsFull({ root: '.', rates }) };
+  const text = (path) => generated[path] ?? source(path);
+  const llms = generated['/llms.txt'];
   const setup = source('agent-setup.md');
   const catalog = JSON.parse(source('.well-known/tangle-products.json'));
-  for (const file of FILES.filter((f) => f.path !== '/llms-full.txt')) {
-    if (built(file.path) !== source(file.path)) problems.push(`the built ${file.path} differs from public${file.path}`);
+  for (const file of FILES) {
+    if (built(file.path) !== text(file.path)) problems.push(generated[file.path] ? `the built ${file.path} is stale: it differs from src/data/llms-full.mjs run on the current sources` : `the built ${file.path} differs from public${file.path}`);
     if (file.type === 'application/json') { try { JSON.parse(source(file.path)); } catch (error) { problems.push(`public${file.path} is not valid JSON: ${error.message}`); } }
   }
-  const fresh = buildLlmsFull({ root: '.', rates: await fetchRates() });
-  if (built('/llms-full.txt') !== fresh) problems.push('the built /llms-full.txt is stale: it differs from src/data/llms-full.mjs run on the current sources');
   problems.push(...llmsFormatProblems(llms).map((p) => `llms.txt: ${p}`));
   problems.push(...catalogProblems(catalog, llms, setup));
   problems.push(...headerProblems(source('_headers')));
   const agentPage = join(DIST, 'agent/index.html');
   problems.push(...promptProblems({
-    'public/llms.txt': llms,
+    '/llms.txt': llms,
     'public/agent-setup.md': setup,
     '/agent/': existsSync(agentPage) ? decodeHtml(readFileSync(agentPage, 'utf8')) : '',
   }));
 
-  const links = await linkProblems(Object.fromEntries(FILES.map((f) => [f.path, extractUrls(f.path === '/llms-full.txt' ? fresh : source(f.path))])));
+  problems.push(...offerProblems(readFileSync(join(DIST, 'pricing/index.html'), 'utf8')));
+
+  const links = await linkProblems(Object.fromEntries(FILES.map((f) => [f.path, extractUrls(text(f.path))])));
   problems.push(...links.problems);
   for (const w of links.warnings) console.log(`warning: ${w}`);
   if (problems.length) return fail(problems);

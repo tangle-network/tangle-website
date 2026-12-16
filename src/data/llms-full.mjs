@@ -1,8 +1,10 @@
 /**
- * Builds https://tangle.tools/llms-full.txt: everything a model needs from the hub in one plain-text file.
+ * Builds https://tangle.tools/llms.txt and https://tangle.tools/llms-full.txt.
  *
- * It is generated at build time (src/pages/llms-full.txt.ts) from the site's own sources, so it cannot drift from them:
- * public/llms.txt, public/agent-setup.md, public/.well-known/tangle-products.json, src/data/plans.mjs,
+ * llms.txt is src/data/llms.md with its {{FACTS}} line filled in from plans.mjs, the live Sandbox rate card and
+ * src/data/benchmarks/sandbox.json (src/pages/llms.txt.ts). llms-full.txt is everything a model needs from the hub in
+ * one plain-text file (src/pages/llms-full.txt.ts). Both are generated at build time from the site's own sources, so
+ * they cannot drift from them: src/data/llms.md, public/agent-setup.md, public/.well-known/tangle-products.json, src/data/plans.mjs,
  * src/data/compare.json, src/data/blogSeries.json and the live Sandbox rate card that /pricing also reads at build time.
  * `pnpm check:llms` rebuilds it from the same sources and fails when the built file differs.
  */
@@ -27,6 +29,32 @@ export function demote(markdown) {
     if (/^```/.test(line)) fenced = !fenced;
     return !fenced && /^#{1,5} /.test(line) ? `#${line}` : line;
   }).join('\n');
+}
+
+const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
+
+/** The figures in llms.txt's "Evaluating Tangle" section, one bullet per fact. */
+export function factLines({ rates, benchmarks }) {
+  const plans = PLANS.map((plan) => {
+    const credit = plan.creditsPerMonth ? ` including ${formatUsdCents(plan.creditsPerMonth)} of usage` : '';
+    return `${plan.name} ${planPrice(plan)} a month${credit} (${plan.features.join('; ')})`;
+  });
+  const hour = (n) => `$${n.toFixed(4)}`;
+  const timing = benchmarks.headline.slice(0, 3).map((h) => `${h.label.toLowerCase()} ${seconds(h.p50)} median, ${seconds(h.p95)} p95`);
+  const { from, to, samples } = benchmarks.window;
+  return [
+    `- Plans: ${plans.join('. ')}. Plan list: https://tangle.tools/pricing/`,
+    `- Sandbox rates: ${hour(rates.cpuCoreHourUsd)} per vCPU-hour, ${hour(rates.memoryGBHourUsd)} per GB-hour of memory and ${hour(rates.diskGBHourUsd)} per GB-hour of disk, charged per second while a sandbox runs and never below $${rates.minChargeHourUsd.toFixed(2)} an hour.`,
+    `- Speed, measured against production over ${samples.toLocaleString('en-US')} runs from ${from.slice(0, 10)} to ${to.slice(0, 10)}: ${timing.join('; ')}. Details: https://tangle.tools/benchmarks/`,
+  ];
+}
+
+/** The served llms.txt: src/data/llms.md with its {{FACTS}} line replaced by factLines. */
+export function renderLlms({ root = process.cwd(), rates }) {
+  const template = read(root, 'src/data/llms.md');
+  if (!template.includes('{{FACTS}}\n')) throw new Error('src/data/llms.md has no {{FACTS}} line');
+  const benchmarks = JSON.parse(read(root, 'src/data/benchmarks/sandbox.json'));
+  return template.replace('{{FACTS}}\n', `${factLines({ rates, benchmarks }).join('\n')}\n`);
 }
 
 const stripFrontmatter = (markdown) => markdown.replace(/^---\n[\s\S]*?\n---\n+/, '');
@@ -117,9 +145,9 @@ function seriesSection(series, published) {
 
 /** The whole llms-full.txt text. `root` is the repository root; `rates` is the Sandbox rate card's general pool. */
 export function buildLlmsFull({ root = process.cwd(), rates }) {
-  const llms = read(root, 'public/llms.txt');
+  const llms = renderLlms({ root, rates });
   const [, title, rest] = /^(# [^\n]+)\n+([\s\S]*)$/.exec(llms) ?? [];
-  if (!title) throw new Error('public/llms.txt must start with an H1');
+  if (!title) throw new Error('src/data/llms.md must start with an H1');
   const catalog = JSON.parse(read(root, 'public/.well-known/tangle-products.json'));
   const compare = JSON.parse(read(root, 'src/data/compare.json'));
   const series = JSON.parse(read(root, 'src/data/blogSeries.json'));
