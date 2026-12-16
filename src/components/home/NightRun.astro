@@ -1,175 +1,91 @@
 ---
-// The overnight run, as its console: one agent's own tool calls at their real times (./runs/night-run.json, built
-// from the run's record), the night's events beside them, and the clock from the hand-off at 01:25 to the
-// reviewer's acceptance at 05:32 (UTC). The replay compresses the night into PLAY seconds of screen time.
-// The server draws the opening; the script plays the night once when it comes into view, and reduced motion jumps
-// to its end.
-import night from './runs/night-run.json';
-
-const PLAY = 22;
-const ROWS = 12;
+// The overnight run as its run view: the night's events at their times (UTC), as the run's record and its receipt
+// give them (shuffling-paper-20261215a), on a track from 01:00 to 06:00. Version 2's check passed at 02:35:47; version
+// 4's play check passed at 05:02 (its commit, 05:02:31). The checks are the run's own; the reviewer is an AI, apart
+// from the agent. The view is drawn settled: what a visitor first sees is the night's end.
+const FROM = 60; // the track runs 01:00 to 06:00
+const TO = 360;
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
-const start = toMin(night.start);
-const end = toMin(night.end);
-const span = end - start;
-// Bash for the shell's own commands, Claude Code's tool names for the rest.
-const TOOL: Record<string, string> = { Read: 'Read', Write: 'Write', Bash: 'Bash', Grep: 'Bash', Fetch: 'Bash', Search: 'WebSearch' };
-const ARG = (tool: string, arg: string) => (tool === 'Grep' ? `grep -n ${arg}` : tool === 'Fetch' ? `curl ${arg}` : arg);
-const lines = (night.lines as [number, string, string][]).map(([t, tool, arg]) => [Math.round((t / 60) * 100) / 100, TOOL[tool] ?? tool, ARG(tool, arg)] as [number, string, string]);
-const events = (night.events as [string, string, string][]).map(([at, kind, label]) => ({ at, kind, label, m: toMin(at) - start }));
-const opening = lines.filter(([m]) => m <= 2.2).slice(-ROWS);
-const pad = Array.from({ length: ROWS - opening.length });
-const hhmm = (m: number) => { const v = Math.floor(start + m); return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
-const data = { play: PLAY, start, span, lines, events: events.map((e) => [e.m, e.kind]) };
+const x = (hhmm: string) => (toMin(hhmm) - FROM) / (TO - FROM);
+const events = [
+  { at: '01:25', kind: 'start', label: 'Handed off', by: '' },
+  { at: '01:57', kind: 'fail', label: 'Version 1 refused', by: 'check' },
+  { at: '02:35', kind: 'pass', label: 'Version 2 passed', by: 'check' },
+  { at: '03:26', kind: 'flag', label: 'Reopened for one wrong sentence', by: 'AI reviewer' },
+  { at: '05:02', kind: 'pass', label: 'Version 4 passed', by: 'check' },
+  { at: '05:32', kind: 'done', label: 'Accepted', by: 'AI reviewer' },
+];
+const hours = ['02:00', '03:00', '04:00', '05:00'];
 ---
-<figure class="night" data-night={JSON.stringify(data)} data-state="run" aria-label={`One agent's night on one task: handed off at ${night.start}, ${events.map((e) => `${e.label.toLowerCase()} at ${e.at}`).slice(1).join(', ')}.`}>
+<figure class="night" aria-label="One agent's night on one task: handed off at 01:25; version 1 refused by its check at 01:57; version 2 passed at 02:35; reopened by an AI reviewer for one wrong sentence at 03:26; version 4 passed at 05:02; accepted by the AI reviewer at 05:32.">
   <header class="bar">
     <span class="who"><img src="/images/harness/claude-code.svg" alt="" width="16" height="16" /><span class="title">Write the paper<span class="more"> for an accepted result</span></span></span>
-    <span class="state"><i class="dot"></i><span class="working">Working</span><span class="accepted">Accepted</span></span>
-    <span class="clock" data-clock>{hhmm(2.2)}</span>
+    <span class="state"><i class="dot"></i>Accepted</span>
   </header>
-  <div class="body">
-    <ol class="term" data-term aria-hidden="true">
-      {pad.map(() => <li></li>)}
-      {opening.map(([, tool, arg]) => <li><span class="g">⏺</span> <b>{tool}</b>(<span class="arg">{arg}</span>)</li>)}
-    </ol>
-    <ol class="events">
-      {events.map((e, i) => (
-        <li data-kind={e.kind} data-at={e.m} class:list={{ on: i === 0 }}>
-          <time>{e.at}</time><span>{e.label}</span>
-        </li>
-      ))}
-    </ol>
+  <div class="track" aria-hidden="true">
+    <div class="axis">{hours.map((h) => <span style={`--x:${x(h)}`}>{h}</span>)}</div>
+    <div class="lane">
+      {hours.map((h) => <i class="hr" style={`--x:${x(h)}`}></i>)}
+      <i class="span" style={`--a:${x('01:25')};--b:${x('05:32')}`}></i>
+      {events.map((e) => <i class="tick" data-kind={e.kind} style={`--x:${x(e.at)}`}></i>)}
+    </div>
   </div>
-  <footer class="track" aria-hidden="true">
-    <span class="t0">{night.start}</span>
-    <span class="rail">
-      <i class="fill" data-fill style={`--p:${2.2 / span}`}></i>
-      {events.slice(1).map((e) => <i class="tick" data-kind={e.kind} style={`--x:${e.m / span}`}></i>)}
-    </span>
-    <span class="t1">{night.end}</span>
-  </footer>
+  <ol class="events">
+    {events.map((e) => (
+      <li data-kind={e.kind}>
+        <time>{e.at}</time>
+        <i class="mark" aria-hidden="true"></i>
+        <span class="label">{e.label}</span>
+        {e.by && <span class="by">{e.by}</span>}
+      </li>
+    ))}
+  </ol>
 </figure>
 
 <style>
   .night {
-    --row: 24px; margin: 0; width: 100%; min-width: 0; overflow: hidden;
+    margin: 0; width: 100%; min-width: 0; overflow: hidden;
     border: 1px solid var(--line); border-radius: 14px;
     background: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .01) 120px), var(--panel);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 40px 120px -40px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .06);
   }
-  .bar { display: flex; align-items: center; gap: 16px; height: 48px; padding: 0 18px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
-  .who { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: var(--paper); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 20px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .who { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: var(--paper); font-weight: 500; white-space: nowrap; }
   .who img { flex: none; border-radius: 4px; }
   .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .state { margin-left: auto; display: inline-grid; grid-template-columns: auto auto; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .05); color: var(--soft); font-size: 12.5px; white-space: nowrap; }
-  .state > span { grid-area: 1 / 2; transition: opacity var(--t2) var(--ease); }
-  .state .accepted { opacity: 0; color: var(--pass); }
-  .state .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lilac); animation: night-breathe 1.4s var(--ease) infinite alternate; }
-  @keyframes night-breathe { from { opacity: .3; } }
-  .night[data-state='done'] .working { opacity: 0; }
-  .night[data-state='done'] .accepted { opacity: 1; }
-  .night[data-state='done'] .state .dot { background: var(--pass); animation: none; }
-  .clock { font: 500 13.5px/1 var(--mono); color: var(--paper); font-variant-numeric: tabular-nums; }
+  .state { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--pass) 12%, transparent); color: var(--pass); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .state .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pass); }
 
-  .body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; }
-  .term { margin: 0; padding: 16px 18px; list-style: none; font: 400 13.5px/var(--row) var(--mono); color: var(--dim); }
-  .term li { height: var(--row); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .term li:last-child { color: var(--soft); }
-  .term :global(.g) { color: #d97757; }
-  .term :global(b) { font-weight: 500; color: var(--paper); }
-  .term :global(li.new) { animation: night-in var(--t2) var(--ease) both; }
-  @keyframes night-in { from { opacity: 0; transform: translateY(6px); } }
+  /* The night on one line: the hours, the run's span lit, a tick at each event in its colour. */
+  .track { padding: 22px 20px 20px; border-bottom: 1px solid var(--line); }
+  .axis { position: relative; height: 16px; margin-bottom: 10px; }
+  .axis span { position: absolute; left: calc(var(--x) * 100%); transform: translateX(-50%); font: 500 11.5px/16px var(--mono); color: var(--dim); }
+  .lane { position: relative; height: 40px; border-radius: 8px; background: rgba(255, 255, 255, .025); }
+  .hr { position: absolute; top: 0; bottom: 0; left: calc(var(--x) * 100%); width: 1px; background: var(--line); }
+  .span { position: absolute; top: 18px; height: 4px; left: calc(var(--a) * 100%); width: calc((var(--b) - var(--a)) * 100%); border-radius: 2px; background: linear-gradient(90deg, rgba(169, 175, 255, .25), rgba(169, 175, 255, .6)); }
+  .tick { position: absolute; top: 9px; bottom: 9px; left: calc(var(--x) * 100%); width: 4px; margin-left: -2px; border-radius: 2px; background: var(--paper); }
+  .tick[data-kind='fail'] { background: var(--fail); box-shadow: 0 0 14px color-mix(in srgb, var(--fail) 60%, transparent); }
+  .tick[data-kind='flag'] { background: var(--warm); box-shadow: 0 0 14px color-mix(in srgb, var(--warm) 60%, transparent); }
+  .tick[data-kind='pass'], .tick[data-kind='done'] { background: var(--pass); box-shadow: 0 0 14px color-mix(in srgb, var(--pass) 60%, transparent); }
 
-  .events { margin: 0; padding: 16px 18px; list-style: none; border-left: 1px solid var(--line); display: grid; align-content: start; gap: 2px; }
-  .events li { position: relative; display: grid; grid-template-columns: 48px 1fr; gap: 10px; align-items: baseline; padding: 7px 0 7px 16px; font-size: 13.5px; line-height: 18px; color: var(--dim); opacity: .45; transition: opacity var(--t2) var(--ease), color var(--t2) var(--ease); }
-  .events li::before { content: ''; position: absolute; left: 0; top: 13px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-  .events li::after { content: ''; position: absolute; left: 2.5px; top: 23px; bottom: -11px; width: 1px; background: var(--line); }
-  .events li:last-child::after { display: none; }
-  .events time { font: 500 12.5px/18px var(--mono); color: var(--soft); font-variant-numeric: tabular-nums; }
-  .events li.on { opacity: 1; color: var(--paper); }
-  .events li.on[data-kind='fail'] { color: var(--fail); }
-  .events li.on[data-kind='pass'], .events li.on[data-kind='done'] { color: var(--pass); }
-  .events li.on[data-kind='flag'] { color: var(--warm); }
-  .events li.on span { color: var(--paper); }
+  .events { margin: 0; padding: 8px 0; list-style: none; }
+  .events li { display: grid; grid-template-columns: 56px 12px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 11px 20px; font-size: 15px; line-height: 22px; }
+  .events li + li { border-top: 1px solid rgba(255, 255, 255, .04); }
+  .events time { font: 500 13.5px/22px var(--mono); color: var(--soft); font-variant-numeric: tabular-nums; }
+  .mark { width: 8px; height: 8px; border-radius: 50%; background: var(--paper); }
+  li[data-kind='fail'] .mark { background: var(--fail); }
+  li[data-kind='flag'] .mark { background: var(--warm); }
+  li[data-kind='pass'] .mark, li[data-kind='done'] .mark { background: var(--pass); }
+  .label { color: var(--paper); min-width: 0; }
+  .by { font: 400 12.5px/22px var(--mono); color: var(--dim); white-space: nowrap; }
 
-  .track { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; height: 44px; padding: 0 18px; border-top: 1px solid var(--line); font: 500 12px/1 var(--mono); color: var(--dim); }
-  .rail { position: relative; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .07); }
-  .fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--p) * 100%); border-radius: 2px; background: linear-gradient(90deg, rgba(169, 175, 255, .35), var(--lilac)); }
-  .tick { position: absolute; top: -5px; left: calc(var(--x) * 100%); width: 3px; height: 14px; margin-left: -1.5px; border-radius: 2px; background: rgba(255, 255, 255, .25); }
-  .tick[data-kind='fail'] { background: var(--fail); }
-  .tick[data-kind='flag'] { background: var(--warm); }
-  .tick[data-kind='pass'], .tick[data-kind='done'] { background: var(--pass); }
-
-  @media (max-width: 899px) {
-    .body { grid-template-columns: minmax(0, 1fr); }
-    .events { border-left: 0; border-top: 1px solid var(--line); grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
-    .events li::after { display: none; }
-  }
   @media (max-width: 719px) {
-    .night { --row: 19px; border-radius: 12px; }
-    .bar { gap: 10px; height: 44px; padding: 0 12px; font-size: 12.5px; }
-    .who { font-size: 12.5px; }
-    .who .more { display: none; }
-    .state { padding: 3px 8px; font-size: 11.5px; }
-    .clock { font-size: 12.5px; }
-    .term { padding: 12px; font-size: 11px; }
-    .term li:nth-child(-n+5) { display: none; }
-    .events { grid-template-columns: 1fr; padding: 10px 12px; gap: 0; }
-    .events li { grid-template-columns: 42px 1fr; padding: 4px 0 4px 14px; font-size: 12.5px; }
-    .events li::before { top: 10px; }
-    .events time { font-size: 11.5px; }
-    .track { padding: 0 12px; gap: 10px; height: 40px; font-size: 11px; }
+    .night { border-radius: 12px; }
+    .bar { gap: 10px; height: 46px; padding: 0 12px; font-size: 13px; }
+    .more { display: none; }
+    .track { padding: 16px 12px 14px; }
+    .events li { grid-template-columns: 46px 8px minmax(0, 1fr); gap: 2px 10px; padding: 10px 12px; font-size: 14px; }
+    .events time { font-size: 12.5px; }
+    .by { grid-column: 3; grid-row: 2; font-size: 11.5px; line-height: 16px; }
   }
-  @media (prefers-reduced-motion: reduce) { .night * { animation: none !important; transition: none !important; } }
 </style>
-
-<script>
-  type Data = { play: number; start: number; span: number; lines: [number, string, string][]; events: [number, string][] };
-  const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
-  for (const fig of document.querySelectorAll<HTMLElement>('figure[data-night]')) {
-    const { play, start, span, lines } = JSON.parse(fig.dataset.night!) as Data;
-    const term = fig.querySelector<HTMLElement>('[data-term]')!;
-    const rows = [...term.children] as HTMLElement[];
-    const clock = fig.querySelector<HTMLElement>('[data-clock]')!;
-    const fill = fig.querySelector<HTMLElement>('[data-fill]')!;
-    const evs = [...fig.querySelectorAll<HTMLElement>('.events li')];
-    const hhmm = (m: number) => { const v = Math.floor(start + m + 1e-6); return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
-    const html = ([, tool, arg]: [number, string, string]) => `<span class="g">⏺</span> <b>${esc(tool)}</b>(<span class="arg">${esc(arg)}</span>)`;
-    // The newest ROWS lines up to minute m, newest at the bottom; only lines that just arrived animate.
-    let shown = -1;
-    const paint = (m: number, animate: boolean) => {
-      let n = 0; while (n < lines.length && lines[n][0] <= m) n++;
-      if (n !== shown) {
-        const R = rows.length;
-        const vis = lines.slice(Math.max(0, n - R), n);
-        const padN = R - vis.length;
-        const fresh = shown < 0 ? 0 : Math.min(R, n - shown);
-        rows.forEach((el, k) => {
-          const l = vis[k - padN];
-          el.innerHTML = l ? html(l) : '';
-          el.classList.toggle('new', animate && !!l && k >= R - fresh);
-        });
-        shown = n;
-      }
-      clock.textContent = hhmm(m);
-      fill.style.setProperty('--p', String(Math.min(1, m / span)));
-      evs.forEach((el) => el.classList.toggle('on', Number(el.dataset.at) <= m));
-      fig.dataset.state = m >= span ? 'done' : 'run';
-    };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { paint(span, false); continue; }
-    // Play once from the opening the server drew; hold the end.
-    const m0 = 2.2;
-    let t0 = 0;
-    const tick = (now: number) => {
-      if (!t0) t0 = now;
-      const m = m0 + ((now - t0) / 1000 / play) * (span - m0);
-      paint(Math.min(span, m), true);
-      if (m < span) requestAnimationFrame(tick);
-    };
-    // It plays once, when it is first well in view.
-    new IntersectionObserver((entries, io) => {
-      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); requestAnimationFrame(tick); }
-    }, { threshold: 0.4 }).observe(fig);
-  }
-</script>

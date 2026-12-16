@@ -1,10 +1,7 @@
 ---
-// The cap meter, drawn in the world's palette: one key capped at $1.00, replayed from the run's own charges
-// (./runs/cap-run.json). Each model call is a block as wide as its charge over the cap, standing on the world's
-// floor; the machines' compute is the pale strip at the left. The calls the cap refused are thrown out past the wall.
-// The number is the running total of the charges.
-// The server draws the held end, which reduced motion and a page without scripts keep. With motion, the figure
-// rewinds to the run's opening (the bill past its first cent) and plays once when it comes into view.
+// The cap meter: one key capped at $1.00, drawn from the test's own charges (./runs/cap-run.json). Each model call is
+// a block as wide as its charge over the cap; the machines' compute is the pale strip at the left; the calls the cap
+// refused stand past the wall. It is drawn settled, so every visitor first sees where the test ended.
 import held from './runs/cap-run.json';
 
 const cap = held.capUsd;
@@ -17,23 +14,17 @@ const refused = held.requests.filter((r) => r.state === 'refused').length;
 const cut6 = (v: number) => (Math.floor(v * 1e6) / 1e6).toFixed(6);
 const capText = `$${cap.toFixed(2)}`;
 const over = `$${Math.max(0, billed - cap).toFixed(2)}`;
-// An edited clock over the run's own times: it opens once the bill passes a cent, the model charges land over
-// 1.7 s, and the machines' tail follows by 2.6 s. Every value drawn is the running total at that time.
-let run = 0;
-const opening = charges.find((c) => (run += c.usd) >= 0.01)!.tMs;
-const knots = [[0, opening], [1700, model.at(-1)!.tMs], [2600, charges.at(-1)!.tMs]];
-const data = { computeUsd, knots, charges: charges.map((c) => [c.tMs, c.usd, c.type === 'compute' ? 0 : 1]) };
 const ticks = [0, 0.25, 0.5, 0.75];
 const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} refused, $${cut6(billed)} billed.`;
 ---
-<figure class="capm" data-capm={JSON.stringify(data)} aria-label={label}>
-  <div class="answer"><b><span data-num>${cut6(billed)}</span><span class="of">/ {capText}</span></b></div>
+<figure class="capm" aria-label={label}>
+  <div class="answer"><b><span>${cut6(billed)}</span><span class="of">/ {capText}</span></b></div>
   <div class="stage">
     <div class="blocks" style={`--n1:${model.length}`}>
       <i class="cstrip" style={`--u:${computeUsd / cap}`}></i>
-      {model.map((c) => <i class="on" style={`--u:${c.usd / cap}`}></i>)}
+      {model.map((c) => <i style={`--u:${c.usd / cap}`}></i>)}
     </div>
-    <div class="refused" aria-hidden="true">{Array.from({ length: refused }, () => <i class="in"></i>)}</div>
+    <div class="refused" aria-hidden="true">{Array.from({ length: refused }, () => <i></i>)}</div>
     <i class="wall"></i>
   </div>
   <div class="labels">
@@ -70,12 +61,6 @@ const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} 
     position: absolute; top: -12px; left: calc(100% - var(--zone) - var(--gc) - 2px); width: 4px; height: calc(var(--h) + 24px);
     border-radius: 2px; background: var(--paper);
   }
-  .wall::after { content: ''; position: absolute; inset: -6px; border-radius: 6px; opacity: 0; }
-  .capm[data-state='held'] .wall::after { animation: cap-wallpulse var(--t3) var(--ease) 1; }
-  @keyframes cap-wallpulse {
-    from { opacity: 1; box-shadow: 0 0 0 0 color-mix(in srgb, var(--lilac) 70%, transparent); }
-    to { opacity: 0; box-shadow: 0 0 0 18px transparent; }
-  }
 
   /* One block per charged call, as wide as its charge over the cap. Hatched while the call runs; when it is charged
      its fill falls into place like a split-flap leaf, hinged at the top, and its top edge stays lit until the next
@@ -83,25 +68,18 @@ const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} 
   .blocks { display: flex; gap: var(--g); height: var(--h); }
   .blocks i {
     position: relative; flex: none; width: calc((100% - var(--g) * var(--n1)) * var(--u)); height: 100%;
-    overflow: hidden; border-radius: 4px; perspective: 260px;
+    overflow: hidden; border-radius: 4px;
     background:
       repeating-linear-gradient(135deg, color-mix(in srgb, var(--lilac) 40%, transparent) 0 2px, transparent 2px 8px),
       rgba(var(--night), .7);
   }
   .blocks i::after {
-    content: ''; position: absolute; inset: 0; transform-origin: top; transform: rotateX(-90deg); backface-visibility: hidden;
+    content: ''; position: absolute; inset: 0;
     background: linear-gradient(
       180deg, color-mix(in srgb, var(--lilac) 70%, rgb(var(--night))), color-mix(in srgb, var(--lilac) 38%, rgb(var(--night)))
     );
     box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper) 35%, transparent);
-    transition: transform var(--t2) var(--ease);
   }
-  .blocks i.on::after { transform: none; }
-  .blocks i::before {
-    content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 2px; background: var(--paper);
-    opacity: 0; transition: opacity var(--t2) linear;
-  }
-  .blocks i.lead::before { opacity: 1; transition: none; }
   .blocks .cstrip { background: color-mix(in srgb, var(--paper) 72%, transparent); transform-origin: left; }
   .blocks .cstrip::after { display: none; }
 
@@ -113,9 +91,6 @@ const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} 
     background: var(--warm); transform: rotate(45deg);
   }
   .refused i::after { transform: rotate(-45deg); }
-  .capm[data-motion] .refused i { opacity: 0; transform: translateX(var(--dx, -28px)) scale(.4); }
-  .capm[data-motion] .refused i.in { opacity: 1; transform: none; transition: transform var(--t2) var(--ease), opacity var(--t1) linear; }
-  .capm.instant *, .capm.instant *::before, .capm.instant *::after { transition: none !important; }
 
   .labels { display: grid; grid-template-columns: 1fr var(--zone); column-gap: var(--gc); margin-top: 20px; }
   .scale { position: relative; height: 22px; margin-top: 4px; }
@@ -143,88 +118,8 @@ const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} 
     .of { font-size: .36em; }
     .refused { gap: 3px; }
     .rcount .code { font: 500 12px/1 var(--mono); color: var(--dim); }
-  .rcount b { font-size: 30px; }
-  .ran { display: grid; gap: 4px; }
-  .ran .dot { display: none; }
+    .rcount b { font-size: 30px; }
+    .ran { display: grid; gap: 4px; }
+    .ran .dot { display: none; }
   }
 </style>
-
-<script>
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const cut6 = (v: number) => (Math.floor(v * 1e6) / 1e6).toFixed(6);
-
-  for (const fig of document.querySelectorAll<HTMLElement>('figure[data-capm]')) {
-    if (reduce) continue;
-    type Data = { computeUsd: number; knots: number[][]; charges: [number, number, number][] };
-    const { computeUsd, knots, charges } = JSON.parse(fig.dataset.capm!) as Data;
-    const END = knots.at(-1)![0];
-    // Screen time to run time, along the edited clock's knots.
-    const realAt = (ms: number) => {
-      for (let k = 1; k < knots.length; k++) {
-        const [a, ra] = knots[k - 1], [b, rb] = knots[k];
-        if (ms <= b) return ra + ((rb - ra) * (ms - a)) / (b - a);
-      }
-      return knots.at(-1)![1];
-    };
-    const modelAt = charges.filter((c) => c[2]).map((c) => c[0]);
-    const num = fig.querySelector<HTMLElement>('[data-num]')!;
-    const [strip, ...calls] = fig.querySelectorAll<HTMLElement>('.blocks i');
-    const chips = [...fig.querySelectorAll<HTMLElement>('.refused i')];
-    const wall = fig.querySelector<HTMLElement>('.wall')!;
-
-    // Writes only what changed since the last frame: a block's state, the strip, the number's text.
-    let lastN = -1, lastText = '', lastStrip = -1;
-    const draw = (ms: number) => {
-      const t = realAt(ms);
-      let sum = 0, compute = 0;
-      for (const [at, usd, isModel] of charges) { if (at > t) break; sum += usd; if (!isModel) compute += usd; }
-      const n = modelAt.filter((at) => at <= t).length;
-      if (n !== lastN) {
-        calls.forEach((el, k) => { el.classList.toggle('on', k < n); el.classList.toggle('lead', k === n - 1 && n < calls.length); });
-        lastN = n;
-      }
-      const s = Math.round((compute / computeUsd) * 1000) / 1000;
-      if (s !== lastStrip) { strip.style.transform = `scaleX(${s})`; lastStrip = s; }
-      const text = `$${cut6(sum)}`;
-      if (text !== lastText) { num.textContent = text; lastText = text; }
-    };
-    // Each refused call starts at the wall and is thrown out to its place past it.
-    const fromWall = () => {
-      const wx = wall.getBoundingClientRect().left;
-      for (const el of chips) el.style.setProperty('--dx', `${wx - el.getBoundingClientRect().left - el.offsetWidth / 2}px`);
-    };
-    const chipsIn = (on: boolean, stagger: boolean) => chips.forEach((el, k) => {
-      el.style.transitionDelay = stagger ? `${k * 14}ms` : '0ms';
-      el.classList.toggle('in', on);
-    });
-    // Rewinds without playing the change backwards.
-    const rewind = () => {
-      fig.classList.add('instant');
-      draw(0); chipsIn(false, false);
-      void fig.offsetWidth;
-      fig.classList.remove('instant');
-    };
-
-    fig.dataset.motion = '';
-    rewind();
-    fig.dataset.state = 'still';
-    let raf = 0, t0 = 0, armed = true;
-    const tick = (now: number) => {
-      if (!t0) t0 = now;
-      const ms = Math.min(END, now - t0);
-      draw(ms);
-      if (ms < END) raf = requestAnimationFrame(tick);
-      else { raf = 0; fig.dataset.state = 'held'; }
-    };
-    // Arrival throws the refusals out of the wall and plays the bill to its end once. Leaving view after it held
-    // rewinds it offscreen, so a return never sees the jump back.
-    new IntersectionObserver(([e]) => {
-      if (e.isIntersecting && armed && !raf) {
-        armed = false; t0 = 0; fig.dataset.state = 'playing'; fromWall();
-        requestAnimationFrame(() => { chipsIn(true, true); raf = requestAnimationFrame(tick); });
-      } else if (!e.isIntersecting && fig.dataset.state === 'held') {
-        armed = true; rewind(); fig.dataset.state = 'still';
-      }
-    }, { threshold: 0.45 }).observe(fig);
-  }
-</script>
