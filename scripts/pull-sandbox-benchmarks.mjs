@@ -116,7 +116,7 @@ const wilson = (k, n) => {
 const lanesView = await fetch(`${FACTS_URL}?view=lanes`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const published = lanesView?.published_pass_rates;
 const passed = published?.suites?.length
-  ? published.suites.map(({ label, rate, passed: k, attempts, lower, upper }) => ({ label, rate, passed: k, attempts, lower, upper }))
+  ? published.suites.map(({ label, rate, passed: k, attempts, lower, upper, target }) => ({ label, rate, passed: k, attempts, lower, upper, target: target ?? published.target }))
   : Object.entries(PASS_LABELS)
       .map(([preset, label]) => {
         const records = recent.filter((r) => r.benchmark_preset === preset), k = records.filter((r) => r.pass).length;
