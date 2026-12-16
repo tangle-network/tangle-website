@@ -4,6 +4,11 @@ import { Code } from 'astro:components';
 import ProductLayout from '../../layouts/ProductLayout.astro';
 import bench from '../../data/benchmarks/sandbox.json';
 import compare from '../../data/compare.json';
+import CompareTable from '../../components/CompareTable.astro';
+import { tangleFacts } from '../../data/facts';
+import { tangleSandboxCells, tangleRouterCells, checkedLine } from '../../data/compare-table';
+import { CHECKED, ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../../data/rival-facts';
+import { guidePath, GUIDE_SLUGS } from '../../data/guides';
 
 // /compare/ sells Tangle against every rival at once, /compare/<slug>/ against one, as a product page: the buyer's gain
 // beside the code that shows it, reasons with our proof in a row, how to move, and what every sandbox includes.
@@ -33,6 +38,11 @@ const where = (src: string) => { const u = new URL(src); return `${u.host.replac
 const reply = page.code.agent ? bench.panels.find((p) => p.title === 'First reply, from create')?.rows.find((r) => r.label === page.code.agent) : undefined;
 if (page.code.agent && !reply) throw new Error(`compare: /benchmarks has no "First reply, from create" row "${page.code.agent}"`);
 const move = rival && page.switch;
+// The dated fact table: Tangle's column from its own records, each rival's from its own pages.
+const facts = await tangleFacts();
+const tangleColumn = { name: 'Tangle', cells: tangleSandboxCells(facts) };
+const facted = rival && SANDBOX_RIVALS.find((r) => r.slug === rival.slug);
+const routerColumns = [{ name: 'Tangle Router', cells: tangleRouterCells(facts) }, ...ROUTER_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
 ---
 
 <ProductLayout title={title} description={page.summary} crumb={rival && { href: '/compare/', label: 'Compare' }}>
@@ -41,6 +51,26 @@ const move = rival && page.switch;
     <Code code={page.code.text} lang={page.code.lang} theme="github-dark" />
     <p>{page.code.proof} (<a href={page.code.src}>{where(page.code.src)}</a>).{reply && <> {page.code.agent}'s first reply arrives {time(reply.p50)} after create at p50 and {reply.p95 === null ? 'n/a' : time(reply.p95)} at p95, over {reply.n} measured runs (<a href="/benchmarks/">tangle.tools/benchmarks</a>).</>}</p>
   </div>
+  {facted ? (
+    <section>
+      <h2>Tangle and {facted.name}, side by side</h2>
+      <CompareTable rows={SANDBOX_ROWS} columns={[tangleColumn, { name: facted.name, cells: facted.cells }]} caption={`Checked ${CHECKED}. Each cell links to the page it came from.`} />
+      <h3>Where {facted.name} is the better pick</h3>
+      <ul class="wins">{facted.wins.map((w) => <li>{w}</li>)}</ul>
+      <p class="checked">{checkedLine} <a href="/compare.md">All tables as Markdown</a>.</p>
+    </section>
+  ) : !rival && (
+    <section>
+      <h2>Every sandbox, side by side</h2>
+      <CompareTable rows={SANDBOX_ROWS} columns={[tangleColumn, ...SANDBOX_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))]} caption={`Checked ${CHECKED}. Scroll sideways for every provider; each cell links to the page it came from.`} />
+      <h3>Where each rival is the better pick</h3>
+      <dl class="wins-all">{SANDBOX_RIVALS.map((r) => <div><dt><a href={`/compare/${r.slug}/`}>{r.name}</a></dt><dd><ul class="wins">{r.wins.map((w) => <li>{w}</li>)}</ul></dd></div>)}</dl>
+      <h2 class="router-title">Model routers, side by side</h2>
+      <CompareTable rows={ROUTER_ROWS} columns={routerColumns} caption={`Checked ${CHECKED}. Each cell links to the page it came from.`} />
+      <dl class="wins-all">{ROUTER_RIVALS.map((r) => <div><dt>{r.name}</dt><dd><ul class="wins">{r.wins.map((w) => <li>{w}</li>)}</ul></dd></div>)}</dl>
+      <p class="checked">{checkedLine} <a href="/compare.md">All tables as Markdown</a>. Answers to the questions behind these tables: <a href={guidePath(GUIDE_SLUGS[0])}>long agent runs under a cap</a>, <a href={guidePath(GUIDE_SLUGS[1])}>untrusted code</a>, <a href={guidePath(GUIDE_SLUGS[2])}>price per vCPU-hour</a>, <a href={guidePath(GUIDE_SLUGS[3])}>one sandbox per customer</a> and <a href={guidePath(GUIDE_SLUGS[4])}>per-request router cost</a>.</p>
+    </section>
+  )}
   <section>
     <h2>What else you get</h2>
     <ul class="product-row reasons">{page.reasons.map((c) => <li>{c.text} (<a href={c.src}>{where(c.src)}</a>)</li>)}</ul>
@@ -81,6 +111,14 @@ const move = rival && page.switch;
   .move { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 2rem 3rem; align-items: start; }
   .move > * { min-width: 0; }
   .move p { margin: 0 0 1rem; font-size: 1.05rem; }
+  .wins { margin: 0 0 1rem; padding-left: 1.2rem; }
+  .wins li + li { margin-top: 0.35rem; }
+  h3 { margin: 2rem 0 0.8rem; font-size: 1.2rem; font-weight: 600; }
+  .wins-all { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem 2rem; margin: 0; }
+  .wins-all dt { margin: 0 0 0.4rem; font-weight: 600; }
+  .wins-all dd { margin: 0; }
+  .router-title { margin-top: 3rem !important; }
+  .checked { margin-top: 1.5rem; font-size: 0.92rem; }
   .includes div { padding-top: 0.9rem; border-top: 1px solid var(--border-default); }
   .includes dt { margin: 0 0 0.35rem; color: var(--text-primary); font-weight: 600; }
   .includes dd { margin: 0; color: var(--text-secondary); line-height: 1.55; }
