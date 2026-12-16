@@ -2,9 +2,10 @@
 // Checks the files agents read first: llms.txt, llms-full.txt, agent-setup.md and the /.well-known manifests.
 //
 //   node scripts/check-llms.mjs        after `astro build`: fails on a broken link, a wrong content type, an
-//                                      llms.txt that breaks the llmstxt.org shape, a stale llms-full.txt, a product
-//                                      in the catalog that llms.txt does not list, or a copy of the agent prompt
-//                                      that differs from src/data/agent-prompt.mjs
+//                                      llms.txt that breaks the llmstxt.org shape, a stale llms-full.txt, an
+//                                      llms.txt whose four setup sections or Open source list disagree with the
+//                                      product catalog (catalogProblems), or a copy of the agent prompt that
+//                                      differs from src/data/agent-prompt.mjs
 //   node scripts/check-llms.mjs live   after a deploy: the served files answer 200 with the right content type
 //                                      and match this checkout's build
 //
@@ -35,9 +36,11 @@ export const FILES = [
 ];
 
 /** Endpoints the files name as needing a key: they must answer 401 without one, which proves they exist. */
-const NEEDS_KEY = new Set(['https://router.tangle.tools/v1/models']);
+const NEEDS_KEY = new Set(['https://router.tangle.tools/v1/models', 'https://id.tangle.tools/v1/hub']);
 /** API base URLs the files name so a client can be pointed at them; they are not pages, and their routes are checked instead. */
 const API_BASES = new Set(['https://router.tangle.tools/v1']);
+/** POST-only routes the files call with curl: a GET must answer 405, which proves the route exists. */
+const POST_ONLY = new Set(['https://router.tangle.tools/v1/chat/completions']);
 
 /**
  * Every http(s) URL in a text, minus placeholders and the POST endpoints the manifests describe.
@@ -80,13 +83,59 @@ export function llmsFormatProblems(text) {
   return problems;
 }
 
-/** Products in the catalog that llms.txt does not name by site or setup skill, and setup skills agent-setup.md names that the catalog lacks. */
+/** llms.txt's H2 sections outside fenced code, in order, as { title, text }. */
+export function llmsSections(text) {
+  const sections = [];
+  let fenced = false;
+  for (const line of text.split('\n')) {
+    if (/^```/.test(line)) fenced = !fenced;
+    if (!fenced && /^## /.test(line)) sections.push({ title: line.slice(3).trim(), text: '' });
+    else if (sections.length) sections.at(-1).text += `${line}\n`;
+  }
+  return sections;
+}
+
+/**
+ * The product catalog's emphasis, held against llms.txt and agent-setup.md:
+ * - the catalog's pillars are llms.txt's H2s right after "Start here", in catalog order;
+ * - each pillar's products are named (site and setup skill) in that pillar's section, and carry priority "primary";
+ * - every other "primary" product is named somewhere in llms.txt;
+ * - a product with priority "other" stays named in llms.txt, so its links keep working, but in no pillar section;
+ * - every open_source repo is in the "Open source" section;
+ * - agent-setup.md names each pillar product's setup skill, and no setup skill the catalog lacks.
+ */
 export function catalogProblems(catalog, llms, setup) {
   const problems = [];
+  const sections = llmsSections(llms);
+  const titles = sections.map((s) => s.title);
+  const section = (title) => sections.find((s) => s.title === title)?.text ?? '';
+  const pillars = catalog.pillars ?? [];
+  const start = titles.indexOf('Start here');
+  const order = titles.slice(start + 1, start + 1 + pillars.length);
+  if (start < 0) problems.push('llms.txt has no "## Start here" section');
+  else if (order.join('|') !== pillars.map((p) => p.name).join('|')) problems.push(`llms.txt's sections after "Start here" are ${order.join(', ')}; the catalog's pillars are ${pillars.map((p) => p.name).join(', ')}`);
+  const byId = new Map(catalog.products.map((p) => [p.id, p]));
+  const pillarText = pillars.map((p) => section(p.name)).join('\n');
+  for (const pillar of pillars) {
+    for (const id of pillar.products) {
+      const product = byId.get(id);
+      if (!product) { problems.push(`the catalog's ${pillar.name} pillar names the unknown product ${id}`); continue; }
+      if (product.priority !== 'primary' || product.pillar !== pillar.id) problems.push(`${product.name} is in the ${pillar.name} pillar but has priority ${product.priority} and pillar ${product.pillar}`);
+      for (const key of ['url', 'agent_setup']) {
+        if (product[key] && !section(pillar.name).includes(product[key])) problems.push(`llms.txt's ${pillar.name} section does not name ${product.name}'s ${key} ${product[key]}`);
+      }
+      if (product.agent_setup && !setup.includes(product.agent_setup)) problems.push(`agent-setup.md does not name ${product.name}'s setup skill ${product.agent_setup}`);
+    }
+  }
   for (const product of catalog.products) {
+    if (!['primary', 'other'].includes(product.priority)) problems.push(`${product.name} has priority ${product.priority}, not "primary" or "other"`);
     for (const key of ['url', 'agent_setup']) {
       if (product[key] && !llms.includes(product[key])) problems.push(`llms.txt does not name ${product.name}'s ${key} ${product[key]}`);
+      if (product.priority === 'other' && product[key] && pillarText.includes(product[key])) problems.push(`${product.name} has priority "other" but a pillar section of llms.txt names its ${key} ${product[key]}`);
     }
+  }
+  for (const repo of catalog.open_source ?? []) {
+    if (!section('Open source').includes(`(${repo.repo})`)) problems.push(`llms.txt's Open source section does not list ${repo.repo}`);
   }
   const known = new Set(catalog.products.map((p) => p.agent_setup).filter(Boolean));
   for (const url of extractUrls(setup).filter((u) => u.endsWith('/agent-setup.md') && u !== `${ORIGIN}/agent-setup.md`)) {
@@ -219,6 +268,7 @@ async function linkProblems(urlsByFile) {
         continue;
       }
       const r = await probe(url);
+      if (POST_ONLY.has(url)) { if (r.status !== 405) problems.push(`${url} should answer 405 to a GET, answered ${r.status || r.error} ${where}`); continue; }
       if (NEEDS_KEY.has(url)) { if (r.status !== 401) problems.push(`${url} should answer 401 without a key, answered ${r.status || r.error} ${where}`); continue; }
       if (r.status === 404 || r.status === 410 || r.error === 'ENOTFOUND') problems.push(`${url} answers ${r.status || r.error} ${where}`);
       else if (r.status >= 200 && r.status < 400 && expectText(url) && /text\/html/.test(r.type)) problems.push(`${url} answers an HTML page, not ${url.split('.').pop()} ${where}`);
@@ -265,7 +315,7 @@ async function distMode() {
   problems.push(...links.problems);
   for (const w of links.warnings) console.log(`warning: ${w}`);
   if (problems.length) return fail(problems);
-  console.log(`check:llms ok: ${FILES.length} files, ${links.checked} links resolve, llms-full.txt matches its sources, ${catalog.products.length} catalog products listed in llms.txt`);
+  console.log(`check:llms ok: ${FILES.length} files, ${links.checked} links resolve, llms-full.txt matches its sources, llms.txt follows the catalog's ${catalog.pillars.length} parts, ${catalog.products.length} products and ${catalog.open_source.length} open-source repos`);
 }
 
 async function liveMode() {

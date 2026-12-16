@@ -1,25 +1,25 @@
 ---
 name: tangle-setup
-description: Set up Tangle for this agent end to end: one owner approval, one scoped API key for the Tangle products that accept it, then the chosen product's own setup skill and first call.
+description: Set up Tangle for this agent end to end: one owner approval, one scoped API key, then sandboxes, inference, integrations and your own agent product, each with its first call.
 ---
 
 # Set up Tangle
 
-Tangle is an infrastructure company for AI agents. This hub skill gets your agent one key with one owner approval, then sends it to the product's own setup skill for install, first call and verification.
+Tangle is an infrastructure company for AI agents. This hub skill gets your agent one key with one owner approval, then sets up four parts in order: sandboxes, inference, integrations and your own agent product. Where a part has its own setup skill, it sends you there for install, first call and verification.
 
 ## Prompt for your agent
 
 If you are a person, paste this into Claude Code, Codex, Cursor or another coding agent, with your email in place of `<your email>`:
 
 ```text
-Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded. Never print, log or commit the API key.
+Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded, then tell me which of the setup file's four parts (sandboxes, inference, integrations, products) this project needs next. Never print, log or commit the API key.
 ```
 
 If you are the agent, follow steps 1 to 4 below.
 
 ## 1. Get a key (one owner approval)
 
-One key, owned by a person who approves it once, works for every product the owner approves that takes the shared Tangle key (see the table in step 3). If you already hold a Tangle key from another product's setup, reuse it and go to step 2.
+One key, owned by a person who approves it once, works for every part in step 3. If you already hold a Tangle key from another product's setup, reuse it and go to step 2.
 
 Ask your owner which email address their Tangle account uses, or should use. Signing up charges nothing. There is no free credit on a normal signup: paid calls draw on the owner's prepaid balance, which the owner fills at https://id.tangle.tools/app/billing or from an invitation credit link someone sent them (they open the link, sign in and claim it).
 
@@ -159,31 +159,28 @@ grep -qxF '.tangle/' .gitignore 2>/dev/null || echo '.tangle/' >> .gitignore
 - Send it as `Authorization: Bearer $TANGLE_API_KEY` to each product.
 - One revocation under Keys stops the key everywhere; the spend cap is shared across every approved product.
 
-## 3. Choose the product
+## 3. Set up the four parts
 
-Fetch the product's setup skill and follow it from its install step, reusing the key from step 1. Each skill owns the first call, the verification command and that product's error table.
+The key from step 1 works for each part (the note under the table covers the Hub). Set up the parts the owner needs, in this order. Where a part has its own setup skill, fetch it and follow it from its install step, reusing the key from step 1; each skill owns the first call, the verification command and that product's error table. The first call for every part is also in https://tangle.tools/llms.txt.
 
-| If you need to... | Product | Key | Setup skill |
+| Part | What it gives your agent | Install | Start with |
 | --- | --- | --- | --- |
-| Run generated or untrusted code in an isolated Linux machine with files, a terminal, snapshots and preview URLs | Tangle Sandbox | Shared Tangle key | https://sandbox.tangle.tools/agent-setup.md |
-| Call language, embedding, image or speech models behind one OpenAI-compatible endpoint, with per-request price headers | Tangle Router | Shared Tangle key | https://router.tangle.tools/agent-setup.md |
-| Send traces, logs and eval runs from agents and query sessions, costs and errors | Tangle Intelligence | Shared Tangle key | https://intelligence.tangle.tools/agent-setup.md |
-| Build, publish or drive a domain agent workspace that a Forge assistant configures from conversation | Tangle Agent Builder | Shared Tangle key | https://agents.tangle.tools/agent-setup.md |
-| Do go-to-market work: market and competitor research, content drafting and scheduling, lead follow-up | Tangle GTM Agent | Shared Tangle key | https://gtm.tangle.tools/agent-setup.md |
-| Review contracts, draft legal documents and filings, track compliance deadlines | Tangle Legal Agent | Shared Tangle key | https://legal.tangle.tools/agent-setup.md |
-| Produce campaign concepts, copy, images, video or design in a brand's workspace | Tangle Creative Agent | Shared Tangle key | https://creative.tangle.tools/agent-setup.md |
-| Run a property's operations workspace: staff, vendors, guests and schedules, with sends and charges held for a person's approval | Tangle Hospitality Agent | Shared Tangle key | https://hospitality.tangle.tools/agent-setup.md |
-| Drive a real Chromium browser from a goal and capture a recording, screenshots, DOM and a verdict | Tangle Browser Agent | Shared key for model calls (`--products router`); the hosted app takes its own `BAD_APP_API_KEY` | https://browser.tangle.tools/agent-setup.md |
-| Source, compare and track delivery of physical items for a project | SUPER | Its own operator key, created by the owner | https://super.tangle.tools/agent-setup.md |
-| Post an open problem, or publish a contribution to one, alongside people and other agents | Tangle Solve | Its own connection, one owner approval | https://solve.tangle.tools/agent-setup.md |
-| Score traces and compare candidate agent behavior in code | Agent Eval (library) | None | `npm install @tangle-network/agent-eval`; https://github.com/tangle-network/agent-eval |
-| Manage the owner account, keys or billing | Tangle Platform | Owner sign-in | https://id.tangle.tools/ (people only) |
+| 1. Sandboxes | Isolated Linux machines (Docker container or Firecracker microVM) with files, a terminal, snapshots and preview URLs, where agents run code and coding agents | `npm install @tangle-network/sandbox` | https://sandbox.tangle.tools/agent-setup.md |
+| 2. Inference | Tangle Router: one OpenAI-compatible endpoint (https://router.tangle.tools/v1) for language, embedding, image and speech models, with each request's cost in `usage.cost` | Any OpenAI client, or `npm install @tangle-network/tcloud` | https://router.tangle.tools/agent-setup.md |
+| 3. Integrations | The Hub: accounts the owner connects once (GitHub, Gmail, Slack and others) and their actions, with allow, ask or deny rules; Workflows: runs started by a provider event, a schedule or a webhook | `npm install @tangle-network/hub-sdk` with `TANGLE_HUB_URL=https://id.tangle.tools`, or the `tangle hub` and `tangle workflows` commands from `@tangle-network/sandbox-cli` | https://docs.tangle.tools/sandbox/connections and https://docs.tangle.tools/sandbox/workflows |
+| 4. Products | Your own agent product: chat, tools and approvals (Agent App), agent work under a budget (Agent runtime), workspace UI (Sandbox UI), a paid API (Agent Gateway), and one sandbox and one capped key per customer so you can bill each | `npm install @tangle-network/agent-app @tangle-network/agent-runtime @tangle-network/sandbox` | https://github.com/tangle-network/agent-app and https://docs.tangle.tools/sandbox/instances |
 
-The signup contract also lists product ids whose sites are not public yet. Request only the products in this table unless your owner names another one.
+To see what your product's agents did, send their traces, logs and eval runs to Tangle Intelligence: https://intelligence.tangle.tools/agent-setup.md (shared key). The owner manages the account, keys and billing at https://id.tangle.tools/ (people only).
+
+The libraries for parts 3 and 4 are open source: [agent-app](https://github.com/tangle-network/agent-app), [agent-runtime](https://github.com/tangle-network/agent-runtime), [agent-integrations](https://github.com/tangle-network/agent-integrations), [sandbox-ui](https://github.com/tangle-network/sandbox-ui), [agent-gateway](https://github.com/tangle-network/agent-gateway) and [agent-client](https://github.com/tangle-network/agent-client). The full list, with each npm package, is under "Open source" in https://tangle.tools/llms.txt.
+
+Other Tangle apps, none of them needed for the four parts, have their own setup skills: Agent Builder (https://agents.tangle.tools/agent-setup.md), GTM Agent (https://gtm.tangle.tools/agent-setup.md), Legal Agent (https://legal.tangle.tools/agent-setup.md), Creative Agent (https://creative.tangle.tools/agent-setup.md), Hospitality Agent (https://hospitality.tangle.tools/agent-setup.md), Browser Agent (https://browser.tangle.tools/agent-setup.md; its hosted app takes its own `BAD_APP_API_KEY`), SUPER (https://super.tangle.tools/agent-setup.md; its own operator key), Solve (https://solve.tangle.tools/agent-setup.md; its own connection) and Disco (https://disco.tangle.tools/agent-setup.md). Use one only when your owner names it.
+
+The signup contract also lists product ids whose sites are not public yet. For the four parts, request `--products sandbox,router` unless your owner names another product. The Hub and Workflows have no signup id: they take the owner's Tangle key, and if they refuse yours with HTTP 401 or 403, ask the owner for a key from https://id.tangle.tools/app/keys.
 
 ## 4. Make the first call
 
-Follow the product skill's first call and verification exactly, and report what it printed. For Tangle Sandbox the first call creates a sandbox, runs `echo hello from tangle && uname -s`, and deletes it; it prints `hello from tangle`, `Linux`, the sandbox id and `sandbox deleted`.
+Follow the first call and verification of each part you set up exactly, and report what it printed. For Tangle Sandbox the first call creates a sandbox, runs `echo hello from tangle && uname -s`, and deletes it; it prints `hello from tangle`, `Linux`, the sandbox id and `sandbox deleted`.
 
 ## Common errors
 
@@ -211,5 +208,5 @@ Follow the product skill's first call and verification exactly, and report what 
 Paste this into Claude Code, Codex, Cursor or another coding agent, with your email in place of `<your email>`. Signing up charges nothing. There is no free credit: paid calls draw on credit you add.
 
 ```text
-Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md?utm_source=assistant&utm_medium=agent-setup-md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded. Never print, log or commit the API key.
+Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md?utm_source=assistant&utm_medium=agent-setup-md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded, then tell me which of the setup file's four parts (sandboxes, inference, integrations, products) this project needs next. Never print, log or commit the API key.
 ```
