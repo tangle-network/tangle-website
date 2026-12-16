@@ -82,7 +82,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await editor.getByRole('button', { name: 'Pause the recorded run' }).click();
     const controls = page.locator('.company-examples');
     const heading = page.locator('#quickstart-title'), guide = page.locator('.quickstart-link');
-    check(await heading.innerText() === 'Give each agent its own machine.', 'Default Sandbox heading', item);
+    check(await heading.innerText() === 'Fix a failing build.', 'Default Sandbox heading', item);
     const group = controls.getByRole('navigation', { name: 'Example topics' });
     const selectedFile = (id, filename = id + '.mts') => editor.getByRole('region', { name: `${filename} source`, exact: true });
     const providerRail = editor.getByRole('radiogroup', { name: 'Sandbox provider' });
@@ -121,7 +121,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await editor.locator('.qs-main[data-state="running"]').waitFor();
       await page.goBack();
       await selectedFile('fix-a-test').waitFor();
-      check(await heading.innerText() === 'Give each agent its own machine.', 'Back restores the Sandbox heading', item);
+      check(await heading.innerText() === 'Fix a failing build.', 'Back restores the Sandbox heading', item);
       await page.goForward();
       await selectedFile('any-cloud').waitFor();
       await settle();
@@ -282,6 +282,22 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
           }
         }
       }
+    }
+    // Test the buyer's path using the build's recorded diff and chosen machine rate.
+    if (name === 'desktop' || name === 'phone') {
+      await visit(page, directExample);
+      const result = page.locator('.ce-result');
+      await result.locator('summary').click();
+      const patch = record.events.find(e => e.name === 'exec' && e.result.stdout?.startsWith('diff --git '));
+      check((await result.locator('pre').textContent()).trimEnd() === patch.result.stdout.trimEnd(), 'The displayed patch matches the recorded diff', item);
+      await result.locator('summary').click();
+      await page.locator('a[href="#pricing"]').first().click();
+      const estimate = page.locator('[data-compute-estimate]');
+      await estimate.getByLabel('Sandbox size').selectOption({ index: 0 });
+      await estimate.getByLabel('Runs', { exact: true }).fill('200');
+      await estimate.getByLabel('Minutes per run').fill('15');
+      const rate = Number(await estimate.locator('select').inputValue());
+      check(rate > 0 && (await estimate.locator('output').innerText()).trim() === '$' + (50 * rate).toFixed(2), '200 quarter-hour runs use 50 hours of the selected machine', item);
     }
     const knownTelemetry = request => {
       const { origin, pathname } = new URL(request.url);
