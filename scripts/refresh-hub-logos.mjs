@@ -153,11 +153,20 @@ for (const { id, mark, none } of plan) {
   await writeFile(join(outDir, file), markSvg(marks[mark]));
   logos[id] = file;
 }
-// One fetch per address: several apps share a logo (Facebook pages and leads, Google's favicon).
+// One fetch per address: several apps share a logo (Facebook pages and leads, Google's favicon). Each file is
+// named after its address: pieces/oneDrive.png -> onedrive, a favicon of x.com -> x-com, simpleicons/n8n -> n8n.
+const fileName = url => {
+  const { hostname, pathname, searchParams } = new URL(url);
+  const base = hostname === 'www.google.com' ? new URL(searchParams.get('domain_url')).hostname
+    : pathname.split('/').pop().replace(/\.(png|svg|jpe?g)$/i, '');
+  return base.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+};
 const urls = new Map();
-for (const { id, url } of plan) if (url && !urls.has(url)) urls.set(url, id);
-const fetched = new Map(await pool([...urls], 8, async ([url, id]) => {
-  try { return [url, await rasterize(url, id)]; }
+for (const { url } of plan) if (url) urls.set(url, fileName(url));
+const names = [...urls.values()];
+if (new Set(names).size !== names.length) throw new Error('Two logo addresses share a file name: ' + names.filter((n, i) => names.indexOf(n) !== i));
+const fetched = new Map(await pool([...urls], 8, async ([url, name]) => {
+  try { return [url, await rasterize(url, name)]; }
   catch (error) { return [url, { error: error.name === 'TimeoutError' ? 'no answer in 20 s' : error.message }]; }
 }));
 for (const { id, url } of plan.filter(p => p.url)) {
