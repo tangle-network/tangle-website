@@ -167,7 +167,7 @@ try {
         },
       },
       { h2: 'What blocked does not block' },
-      { p: `Blocked means no outbound internet. It is not an air gap: a blocked sandbox still reaches ${BLOCKED_STILL_REACHES}, and the Sandbox API. The ${src('egress docs', EGRESS_DOCS)} list every host each mode reaches. If the code must reach nothing at all, choose a provider whose sandbox has no route out.` },
+      { p: `Blocked means no outbound internet. It is not an air gap: a blocked sandbox still reaches ${BLOCKED_STILL_REACHES}, and the Sandbox API. The ${src('egress docs', EGRESS_DOCS)} list every host each mode reaches. If the code must reach nothing at all, blocked is not enough today.` },
       { h2: 'Upload and run limits' },
       {
         list: [
