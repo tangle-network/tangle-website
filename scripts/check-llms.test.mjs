@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems } from './check-llms.mjs';
+import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems, typedSizeProblems } from './check-llms.mjs';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { demote, renderLlms } from '../src/data/llms-full.mjs';
 
@@ -46,4 +46,18 @@ test('public/_headers serves the text files with their content types', () => {
 
 test('demote nests headings one level and leaves code fences alone', () => {
   assert.equal(demote('# A\n## B\n```\n# comment\n```'), '## A\n### B\n```\n# comment\n```');
+});
+
+test('llms.txt prints the upload limits from sandbox-limits.mjs, and the template types no size', () => {
+  assert.match(llms, /one file up to 2 GiB through box\.fs\.upload, chunked \(1 MiB parts\) and resumable; single-request writes up to 5 MiB/);
+  assert.doesNotMatch(llms, /64 MiB/);
+  assert.deepEqual(typedSizeProblems(readFileSync('src/data/llms.md', 'utf8')), []);
+  assert.equal(typedSizeProblems('one chunked upload is up to 64 MiB').length, 1);
+});
+
+test('byte constants resolve through products, other constants and bundler suffixes', () => {
+  const lookup = byteConstants(['const MEBIBYTE$1 = 1024 * 1024;\nconst FILE_UPLOAD_SESSION_MAX_BYTES = 2 * 1024 * MEBIBYTE$1;', 'const FILE_DECODED_WRITE_MAX_BYTES = 5 * MEBIBYTE;']);
+  assert.equal(lookup('FILE_UPLOAD_SESSION_MAX_BYTES'), 2 * 1024 ** 3);
+  assert.equal(lookup('FILE_DECODED_WRITE_MAX_BYTES'), 5 * 1024 ** 2);
+  assert.equal(lookup('MISSING'), undefined);
 });

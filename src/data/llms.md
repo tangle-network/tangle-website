@@ -40,7 +40,7 @@ Read the sources below for the rest; prices on every side change.
 - [Sandbox rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes): live per-hour rates (JSON); a sandbox bills per second, never below the minimum hourly charge
 - [Pricing and spend](https://docs.tangle.tools/sandbox/cost): what a sandbox bills for and how to cap spend
 - [Network access](https://docs.tangle.tools/sandbox/egress): open, strict allowlist and blocked outbound policies; every mode, blocked included, still reaches the Tangle control plane (sandbox.tangle.tools)
-- [Limits and timeouts](https://docs.tangle.tools/sandbox/limits): account limits, the API rate limit, and fixed size and time limits (one chunked upload is up to 64 MiB)
+- [Limits and timeouts](https://docs.tangle.tools/sandbox/limits): account limits, the API rate limit, and fixed size and time limits ({{UPLOAD_LIMITS}})
 - [Isolation and compliance](https://docs.tangle.tools/sandbox/security): the sandbox security boundary
 - [Compare](https://tangle.tools/compare/): dated fact tables for every rival, each cell linked to the rival's own page (Markdown: https://tangle.tools/compare.md); one page per provider, for example https://tangle.tools/compare/daytona/
 - [Benchmarks](https://tangle.tools/benchmarks/): sandbox start and first-reply times measured against production
