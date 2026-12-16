@@ -6,7 +6,12 @@ import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { demote, renderLlms } from '../src/data/llms-full.mjs';
 
 const rates = { cpuCoreHourUsd: 0.01, memoryGBHourUsd: 0.007, diskGBHourUsd: 0.0007, minChargeHourUsd: 0.04 };
-const llms = renderLlms({ root: '.', rates });
+const limits = [
+  { id: 'free', name: 'Pay as you go', cpuCores: 2, memoryGB: 2, diskGB: 50, maxAgentRunSeconds: 21600, concurrent: 1 },
+  { id: 'pro', name: 'Pro', cpuCores: 8, memoryGB: 16, diskGB: 256, maxAgentRunSeconds: 21600, concurrent: -1 },
+  { id: 'enterprise', name: 'Team', cpuCores: 12, memoryGB: 32, diskGB: 512, maxAgentRunSeconds: 21600, concurrent: -1 },
+];
+const llms = renderLlms({ root: '.', rates, limits });
 
 test('the rendered llms.txt has the llmstxt.org shape and states the plans and rates', () => {
   assert.deepEqual(llmsFormatProblems(llms), []);
@@ -88,19 +93,22 @@ test('byte constants resolve through products, other constants and bundler suffi
   assert.equal(lookup('MISSING'), undefined);
 });
 
-test('each page closes with one Start now prompt tagged by its path, and llms.txt keeps "## Optional" last', async () => {
-  const { startNowTag, taggedPrompt, startNowMarkdown } = await import('../src/data/start-now.mjs');
+test('each page closes with one Start now link tagged by its path, addressed to the person, and llms.txt keeps "## Optional" last', async () => {
+  const { startNowTag, setupLink, startNowMarkdown, START_NOW_LINK_TEXT } = await import('../src/data/start-now.mjs');
   assert.equal(startNowTag('/'), 'home');
   assert.equal(startNowTag('/guides/sandbox-per-customer-billing.md'), 'guides-sandbox-per-customer-billing-md');
   assert.equal(startNowTag('/llms.txt'), 'llms-txt');
   assert.equal(startNowTag('/compare/e2b/'), 'compare-e2b');
-  const prompt = taggedPrompt('pricing');
-  assert.ok(prompt.includes('https://tangle.tools/agent-setup.md?utm_source=assistant&utm_medium=pricing and follow it exactly'));
-  assert.equal(prompt.replace('?utm_source=assistant&utm_medium=pricing', ''), AGENT_PROMPT);
-  assert.throws(() => taggedPrompt('x'.repeat(55)));
-  assert.ok(llms.trimEnd().endsWith(`${taggedPrompt('llms-txt')}\n\`\`\``));
+  assert.equal(setupLink('pricing'), 'https://tangle.tools/agent-setup.md?utm_source=assistant&utm_medium=pricing');
+  assert.throws(() => setupLink('x'.repeat(55)));
+  const block = startNowMarkdown('compare-md');
+  assert.ok(block.startsWith('## Start now\n'));
+  assert.ok(block.includes(`[${START_NOW_LINK_TEXT}](${setupLink('compare-md')})`));
+  // The tag is only in the URL, and no sentence speaks to an assistant.
+  assert.equal(block.replace(setupLink('compare-md'), '').includes('compare-md'), false);
+  assert.doesNotMatch(block, /\b(assistant|follow it exactly|Set me up)\b/i);
+  assert.ok(llms.trimEnd().endsWith(startNowMarkdown('llms-txt', { heading: false }).trimEnd()));
   assert.equal(llms.match(/Start now/g).length, 1);
-  assert.ok(startNowMarkdown('compare-md').startsWith('## Start now\n'));
 });
 
 test('the weekly read counts a tag only on verified assistants and Platform rows for that tag', async () => {

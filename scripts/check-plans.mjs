@@ -4,6 +4,7 @@
 // feature's figure and condition in a cell that names the feature word for word.
 import { readFile } from 'node:fs/promises';
 import { PLANS, PLANS_URL, featureCellText, planPrice } from '../src/data/plans.mjs';
+import { LIMITS_URL, LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
 export function comparePlans(served) {
   const problems = [];
@@ -57,6 +58,27 @@ export function renderedPlanProblems(html) {
   return problems;
 }
 
+/** /pricing: the plan-limits table has exactly one cell per row and plan, each printing what the served limits say. */
+export function renderedLimitProblems(html, limits) {
+  const problems = [];
+  const cells = new Map();
+  for (const m of html.matchAll(/<td\b[^>]*\sdata-limit="([^"]+)"[^>]*>([\s\S]*?)<\/td>/g)) {
+    if (cells.has(m[1])) problems.push(`the limits table has two cells for ${m[1]}`);
+    cells.set(m[1], visibleText(m[2]));
+  }
+  for (const [row, label, cell] of LIMIT_ROWS) {
+    for (const l of limits) {
+      const key = `${row}:${l.id}`;
+      const want = cell(l);
+      if (!cells.has(key)) problems.push(`the limits table has no "${label}" cell for ${l.name}`);
+      else if (cells.get(key) !== want) problems.push(`"${label}" for ${l.name} prints "${cells.get(key)}"; ${LIMITS_URL} and ${PLANS_URL} say "${want}"`);
+      cells.delete(key);
+    }
+  }
+  for (const key of cells.keys()) problems.push(`the limits table has a cell ${key} that no served limit backs`);
+  return problems;
+}
+
 /**
  * Homepage: each plan has its column and price, and each of its features has a cell whose
  * data-plan-feature is the feature word for word and whose visible text is exactly that feature's
@@ -97,16 +119,19 @@ async function main() {
       await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
     }
   }
+  const limits = await fetchPlanLimits();
+  const pricingHtml = await readFile('dist/client/pricing/index.html', 'utf8');
   const problems = [
     ...comparePlans(served),
+    ...renderedLimitProblems(pricingHtml, limits).map((p) => `/pricing limits: ${p}`),
     ...renderedMatrixProblems(await readFile('dist/client/index.html', 'utf8')).map((p) => `homepage: ${p}`),
-    ...renderedPlanProblems(await readFile('dist/client/pricing/index.html', 'utf8')).map((p) => `/pricing: ${p}`),
+    ...renderedPlanProblems(pricingHtml).map((p) => `/pricing: ${p}`),
   ];
   if (problems.length) {
     console.error(`check:plans failed:\n- ${problems.join('\n- ')}`);
     process.exit(1);
   }
-  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage and /pricing`);
+  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage and /pricing, with the limits ${LIMITS_URL} serves`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) await main();
