@@ -134,7 +134,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await group.getByRole('button', { name: 'Sandboxes', exact: true }).click();
       await picker.click();
       const options = menu.getByRole('menuitemradio');
-      check(await options.count() === 13, 'All Sandbox examples are available from one picker', item);
+      const sandboxExamples = (await fs.readdir(join(ROOT, 'src/examples/sandboxes'))).filter(name => name.endsWith('.mts')).length;
+      check(await options.count() === sandboxExamples, 'All Sandbox examples are available from one picker', item);
       await menu.getByRole('menuitemradio', { name: 'Run a command', exact: true }).focus();
       await page.keyboard.press('ArrowDown');
       await page.waitForFunction(() => document.activeElement?.textContent === 'Crunch a CSV in Python');
