@@ -21,7 +21,8 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     cpu: { v: `${f.cpu}, billed by the second; a sandbox never bills below ${f.minimum} an hour`, src: PRICE_LIST },
     memory: { v: `${f.memory} per GB-hour; disk ${f.disk} per GB-hour; nothing while stopped`, src: PRICE_LIST },
     plan: { v: `${plans.payGo.name} ${plans.payGo.price}; ${plans.pro.name} ${plans.pro.price} and ${plans.team.name} ${plans.team.price} a month, each including that much usage credit`, src: PRICING },
-    credit: { v: NO_FREE_CREDIT.replace(/^No\./, 'None.'), src: PRICING },
+    // The amount is the rate card's firstTopupMinUsd, so the cell links there.
+    credit: { v: NO_FREE_CREDIT.replace(/^No\./, 'None.'), src: PRICE_LIST },
     concurrency: { v: `${plans.payGo.name}: ${plans.payGo.concurrency.replace(/ concurrent sandbox$/, '')} at a time; ${plans.pro.name} and ${plans.team.name}: ${plans.pro.concurrency.replace(/ sandboxes$/, '').toLowerCase()}`, src: PRICING },
     session: { v: 'You set it per sandbox (`maxLifetimeSeconds`, `idleTimeoutSeconds`); a stopped sandbox keeps its files and resumes', src: 'https://docs.tangle.tools/sandbox/cost' },
     isolation: { v: 'Docker container by default; Firecracker microVM on request (`runtime: "firecracker"`)', src: RUNTIME_DOCS },
