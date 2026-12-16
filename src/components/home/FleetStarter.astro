@@ -1,0 +1,115 @@
+---
+import { Button } from '@tangle-network/ui/primitives';
+import { Code } from 'astro:components';
+import source from '../../../scripts/examples-typecheck/fleet-starter.mts?raw';
+import drafts from '../../../scripts/examples-typecheck/create-files.mts?raw';
+import tool from '../../../scripts/examples-typecheck/team-tools.mjs?raw';
+
+const files = [
+  { name: 'create-files.mts', app: 'drafts', source: drafts, split: 'const fleet =', lang: 'ts', setup: 'Setup, prompts and file handling' },
+  { name: 'fleet-starter.mts', app: 'review', source, split: 'const fleet =', lang: 'ts', setup: 'Client setup and review instructions' },
+  { name: 'team-tools.mjs', app: 'delegate', source: tool, split: 'export async', lang: 'js', setup: 'Imports and setup' },
+] as const;
+---
+<div class="starter" id="fleet-code">
+  <div class="why">
+    <h3>Who starts the fleet?</h3>
+    <div class="switch" role="group" aria-label="Choose how to start a fleet">
+      {['Your app', 'A lead agent'].map((label, i) => (
+        <Button type="button" variant="ghost" data-fleet-view={i} aria-pressed={i === 0}>{label}</Button>
+      ))}
+    </div>
+    <div aria-live="polite">
+      <div data-fleet-about="0" class="for-drafts">
+        <p class="for-studio">Keep your app on Vercel or Cloudflare. Send the brief to three Claude Code agents, each on its own sandbox and your Claude plan, and collect three HTML files. This is the run replayed above.</p>
+        <p class="for-shop">Give each translator a Linux machine, collect the five files and show the seller every draft before publishing.</p>
+        <code class="for-studio">node create-files.mts studio "Sunfold, a three-day outdoor music festival on a hillside, 12 to 14 June. Three stages, eighteen artists (invent them), weekend tickets from 89 euros."</code>
+        <code class="for-shop">node create-files.mts shop "A festival print on matte paper"</code>
+        <p class="for-studio"><a href="https://docs.tangle.tools/sandbox/ports-previews" data-cta="build-sites-guide">Share a preview with your client ↗</a></p>
+        <p class="for-shop"><a href="/?example=fleets/translate-readme#quickstart-title" data-cta="build-shop-code">Replay the translation example ↑</a></p>
+      </div>
+      <div data-fleet-about="0" class="for-review">
+        <p>Keep your app on Vercel or Cloudflare. From your backend, send each package to a Codex agent on its own Linux machine. One budget covers model calls and compute.</p>
+        <a class="jump" href="/?example=fleets/fan-out#quickstart-title" data-cta="build-review-replay">Replay the five-agent review <span aria-hidden="true">↑</span></a>
+      </div>
+      <div data-fleet-about="1" hidden>
+        <p>Give a lead agent the power to delegate. A store assistant can ask five agents to translate a listing, then send the drafts back to the seller. The team’s budget comes out of the lead’s.</p>
+        <a class="jump" href="https://docs.tangle.tools/sandbox/agents-fleet#child-fleets" data-cta="build-delegate">How delegation works <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </div>
+  {files.map(file => (
+    <div class={'source for-' + file.app} data-fleet-about={file.app === 'delegate' ? '1' : '0'} hidden={file.app === 'delegate'}>
+      <div class="tools">
+        <a href={'data:text/plain;charset=utf-8,' + encodeURIComponent(file.source)} download={file.name} data-cta={'build-' + file.app + '-download'}>{file.name} <span aria-hidden="true">↓</span></a>
+        <Button type="button" className="copy" variant="ghost" data-copy={file.source} aria-label={'Copy ' + file.name}>
+          <code class="sr-only">{file.source}</code><span data-copy-state class="copy-state" role="status">Copy full file</span>
+        </Button>
+      </div>
+      <details>
+        <summary>{file.setup}</summary>
+        <Code code={file.source.slice(0, file.source.indexOf(file.split)).trimEnd()} lang={file.lang} theme="github-dark" />
+      </details>
+      <Code code={file.source.slice(file.source.indexOf(file.split)).trimEnd()} lang={file.lang} theme="github-dark" />
+      {file.app !== 'delegate'
+        ? <p>Runs use paid credit and require <span class="for-studio">three</span><span class="for-shop">five</span><span class="for-review">five</span> concurrent sandboxes. <a href="https://docs.tangle.tools/sandbox/agents-fleet#budgets">How budgets work</a></p>
+        : <p>Add these tools to a server-side Vercel AI SDK agent. A call runs the team, returns the replies and deletes the child fleet.</p>}
+    </div>
+  ))}
+</div>
+<script>
+  const modes = document.querySelectorAll<HTMLButtonElement>('[data-fleet-view]');
+  const views = document.querySelectorAll<HTMLElement>('[data-fleet-about]');
+  for (const mode of modes) {
+    mode.addEventListener('click', () => {
+      modes.forEach(button => button.setAttribute('aria-pressed', String(button === mode)));
+      views.forEach(view => view.hidden = mode.dataset.fleetView !== view.dataset.fleetAbout);
+    });
+  }
+</script>
+<style>
+  :global(#build[data-app="studio"]) :is(.for-shop, .for-review),
+  :global(#build[data-app="shop"]) :is(.for-studio, .for-review),
+  :global(#build[data-app="review"]) :is(.for-studio, .for-shop, .for-drafts) { display: none; }
+  .for-drafts code { font-size: var(--font-size-sm); color: var(--paper); overflow-wrap: anywhere; }
+  .starter {
+    display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.46fr); align-items: start;
+    gap: clamp(2rem, 5vw, 5.5rem); margin-top: clamp(2.5rem, 4.5vw, 4.5rem);
+    border-top: 1px solid var(--line); padding-top: clamp(2.5rem, 4.5vw, 4.5rem);
+  }
+  .switch { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1.5rem; }
+  .switch :global(button) {
+    background: var(--panel); color: var(--soft); cursor: pointer; border: 1px solid var(--line);
+    min-height: 44px; border-radius: .625rem; padding: .625rem .875rem; font-size: var(--font-size-sm);
+  }
+  .switch :global(button[aria-pressed="true"]) { background: color-mix(in srgb, var(--lilac) 17%, var(--panel)); border-color: var(--lilac); color: var(--paper); }
+  .switch :global(button:hover) { color: var(--paper); border-color: var(--lilac); }
+  .why p { margin: 1rem 0 1.375rem; }
+  p a, .tools a { color: var(--lilac); text-underline-offset: .25em; }
+  .tools a { font-family: var(--mono); text-decoration: none; }
+  .tools a:hover { text-decoration: underline; }
+  .source {
+    border: 1px solid color-mix(in srgb, var(--lilac) 19%, transparent);
+    background: var(--panel); border-radius: 1rem; min-width: 0;
+    color: var(--soft); font-size: var(--font-size-sm);
+  }
+  .source p, .tools { margin: 0; padding: .875rem 1.25rem; }
+  .source p { border-top: 1px solid var(--line); font-size: inherit; line-height: 1.55; }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .5rem; padding-block: .5rem; }
+  .tools :global(.copy) { background: none; padding: 0; border: 0; }
+  .source :global(pre) {
+    padding: 1rem 1.25rem; margin: 0; background: transparent !important;
+    font-size: inherit; line-height: 1.75; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .source :global(pre code) { white-space: inherit; font-size: inherit; }
+  details { border-block: 1px solid var(--line); }
+  summary { cursor: pointer; color: var(--soft); padding: .75rem 1.25rem; }
+  summary:focus-visible { outline: 2px solid var(--lilac); }
+  @media (max-width: 980px) {
+    .starter { grid-template-columns: 1fr; gap: 1.5rem; }
+  }
+  @media (max-width: 550px) {
+    .source :global(pre), .tools, summary, .source p { padding-inline: .875rem; }
+    .source :global(pre), .tools { font-size: var(--font-size-xs); }
+  }
+</style>

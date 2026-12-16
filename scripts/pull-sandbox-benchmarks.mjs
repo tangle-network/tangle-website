@@ -110,13 +110,21 @@ const wilson = (k, n) => {
   const z = 1.96, p = k / n, d = 1 + z ** 2 / n, c = (p + z ** 2 / (2 * n)) / d, h = (z * Math.sqrt((p * (1 - p)) / n + z ** 2 / (4 * n ** 2))) / d;
   return { lower: Math.max(0, c - h), upper: Math.min(1, c + h) };
 };
-const passed = Object.entries(PASS_LABELS)
-  .map(([preset, label]) => {
-    const records = recent.filter((r) => r.benchmark_preset === preset), k = records.filter((r) => r.pass).length;
-    return records.length ? { label, rate: k / records.length, passed: k, attempts: records.length, ...wilson(k, records.length) } : null;
-  })
-  .filter(Boolean)
-  .sort((a, b) => b.rate - a.rate);
+// The facts publisher computes these once (agent-container tests/harness/src/dashboard/published-pass-rates.ts) over the same
+// rows, and the release check reads the same numbers against the same target; the computation below is the fallback for a feed
+// that predates that field.
+const lanesView = await fetch(`${FACTS_URL}?view=lanes`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const published = lanesView?.published_pass_rates;
+const passed = published?.suites?.length
+  ? published.suites.map(({ label, rate, passed: k, attempts, lower, upper, target }) => ({ label, rate, passed: k, attempts, lower, upper, target: target ?? published.target }))
+  : Object.entries(PASS_LABELS)
+      .map(([preset, label]) => {
+        const records = recent.filter((r) => r.benchmark_preset === preset), k = records.filter((r) => r.pass).length;
+        return records.length ? { label, rate: k / records.length, passed: k, attempts: records.length, ...wilson(k, records.length) } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.rate - a.rate);
+const passedWindow = published?.suites?.length ? { from: published.from, to: published.to, target: published.target } : { from, to, target: 0.995 };
 
 const days = [...new Set(clean.map((r) => r.timestamp.slice(0, 10)))].sort();
 const trend = (title, name, field) => ({ title, days: days.flatMap((day) => { const s = stats(clean.filter((r) => r.journey === name && r.timestamp.startsWith(day)).map((r) => r[field])); return s?.p95 ? [{ day, n: s.n, p50: s.p50, p95: s.p95 }] : []; }) });
@@ -135,6 +143,7 @@ const out = {
   // The same peak for a sandbox created with no agent (agent: false), the floor every agent bar sits on.
   memory_empty: (({ n, p50 }) => ({ n, p50 }))(stats(recent.filter((r) => r.scenario_id === 'compute.parity.create.host-agent-dk').map((r) => r.peak_memory_mb))),
   passed,
+  passed_window: passedWindow,
   trends: [trend('New sandbox, daily', 'lifecycle_waterfall', 'create_ms'), trend('First reply, daily', 'sandbox_run_stream', 'create_to_first_text_ms'), trend('Fork a snapshot, daily', 'snapshot_fork', 'provision_ms')],
 };
 writeFileSync(OUT, `${JSON.stringify(out, null, 1)}\n`);

@@ -1,0 +1,93 @@
+---
+// A buying-question guide: the answer first, the code beside it, then numbers, limits, the honest alternatives and
+// the questions (also served as FAQPage data). The same Guide renders /guides/<slug>.md, so the two never disagree.
+import { Code } from 'astro:components';
+import ProductLayout from '../../layouts/ProductLayout.astro';
+import CompareTable from '../../components/CompareTable.astro';
+import { GUIDE_SLUGS, loadGuide, guideMdPath, faqJsonLd } from '../../data/guides';
+import { inlineHtml, inlineText } from '../../data/inline';
+import { tangleFacts } from '../../data/facts';
+import { tangleRouterCells, ROUTER_ROWS, CHECKED } from '../../data/compare-table';
+import { ROUTER_RIVALS } from '../../data/rival-facts';
+import { SIGN_UP } from '../../components/home/price';
+
+export const getStaticPaths = () => GUIDE_SLUGS.map((slug) => ({ params: { slug } }));
+
+const guide = await loadGuide(Astro.params.slug!);
+const routerColumns = [{ name: 'Tangle Router', cells: tangleRouterCells(await tangleFacts()) }, ...ROUTER_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
+const md = guideMdPath(guide.slug);
+// The router guide's reader wants a Router key; every other guide's reader wants a sandbox.
+const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label: 'Open Tangle Router', href: 'https://router.tangle.tools/' } : { label: 'Create an account', href: SIGN_UP };
+---
+
+<ProductLayout title={guide.title} description={inlineText(guide.answer)} crumb={{ href: '/guides/', label: 'Guides' }}>
+  <Fragment slot="head">
+    <link rel="alternate" type="text/markdown" href={md} title={`${guide.title} (Markdown)`} />
+    <script type="application/ld+json" set:html={JSON.stringify(faqJsonLd(guide))} />
+  </Fragment>
+  <a slot="action" class="cta" href={cta.href}>{cta.label}</a>
+  <div slot="aside" class="proof">
+    <Code code={guide.code.text} lang={guide.code.lang} theme="github-dark" />
+    <p set:html={inlineHtml(guide.code.note)} />
+  </div>
+  <section class="guide">
+    {guide.blocks.map((b) =>
+      'h2' in b ? <h2>{b.h2}</h2>
+      : 'p' in b ? <p set:html={inlineHtml(b.p)} />
+      : 'list' in b ? <ul>{b.list.map((l) => <li set:html={inlineHtml(l)} />)}</ul>
+      : 'table' in b ? (
+        <div class="table-scroll" role="region" aria-label={b.table.head.join(', ')} tabindex="0">
+          <table>
+            <thead><tr>{b.table.head.map((h) => <th scope="col">{h}</th>)}</tr></thead>
+            <tbody>{b.table.rows.map((r) => <tr>{r.map((c, i) => i === 0 ? <th scope="row" set:html={inlineHtml(c)} /> : <td set:html={inlineHtml(c)} />)}</tr>)}</tbody>
+          </table>
+        </div>
+      )
+      : <CompareTable rows={ROUTER_ROWS} columns={routerColumns} caption={`Checked ${CHECKED}. Each cell links to the page it came from.`} />
+    )}
+  </section>
+  <section>
+    <h2>When to choose someone else</h2>
+    <ul class="alternatives">{guide.alternatives.map((a) => <li set:html={inlineHtml(a)} />)}</ul>
+    <p>Every rival figure, with its source and the date we read it: <a href="/compare/">tangle.tools/compare</a>.</p>
+  </section>
+  <section>
+    <h2>Questions</h2>
+    <dl class="faq">{guide.faq.map(({ q, a }) => <div><dt>{q}</dt><dd set:html={inlineHtml(a)} /></div>)}</dl>
+    <p class="md">This page as Markdown: <a href={md}>{`tangle.tools${md}`}</a></p>
+  </section>
+</ProductLayout>
+
+<style>
+  .proof p { margin: 0.9rem 0 0; font-size: 0.95rem; }
+  .guide h2 { margin-top: 2.5rem; }
+  .guide h2:first-child { margin-top: 0; }
+  .guide p, .guide ul { max-width: 50rem; font-size: 1.05rem; }
+  .guide li + li, .alternatives li + li { margin-top: 0.5rem; }
+  .alternatives { max-width: 50rem; font-size: 1.05rem; }
+  .table-scroll { max-width: 100%; margin: 0 0 1.5rem; overflow-x: auto; border: 1px solid var(--border-default); border-radius: 10px; }
+  table { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: 0.92rem; line-height: 1.5; }
+  th, td { padding: 0.7rem 1rem; border-top: 1px solid var(--border-default); text-align: left; vertical-align: top; }
+  thead th { border-top: 0; color: var(--text-primary); font-weight: 600; }
+  tbody th { color: var(--text-primary); font-weight: 600; }
+  td { color: var(--text-secondary); }
+  :global(.product) td code, :global(.product) li code, :global(.product) p code, :global(.product) dd code { font-size: 0.86em; overflow-wrap: anywhere; }
+  .faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2.5rem; margin: 0; }
+  .faq div { padding-top: 1rem; border-top: 1px solid var(--border-default); }
+  .faq dt { margin: 0 0 0.4rem; color: var(--text-primary); font-weight: 600; }
+  .faq dd { margin: 0; color: var(--text-secondary); line-height: 1.55; }
+  .md { margin-top: 2rem; font-size: 0.95rem; }
+  @media (max-width: 760px) { .faq { grid-template-columns: minmax(0, 1fr); } }
+  a.cta {
+    display: inline-flex;
+    margin-top: 1.6rem;
+    padding: 0.75rem 1.3rem;
+    border-radius: 9px;
+    background: var(--btn-primary-bg);
+    border: 1px solid var(--btn-primary-hover);
+    color: var(--btn-primary-text) !important;
+    font-family: var(--font-sans);
+    font-weight: 600;
+    text-decoration: none !important;
+  }
+</style>

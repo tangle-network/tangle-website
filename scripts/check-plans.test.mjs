@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { featureCells, renderedMatrixProblems } from './check-plans.mjs';
+import { PLANS, featureCellText, planPrice } from '../src/data/plans.mjs';
+
+// A homepage the way PlanMatrix renders it: a column per plan, then a cell per feature.
+function page(cellText = featureCellText) {
+  const head = PLANS.map((plan) => `<div class="cell" data-plan="${plan.id}"><div class="pp">${planPrice(plan)}</div></div>`).join('');
+  const rows = PLANS[0].features.map((_, i) => PLANS.map((plan) => {
+    const feature = plan.features[i];
+    const [figure, ...condition] = cellText(feature).split(/ (?=then|refused)/);
+    return `<div class="cell" role="cell" data-astro-cid-x data-plan-feature="${feature}"><div class="val">${figure}</div>${condition.length ? `<p class="txt">${condition.join(' ')}</p>` : ''}</div>`;
+  }).join('')).join('');
+  return `<div class="matrix">${head}${rows}</div>`;
+}
+
+test('the rendered matrix passes', () => {
+  assert.deepEqual(renderedMatrixProblems(page()), []);
+  assert.equal(featureCells(page()).length, PLANS.length * PLANS[0].features.length);
+});
+
+test('a cell whose figure does not match its feature fails', () => {
+  const html = page((feature) => (feature === '10 snapshots per sandbox' ? '12' : featureCellText(feature)));
+  assert.deepEqual(renderedMatrixProblems(html), ['the cell for "10 snapshots per sandbox" prints "12", not "10"']);
+});
+
+test('a cell that drops its condition fails', () => {
+  const html = page((feature) => featureCellText(feature).replace(', never charged', '').replace(' refused beyond it', ''));
+  assert.equal(renderedMatrixProblems(html).length, 1);
+});
+
+test('a feature no plan states fails, and so does a missing one', () => {
+  const html = page().replace('data-plan-feature="3 snapshots per sandbox"', 'data-plan-feature="30 snapshots per sandbox"');
+  assert.deepEqual(renderedMatrixProblems(html).sort(), [
+    'a cell names "30 snapshots per sandbox", which no plan states',
+    'the page has 0 cell(s) for "3 snapshots per sandbox", the plans state it 1 time(s)',
+  ]);
+});

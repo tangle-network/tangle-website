@@ -6,6 +6,9 @@ const CTA_EVENT_NAME = 'tangle_cta_click'
 const PRODUCT_ORIGINS = new Map([
   ['sandbox.tangle.tools', 'sandbox'],
   ['router.tangle.tools', 'router'],
+  ['browser.tangle.tools', 'browser'],
+  ['disco.tangle.tools', 'disco'],
+  ['gtm.tangle.tools', 'gtm'],
   ['intelligence.tangle.tools', 'intelligence'],
   ['ai.tangle.tools', 'blueprint-agent'],
   ['id.tangle.tools', 'account'],
