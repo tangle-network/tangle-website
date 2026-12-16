@@ -20,6 +20,11 @@ test('a call that threw fails the recording', () => {
   assert.equal(runFailed({ kind: 'call', error: { message: 'boom' } }), true);
 });
 
+test('a Hub write parked on the owner\'s approval is not a failure, any other Hub error is', () => {
+  assert.equal(runFailed({ kind: 'call', error: { error: 'HubSdkError', message: 'Hub write action requires approval' } }), false);
+  assert.equal(runFailed({ kind: 'call', error: { error: 'HubSdkError', message: 'Hub provider call failed: GitHub rejected credentials (403)' } }), true);
+});
+
 test('a cancelled agent inside a runAll result is not a failed task', () => {
   const cancelled = {
     kind: 'call',

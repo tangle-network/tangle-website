@@ -13,7 +13,7 @@ interface Props {
   subjects: ExampleSubject[];
   initial: string;
   src: string;
-  result?: { tests: number; patch: string; duration: number; cost: number | null };
+  result?: { tests: number; patch: string; duration: number; cost: number | null; timeline?: string };
 }
 type Choice = { key: string; action: 'topic' | 'example' | 'history' };
 
@@ -22,6 +22,11 @@ const introductions: Record<string, { title: string; description: string; link: 
     title: 'Run code in a fresh sandbox.',
     description: 'Run a command, open a browser or let a coding agent work on a copy of your repo.',
     link: 'Sandbox SDK reference', path: 'sandbox/sdk-typescript',
+  },
+  integrations: {
+    title: 'Start agents from your product.',
+    description: 'A webhook starts a workflow, an agent works in its own sandbox, and the result goes back through accounts connected on the Hub.',
+    link: 'Workflows guide', path: 'sandbox/workflows',
   },
   router: {
     title: 'Switch models with one API key.',
@@ -184,6 +189,8 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
     {sample && <div className="ce-result">
       <span><strong>{sample.tests} tests passed</strong> · {sample.duration}-second run
         {sample.cost != null && <> · ${sample.cost.toFixed(2)} for the agent call</>}</span>
+      {sample.timeline && <figure className="ce-timeline" aria-label="Where the run's seconds went, with each test run's result"
+        dangerouslySetInnerHTML={{ __html: sample.timeline }} />}
       <details>
         <summary>View patch</summary>
         <a download="fix.patch" href={`data:text/plain;charset=utf-8,${encodeURIComponent(sample.patch)}`}>Download fix.patch</a>
