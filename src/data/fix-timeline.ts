@@ -16,7 +16,7 @@ const toolSpans = (kinds: RegExp) => tools.filter(e => kinds.test(e.data.part.to
 const testRuns = tools.filter(e => /npm test/.test(e.data.part.state.input?.command ?? ''));
 const verdict = (output: string) => /^not ok \d+/m.test(output) ? 'fail' : /^# pass (\d+)$/m.test(output) && /^# fail 0$/m.test(output) ? 'pass' : 'unknown';
 const passLine = (output: string) => { const c = counts(output); return c.tests ? `${c.pass} of ${c.tests} pass` : 'tests fail'; };
-const [fixCreate, fixPrompt] = fixCalls;
+const [fixCreate] = fixCalls;
 const rerun = fixCalls.find(c => c.name === 'exec' && /^# tests \d+$/m.test(c.result?.stdout ?? ''))!;
 const fixEnd = Math.max(...fix.map(e => e.atMs + (e.durationMs ?? 0)));
 // The charts library's timeline is built for hour-long runs and leaves out span labels at this scale, so this strip is
