@@ -2,8 +2,17 @@
 import { Button, Input } from '@tangle-network/ui/primitives';
 import HubMark from './HubMark.astro';
 import { catalog, hub } from '../../data/hub';
-import { showcases } from '../../data/hub-showcases';
 
+const marks = [
+  'figma', 'github', 'slack', 'google-drive', 'stripe',
+  'notion', 'linear', 'google-calendar', 'vercel', 'gmail',
+  'supabase', 'hubspot', 'google-sheets', 'jira', 'sentry',
+  'cloudflare', 'airtable', 'zoom', 'youtube', 'trello',
+  'datadog', 'clickup', 'whatsapp', 'x', 'calendly',
+  'zapier', 'typeform', 'dropbox', 'asana', 'gitlab',
+  'twilio', 'intercom', 'mailchimp', 'zendesk', 'telegram',
+] as const;
+const providerIds: Record<string, string> = { jira: 'jira-cloud', whatsapp: 'whatsapp-business', x: 'twitter' };
 const rings = [
   { count: 6, radius: 16.9, start: -60 },
   { count: 11, radius: 30.75, start: -73.18 },
@@ -13,242 +22,376 @@ const positions = rings.flatMap(({ count, radius, start }) => Array.from({ lengt
   const angle = (start + 360 * i / count) * Math.PI / 180;
   return { x: (50 + radius * Math.cos(angle)).toFixed(3), y: (50 + radius * Math.sin(angle)).toFixed(3) };
 }));
-if (positions.length !== showcases.length) throw new Error('The Hub map needs one position per logo.');
-const pins = showcases.map((sample, i) => {
-  const app = catalog.find(p => p.id === sample.id);
-  if (!app) throw new Error('Unavailable connector on Hub map: ' + sample.id);
-  return { ...positions[i], ...sample, ...app, name: sample.id === 'twitter' ? 'X (Twitter)' : app.name };
+if (positions.length !== marks.length) throw new Error('The Hub map needs one position per logo.');
+const pins = marks.map((mark, i) => {
+  const app = catalog.find(p => p.id === (providerIds[mark] ?? mark));
+  if (!app) throw new Error('Unavailable connector on Hub map: ' + mark);
+  return { ...positions[i], mark, ...app };
 });
-const first = pins[0];
 ---
-<section class="band" id="integrations" aria-labelledby="hub-title" data-cta-placement="integrations">
-  <div class="hub-head">
-    <h2 class="display" id="hub-title">Build on the apps your customers use.</h2>
-    <p class="lead">Pick a logo to explore an app idea. Your customers connect their accounts in Hub. You choose which actions each agent can take.</p>
-  </div>
-
-  <div class="orbits" role="radiogroup" aria-label="Pick an integration to explore an app idea">
-    <svg class="sky" viewBox="0 0 100 100" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="sky-track" x1="0%" y1="0%" x2="90%" y2="80%">
-          <stop stop-color="currentColor" stop-opacity=".85" />
-          <stop offset=".45" stop-color="white" stop-opacity=".22" />
-          <stop offset="1" stop-color="currentColor" stop-opacity=".7" />
-        </linearGradient>
-      </defs>
-      <g stroke="url(#sky-track)" stroke-width=".16">
-        {rings.map(({radius}) => <circle cx="50" cy="50" r={radius} />)}
-        {[10, 23.5, 37.25, 49.8].map(radius => <circle cx="50" cy="50" r={radius} stroke-dasharray=".16 1.5" />)}
-      </g>
-      <g fill="currentColor">
-        {Array.from({length: 64}, (_, i) => {
-          const theta = 2.4 * i;
-          const r = 10 + (i * 17) % 39;
-          return <circle cx={50 + r * Math.cos(theta)} cy={50 + r * Math.sin(theta)} r={.08 + (i % 4) * .05} opacity={.2 + (i % 5) * .16} />;
-        })}
-      </g>
-      <line id="hub-ray" x1="50" y1="50" x2={first.x} y2={first.y} stroke="currentColor" stroke-width=".36" />
-    </svg>
-    <div class="sun" aria-hidden="true"><img src="/images/webflow/Tnt Logo.png" loading="lazy" width="112" height="112" alt="" /></div>
-    {pins.map((pin, i) => (
-      <Button type="button" variant="ghost" role="radio" aria-label={pin.name} title={pin.name}
-        aria-checked={i === 0} tabIndex={i === 0 ? 0 : -1} className="hub-pin"
-        style={{ left: pin.x + '%', top: pin.y + '%' }}
-        data-tool={pin.tool} data-idea={pin.idea} data-href={pin.href} data-auth={pin.auth}>
-        <HubMark name={pin.mark} />
-      </Button>
-    ))}
-  </div>
-
-  <div class="explore">
-    <div class="detail" aria-live="polite" aria-atomic="true">
-      <a href={first.href} data-cta="hub-connector" id="hub-target"><span>{first.name}</span> <span aria-hidden="true">↗</span></a>
-      <p id="hub-idea">{first.idea}</p>
-      <div class="capability"><code id="hub-tool">{first.tool}</code><span id="hub-auth">{first.auth}</span></div>
+<section id="integrations" aria-labelledby="hub-title" data-cta-placement="integrations">
+  <div class="hub-inner">
+    <div class="hub-head">
+      <h2 class="display" id="hub-title">Connect your apps.</h2>
+      <p class="lead">Pick the tools your agent needs. You’ll approve access for each one in Hub.</p>
     </div>
-    <div class="acts">
-      <Button type="button" className="btn" aria-haspopup="dialog" aria-controls="hub-picker" id="browse-hub" data-cta="hub-directory">
-        Browse {catalog.length} connectors
-      </Button>
-      <a class="jump" href="https://docs.tangle.tools/sandbox/connections" data-cta="hub-guide">Read the guide <span aria-hidden="true">↗</span></a>
+    <div class="orbits" role="group" aria-label="Choose apps" aria-describedby="hub-keys">
+      <span id="hub-keys" class="sr-only">Move between apps with the arrow keys. Press Space to select or remove an app.</span>
+      <svg class="sky" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+        <g stroke="currentColor">
+          {rings.map(({ radius }) => <circle cx="50" cy="50" r={radius} stroke-width=".21" />)}
+          {[10, 23.5, 37.25, 49.8].map(radius => <circle cx="50" cy="50" r={radius} stroke-dasharray=".15 1.42" stroke-width=".23" />)}
+        </g>
+        <g class="rays">
+          {pins.map(({id,x,y}) => <line data-ray={id} x1="50" y1="50" x2={x} y2={y} />)}
+        </g>
+      </svg>
+      <div class="sun" aria-hidden="true">
+        <img src="/images/webflow/Tnt Logo.png" loading="lazy" width="112" height="112" alt="" />
+      </div>
+      {pins.map((pin, i) => (
+        <Button type="button" variant="ghost" aria-label={pin.name} aria-pressed="false"
+          tabIndex={i === 0 ? 0 : -1} className="hub-pin" data-provider={pin.id}
+          data-edge={Number(pin.x) < 24 ? 'left' : Number(pin.x) > 76 ? 'right' : 'center'}
+          style={{ left: pin.x + '%', top: pin.y + '%' }}>
+          <HubMark name={pin.mark} />
+        </Button>
+      ))}
     </div>
-    <noscript><a href={hub}>Open Hub</a></noscript>
+    <div class="selection">
+      <div class="choices" id="hub-chosen" hidden>
+        <div class="choices-top">
+          <span id="hub-summary" role="status"></span>
+          <Button type="button" variant="ghost" id="hub-clear">Clear all</Button>
+        </div>
+        <div id="hub-chips" role="group" aria-label="Selected apps"></div>
+      </div>
+      <div class="acts">
+        <a class="btn setup" data-cta="hub-setup" hidden></a>
+        <Button type="button" variant="ghost" className="jump" aria-haspopup="dialog" aria-controls="hub-picker" id="browse-hub" data-cta="hub-directory">
+          Browse all {catalog.length} apps
+        </Button>
+      </div>
+      <a class="guide" href="https://docs.tangle.tools/sandbox/connections" data-cta="hub-guide">How connections work <span aria-hidden="true">↗</span></a>
+      <noscript><a href={hub}>Open Hub</a></noscript>
+    </div>
   </div>
 
   <dialog id="hub-picker" aria-labelledby="hub-picker-title">
     <div class="picker-controls">
-      <div>
-        <h3 id="hub-picker-title">Hub connectors</h3>
-        <Button type="button" variant="ghost" id="close-picker" aria-label="Close connector list">✕</Button>
-      </div>
-      <Input type="search" id="hub-search" autoComplete="off" aria-label="Search connectors" placeholder="Search by app name" />
-      <div class="picker-status">
-        <span role="status" id="hub-count"></span>
-        <a href={hub} data-cta="hub-open">Open Hub ↗</a>
-      </div>
+      <h3 id="hub-picker-title">Choose apps</h3>
+      <Button type="button" variant="ghost" id="close-picker" aria-label="Close app list">×</Button>
     </div>
-    <div id="hub-list"></div>
-    <p class="as-of">Connector list from <a href={hub}>Tangle Hub</a>, December 16, 2026. Sign in to check access and connect an account.</p>
+    <Input type="search" id="hub-search" autoComplete="off" aria-label="Search apps" placeholder="Search by app name" />
+    <div class="picker-status">
+      <span role="status" id="hub-count"></span>
+      <Button type="button" variant="ghost" id="hub-filter" aria-pressed="false">Selected (0)</Button>
+    </div>
+    <div id="hub-list" role="group" aria-label="Apps"></div>
+    <div class="picker-actions">
+      <Button type="button" variant="ghost" id="hub-done">Done</Button>
+      <a class="btn setup" data-cta="hub-setup" hidden></a>
+    </div>
   </dialog>
 </section>
-
 <script>
-  import { catalog } from '../../data/hub';
-  const pins = [...document.querySelectorAll<HTMLButtonElement>('#integrations .hub-pin')];
-  const target = document.querySelector<HTMLAnchorElement>('#hub-target')!;
-  const ray = document.getElementById('hub-ray')!;
-  function select(pin: HTMLButtonElement) {
-    for (const el of pins) {
-      el.setAttribute('aria-checked', String(el === pin));
-      el.tabIndex = el === pin ? 0 : -1;
-    }
-    ray.setAttribute('x2', parseFloat(pin.style.left).toString());
-    ray.setAttribute('y2', parseFloat(pin.style.top).toString());
-    target.querySelector('span')!.textContent = pin.getAttribute('aria-label');
-    target.href = pin.dataset.href!;
-    document.getElementById('hub-idea')!.textContent = pin.dataset.idea!;
-    document.getElementById('hub-tool')!.textContent = pin.dataset.tool!;
-    document.getElementById('hub-auth')!.textContent = pin.dataset.auth!;
-  }
-  pins.forEach((pin, index) => {
-    pin.addEventListener('click', () => select(pin));
-    pin.addEventListener('keydown', event => {
-      const offset = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 0;
-      if (!offset) return;
-      event.preventDefault();
-      const next = pins[(index + offset + pins.length) % pins.length];
-      select(next);
-      next.focus();
-    });
-  });
+  import { catalog, hub } from '../../data/hub';
 
-  const dialog = document.querySelector<HTMLDialogElement>('#hub-picker')!;
+  const region = document.querySelector<HTMLElement>('#integrations')!;
+  const pins = [...region.querySelectorAll<HTMLButtonElement>('[data-provider]')];
+  const rays = region.querySelectorAll<SVGLineElement>('[data-ray]');
+  const browse = region.querySelector<HTMLButtonElement>('#browse-hub')!;
+  const chosen = region.querySelector<HTMLElement>('#hub-chosen')!;
+  const summary = region.querySelector<HTMLElement>('#hub-summary')!;
+  const chips = region.querySelector<HTMLElement>('#hub-chips')!;
+  const links = region.querySelectorAll<HTMLAnchorElement>('.setup');
+  const dialog = region.querySelector<HTMLDialogElement>('#hub-picker')!;
   const query = dialog.querySelector<HTMLInputElement>('#hub-search')!;
   const list = dialog.querySelector<HTMLElement>('#hub-list')!;
   const count = dialog.querySelector<HTMLElement>('#hub-count')!;
-  function filter() {
-    const search = query.value.toLowerCase().trim();
-    const matches = catalog.filter(({ name, id }) => (name + ' ' + id + (id === 'twitter' ? ' X' : '')).toLowerCase().includes(search));
-    const rows = matches.map(({ name, href, auth }) => {
-      const link = document.createElement('a');
-      link.href = href;
-      link.dataset.cta = 'hub-catalog-connector';
-      link.textContent = name;
-      const method = document.createElement('span');
-      method.textContent = auth + ' ↗';
-      link.append(method);
-      return link;
-    });
-    list.replaceChildren(...rows);
-    list.scrollTop = 0;
-    count.textContent = matches.length ? matches.length + (matches.length === 1 ? ' connector' : ' connectors') : 'No matches. Try another app.';
+  const filter = dialog.querySelector<HTMLButtonElement>('#hub-filter')!;
+  const names = new Map(catalog.map(({id, name}) => [id, name]));
+  const selected = new Set<string>();
+  let selectedOnly = false;
+
+  function render() {
+    const n = selected.size;
+    const label = n + (n === 1 ? ' app' : ' apps');
+    chosen.hidden = !n;
+    summary.textContent = label + ' selected';
+    filter.textContent = 'Selected (' + n + ')';
+    browse.classList.toggle('empty', !n);
+    for (const pin of pins) pin.setAttribute('aria-pressed', String(selected.has(pin.dataset.provider!)));
+    for (const ray of rays) ray.classList.toggle('on', selected.has(ray.dataset.ray!));
+    const url = new URL(hub);
+    url.searchParams.set('connect', [...selected].join(','));
+    for (const link of links) {
+      link.hidden = !n;
+      if (n) link.href = url.href;
+      else link.removeAttribute('href');
+      link.textContent = 'Set up ' + label;
+    }
+    chips.replaceChildren(...[...selected].map(id => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.textContent = names.get(id)!;
+      chip.setAttribute('aria-label', 'Remove ' + names.get(id));
+      chip.addEventListener('click', () => {
+        const index = [...selected].indexOf(id);
+        toggle(id);
+        const next = chips.children.item(Math.min(index, selected.size - 1));
+        (next instanceof HTMLButtonElement ? next : browse).focus({ preventScroll: true });
+      });
+      return chip;
+    }));
   }
-  document.getElementById('browse-hub')!.addEventListener('click', () => {
+
+  function filterRows() {
+    const term = query.value.trim().toLowerCase();
+    filter.setAttribute('aria-pressed', String(selectedOnly));
+    let total = 0;
+    for (const { row, input, search } of rows) {
+      input.checked = selected.has(input.value);
+      row.hidden = (selectedOnly && !input.checked) || !search.includes(term);
+      if (!row.hidden) total++;
+    }
+    count.textContent = total ? total + (total === 1 ? ' app' : ' apps') : 'No matches';
+  }
+
+  function toggle(id: string) {
+    if (selected.has(id)) selected.delete(id);
+    else selected.add(id);
+    save();
+    if (dialog.open) {
+      if (!selected.size) selectedOnly = false;
+      filterRows();
+    } else if (selected.has(id)) {
+      chips.scrollTop = chips.scrollHeight;
+    }
+  }
+
+  function save() {
+    render();
+    // Back from sign-in restores the choices for this page, even without the browser's page cache.
+    history.replaceState({ ...history.state, hubIds: [...selected] }, '');
+  }
+  function restore() {
+    selected.clear();
+    const ids = history.state?.hubIds;
+    if (Array.isArray(ids)) for (const id of ids) if (names.has(id)) selected.add(id);
+    render();
+    if (dialog.open) filterRows();
+  }
+  restore();
+  window.addEventListener('popstate', restore);
+  region.querySelector('#hub-clear')!.addEventListener('click', () => {
+    selected.clear();
+    save();
+    browse.focus({ preventScroll: true });
+  });
+  pins.forEach((pin, i) => {
+    pin.addEventListener('click', () => toggle(pin.dataset.provider!));
+    pin.addEventListener('focus', () => {
+      for (const item of pins) item.tabIndex = item === pin ? 0 : -1;
+    });
+    pin.addEventListener('keydown', event => {
+      const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: pins.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      pins[(next + pins.length) % pins.length].focus();
+    });
+  });
+
+  // Create the directory once, on demand. Keep each checkbox in place when its state changes.
+  const rows: { row: HTMLLabelElement; input: HTMLInputElement; search: string }[] = [];
+  browse.addEventListener('click', () => {
+    if (!rows.length) {
+      for (const { id, name } of catalog) {
+        const row = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = id;
+        input.addEventListener('change', () => {
+          const wasFiltered = selectedOnly;
+          toggle(id);
+          if (wasFiltered && !input.checked) filter.focus({ preventScroll: true });
+        });
+        row.append(input, name);
+        rows.push({ row, input, search: (name + ' ' + id).toLowerCase() });
+      }
+      list.append(...rows.map(({ row }) => row));
+    }
     query.value = '';
-    filter();
+    selectedOnly = false;
+    filterRows();
     dialog.showModal();
+    list.scrollTop = 0;
     query.focus();
   });
-  query.addEventListener('input', filter);
-  dialog.querySelector('#close-picker')!.addEventListener('click', () => dialog.close());
+  query.addEventListener('input', () => { filterRows(); list.scrollTop = 0; });
+  filter.addEventListener('click', () => {
+    selectedOnly = !selectedOnly;
+    query.value = '';
+    filterRows();
+    list.scrollTop = 0;
+  });
+  for (const id of ['close-picker', 'hub-done']) {
+    dialog.querySelector('#' + id)!.addEventListener('click', () => dialog.close());
+  }
 </script>
-
 <style>
   #integrations {
-    display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
-    grid-template-rows: auto 1fr; align-items: start; column-gap: 3%;
+    --paper: white; --soft: var(--iris-12);
+    background:
+      radial-gradient(ellipse 48% 83% at 73% 48%, var(--iris-8), transparent),
+      linear-gradient(112deg, color-mix(in srgb, var(--iris-1) 55%, var(--iris-3)) 12%, var(--iris-4) 68%, color-mix(in srgb, var(--iris-3) 65%, var(--blue-4)));
+    color: var(--paper);
   }
-  .hub-head { padding-top: 4.25rem; }
-  .hub-head h2 { max-width: 15ch; text-wrap: balance; }
-  .hub-head p { margin: 1.125rem 0 0; max-width: 37ch; }
+  #integrations :global([hidden]) { display: none; }
+  .hub-inner {
+    display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
+    grid-template-rows: 1fr 1fr; column-gap: 4%;
+    padding-block: clamp(2.5rem, 4vw, 4rem);
+    width: min(var(--max), 100% - 2 * var(--edge)); margin-inline: auto;
+  }
+  .hub-head { align-self: end; }
+  .hub-head p { margin: 1.25rem 0 0; max-width: 35ch; }
   .orbits {
     position: relative; isolation: isolate; grid-column: 2; grid-row: 1 / 3; align-self: center;
-    width: 100%; aspect-ratio: 1; color: var(--lilac); container-type: inline-size;
+    width: 100%; aspect-ratio: 1; color: color-mix(in srgb, var(--iris-11) 34%, var(--blue-12)); container-type: inline-size;
   }
   .orbits::before {
-    content: ''; position: absolute; inset: -4% 0; z-index: -1; pointer-events: none;
+    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    mask-image: radial-gradient(closest-side, black 62%, transparent 100%);
     background:
-      radial-gradient(ellipse 40% 40% at 46% 47%, hsl(239 100% 64% / .35), transparent),
-      radial-gradient(ellipse 32% 32% at 72% 39%, hsl(195 100% 62% / .13), transparent),
-      radial-gradient(ellipse 34% 30% at 31% 66%, hsl(285 99% 66% / .15), transparent),
-      radial-gradient(closest-side, hsl(244 98% 66% / .21), transparent);
+      radial-gradient(ellipse 37% 37% at 48% 48%, color-mix(in srgb, var(--blue-11) 72%, transparent), transparent),
+      radial-gradient(ellipse 46% 41% at 65% 40%, color-mix(in srgb, var(--cyan-11) 37%, transparent), transparent),
+      radial-gradient(ellipse 44% 36% at 32% 66%, color-mix(in srgb, var(--iris-10) 60%, transparent), transparent);
   }
   .sky { position: absolute; inset: 0; width: 100%; height: 100%; }
-  #hub-ray { stroke: white; filter: drop-shadow(0 0 1px currentColor); }
+  .rays line { stroke: color-mix(in srgb, var(--amber-9) 55%, var(--amber-12)); stroke-width: .45; opacity: 0; transition: opacity var(--t1); }
+  .rays line.on { opacity: 1; }
   .sun, .orbits :global(.hub-pin) {
     position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center;
     height: auto; aspect-ratio: 1; min-width: 0; min-height: 0;
   }
   .sun {
     left: 50%; top: 50%; width: 16%; border-radius: 50%;
-    border: 1px solid white; background: radial-gradient(circle at 35% 22%, white 15%, var(--lilac) 94%);
-    box-shadow: 0 0 0 .6cqw hsl(245 90% 90% / .17), 0 0 6cqw hsl(240 94% 70% / .9);
+    border: 1px solid white; background: radial-gradient(circle at 35% 22%, white 15%, color-mix(in srgb, var(--iris-11) 50%, var(--iris-12)) 94%);
+    box-shadow: 0 0 0 .7cqw color-mix(in srgb, var(--iris-12) 33%, transparent), 0 0 6cqw var(--iris-11);
   }
   .sun img { width: 65%; height: auto; }
   .orbits :global(.hub-pin) {
-    padding: 0; width: 9.95%; border-radius: 33%; cursor: pointer; color: white;
-    background: linear-gradient(153deg, hsl(232 35% 21%), var(--panel) 88%);
-    border: 1px solid hsl(229 86% 86% / .26); box-shadow: inset 0 1px 1px hsl(0 0% 100% / .1), 0 .6cqw 1.4cqw hsl(240 40% 3% / .3);
-    transition: scale var(--t1) var(--ease), border-color var(--t1) var(--ease), box-shadow var(--t1) var(--ease);
-    transform-origin: 0 0;
+    padding: 0; width: 10%; border-radius: 31%; cursor: pointer; color: var(--iris-2); overflow: visible;
+    background: linear-gradient(150deg, white 30%, color-mix(in srgb, var(--iris-12) 60%, var(--blue-12)));
+    border: 1px solid white; box-shadow: 0 .45cqw 0 color-mix(in srgb, var(--iris-12) 55%, var(--iris-8)), 0 1cqw 2cqw color-mix(in srgb, var(--iris-1) 35%, transparent);
+    transition: transform var(--t1) var(--ease), box-shadow var(--t1);
   }
-  .orbits :global(.hub-pin svg) { position: absolute; width: 53%; height: 53%; inset: 23.5%; }
-  .orbits :global(.hub-pin[aria-label="Datadog"] svg) { filter: brightness(1.65); }
-  .orbits :global(.hub-pin[aria-checked="true"]) {
-    border-color: white; scale: 1.035;
-    box-shadow: 0 0 0 .5cqw hsl(239 100% 75% / .62), 0 0 3cqw hsl(241 100% 72% / .85);
+  .orbits :global(.hub-pin svg) { position: absolute; width: 56%; height: 56%; inset: 22%; }
+  .orbits :global(.hub-pin[aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--amber-12) 56%, white); border-color: white;
+    box-shadow: 0 0 0 .58cqw var(--amber-9), 0 .8cqw 1cqw color-mix(in srgb, var(--iris-3) 43%, transparent);
   }
+  .orbits :global(.hub-pin[aria-pressed="true"]::before) {
+    content: '✓'; position: absolute; right: -15%; top: -15%; z-index: 1;
+    display: grid; place-items: center; width: 40%; height: 40%; border-radius: 50%;
+    background: color-mix(in srgb, var(--amber-9) 55%, var(--amber-12)); color: var(--well-raised); font: 800 2.65cqw/1 var(--sans); box-shadow: 0 0 0 .3cqw var(--iris-4);
+  }
+  .orbits :global(.hub-pin::after) {
+    content: attr(aria-label); position: absolute; bottom: calc(100% + .625rem);
+    left: 50%; transform: translateX(-50%); pointer-events: none; display: none;
+    padding: .375rem .625rem; font: 550 .8125rem/1.2 var(--sans); border-radius: .375rem;
+    color: white; background: var(--iris-2); width: max-content; max-width: 8.5rem; white-space: normal;
+  }
+  .orbits :global(.hub-pin[data-edge="left"]::after) { left: 0; transform: none; }
+  .orbits :global(.hub-pin[data-edge="right"]::after) { left: auto; right: 0; transform: none; }
+  .orbits :global(.hub-pin:focus-visible) { outline: 3px solid var(--amber-12); outline-offset: 4px; z-index: 3; }
+  .orbits :global(.hub-pin:focus-visible::after) { display: block; }
   @media (hover: hover) {
-    .orbits :global(.hub-pin:hover) { scale: 1.04; border-color: var(--lilac); z-index: 1; }
+    .orbits :global(.hub-pin:hover) { transform: translate(-50%, -56%); background: white; z-index: 2; }
+    .orbits :global(.hub-pin:hover::after) { display: block; }
   }
-  .explore { padding-bottom: 1.5rem; }
-  .detail { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
-  #hub-target { color: var(--paper); font-weight: 550; font-size: var(--font-size-xl); text-decoration: none; letter-spacing: -.02em; }
-  #hub-target span + span { color: var(--lilac); margin-left: .25em; }
-  #hub-target:hover { text-decoration: underline; text-underline-offset: .22em; }
-  #hub-idea { color: var(--paper); margin: .5rem 0 1rem; font-size: var(--font-size-base); max-width: 46ch; min-height: 4.5em; }
-  .capability { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1rem; color: var(--soft); font-size: var(--font-size-sm); }
-  #hub-tool { color: var(--lilac); overflow-wrap: anywhere; font-size: inherit; }
-  .explore :global(.btn) { cursor: pointer; }
-
+  .orbits :global(.hub-pin:active) { transform: translate(-50%, -47%); }
+  .selection { padding-top: 1.75rem; min-width: 0; }
+  .choices { margin-bottom: 1.25rem; }
+  .choices-top, .picker-controls, .picker-actions, .picker-status {
+    display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap;
+  }
+  .choices-top { gap: .25rem .75rem; font-size: var(--font-size-sm); font-weight: 550; color: var(--soft); }
+  .selection :global(#hub-clear), .guide {
+    display: inline-flex; align-items: center; gap: .375rem; min-height: 44px; padding: 0; cursor: pointer;
+    border: none; background: transparent; color: var(--soft); font-size: var(--font-size-sm);
+    text-decoration: underline; text-underline-offset: .25em; text-decoration-color: color-mix(in srgb, var(--iris-12) 62%, transparent);
+  }
+  .selection :global(#hub-clear:hover), .guide:hover { color: white; text-decoration-color: white; }
+  .guide { margin-top: .625rem; }
+  #hub-chips {
+    display: flex; flex-wrap: wrap; gap: .5rem; max-height: 9rem; padding: 5px; margin: -5px;
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  #hub-chips :global(button) {
+    display: inline-flex; align-items: center; gap: .75rem; max-width: 100%; min-height: 40px;
+    padding: .5rem .75rem; overflow-wrap: anywhere; text-align: left; cursor: pointer;
+    border: 1px solid var(--iris-11); border-radius: .625rem; background: color-mix(in srgb, var(--iris-12) 40%, white); color: var(--iris-3);
+    font: 550 .875rem/1.2 var(--sans);
+  }
+  #hub-chips :global(button::after) { content: '×'; font-size: 1.1rem; }
+  #hub-chips :global(button:hover) { background: white; }
+  .selection :global(#browse-hub) { background: var(--iris-6); border-color: var(--iris-11); }
+  .selection :global(#browse-hub:hover) { background: var(--iris-8); }
+  .selection :global(#browse-hub.empty) { background: color-mix(in srgb, var(--iris-12) 34%, white); color: var(--well-raised); border-color: white; }
+  .selection :global(#browse-hub.empty:hover) { background: white; }
+  #integrations .setup { background: color-mix(in srgb, var(--amber-9) 55%, var(--amber-12)); color: var(--well-raised); box-shadow: 0 2px 0 var(--amber-8); }
+  #integrations .setup::after { content: '→'; }
+  #integrations .setup:hover { background: var(--amber-12); }
   :global(html:has(#hub-picker[open])) { overflow: hidden; }
   #hub-picker {
-    background: var(--panel); color: var(--paper); padding: 0; width: min(calc(100% - 2rem), 36rem);
-    height: min(calc(100dvh - 2rem), 40rem); max-height: 95dvh; margin: auto; border-radius: 1rem;
-    border: 1px solid color-mix(in srgb, var(--lilac) 30%, transparent);
+    --focus: var(--btn-primary-bg); width: min(calc(100% - 1.5rem), 35rem); height: min(calc(100dvh - 2rem), 40rem);
+    max-height: 95dvh; margin: auto; padding: 0; border: none; border-radius: 1.125rem;
+    background: color-mix(in srgb, var(--iris-12) 34%, white); color: var(--well-raised); box-shadow: 0 1.5rem 6rem color-mix(in srgb, var(--iris-1) 50%, transparent);
   }
   #hub-picker[open] { display: flex; flex-direction: column; }
-  #hub-picker::backdrop { background: hsl(240 35% 3% / .8); backdrop-filter: blur(.5rem); }
-  .picker-controls { padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); }
-  .picker-controls > div, #hub-list :global(a) { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-  h3 { font-size: var(--font-size-xl); font-weight: 550; margin: 0; }
-  .picker-controls :global(#close-picker) { width: 44px; height: 44px; color: var(--paper); cursor: pointer; }
-  .picker-controls :global(input) {
-    border: 1px solid var(--line); background: var(--ink); color: var(--paper); font-size: var(--font-size-base);
-    width: 100%; height: 3rem; padding-inline: .875rem; margin: .625rem 0 1rem; border-radius: .5rem;
+  #hub-picker::backdrop { background: color-mix(in srgb, var(--iris-1) 70%, transparent); backdrop-filter: blur(.5rem); }
+  .picker-controls { padding: 1rem 1.25rem .75rem; }
+  .picker-controls h3 { font: 600 1.5rem/1.1 var(--sans); letter-spacing: -.03em; margin: 0; color: inherit; }
+  #hub-picker :global(button) {
+    background: white; color: inherit; min-height: 44px; border: 1px solid color-mix(in srgb, var(--iris-12) 72%, var(--mauve-11)); border-radius: .625rem;
+    font: 550 .875rem/1.25 var(--sans); cursor: pointer; padding: .5rem .75rem;
   }
-  .picker-controls :global(input:focus-visible) { outline: 2px solid var(--lilac); }
-  #hub-list { overflow: auto; overscroll-behavior: contain; flex: 1; }
-  #hub-list :global(a) { padding: .875rem 1.25rem; border-bottom: 1px solid var(--line); color: var(--paper); text-decoration: none; overflow-wrap: anywhere; }
-  #hub-list :global(a:hover), #hub-list :global(a:focus-visible) { background: color-mix(in srgb, var(--lilac) 12%, transparent); outline-offset: -3px; }
-  #hub-list :global(span) { flex-shrink: 0; }
-  #hub-list :global(span), .picker-status, .as-of { font-size: var(--font-size-sm); color: var(--soft); }
-  .picker-status a, .as-of a { color: var(--lilac); text-underline-offset: .2em; }
-  .as-of { margin: 0; padding: .875rem 1.25rem; border-top: 1px solid var(--line); }
-
-  @media (max-width: 920px) {
-    #integrations { display: flex; flex-direction: column; align-items: stretch; }
-    .hub-head { padding-top: 0; }
-    .hub-head h2 { max-width: 22ch; }
-    .hub-head p { max-width: 44ch; }
-    .orbits { max-width: 34rem; align-self: center; margin: 1.25rem 0; }
-    .explore { padding-bottom: 0; }
-    .detail { margin: 0; padding-top: .5rem; border: none; }
-    #hub-idea { min-height: 0; }
+  #hub-picker :global(button:hover) { border-color: var(--btn-primary-bg); }
+  #hub-picker :global(#close-picker) { padding: 0; width: 44px; font-size: 1.5rem; }
+  #hub-picker :global(#hub-search) {
+    margin: 0 1.25rem; width: auto; padding: .75rem 1rem; min-height: 46px; color: inherit;
+    font-size: var(--font-size-base); border: 1px solid color-mix(in srgb, var(--iris-7) 50%, var(--iris-12)); border-radius: .625rem; background: white;
   }
-  @media (max-width: 430px) {
-    .orbits :global(.hub-pin svg) { width: 64%; height: 64%; inset: 18%; }
-    .explore .acts { margin-top: 1.5rem; }
-    .explore .acts > :global(*) { width: 100%; justify-content: center; }
+  #hub-picker :global(#hub-search::placeholder) { color: var(--mauve-8); }
+  #hub-picker :global(#hub-search:focus) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .picker-status { font-size: var(--font-size-sm); padding: .75rem 1.25rem; }
+  #hub-picker :global(#hub-filter[aria-pressed="true"]) { color: white; background: var(--iris-6); }
+  #hub-list { background: white; flex: 1; overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--iris-12); }
+  #hub-list :global(label:not([hidden])) {
+    padding: .875rem 1.25rem; display: flex; gap: .875rem; align-items: center;
+    cursor: pointer; font-size: var(--font-size-base); border-bottom: 1px solid var(--mauve-12);
+  }
+  #hub-list :global(input) { width: 1.25rem; height: 1.25rem; flex-shrink: 0; accent-color: var(--btn-primary-bg); cursor: pointer; }
+  #hub-list :global(label:is(:hover,:focus-within)) { background: color-mix(in srgb, var(--iris-12) 34%, white); }
+  #hub-list :global(label:has(:checked)) { background: var(--iris-12); }
+  .picker-actions { padding: 1rem 1.25rem; }
+  @media (max-width: 880px) {
+    .hub-inner { display: flex; flex-direction: column; }
+    .hub-head { align-self: start; }
+    .hub-head p { margin-top: .75rem; }
+    .orbits { max-width: 32rem; margin-top: 1.5rem; }
+    .selection { padding-top: 1.25rem; }
+    .selection .acts { gap: .75rem; }
+  }
+  @media (max-width: 520px) {
+    .orbits :global(.hub-pin svg) { width: 63%; height: 63%; inset: 18.5%; }
+    .selection .acts > :global(*) { flex: 1 0 auto; }
+    .picker-actions, .picker-controls, .picker-status { padding-inline: 1rem; }
+  }
+  @media (max-height: 520px) {
+    .picker-status, .picker-controls, .picker-actions { padding-block: .3rem; }
+    #hub-list { flex: auto; min-height: 3.5rem; }
   }
 </style>
