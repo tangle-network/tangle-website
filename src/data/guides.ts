@@ -344,10 +344,10 @@ function router(f: TangleFacts): Guide {
   return {
     slug: GUIDE_SLUGS[4],
     title: 'An OpenAI-compatible router that reports each request’s cost',
-    answer: 'Point any OpenAI client at `https://router.tangle.tools/v1` with a Tangle key. A non-streamed answer carries its exact charge in the `X-Tangle-Cost-USD` header, a stream sends it as `usage.cost` in its last usage chunk, and a dollar budget on the key refuses calls past it.',
+    answer: 'Point any OpenAI client at `https://router.tangle.tools/v1` with a Tangle key. Every answer with an exact charge carries the dollars it cost as `usage.cost`, the field OpenRouter uses, streamed or not, and a dollar budget on the key refuses calls past it.',
     code: {
       lang: 'ts',
-      note: 'The header is absent when the charge is not exact: streams carry `usage.cost` instead, and an operator estimate carries neither.',
+      note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, on a refused call, and on a Responses or Messages stream passed straight through to its vendor. A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
       text: `import OpenAI from "openai";
 
 const client = new OpenAI({
@@ -355,20 +355,22 @@ const client = new OpenAI({
   baseURL: "https://router.tangle.tools/v1",
 });
 
-const { data, response } = await client.chat.completions
-  .create({
-    model: "openai/gpt-4o-mini",
-    messages: [{ role: "user", content: "One sentence on sandboxes." }],
-  })
-  .withResponse();
+// OpenAI's types omit usage.cost, OpenRouter's field for the charge.
+type Charged = OpenAI.ChatCompletion & {
+  usage: OpenAI.CompletionUsage & { cost?: number };
+};
 
-console.log(data.choices[0].message.content);
-console.log("charged USD", response.headers.get("x-tangle-cost-usd"));
-console.log("generation", response.headers.get("x-generation-id"));`,
+const response = (await client.chat.completions.create({
+  model: "openai/gpt-4o-mini",
+  messages: [{ role: "user", content: "One sentence on sandboxes." }],
+})) as Charged;
+
+console.log(response.choices[0].message.content);
+console.log("charged USD", response.usage.cost);`,
     },
     blocks: [
       { h2: 'What the cost looks like' },
-      { p: `In our published test of the Router, one \`openai/gpt-4o-mini\` call of 13 input tokens and 1 output token returned \`x-tangle-cost-usd: 0.00000269\`, which is 13 × \`x-tangle-price-input\` plus 1 × \`x-tangle-price-output\`. A streamed call's last usage chunk carried \`usage.cost\` the same way (${src('the test', ROUTER_RECORD)}).` },
+      { p: `In our published test of the Router, a non-streamed \`deepseek/deepseek-v4.1-flash\` call of 38 input tokens and 62 output tokens returned \`usage.cost: 0.000135778\`, which is 38 × \`x-tangle-price-input\` plus 62 × \`x-tangle-price-output\` and the same amount as its \`x-tangle-cost-usd\` header. A streamed call's last usage chunk carried \`usage.cost\` the same way (${src('the test', ROUTER_RECORD)}).` },
       { h2: 'Tangle Router, OpenRouter and LiteLLM' },
       { md: tableMarkdown(ROUTER_ROWS, columns), html: 'router-table' },
       { p: checkedLine },
@@ -379,7 +381,7 @@ console.log("generation", response.headers.get("x-generation-id"));`,
       'You need EU in-region routing: OpenRouter offers it on Business and Enterprise.',
     ],
     faq: [
-      { q: 'How do I see what one request cost?', a: 'Read the `X-Tangle-Cost-USD` response header on a non-streamed call, or `usage.cost` in the last usage chunk of a stream. Both are omitted when any amount is estimated or unknown.' },
+      { q: 'How do I see what one request cost?', a: 'Read `usage.cost` in the response: in the body of a non-streamed answer, or in the last usage chunk of a stream. It is there on chat completions, the Responses API and Messages alike, and is omitted, never 0, when any amount is estimated or unknown. A non-streamed answer also sends the same amount in the `X-Tangle-Cost-USD` header.' },
       { q: 'Is it OpenAI-compatible?', a: 'Yes: `/v1/chat/completions`, with `/v1/messages` for Anthropic clients and `/v1/responses` for the OpenAI Responses API.' },
       { q: 'Can I cap spend per key?', a: `Yes. A key's dollar budget refuses calls past it with 402, and each call reserves its worst-case cost first, so calls sent together cannot overshoot. In the ${f.cap.when} production test, ${f.cap.over} was charged past a ${f.cap.cap} cap.` },
       { q: 'Is there free credit?', a: 'No. Calls draw on your prepaid Tangle balance at each model’s listed price.' },
