@@ -1,0 +1,53 @@
+---
+// One fact per row, one provider per column, each cell linked to the page it came from. Wide tables scroll inside
+// their own box with the row labels pinned, so the page never scrolls sideways on a phone.
+import { inlineHtml, where } from '../data/inline';
+import type { Cell } from '../data/rival-facts';
+
+interface Props {
+  rows: readonly (readonly [string, string])[];
+  columns: { name: string; cells: Record<string, Cell> }[];
+  caption: string;
+}
+const { rows, columns, caption } = Astro.props;
+---
+
+<div class="compare-scroll" role="region" aria-label={caption} tabindex="0">
+  <table class="compare-table" style={`--cols: ${columns.length}`}>
+    <caption>{caption}</caption>
+    <thead>
+      <tr><th scope="col"><span class="sr">Fact</span></th>{columns.map((c) => <th scope="col">{c.name}</th>)}</tr>
+    </thead>
+    <tbody>
+      {rows.map(([id, label]) => (
+        <tr>
+          <th scope="row">{label}</th>
+          {columns.map((c) => {
+            const cell = c.cells[id];
+            return <td><span set:html={inlineHtml(cell.v)} />{cell.src && <a class="src" href={cell.src}>{where(cell.src)}</a>}</td>;
+          })}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .compare-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--border-default); border-radius: 10px; }
+  .compare-table { width: 100%; min-width: calc(11rem + var(--cols) * 15rem); border-collapse: collapse; font-size: 0.9rem; line-height: 1.5; }
+  caption { padding: 0.8rem 1rem; text-align: left; color: var(--text-secondary); font-size: 0.85rem; }
+  th, td { padding: 0.75rem 1rem; border-top: 1px solid var(--border-default); text-align: left; vertical-align: top; }
+  thead th { color: var(--text-primary); font-weight: 600; background: var(--depth-2, var(--depth-1)); }
+  tbody th { position: sticky; left: 0; z-index: 1; width: 11rem; color: var(--text-primary); font-weight: 600; background: var(--depth-2, var(--depth-1)); }
+  thead th:first-child { position: sticky; left: 0; z-index: 2; }
+  td { color: var(--text-secondary); }
+  td:nth-child(2) { color: var(--text-primary); }
+  td :global(code) { font-size: 0.82rem; overflow-wrap: anywhere; }
+  .src { display: block; margin-top: 0.35rem; font-size: 0.78rem; overflow-wrap: anywhere; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 700px) {
+    .compare-table { min-width: calc(8rem + var(--cols) * 13rem); font-size: 0.85rem; }
+    tbody th { width: 8rem; }
+    th, td { padding: 0.6rem 0.7rem; }
+  }
+</style>
