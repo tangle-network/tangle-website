@@ -1,6 +1,7 @@
 import type { ExampleIdea, ExampleSubject } from '@tangle-network/ui/marketing';
 import { timeSeries, renderFigure, isRefusal } from '@tangle-network/charts';
 import { sourceDigest } from '../../scripts/example-digest.mjs';
+import { createHash } from 'node:crypto';
 
 // Each cell loads a complete file from src/examples; `pnpm check:examples`
 // typechecks the corpus. Presentation-only comment corrections below preserve the executable digest.
@@ -131,6 +132,22 @@ export const subjects: ExampleSubject[] = grid.map(([id, label, install, ideas])
 }));
 /** The example the editor opens on. */
 export const initialExample = 'sandboxes/fix-a-test';
+
+// The home page's editor carries in its HTML only what its first view shows: every topic and example title, and the
+// opening example's source and run details. Its recorded steps and every other example arrive with the full set,
+// a file named by its contents (src/pages/example-data, cached for a year), which the editor fetches as it starts.
+// Serialised into the page, the full set made the home page about 670 KB, most of it this one island.
+const body = JSON.stringify(subjects);
+export const homeExamples = {
+  url: `/example-data/${createHash('sha256').update(body).digest('hex').slice(0, 16)}.json`,
+  body,
+  shell: subjects.map((subject) => ({ ...subject, ideas: subject.ideas.map((idea) =>
+    `${subject.id}/${idea.id}` === initialExample
+      ? { ...idea, run: idea.run && { ...idea.run, events: undefined } }
+      : { id: idea.id, title: idea.title, code: '', ...(idea.provider ? { provider: idea.provider } : {}) }) })),
+};
+/** The one path of src/pages/example-data. */
+export const homeExamplePaths = () => [{ params: { hash: homeExamples.url.slice('/example-data/'.length, -'.json'.length) } }];
 
 // One build-time chart and example payload for both sites.
 const subject = subjects.find(subject => subject.id === 'fleets')!;

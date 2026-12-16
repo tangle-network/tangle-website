@@ -3,10 +3,13 @@ import {
   Button, DropdownMenu, DropdownMenuContent,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@tangle-network/ui/primitives';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import './company-examples.css';
 
-interface Props { subjects: ExampleSubject[]; initial: string }
+// `subjects` is the page's shell: every topic and title, and the opening example in full apart from its recorded
+// steps. `src` is the full set (src/data/examples.ts homeExamples), fetched as the editor starts; a choice made
+// before it arrives waits for it.
+interface Props { subjects: ExampleSubject[]; initial: string; src: string }
 
 const introductions: Record<string, { title: string; description: string; link: string; path: string }> = {
   sandboxes: {
@@ -65,7 +68,14 @@ function Picker({ label, value, options, choose }: {
   </DropdownMenu>;
 }
 
-export default function CompanyExamples({ subjects, initial }: Props) {
+export default function CompanyExamples({ subjects: shell, initial, src }: Props) {
+  const [full, setFull] = useState<ExampleSubject[] | null>(null);
+  const subjects = full ?? shell;
+  const pending = useRef<Promise<ExampleSubject[]> | null>(null), loaded = useRef(false);
+  const load = () => pending.current ??= fetch(src)
+    .then(res => { if (!res.ok) throw new Error(`${src}: HTTP ${res.status}`); return res.json() as Promise<ExampleSubject[]>; })
+    .then(list => { loaded.current = true; setFull(list); return list; })
+    .catch(error => { pending.current = null; throw error; });
   const [ready, setReady] = useState(false);
   const [selection, setSelection] = useState(initial);
   const [entry, setEntry] = useState({ revision: 0, play: false });
@@ -73,22 +83,34 @@ export default function CompanyExamples({ subjects, initial }: Props) {
   const subject = subjects.find(item => item.id === topic) ?? subjects[0];
   const intro = introductions[subject.id];
   useEffect(() => {
-    const read = () => {
+    // The shell lists every example, so a deep link is checked at once; only one past the opening example waits.
+    const linked = () => {
       const value = new URL(window.location.href).searchParams.get('example');
-      const valid = subjects.some(s => s.ideas.some(i => `${s.id}/${i.id}` === value));
-      setSelection(valid && value ? value : initial);
+      return value && shell.some(s => s.ideas.some(i => `${s.id}/${i.id}` === value)) ? value : initial;
+    };
+    const read = () => {
+      const key = linked();
+      if (key === initial || loaded.current) setSelection(key);
+      else load().then(() => setSelection(key), () => {});
     };
     const restore = () => {
       read();
       setEntry(previous => ({ revision: previous.revision + 1, play: false }));
     };
     read();
+    load().catch(() => {});
     setReady(true);
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
-  }, [initial, subjects]);
+  }, [initial, shell]);
 
-  function choose(key: string) {
+  // Resolves once the chosen example's data is here; false when the full set could not load.
+  const ensure = async (key: string) => {
+    if (key === initial || loaded.current) return true;
+    try { await load(); return true; } catch { return false; }
+  };
+  async function choose(key: string) {
+    if (!await ensure(key)) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get('example') !== key) {
       url.searchParams.set('example', key);
@@ -96,11 +118,13 @@ export default function CompanyExamples({ subjects, initial }: Props) {
     }
     setSelection(key);
   }
-  function chooseSubject(id: string) {
+  async function chooseSubject(id: string) {
     const next = subjects.find(item => item.id === id);
     if (!next) return;
+    const key = initial.startsWith(id + '/') ? initial : `${id}/${next.ideas[0].id}`;
+    if (!await ensure(key)) return;
     setEntry(previous => ({ revision: previous.revision + 1, play: true }));
-    choose(initial.startsWith(id + '/') ? initial : `${id}/${next.ideas[0].id}`);
+    await choose(key);
   }
   return <fieldset className="company-examples" aria-label="Code examples" aria-busy={!ready} disabled={!ready}>
     <header className="quickstart-heading">
@@ -111,17 +135,17 @@ export default function CompanyExamples({ subjects, initial }: Props) {
       </div>
     </header>
     <nav className="ce-topics" aria-label="Example topics">
-      {subjects.map(item => <Button variant="ghost" size="sm" type="button" key={item.id} aria-pressed={item.id === subject.id} onClick={() => chooseSubject(item.id)}>{item.label}</Button>)}
+      {subjects.map(item => <Button variant="ghost" size="sm" type="button" key={item.id} aria-pressed={item.id === subject.id} onClick={() => void chooseSubject(item.id)}>{item.label}</Button>)}
     </nav>
     <div className="ce-pickers">
-      <Picker label="Topic" value={subject.id} options={subjects} choose={chooseSubject} />
+      <Picker label="Topic" value={subject.id} options={subjects} choose={id => void chooseSubject(id)} />
     </div>
     <ExampleWorkbench
       key={entry.revision}
       subjects={[subject]}
       value={selection}
       initial={initial}
-      onSelect={choose}
+      onSelect={key => void choose(key)}
       playOnView
       playOnSelect={entry.play}
       showReceipt={false}
