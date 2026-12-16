@@ -325,7 +325,8 @@ function walk(dir) {
 async function distMode(dir, origin) {
   const site = new URL(origin).host;
   const { resolves, redirects } = distResolver(dir, [join(dir, '_redirects'), 'netlify.toml'].filter(existsSync));
-  const pages = walk(dir).filter((f) => !/(^|\/)(404|500)\.html$/.test(f)).map((f) => {
+  // recordings/ holds files agents wrote during a recorded run, served as they wrote them; they are evidence, not our copy.
+  const pages = walk(dir).filter((f) => !/(^|\/)(404|500)\.html$/.test(f) && !/(^|\/)recordings\//.test(relative(dir, f))).map((f) => {
     const rel = relative(dir, f).replace(/\\/g, '/');
     const route = rel === 'index.html' ? '/' : rel.endsWith('/index.html') ? `/${rel.slice(0, -11)}/` : `/${rel.replace(/\.html$/, '')}`;
     return { site, origin, route, html: readFileSync(f, 'utf8') };
