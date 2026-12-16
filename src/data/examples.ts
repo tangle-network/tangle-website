@@ -51,6 +51,7 @@ const grid: [string, string, string, [string, string, string?][]][] = [
     ['fix-a-test', 'Fix a failing test'],
     ['fix-and-commit', 'Fix a test, then commit'],
     ['multi-turn', 'Several turns, one session'],
+    ['ralph-loop', 'Loop until the tests pass'],
     ['watch-an-agent', 'Watch an agent work'],
     ['browser-task', 'Use a browser'],
     ['host-a-page', 'Put a page online'],
