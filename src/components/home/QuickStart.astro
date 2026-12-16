@@ -1,0 +1,155 @@
+---
+import { Button } from '@tangle-network/ui/primitives';
+import { projects } from '../../data/home-projects';
+import { SETUP_URL, startNowTag } from '../../data/start-now.mjs';
+import { SIGN_UP } from './price';
+
+const tag = startNowTag(Astro.url.pathname);
+const guide = `${SETUP_URL}?utm_source=assistant&utm_medium=${tag}`;
+const permissions = 'Use my key or ask for my email and wait for approval. Never share keys or add credit.';
+const firstRun = 'Save a note in a Tangle sandbox. Stop it, resume it and show me the saved note. Then delete the sandbox.';
+const firstRequest = 'Follow https://router.tangle.tools/docs/quickstart to send one short request through Tangle Router. Show me the reply and what the call cost.';
+const briefs = [
+  { id: 'sandbox', name: 'Run my first sandbox', text: firstRun },
+  { id: 'router', name: 'Try a model with Router', text: firstRequest },
+  ...projects.map(({ id, name, task }) => ({
+    id, name,
+    text: task + '\n\nUse sample data in Tangle Sandbox. Ask before connecting accounts in Hub.',
+  })),
+];
+---
+
+<dialog class="daylight" id="quick-start" aria-labelledby="start-title" aria-describedby="start-help">
+  <div class="sheet">
+    <form method="dialog">
+      <h2 id="start-title">Start with a prompt</h2>
+      <Button variant="ghost" type="submit" aria-label="Close quick start">×</Button>
+    </form>
+    <p id="start-help">Paste into Claude Code, Codex or Cursor. You approve access by email.</p>
+    <select id="start-project" aria-label="Choose a project">
+      {briefs.map(({ id, name }) => <option value={id}>{name}</option>)}
+    </select>
+    {briefs.map(({ id, text }, i) => (
+      <pre data-brief={id} tabindex="0" aria-label="Setup prompt" hidden={i !== 0}>{text}{'\n\n' + permissions + '\n'}<a href={guide} target="_blank" rel="noopener noreferrer">{SETUP_URL}</a></pre>
+    ))}
+    <div class="actions">
+      <Button type="button" variant="ghost" className="btn" data-start-now-copy data-track={'start-now:' + tag} data-cta="quick-start-copy">
+        <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="6" y="6" width="10" height="10" rx="2"/>
+          <path d="M11.5 4V3.5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2H4"/>
+        </svg>
+        <span aria-live="polite">Copy prompt</span>
+      </Button>
+      <a href={SIGN_UP} data-cta="hero-start" data-track="hero-start">Create account manually <span aria-hidden="true">↗</span></a>
+    </div>
+    <p class="status" role="status"></p>
+    <p class="cost">Compute and model calls use prepaid credit. <a href="/pricing/">See rates</a></p>
+  </div>
+</dialog>
+
+<script>
+  const sheet = document.querySelector<HTMLDialogElement>('#quick-start')!;
+  const project = sheet.querySelector<HTMLSelectElement>('#start-project')!;
+  const briefs = [...sheet.querySelectorAll<HTMLPreElement>('[data-brief]')];
+  const copy = sheet.querySelector<HTMLButtonElement>('[data-start-now-copy]')!;
+  const label = copy.querySelector('span')!;
+  const status = sheet.querySelector<HTMLElement>('.status')!;
+  let revision = 0;
+
+  function selectBrief() {
+    ++revision;
+    for (const brief of briefs) {
+      brief.hidden = brief.dataset.brief !== project.value;
+      if (!brief.hidden) brief.scrollTop = 0;
+    }
+    label.textContent = 'Copy prompt';
+    status.textContent = '';
+    copy.dataset.project = project.value;
+  }
+  project.addEventListener('change', selectBrief);
+  for (const trigger of document.querySelectorAll<HTMLAnchorElement>('[data-open-start]')) {
+    trigger.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !sheet.showModal) return;
+      event.preventDefault();
+      project.value = trigger.dataset.openStart || 'sandbox';
+      selectBrief();
+      sheet.showModal();
+      sheet.scrollTop = 0;
+      project.focus({ preventScroll: true });
+    });
+  }
+  sheet.addEventListener('close', () => { ++revision; });
+  sheet.addEventListener('click', event => { if (event.target === sheet) sheet.close(); });
+  copy.addEventListener('click', async () => {
+    const prompt = briefs.find(p => !p.hidden)!;
+    const request = ++revision;
+    try {
+      const link = prompt.querySelector('a')!;
+      // The setup guide keeps the same page attribution as /agent/ and the Markdown guides.
+      await navigator.clipboard.writeText((prompt.textContent ?? '').replace(link.textContent!, link.href));
+      if (revision !== request) return;
+      label.textContent = 'Copied';
+      status.textContent = '';
+    } catch {
+      if (revision !== request) return;
+      const range = document.createRange();
+      range.selectNodeContents(prompt);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      status.textContent = 'Copy the selected text.';
+    }
+  });
+</script>
+
+<style>
+  :global(html:has(#quick-start[open])) { overflow: hidden; }
+  #quick-start {
+    width: min(34rem, 100% - 1.5rem); max-height: calc(100dvh - 2rem);
+    margin: auto; padding: 0; border: 0; border-radius: 1.25rem; background: white;
+    box-shadow: 0 2rem 7rem color-mix(in srgb, var(--iris-1) 45%, transparent);
+    overscroll-behavior: contain;
+  }
+  #quick-start::backdrop { background: color-mix(in srgb, var(--iris-1) 70%, transparent); backdrop-filter: blur(7px); }
+  @media (prefers-reduced-motion: no-preference) {
+    #quick-start[open] { animation: show-prompt .24s var(--ease); }
+    @keyframes show-prompt { from { transform: translateY(1.25rem); opacity: 0; } }
+  }
+  .sheet { padding: clamp(1rem, 4vw, 1.875rem); }
+  .sheet form, .actions { display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
+  .sheet form :global(button) {
+    flex: none; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer;
+    font-size: var(--font-size-2xl); border: 1px solid var(--line); border-radius: .75rem; color: var(--paper); background: white;
+  }
+  .sheet h2 { margin: 0; font: 600 clamp(1.5rem, 5vw, 2rem)/1.1 var(--sans); letter-spacing: -.035em; color: var(--paper); }
+  .sheet p { margin: .75rem 0 0; line-height: 1.45; color: var(--soft); font-size: var(--font-size-base); }
+  .sheet select {
+    display: block; width: 100%; padding: .75rem; margin: 1.4rem 0 .75rem; height: auto;
+    border: 1px solid var(--line); border-radius: .625rem; color: var(--paper); background: white;
+    font: 550 var(--font-size-base)/1.5 var(--sans); cursor: pointer;
+  }
+  .sheet :is(select,pre):focus-visible { outline: 2px solid var(--iris-7); outline-offset: 2px; }
+  .sheet pre {
+    white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; margin: 0;
+    height: clamp(11rem, 32dvh, 15.75rem); padding: 1rem; border-radius: .75rem;
+    background: color-mix(in srgb, var(--iris-12) 44%, white); color: var(--paper);
+    font: 400 var(--font-size-base)/1.45 var(--sans);
+  }
+  .sheet pre[hidden] { display: none; }
+  .actions { margin-top: 1.25rem; flex-wrap: wrap; }
+  .actions :global(.btn) { min-width: 10rem; }
+  .sheet a { color: var(--iris-6); font: 550 var(--font-size-sm)/1.5 var(--sans); text-underline-offset: .2em; }
+  .sheet pre a { display: inline-block; max-width: 100%; margin-top: .375rem; text-decoration: underline; }
+  .sheet a:hover, .cost a { text-decoration: underline; }
+  .sheet .cost { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: var(--font-size-sm); }
+  .sheet .status:empty { margin: 0; }
+  .sheet .status:not(:empty) { font-size: var(--font-size-sm); }
+  @media (max-width: 470px) {
+    .actions { flex-direction: column; gap: .375rem; }
+    .actions :global(.btn) { width: 100%; }
+    .actions a { display: inline-flex; align-items: center; min-height: 44px; gap: .5rem; }
+    .sheet .cost { margin-top: .5rem; }
+    .sheet select { padding-inline: .5rem; }
+    .sheet pre { font-size: var(--font-size-sm); }
+  }
+</style>

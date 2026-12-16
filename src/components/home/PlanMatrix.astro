@@ -3,7 +3,7 @@
 // Prices and facts come from src/data/plans.mjs (checked before every deploy) and the live Sandbox price list.
 // The row label carries the unit, so a cell prints only its figure and, where the plan has one, its condition.
 import MachineStack from './MachineStack.astro';
-import { Input } from '@tangle-network/ui/primitives';
+import { Button, Input } from '@tangle-network/ui/primitives';
 import { PLANS, featureParts, planPrice } from '../../data/plans.mjs';
 import { estimatedCompute, hourlyPrice, type sandboxRates } from './price';
 
@@ -41,7 +41,7 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Monthly data t
         {estimatedCompute(shapes[initial.shape].hourly, initial.minutes, initial.runs)}
       </output>
     </div>
-    <p>This estimate covers compute. Model calls and data transfer are priced separately. <a href="/pricing/">See rates</a></p>
+    <p>Model calls and data transfer are billed separately. <a href="/pricing/">See rates</a></p>
   </fieldset>
   <table aria-label="Sandbox plans">
     <thead>
@@ -59,7 +59,7 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Monthly data t
         ))}
       </tr>
     </thead>
-    <tbody>
+    <tbody id="plan-limits">
       <tr>
         <th scope="row">Included usage per month</th>
         {PLANS.map(plan => <td><span>{planPrice({ monthlyPriceCents: plan.creditsPerMonth })}</span></td>)}
@@ -77,10 +77,23 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Monthly data t
       ))}
     </tbody>
   </table>
+  <Button type="button" variant="ghost" className="jump" hidden id="compare-plans" aria-controls="plan-limits" aria-expanded="false">
+    Compare plan limits
+  </Button>
 </div>
 
 <script>
   import { estimatedCompute } from './price';
+  const compare = document.getElementById('compare-plans');
+  if (compare) {
+    // Browsers without :has() keep the full table visible.
+    if (CSS.supports('selector(:has(*))')) compare.hidden = false;
+    compare.addEventListener('click', () => {
+      const open = compare.getAttribute('aria-expanded') !== 'true';
+      compare.setAttribute('aria-expanded', String(open));
+      compare.textContent = open ? 'Hide plan limits' : 'Compare plan limits';
+    });
+  }
   const estimate = document.querySelector('[data-compute-estimate]');
   if (estimate) {
     const size = estimate.querySelector('select')!;
@@ -108,26 +121,25 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Monthly data t
     padding: 1.5rem 1.75rem;
     border-radius: 1rem;
     border: 1px solid var(--line);
-    background:
-      radial-gradient(ellipse 45% 160% at 95% 0%, color-mix(in srgb, hsl(248 96% 65% / .48)), transparent),
-      linear-gradient(110deg, color-mix(in srgb, var(--surface-info-text) 10%, var(--panel)), var(--panel) 60%);
+    background: white;
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--iris-3) 6%, transparent);
     color: var(--soft);
     font-size: var(--font-size-sm);
     margin: 0 0 2rem;
-    color-scheme: dark;
+    color-scheme: light;
   }
   label, .total { display: grid; min-width: 0; gap: .625rem; }
   select, .estimate :global(input) {
     width: 100%; min-width: 0; height: 2.875rem; padding: 0 .75rem;
     border: 1px solid color-mix(in srgb, var(--paper) 22%, transparent);
     border-radius: .5rem; font: 500 1rem var(--sans);
-    color: var(--paper); background: var(--ink);
+    color: var(--paper); background: color-mix(in srgb, var(--iris-12) 18%, white);
   }
   select { cursor: pointer; }
   select:focus-visible, .estimate :global(input:focus-visible) { outline: 2px solid var(--lilac); outline-offset: 3px; }
-  .estimate :global(input:user-invalid) { border-color: var(--surface-danger-text); }
+  .estimate :global(input:user-invalid) { border-color: var(--red-7); }
   .total { text-align: right; }
-  output { display: block; min-height: 2.875rem; line-height: 1.25; color: var(--paper); font-size: clamp(1.675rem, 3cqw, 2.25rem); font-weight: 550; letter-spacing: -.04em; overflow-wrap: anywhere; }
+  output { display: block; min-height: 2.875rem; line-height: 1.25; color: var(--lilac); font-size: clamp(1.675rem, 3cqw, 2.25rem); font-weight: 550; letter-spacing: -.04em; overflow-wrap: anywhere; }
   .estimate p { grid-column: 1 / -1; margin: 0; }
   .estimate a { color: var(--lilac); text-decoration: underline; text-underline-offset: .25em; }
   table {
@@ -141,25 +153,25 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Monthly data t
   thead th:first-child { color: var(--paper); font-size: var(--font-size-xl); vertical-align: middle;}
   thead th:first-child small { display: block; margin-top: .6rem; max-width: 26ch; font-size: var(--font-size-base); line-height: 1.5; }
   tbody th { border-top: 1px solid var(--line); }
-  tr > :nth-child(2) { color: hsl(190 95% 71%); }
+  tr > :nth-child(2) { color: var(--cyan-6); }
   tr > :nth-child(3) { color: var(--lilac); }
-  tr > :nth-child(4) { color: hsl(28 100% 70%); }
+  tr > :nth-child(4) { color: var(--blue-6); }
   tr > :not(:first-child) {
-    background-color: color-mix(in srgb, currentColor 6%, var(--panel));
+    background-color: var(--panel);
     border-inline: 1px solid color-mix(in srgb, currentColor 23%, transparent);
   }
   tr > :nth-child(3) {
-    background-color: color-mix(in srgb, hsl(243 100% 68%) 25%, var(--panel));
+    background-color: color-mix(in srgb, var(--iris-12) 40%, white);
     border-inline-color: color-mix(in srgb, currentColor 58%, transparent);
   }
   thead th:not(:first-child) {
-    background-image: radial-gradient(ellipse 95% 91% at 50% 0%, color-mix(in srgb, currentColor 34%, transparent), transparent);
-    border-top: 1px solid color-mix(in srgb, currentColor 56%, transparent);
+    background-image: radial-gradient(ellipse 95% 91% at 50% 0%, color-mix(in srgb, currentColor 13%, transparent), transparent);
+    border-top: 1px solid color-mix(in srgb, currentColor 23%, transparent);
     border-radius: 1rem 1rem 0 0;
     font-size: var(--font-size-lg);
   }
   thead th:nth-child(3) {
-    background-image: radial-gradient(ellipse 110% 90% at 50% 0%, hsl(248 96% 65% / .79), transparent);
+    background-image: radial-gradient(ellipse 110% 90% at 50% 0%, color-mix(in srgb, var(--iris-10) 23%, transparent), transparent);
     box-shadow: inset 0 2px 0 currentColor;
   }
   tbody tr:last-child td { border-radius: 0 0 1rem 1rem; border-bottom: 1px solid color-mix(in srgb, currentColor 24%, transparent); }
@@ -172,6 +184,7 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Monthly data t
   strong small { margin-left: .2em; }
   td small { display: block; max-width: 26ch; margin: .375rem auto 0; line-height: 1.45; }
 
+  .pm :global(#compare-plans) { display: none; }
   @container rates (max-width: 58rem) {
     .estimate { grid-template-columns: 1fr 1fr; padding: 1.25rem; gap: 1rem; }
     label:first-of-type { grid-column: 1 / -1; }
@@ -181,6 +194,8 @@ const LABELS = ['Concurrent sandboxes', 'Snapshots per sandbox', 'Monthly data t
   @container rates (max-width: 48rem) {
     thead th, tbody th { font-size: var(--font-size-sm); }
     table, thead, tbody { display: block; }
+    .pm :global(#compare-plans:not([hidden])) { display: flex; width: 100%; margin-top: 1rem; }
+    table:has(+ :global(#compare-plans:not([hidden])[aria-expanded="false"])) tbody { display: none; }
     tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 1.6cqw; }
     th, td { padding: .75rem .125rem 1rem; }
     th:first-child { grid-column: 1 / -1; text-align: center; padding: .75rem 0 .5rem; border: none; }
