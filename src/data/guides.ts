@@ -347,7 +347,7 @@ function router(f: TangleFacts): Guide {
     answer: 'Point any OpenAI client at `https://router.tangle.tools/v1` with a Tangle key. Every answer with an exact charge carries the dollars it cost as `usage.cost`, the field OpenRouter uses, streamed or not, and a dollar budget on the key refuses calls past it.',
     code: {
       lang: 'ts',
-      note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, on a refused call, and on a Responses or Messages stream passed straight through to its vendor. A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
+      note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, and on a refused call. A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
       text: `import OpenAI from "openai";
 
 const client = new OpenAI({
