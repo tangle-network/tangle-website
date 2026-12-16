@@ -107,7 +107,7 @@ function pricingSection(rates) {
     '',
     '### Model usage',
     '',
-    'Tangle Router charges each request per input and output token at the model\'s listed price, from the same prepaid balance. Prices: https://router.tangle.tools/pricing. Every response reports its price in the `x-tangle-price-input` and `x-tangle-price-output` headers.',
+    'Tangle Router charges each request per input and output token at the model\'s listed price, from the same prepaid balance. Prices: https://router.tangle.tools/pricing. Every response reports its price in the `x-tangle-price-input` and `x-tangle-price-output` headers, and the dollars it was charged as `usage.cost` in the response body, streamed or not, left out when the charge is estimated or unknown or the provider key is your own.',
     '',
     'There is no free credit on a normal signup. Credit comes from the owner\'s billing page (https://id.tangle.tools/app/billing) or from an invitation credit link.',
     '',
