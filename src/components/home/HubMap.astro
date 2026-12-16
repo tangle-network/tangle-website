@@ -1,6 +1,7 @@
 ---
 import { Button, Input } from '@tangle-network/ui/primitives';
 import HubMark from './HubMark.astro';
+import { projects } from '../../data/home-projects';
 import { catalog, hub } from '../../data/hub';
 
 const marks = [
@@ -28,12 +29,17 @@ const pins = marks.map((mark, i) => {
   if (!app) throw new Error('Unavailable connector on Hub map: ' + mark);
   return { ...positions[i], mark, ...app };
 });
+const projectApps = projects.map(project => ({ ...project, tools: project.apps.map(id => {
+  const app = pins.find(pin => pin.id === id);
+  if (!app) throw new Error('Project app missing from map: ' + id);
+  return app;
+}) }));
 ---
 <section id="integrations" aria-labelledby="hub-title" data-cta-placement="integrations">
   <div class="hub-inner">
     <div class="hub-head">
-      <h2 class="display" id="hub-title">Connect your apps.</h2>
-      <p class="lead">Pick the tools your agent needs. You’ll approve access for each one in Hub.</p>
+      <h2 class="display" id="hub-title">Build on the apps your customers use.</h2>
+      <p class="lead">Your customers connect their own accounts. You choose what each agent can read and change.</p>
     </div>
     <div class="orbits" role="group" aria-label="Choose apps" aria-describedby="hub-keys">
       <span id="hub-keys" class="sr-only">Move between apps with the arrow keys. Press Space to select or remove an app.</span>
@@ -58,10 +64,23 @@ const pins = marks.map((mark, i) => {
         </Button>
       ))}
     </div>
+    <div class="projects" role="group" aria-label="Select apps by project">
+      {projectApps.map(({ id, name, tools }) => (
+        <Button variant="ghost" type="button" aria-pressed="false" className="project"
+          aria-label={name + ' with ' + tools.map(tool => tool.name).join(' and ')}
+          data-project={id} data-apps={tools.map(tool => tool.id).join(',')} data-cta={'project-' + id} data-track={'project-' + id}>
+          <span class="logos" aria-hidden="true">
+            {tools.map(app => <span><HubMark name={app.mark} instance={id} /></span>)}
+          </span>
+          <span>{name}</span>
+        </Button>
+      ))}
+    </div>
     <div class="selection">
       <div class="choices" id="hub-chosen" hidden>
         <div class="choices-top">
           <span id="hub-summary" role="status"></span>
+          <a id="project-prompt" href="/agent/" data-open-start="" aria-haspopup="dialog" aria-controls="quick-start" data-cta="project-prompt" data-track="project-prompt" hidden>Get the project prompt <span aria-hidden="true">→</span></a>
           <Button type="button" variant="ghost" id="hub-clear">Clear all</Button>
         </div>
         <div id="hub-chips" role="group" aria-label="Selected apps"></div>
@@ -72,7 +91,6 @@ const pins = marks.map((mark, i) => {
           Browse all {catalog.length} apps
         </Button>
       </div>
-      <a class="guide" href="https://docs.tangle.tools/sandbox/connections" data-cta="hub-guide">How connections work <span aria-hidden="true">↗</span></a>
       <noscript><a href={hub}>Open Hub</a></noscript>
     </div>
   </div>
@@ -82,6 +100,7 @@ const pins = marks.map((mark, i) => {
       <h3 id="hub-picker-title">Choose apps</h3>
       <Button type="button" variant="ghost" id="close-picker" aria-label="Close app list">×</Button>
     </div>
+    <p class="picker-help">You approve each app in Hub. <a href="https://docs.tangle.tools/sandbox/connections" data-cta="hub-guide">How it works</a></p>
     <Input type="search" id="hub-search" autoComplete="off" aria-label="Search apps" placeholder="Search by app name" />
     <div class="picker-status">
       <span role="status" id="hub-count"></span>
@@ -99,6 +118,10 @@ const pins = marks.map((mark, i) => {
 
   const region = document.querySelector<HTMLElement>('#integrations')!;
   const pins = [...region.querySelectorAll<HTMLButtonElement>('[data-provider]')];
+  const projectPrompt = region.querySelector<HTMLAnchorElement>('#project-prompt')!;
+  const shortcuts = [...region.querySelectorAll<HTMLButtonElement>('.project')].map(button => ({
+    button, ids: button.dataset.apps!.split(','),
+  }));
   const rays = region.querySelectorAll<SVGLineElement>('[data-ray]');
   const browse = region.querySelector<HTMLButtonElement>('#browse-hub')!;
   const chosen = region.querySelector<HTMLElement>('#hub-chosen')!;
@@ -121,6 +144,13 @@ const pins = marks.map((mark, i) => {
     summary.textContent = label + ' selected';
     filter.textContent = 'Selected (' + n + ')';
     browse.classList.toggle('empty', !n);
+    const match = shortcuts.find(({ ids }) => ids.length === n && ids.every(id => selected.has(id)));
+    projectPrompt.hidden = !match;
+    projectPrompt.dataset.openStart = match?.button.dataset.project ?? '';
+    summary.classList.toggle('sr-only', !!match);
+    for (const { button, ids } of shortcuts) {
+      button.setAttribute('aria-pressed', String(ids.every(id => selected.has(id))));
+    }
     for (const pin of pins) pin.setAttribute('aria-pressed', String(selected.has(pin.dataset.provider!)));
     for (const ray of rays) ray.classList.toggle('on', selected.has(ray.dataset.ray!));
     const url = new URL(hub);
@@ -189,6 +219,16 @@ const pins = marks.map((mark, i) => {
     save();
     browse.focus({ preventScroll: true });
   });
+  for (const { button, ids } of shortcuts) {
+    button.addEventListener('click', () => {
+      const remove = ids.every(id => selected.has(id));
+      for (const id of ids) {
+        if (remove) selected.delete(id);
+        else selected.add(id);
+      }
+      save();
+    });
+  }
   pins.forEach((pin, i) => {
     pin.addEventListener('click', () => toggle(pin.dataset.provider!));
     pin.addEventListener('focus', () => {
@@ -247,14 +287,39 @@ const pins = marks.map((mark, i) => {
   #integrations :global([hidden]) { display: none; }
   .hub-inner {
     display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
-    grid-template-rows: 1fr 1fr; column-gap: 4%;
+    grid-template-rows: auto auto 1fr; column-gap: 4%;
     padding-block: clamp(2.5rem, 4vw, 4rem);
     width: min(var(--max), 100% - 2 * var(--edge)); margin-inline: auto;
   }
-  .hub-head { align-self: end; }
+  .hub-head { align-self: start; }
+  .projects { grid-area: 2 / 1; display: grid; margin-top: 1.25rem; }
+  .projects :global(.project) {
+    display: grid; grid-template-columns: auto minmax(0,1fr) 1.5rem; align-items: center;
+    gap: .875rem; text-align: left; min-height: 62px; height: auto; padding: .6rem 0;
+    font: 550 var(--font-size-base)/1.3 var(--sans); white-space: normal; color: var(--paper);
+    border-radius: 0; border: 0; border-bottom: 1px solid var(--line);
+    background: transparent; cursor: pointer;
+  }
+  .projects :global(.project:hover), .projects :global(.project[aria-pressed="true"]) { color: var(--lilac); }
+  .projects :global(.project::after) {
+    content: '+'; display: grid; place-items: center; font-size: 1.3rem; color: var(--iris-7);
+    width: 1.5rem; height: 1.5rem; line-height: 1; border-radius: 50%; background: var(--iris-12);
+  }
+  .projects :global(.project[aria-pressed="true"]::after) {
+    content: '✓'; font-size: .9375rem; background: var(--lilac); color: white;
+  }
+  .logos { display: flex; align-items: center; }
+  .logos > span {
+    width: 2rem; height: 2rem; display: grid; place-items: center; background: white;
+    border: 1px solid var(--line); border-radius: .625rem; color: var(--ink);
+  }
+  .logos > span + span { margin-left: -.35rem; }
+  .logos :global(svg) { width: 1.125rem; height: 1.125rem; }
+  #project-prompt { display: inline-flex; gap: .375rem; align-items: center; min-height: 44px; color: var(--lilac); text-decoration: underline; text-underline-offset: .2em; }
+  .hub-head h2 { max-width: 17ch; }
   .hub-head p { margin: 1.25rem 0 0; max-width: 35ch; }
   .orbits {
-    position: relative; isolation: isolate; grid-column: 2; grid-row: 1 / 3; align-self: center;
+    position: relative; isolation: isolate; grid-column: 2; grid-row: 1 / 4; align-self: start;
     width: min(100%, 35rem); justify-self: center; aspect-ratio: 1; color: color-mix(in srgb, var(--iris-8) 36%, transparent); container-type: inline-size;
   }
   .orbits::before {
@@ -265,6 +330,12 @@ const pins = marks.map((mark, i) => {
   .sky { position: absolute; inset: 0; width: 100%; height: 100%; }
   .rays line { stroke: var(--btn-primary-bg); stroke-width: .45; opacity: 0; transition: opacity var(--t1); }
   .rays line.on { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    .rays line.on { stroke-dasharray: 48; animation: join .38s var(--ease); }
+    @keyframes join { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
+  }
+  .picker-help { margin: 0 1.25rem 1rem; font-size: var(--font-size-sm); color: var(--soft); }
+  .picker-help a { color: var(--iris-6); text-decoration: underline; text-underline-offset: .16rem; }
   .sun, .orbits :global(.hub-pin) {
     position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center;
     height: auto; aspect-ratio: 1; min-width: 0; min-height: 0;
@@ -306,19 +377,18 @@ const pins = marks.map((mark, i) => {
     .orbits :global(.hub-pin:hover::after) { display: block; }
   }
   .orbits :global(.hub-pin:active) { transform: translate(-50%, -47%); }
-  .selection { padding-top: 1.75rem; min-width: 0; }
-  .choices { margin-bottom: 1.25rem; }
+  .selection { grid-area: 3 / 1; padding-top: 1.25rem; min-width: 0; }
+  .choices { margin-bottom: .875rem; }
   .choices-top, .picker-controls, .picker-actions, .picker-status {
     display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap;
   }
   .choices-top { gap: .25rem .75rem; font-size: var(--font-size-sm); font-weight: 550; color: var(--soft); }
-  .selection :global(#hub-clear), .guide {
+  .selection :global(#hub-clear) {
     display: inline-flex; align-items: center; gap: .375rem; min-height: 44px; padding: 0; cursor: pointer;
     border: none; background: transparent; color: var(--soft); font-size: var(--font-size-sm);
     text-decoration: underline; text-underline-offset: .25em; text-decoration-color: var(--iris-10);
   }
-  .selection :global(#hub-clear:hover), .guide:hover { color: var(--lilac); text-decoration-color: currentColor; }
-  .guide { margin-top: .625rem; }
+  .selection :global(#hub-clear:hover) { color: var(--lilac); text-decoration-color: currentColor; }
   #hub-chips {
     display: flex; flex-wrap: wrap; gap: .5rem; max-height: 9rem; padding: 5px; margin: -5px;
     overflow-y: auto; overscroll-behavior: contain;
@@ -369,11 +439,16 @@ const pins = marks.map((mark, i) => {
   #hub-list :global(label:has(:checked)) { background: var(--iris-12); }
   .picker-actions { padding: 1rem 1.25rem; }
   @media (max-width: 880px) {
-    .hub-inner { display: flex; flex-direction: column; }
-    .hub-head { align-self: start; }
+    .hub-inner { display: flex; flex-direction: column; padding-block: 2rem; }
     .hub-head p { margin-top: .75rem; }
-    .orbits { max-width: 29rem; margin-top: 1.5rem; }
-    .selection { padding-top: 1.25rem; }
+    .orbits { max-width: 26rem; align-self: center; margin-top: 1rem; }
+    .hub-head { width: 100%; }
+    .hub-head h2 { max-width: 22ch; }
+    .projects { margin-top: .875rem; }
+    .projects :global(.project) { min-height: 54px; font-size: var(--font-size-sm); gap: .625rem; }
+    .logos > span { width: 1.8rem; height: 1.8rem; }
+    .logos :global(svg) { width: 1rem; height: 1rem; }
+    .selection { padding-top: .875rem; }
     .selection .acts { gap: .75rem; }
   }
   @media (max-width: 520px) {

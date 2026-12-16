@@ -1,18 +1,14 @@
 ---
 import { Button } from '@tangle-network/ui/primitives';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { sandboxRates, SIGN_UP } from '../components/home/price';
-import Applications from '../components/home/Applications.astro';
+import { sandboxRates } from '../components/home/price';
 import HubMap from '../components/home/HubMap.astro';
 import PlanMatrix from '../components/home/PlanMatrix.astro';
-import SandboxQuickstart from '../components/SandboxQuickstart.astro';
-import RalphLoop from '../components/home/RalphLoop.astro';
-import StartNow from '../components/StartNow.astro';
+import BranchExample from '../components/home/BranchExample.astro';
+import QuickStart from '../components/home/QuickStart.astro';
 import '../components/world/world.css';
 
 const rates = await sandboxRates();
-const hourly = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 })
-  .format(rates.minChargeHourUsd);
 const pageTitle = 'Cloud sandboxes for AI agents';
 const pageDescription = 'Run Claude Code, Codex or your own agent in an isolated Linux sandbox. Start a fresh machine for each task or keep a workspace for each customer.';
 const canonicalUrl = 'https://tangle.tools/';
@@ -37,6 +33,23 @@ const CLI = 'npx tangle-sandbox auth login';
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
+  <script is:inline slot="head">
+  {
+    // Preserve bookmarks and campaign parameters on links to the old embedded demos.
+    const deepLink = new URL(location.href);
+    const params = deepLink.searchParams;
+    if (params.has('example') || deepLink.hash === '#ralph-loop') {
+      if (deepLink.hash === '#ralph-loop') params.set('example', 'sandboxes/ralph-loop');
+      deepLink.pathname = '/examples/';
+      deepLink.hash = 'quickstart-title';
+      location.replace(deepLink.href);
+    } else if (deepLink.hash === '#fleet-code' || ['studio', 'shop', 'review'].includes(params.get('app'))) {
+      deepLink.pathname = '/examples/apps/';
+      deepLink.hash = 'build';
+      location.replace(deepLink.href);
+    }
+  }
+  </script>
   <script type="application/ld+json" set:html={JSON.stringify(organizationJsonLd)} />
 
   <div class="world">
@@ -45,9 +58,7 @@ const CLI = 'npx tangle-sandbox auth login';
         <h1 id="hero-title" class="display">A computer for<br /> every agent.</h1>
         <p class="lead">Run Claude Code, Codex or your own agent in a Linux sandbox. Start one per task or keep one for each customer.</p>
         <div class="acts">
-          <a class="btn" href={SIGN_UP} data-cta="hero-start" data-track="hero-start">Create account</a>
-          <a class="jump" href="#quickstart" data-cta="hero-code">Code examples <span aria-hidden="true">↓</span></a>
-          <a class="quiet rate" href="#pricing" data-cta="hero-pricing">Compute from {hourly}/hr <span aria-hidden="true">↓</span></a>
+          <a class="btn" href="/agent/" aria-haspopup="dialog" aria-controls="quick-start" data-open-start="sandbox" data-cta="hero-prompt" data-track="hero-prompt">Start with a prompt <span aria-hidden="true">→</span></a>
         </div>
       </div>
       <picture class="painting">
@@ -56,10 +67,10 @@ const CLI = 'npx tangle-sandbox auth login';
       </picture>
     </section>
 
-    <SandboxQuickstart />
-    <RalphLoop />
-
-    <div class="daylight">
+    <QuickStart />
+    <div class="daylight" id="build">
+      <HubMap />
+      <BranchExample />
       <section class="band" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
         <div class="intro">
           <h2 class="display" id="pricing-title">Pay as you go.</h2>
@@ -67,14 +78,9 @@ const CLI = 'npx tangle-sandbox auth login';
         </div>
         <PlanMatrix rates={rates} />
         <div class="acts">
-          <a class="btn" href={SIGN_UP} data-cta="plans-start" data-track="plans-start">Create account</a>
-          <a class="jump" href="https://id.tangle.tools/app/plans" data-cta="plans-open">Choose a plan <span aria-hidden="true">↗</span></a>
-          <a class="quiet" href="https://docs.tangle.tools/sandbox/agents-fleet#budgets" data-cta="budget-guide">Set a spending limit <span aria-hidden="true">↗</span></a>
+          <a class="btn" href="https://id.tangle.tools/app/plans" data-cta="plans-open" data-track="plans-open">Choose a plan <span aria-hidden="true">↗</span></a>
         </div>
       </section>
-
-      <Applications />
-      <HubMap />
 
       <aside class="builders" aria-label="Developer resources" data-cta-placement="get-started">
         <div class="builders-inner">
@@ -94,10 +100,6 @@ const CLI = 'npx tangle-sandbox auth login';
             <Button variant="outline" className="copy" type="button" data-copy={CLI} aria-label="Copy the sandbox login command">
               <code>{CLI}</code><span class="copy-state" data-copy-state role="status">Copy</span>
             </Button>
-            <details class="agent-setup">
-              <summary><span>Set up with a coding agent</span></summary>
-              <StartNow />
-            </details>
           </div>
         </div>
       </aside>
@@ -106,41 +108,7 @@ const CLI = 'npx tangle-sandbox auth login';
 </BaseLayout>
 
 <style>
-  /* One light surface across pricing, app examples and setup. */
-  .daylight {
-    --paper: var(--well-raised);
-    --soft: var(--mauve-7);
-    --line: color-mix(in srgb, var(--iris-3) 17%, transparent);
-    --panel: white;
-    --lilac: var(--btn-primary-bg);
-    --focus: var(--iris-7);
-    background: color-mix(in srgb, var(--iris-12) 19%, white);
-    color: var(--paper);
-    color-scheme: light;
-  }
-  #pricing { border-top: none; scroll-margin-top: 4rem; }
-  .agent-setup { max-width: 29rem; margin-top: .5rem; font-size: var(--font-size-sm); }
-  .agent-setup summary {
-    display: flex; gap: .5rem; align-items: center; min-height: 44px; list-style: none;
-    color: var(--iris-6); cursor: pointer; font-weight: 550;
-  }
-  .agent-setup summary::-webkit-details-marker { display: none; }
-  .agent-setup summary::after { content: '+'; font-size: var(--font-size-xl); }
-  .agent-setup[open] summary::after { content: '−'; }
-  .agent-setup summary:hover span { text-decoration: underline; text-underline-offset: .25rem; }
-  .agent-setup :global(.start-now) {
-    --text-secondary: var(--soft);
-    --text-muted: var(--iris-12);
-    width: 100%; padding: 1.25rem; margin: 0;
-    color: var(--paper); background: white; border: 1px solid var(--line); border-radius: .75rem;
-  }
-  .agent-setup :global(.start-now h2) { font-size: var(--font-size-lg); margin-bottom: .5rem; }
-  .agent-setup[open] :global(.start-now p) { font-size: 1rem; }
-  .agent-setup :global(.box) { margin-top: 1rem; background: var(--well-raised); }
-  .agent-setup[open] :global(.start-now .box pre) {
-    max-height: 12rem; overflow-y: auto; color: white; font-size: var(--font-size-sm);
-  }
-  .agent-setup :global(.box button:focus-visible) { outline-color: white; }
+  #build, #pricing { scroll-margin-top: 4rem; }
 </style>
 
 <script>
