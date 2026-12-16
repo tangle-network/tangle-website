@@ -1,0 +1,283 @@
+{
+ "source": {
+  "path": "src/examples/integrations/webhook-to-agent.mts",
+  "sha256": "dd8dfb541f1985370fee2f5bbc5ef1705ef95b670fd1800df43ea2730c387c95"
+ },
+ "run": {
+  "id": "wfrun_pXVZ8vpJkiatr3yK",
+  "recordedAt": "2026-12-16T05:31:30.709Z",
+  "exitCode": 0,
+  "costUsd": null,
+  "sdk": {
+   "@tangle-network/sandbox": "1.0.443",
+   "@tangle-network/hub-sdk": "1.0.68"
+  }
+ },
+ "events": [
+  {
+   "atMs": 627,
+   "kind": "call",
+   "id": 1,
+   "line": 7,
+   "name": "create",
+   "label": "hub.workflows.create",
+   "assign": "workflow",
+   "durationMs": 449,
+   "result": {
+    "id": "wf_LXh3UFrkCR_gENvI",
+    "name": "fix-on-ci-failure",
+    "description": null,
+    "enabled": true,
+    "actions": [
+     {
+      "kind": "agent.run",
+      "config": {
+       "profile": {
+        "prompt": "…",
+        "model": "…",
+        "harness": "claude-code"
+       },
+       "prompt": "CI failed on ${trigger.ref}: ${trigger.failure}. Find the cause, fix it and rerun npm test.",
+       "source": {
+        "repo": "tangle-network/sandbox-demo"
+       },
+       "topology": {
+        "single": "…"
+       }
+      }
+     },
+     {
+      "kind": "integration.invoke",
+      "config": {
+       "path": "github.issues.createComment",
+       "input": {
+        "owner": "tangle-network",
+        "repo": "sandbox-demo",
+        "issue_number": 3,
+        "body": "${steps.fix.text}"
+       }
+      }
+     }
+    ],
+    "definitionYaml": "\nname: fix-on-ci-failure\non: { webhook: {} }\ndo:\n  - id: fix\n    agent.run:\n      profile:\n        harness: claude-code\n        model: { default: anthropic/claude-sonnet-5-5, metadata: { credentialSource: subscription } }\n        prompt: { instructions: [\"You fix failing builds. Reply with the cause and the diff, under 25 lines.\"] }\n      source: { repo: tangle-network/sandbox-demo }\n      topology: { single: {} }\n      prompt: \"CI failed on ${trigger.ref}: ${trigger.failure}. Find the cause, fix it and rerun npm test.\"\n  - integration.invoke:\n      path: github.issues.createComment\n      input: { owner: tangle-network, repo: sandbox-demo, issue_number: 3, body: \"${steps.fix.text}\" }\n",
+    "maxRunCostUsd": null,
+    "validationErrors": [],
+    "headRev": 1,
+    "execution": {
+     "kind": "actions"
+    },
+    "triggers": [
+     {
+      "id": "wftrig_ANSVsEMklaICka29",
+      "kind": "webhook",
+      "enabled": true,
+      "authoredEnabled": true,
+      "provider": null,
+      "eventFilter": null,
+      "cron": null,
+      "timezone": null,
+      "nextFireAt": null,
+      "lastFiredAt": null,
+      "until": null
+     }
+    ],
+    "createdAt": "2026-12-16T05:31:31.653Z",
+    "updatedAt": "2026-12-16T05:31:31.653Z",
+    "hook": {
+     "url": "/v1/hooks/wf_LXh3UFrkCR_gENvI"
+    }
+   }
+  },
+  {
+   "atMs": 1076,
+   "kind": "call",
+   "id": 2,
+   "line": 26,
+   "name": "fetch",
+   "label": "fetch",
+   "assign": "delivery",
+   "durationMs": 312,
+   "result": {
+    "status": 202
+   }
+  },
+  {
+   "atMs": 1389,
+   "kind": "call",
+   "id": 3,
+   "line": 33,
+   "name": "watchRun",
+   "label": "hub.workflows.watchRun",
+   "durationMs": 23765,
+   "result": "stream"
+  },
+  {
+   "atMs": 24340,
+   "kind": "stdout",
+   "text": "finished agent.run succeeded\n"
+  },
+  {
+   "atMs": 24411,
+   "kind": "stdout",
+   "text": "started integration.invoke\n"
+  },
+  {
+   "atMs": 25130,
+   "kind": "stdout",
+   "text": "finished integration.invoke succeeded\n"
+  },
+  {
+   "atMs": 25154,
+   "kind": "call",
+   "id": 4,
+   "line": 37,
+   "name": "getRun",
+   "label": "hub.workflows.getRun",
+   "assign": "run",
+   "durationMs": 250,
+   "result": {
+    "id": "wfrun_pXVZ8vpJkiatr3yK",
+    "status": "succeeded",
+    "actionResults": [
+     {
+      "index": 0,
+      "kind": "agent.run",
+      "status": "succeeded",
+      "costUsd": 0.045114100000000004,
+      "output": {
+       "text": "Three separate bugs caused the 3 failures. After the fixes, `npm test` passes 9 of 9.\n\n**Causes and fixes**\n- **`packages/cli/src/flags.js`:** `parseFlags` left `--port 8080` as the string `\"8080\"`. It now converts numeric values to numbers.\n- **`packages/shared/src/dates.js`:** `dayKey` used local-time getters, but its comment and the test expect UTC days. It now uses the `getUTC*` methods.\n- **`packages/shared/src/format.js`:** `displayName(null)` and `displayName({})` threw or returned the wrong value. It now returns `\"anonymous\"` when the name is missing or blank.\n\n```diff\n-      flags[name] = next; // TODO: numbers stay strings\n+      flags[name] = next !== \"\" && !isNaN(Number(next)) ? Number(next) : next;\n-  const y = date.getFullYear();  (and getMonth/getDate)\n+  const y = date.getUTCFullYear();  (and getUTCMonth/getUTCDate)\n-  return user.name.trim();\n+  const name = user?.name?.trim();\n+  return name ? name : \"anonymous\";\n```\n\nI haven't committed anything.",
+       "finalMessage": "Three separate bugs caused the 3 failures. After the fixes, `npm test` passes 9 of 9.\n\n**Causes and fixes**\n- **`packages/cli/src/flags.js`:** `parseFlags` left `--port 8080` as the string `\"8080\"`. It now converts numeric values to numbers.\n- **`packages/shared/src/dates.js`:** `dayKey` used local-time getters, but its comment and the test expect UTC days. It now uses the `getUTC*` methods.\n- **`packages/shared/src/format.js`:** `displayName(null)` and `displayName({})` threw or returned the wrong value. It now returns `\"anonymous\"` when the name is missing or blank.\n\n```diff\n-      flags[name] = next; // TODO: numbers stay strings\n+      flags[name] = next !== \"\" && !isNaN(Number(next)) ? Number(next) : next;\n-  const y = date.getFullYear();  (and getMonth/getDate)\n+  const y = date.getUTCFullYear();  (and getUTCMonth/getUTCDate)\n-  return user.name.trim();\n+  const name = user?.name?.trim();\n+  return name ? name : \"anonymous\";\n```\n\nI haven't committed anything.",
+       "usage": {
+        "inputTokens": 90681,
+        "cacheReadTokens": 83941,
+        "cacheWriteTokens": 6730,
+        "outputTokens": 978
+       },
+       "costUsd": 0.045114100000000004,
+       "model": "anthropic/claude-sonnet-5-5",
+       "traceRef": {
+        "runId": "wfrun_pXVZ8vpJkiatr3yK",
+        "actionIndex": 0,
+        "stepsPath": "/v1/workflows/:id/runs/wfrun_pXVZ8vpJkiatr3yK/steps?action=0"
+       }
+      },
+      "agentRun": {
+       "model": "anthropic/claude-sonnet-5-5",
+       "inputTokens": 90681,
+       "cacheReadTokens": 83941,
+       "cacheWriteTokens": 6730,
+       "outputTokens": 978,
+       "costUsd": 0.045114100000000004,
+       "costSource": "estimate",
+       "iterations": [
+        "…"
+       ]
+      }
+     },
+     {
+      "index": 1,
+      "kind": "integration.invoke",
+      "status": "succeeded",
+      "output": {
+       "url": "https://api.github.com/repos/tangle-network/sandbox-demo/issues/comments/7760423263",
+       "html_url": "https://github.com/tangle-network/sandbox-demo/issues/3#issuecomment-7760423263",
+       "issue_url": "https://api.github.com/repos/tangle-network/sandbox-demo/issues/3",
+       "id": 7760423263,
+       "node_id": "IC_kwDOVds2yc8AAAABzo6pXw",
+       "user": {
+        "login": "drewstone",
+        "id": 13153687,
+        "node_id": "MDQ6VXNlcjEzMTUzNjg3",
+        "avatar_url": "https://avatars.githubusercontent.com/u/13153687?u=a4d49a662ede518d5b6577e751ad303d3c0824cf&v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/drewstone",
+        "html_url": "https://github.com/drewstone",
+        "followers_url": "https://api.github.com/users/drewstone/followers",
+        "following_url": "https://api.github.com/users/drewstone/following{/other_user}",
+        "gists_url": "https://api.github.com/users/drewstone/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/drewstone/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/drewstone/subscriptions",
+        "organizations_url": "https://api.github.com/users/drewstone/orgs",
+        "repos_url": "https://api.github.com/users/drewstone/repos",
+        "events_url": "https://api.github.com/users/drewstone/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/drewstone/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+       },
+       "created_at": "2026-12-16T05:31:55Z",
+       "updated_at": "2026-12-16T05:31:55Z",
+       "author_association": "MEMBER",
+       "body": "Three separate bugs caused the 3 failures. After the fixes, `npm test` passes 9 of 9.\n\n**Causes and fixes**\n- **`packages/cli/src/flags.js`:** `parseFlags` left `--port 8080` as the string `\"8080\"`. It now converts numeric values to numbers.\n- **`packages/shared/src/dates.js`:** `dayKey` used local-time getters, but its comment and the test expect UTC days. It now uses the `getUTC*` methods.\n- **`packages/shared/src/format.js`:** `displayName(null)` and `displayName({})` threw or returned the wrong value. It now returns `\"anonymous\"` when the name is missing or blank.\n\n```diff\n-      flags[name] = next; // TODO: numbers stay strings\n+      flags[name] = next !== \"\" && !isNaN(Number(next)) ? Number(next) : next;\n-  const y = date.getFullYear();  (and getMonth/getDate)\n+  const y = date.getUTCFullYear();  (and getUTCMonth/getUTCDate)\n-  return user.name.trim();\n+  const name = user?.name?.trim();\n+  return name ? name : \"anonymous\";\n```\n\nI haven't committed anything.",
+       "reactions": {
+        "url": "https://api.github.com/repos/tangle-network/sandbox-demo/issues/comments/7760423263/reactions",
+        "total_count": 0,
+        "+1": 0,
+        "-1": 0,
+        "laugh": 0,
+        "hooray": 0,
+        "confused": 0,
+        "heart": 0,
+        "rocket": 0,
+        "eyes": 0
+       },
+       "performed_via_github_app": null,
+       "minimized": null,
+       "pin": null
+      }
+     }
+    ],
+    "triggerContext": {
+     "ref": "main",
+     "failure": "npm test: 3 of 9 tests fail",
+     "trigger": {
+      "kind": "webhook",
+      "receivedAt": "2026-12-16T05:31:32.048Z"
+     }
+    },
+    "triggerRef": {
+     "kind": "webhook",
+     "receivedAt": "2026-12-16T05:31:32.048Z",
+     "inputs": [
+      {
+       "path": "failure",
+       "value": "npm test: 3 of 9 tests fail"
+      },
+      {
+       "path": "ref",
+       "value": "main"
+      }
+     ]
+    },
+    "definitionSnapshot": "\nname: fix-on-ci-failure\non: { webhook: {} }\ndo:\n  - id: fix\n    agent.run:\n      profile:\n        harness: claude-code\n        model: { default: anthropic/claude-sonnet-5-5, metadata: { credentialSource: subscription } }\n        prompt: { instructions: [\"You fix failing builds. Reply with the cause and the diff, under 25 lines.\"] }\n      source: { repo: tangle-network/sandbox-demo }\n      topology: { single: {} }\n      prompt: \"CI failed on ${trigger.ref}: ${trigger.failure}. Find the cause, fix it and rerun npm test.\"\n  - integration.invoke:\n      path: github.issues.createComment\n      input: { owner: tangle-network, repo: sandbox-demo, issue_number: 3, body: \"${steps.fix.text}\" }\n",
+    "revUsed": 1,
+    "execution": {
+     "kind": "actions"
+    },
+    "graphResult": null,
+    "error": null,
+    "attempts": 1,
+    "createdAt": "2026-12-16T05:31:32.055Z",
+    "startedAt": "2026-12-16T05:31:32.093Z",
+    "completedAt": "2026-12-16T05:31:55.876Z",
+    "mode": null,
+    "interactive": null,
+    "graph": null
+   }
+  },
+  {
+   "atMs": 25404,
+   "kind": "stdout",
+   "text": "Three separate bugs caused the 3 failures. After the fixes, `npm test` passes 9 of 9.\n\n**Causes and fixes**\n- **`packages/cli/src/flags.js`:** `parseFlags` left `--port 8080` as the string `\"8080\"`. It now converts numeric values to numbers.\n- **`packages/shared/src/dates.js`:** `dayKey` used local-time getters, but its comment and the test expect UTC days. It now uses the `getUTC*` methods.\n- **`packages/shared/src/format.js`:** `displayName(null)` and `displayName({})` threw or returned the wrong value. It now returns `\"anonymous\"` when the name is missing or blank.\n\n```diff\n-      flags[name] = next; // TODO: numbers stay strings\n+      flags[name] = next !== \"\" && !isNaN(Number(next)) ? Number(next) : next;\n-  const y = date.getFullYear();  (and getMonth/getDate)\n+  const y = date.getUTCFullYear();  (and getUTCMonth/getUTCDate)\n-  return user.name.trim();\n+  const name = user?.name?.trim();\n+  return name ? name : \"anonymous\";\n```\n\nI haven't committed anything.\nhttps://github.com/tangle-network/sandbox-demo/issues/3#issuecomment-7760423263\n"
+  },
+  {
+   "atMs": 25404,
+   "kind": "call",
+   "id": 5,
+   "line": 42,
+   "name": "delete",
+   "label": "hub.workflows.delete",
+   "durationMs": 373
+  }
+ ]
+}
