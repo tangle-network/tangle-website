@@ -134,8 +134,33 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
   const count = dialog.querySelector<HTMLElement>('#hub-count')!;
   const filter = dialog.querySelector<HTMLButtonElement>('#hub-filter')!;
   const names = new Map(catalog.map(({id, name}) => [id, name]));
+  const logos = new Map(catalog.map(({id, logo}) => [id, logo]));
   const selected = new Set<string>();
   let selectedOnly = false;
+
+  // The app's logo, or the first letter of its name. Next to the name it is decorative, so alt="".
+  function appLogo(id: string): HTMLElement {
+    const src = logos.get(id);
+    if (!src) {
+      const letter = document.createElement('span');
+      letter.className = 'app-logo letter';
+      letter.setAttribute('aria-hidden', 'true');
+      letter.textContent = (names.get(id)!.match(/[a-z0-9]/i)?.[0] ?? '?').toUpperCase();
+      return letter;
+    }
+    const img = document.createElement('img');
+    img.className = 'app-logo';
+    img.alt = '';
+    img.width = img.height = 32;
+    img.decoding = 'async';
+    img.loading = 'lazy'; // before src, so rows out of view fetch nothing
+    img.src = src;
+    img.addEventListener('error', () => {
+      logos.delete(id);
+      img.replaceWith(appLogo(id));
+    }, { once: true });
+    return img;
+  }
 
   function render() {
     const n = selected.size;
@@ -164,7 +189,7 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
     chips.replaceChildren(...[...selected].map(id => {
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.textContent = names.get(id)!;
+      chip.append(appLogo(id), names.get(id)!);
       chip.setAttribute('aria-label', 'Remove ' + names.get(id));
       chip.addEventListener('click', () => {
         const index = [...selected].indexOf(id);
@@ -256,7 +281,7 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
           toggle(id);
           if (wasFiltered && !input.checked) filter.focus({ preventScroll: true });
         });
-        row.append(input, name);
+        row.append(input, appLogo(id), name);
         rows.push({ row, input, search: (name + ' ' + id).toLowerCase() });
       }
       list.append(...rows.map(({ row }) => row));
@@ -435,6 +460,16 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
     cursor: pointer; font-size: var(--font-size-base); border-bottom: 1px solid var(--mauve-12);
   }
   #hub-list :global(input) { width: 1.25rem; height: 1.25rem; flex-shrink: 0; accent-color: var(--btn-primary-bg); cursor: pointer; }
+  /* A white chip keeps dark and light logos visible on every row and chip ground. */
+  #integrations :global(.app-logo) {
+    flex: none; box-sizing: border-box; width: 2rem; height: 2rem; padding: 3px; object-fit: contain;
+    border: 1px solid color-mix(in srgb, var(--iris-12) 72%, var(--mauve-11)); border-radius: .5rem; background: white;
+  }
+  #integrations :global(.app-logo.letter) {
+    display: grid; place-items: center; background: var(--mauve-12); color: var(--mauve-8); font: 650 .875rem/1 var(--sans);
+  }
+  #hub-chips :global(.app-logo) { width: 1.5rem; height: 1.5rem; padding: 2px; margin-left: -.25rem; border-radius: .375rem; }
+  #hub-chips :global(.app-logo.letter) { font-size: .75rem; }
   #hub-list :global(label:is(:hover,:focus-within)) { background: color-mix(in srgb, var(--iris-12) 34%, white); }
   #hub-list :global(label:has(:checked)) { background: var(--iris-12); }
   .picker-actions { padding: 1rem 1.25rem; }
