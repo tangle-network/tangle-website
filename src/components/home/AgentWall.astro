@@ -6,12 +6,18 @@ import { grid, tiles, totalMs } from '../../data/recordings/agent-grid';
 const day = new Date(grid.recordedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const repo = `${grid.task.repo}/tree/${grid.task.ref}`;
 const title = `${tiles.length} coding agents, each in its own sandbox, working on the same task`;
+const words = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const count = words[tiles.length] ?? String(tiles.length);
 ---
 <figure class="agent-wall" aria-label={title}>
   <AgentGrid client:load tiles={tiles} totalMs={totalMs} title={title} />
   <figcaption>
-    Recorded on production on {day}. Each agent got its own sandbox and the same prompt: <q>{grid.task.prompt}</q>
-    (<a href={repo}>the repository</a>). The clock is the run's real time; the cost is what the sandboxes{grid.totalUsd ? ' and models' : ''} billed{grid.deleted ? '. Every sandbox was deleted afterwards' : ''}.
+    Recorded on production on {day}: {count} agents, each in its own sandbox, given the same prompt:
+    <q>{grid.task.prompt}</q> (<a href={repo}>the repository</a>).
+    {grid.allPassed && `Each one passed all ${grid.tests} tests. `}The clock is the run's real time.
+    {grid.modelUsd === 0
+      ? `The models ran on ${grid.plans}, so the cost shown is sandbox compute.`
+      : 'The cost is what the sandboxes and models billed.'}
   </figcaption>
 </figure>
 
@@ -34,8 +40,10 @@ const title = `${tiles.length} coding agents, each in its own sandbox, working o
   }
   .agrid-toggle:hover { border-color: var(--lilac); }
 
-  .agrid-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  /* Rows of three (two below 1024px); a short last row sits in the middle rather than leaving a hole on the right. */
+  .agrid-tiles { --cols: 3; --gap: 10px; list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap); }
   .agrid-tile {
+    flex: 0 0 calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));
     display: flex; flex-direction: column; min-width: 0; overflow: hidden;
     border: 1px solid rgba(255, 255, 255, .09); border-radius: 10px; background: #0b0c14;
   }
@@ -52,8 +60,8 @@ const title = `${tiles.length} coding agents, each in its own sandbox, working o
     content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 6px 1px 0; border-radius: 50%;
     background: var(--iris-11); animation: agrid-pulse 1.2s ease-in-out infinite;
   }
-  .agrid-tile[data-state='completed'] .agrid-state { color: var(--surface-success-text, #4ade80); }
-  .agrid-tile[data-state='waiting'] .agrid-state, .agrid-tile[data-state='timeout'] .agrid-state { color: var(--soft); }
+  .agrid-tile[data-state='passed'] .agrid-state { color: var(--surface-success-text, #4ade80); }
+  .agrid-tile[data-state='waiting'] .agrid-state, .agrid-tile[data-state='unfinished'] .agrid-state { color: var(--soft); }
   .agrid-tile .mk-term { border: 0; border-radius: 0; background: transparent; }
   .agrid-tile .mk-term-host { color: rgba(236, 237, 245, .92); }
   .agrid-tile footer { justify-content: space-between; border-top: 1px solid rgba(255, 255, 255, .06); font-size: 11px; }
@@ -61,11 +69,11 @@ const title = `${tiles.length} coding agents, each in its own sandbox, working o
   @keyframes agrid-pulse { 50% { opacity: .25; } }
 
   @media (max-width: 1023px) {
-    .agrid-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .agrid-tiles { --cols: 2; }
   }
   @media (max-width: 719px) {
     .agrid-bar { gap: 4px 14px; font-size: 12px; }
-    .agrid-tiles { gap: 8px; }
+    .agrid-tiles { --gap: 8px; }
     .agrid-tile header { flex-wrap: wrap; gap: 2px 6px; padding: 6px 8px; }
     .agrid-tile header img { width: 16px; height: 16px; }
     .agrid-tile header strong { font-size: 12px; }

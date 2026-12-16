@@ -11,6 +11,8 @@ export type GridTile = {
   logo: string;
   version: string;
   model: string | null;
+  /** Whose account paid for the model, e.g. "Claude plan". */
+  credential: string;
   sandboxId: string;
   cast: string;
   /** When this agent's terminal started, from the run's start. */
@@ -76,7 +78,7 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
       <div className="agrid-bar">
         <span className="agrid-count">{tiles.length} agents · {tiles.length} sandboxes</span>
         <span className="agrid-clock" role="timer" aria-label={`Run time ${clock(now)} of ${clock(totalMs)}`}>
-          <span>{clock(now)}</span> / {clock(totalMs)}{speed > 1 && <em> · {speed}× speed</em>}
+          <span>{clock(now)}</span> / {clock(totalMs)}<em> · {speed > 1 ? `${speed}× speed` : 'real time'}</em>
         </span>
         <span className="agrid-spent">{done === tiles.length ? 'all done' : `${done} of ${tiles.length} done`} · {usd(spent)}</span>
         <button type="button" className="agrid-toggle" onClick={() => {
@@ -86,10 +88,12 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
           {playing ? 'Pause' : t >= totalMs ? 'Replay' : 'Play'}
         </button>
       </div>
-      <ol className="agrid-tiles" aria-label={title}>
+      <ol className="agrid-tiles" aria-label={title} data-count={tiles.length}>
         {tiles.map(tile => {
           const at = now - tile.startMs;
-          const state = at < 0 ? 'waiting' : now < tile.endMs ? 'working' : tile.status;
+          // A finished tile reads as passed only when the test suite says so, never on the agent's own word.
+          const passed = tile.tests ? tile.tests.pass === tile.tests.total : tile.status === 'completed';
+          const state = at < 0 ? 'waiting' : now < tile.endMs ? 'working' : passed ? 'passed' : 'unfinished';
           return (
             <li className="agrid-tile" data-state={state} key={tile.id}>
               <header>
@@ -98,13 +102,13 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
                 <code title="Sandbox id">{tile.sandboxId}</code>
                 <span className="agrid-state">
                   {state === 'waiting' ? 'starting' : state === 'working' ? clock(at)
-                    : tile.tests ? `${tile.tests.pass}/${tile.tests.total} tests` : state === 'timeout' ? 'time limit' : state}
+                    : tile.tests ? `${tile.tests.pass}/${tile.tests.total} tests pass` : tile.status === 'timeout' ? 'time limit' : tile.status}
                 </span>
               </header>
               <TerminalReplay src={tile.cast} title={`${tile.name} terminal, recorded in ${tile.sandboxId}`}
                 positionMs={Math.max(0, at)} />
               <footer>
-                <span>{tile.version}{tile.model ? ` · ${tile.model}` : ''}</span>
+                <span>{[tile.version, tile.model, tile.credential].filter(Boolean).join(' · ')}</span>
                 <span>{now >= tile.endMs ? `${clock(tile.endMs - tile.startMs)} · ${usd(tile.usd)}` : ''}</span>
               </footer>
             </li>
