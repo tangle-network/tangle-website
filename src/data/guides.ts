@@ -2,6 +2,7 @@
 // Every guide opens with the answer, gives numbers, one short code sample and an honest "when to choose someone else".
 // Tangle numbers come from facts.ts and rival numbers from rival-facts.ts, so no figure is typed twice.
 import { inlineText, mdCell } from './inline';
+import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { tangleFacts, usd, PRICE_LIST, type TangleFacts } from './facts';
 import { BLOCKED_STILL_REACHES, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
@@ -347,7 +348,7 @@ function router(f: TangleFacts): Guide {
     answer: 'Point any OpenAI client at `https://router.tangle.tools/v1` with a Tangle key. Every answer with an exact charge carries the dollars it cost as `usage.cost`, the field OpenRouter uses, streamed or not, and a dollar budget on the key refuses calls past it.',
     code: {
       lang: 'ts',
-      note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, on a refused call, and on a Responses or Messages stream passed straight through to its vendor. A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
+      note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, and on a refused call. A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
       text: `import OpenAI from "openai";
 
 const client = new OpenAI({
@@ -418,6 +419,7 @@ export function guideMarkdown(g: Guide): string {
   out.push('## When to choose someone else', '', ...g.alternatives.map((a) => `- ${a}`), '', 'Rival figures: [tangle.tools/compare](https://tangle.tools/compare/), each linked to the rival’s own page.', '');
   out.push('## Questions', '');
   for (const { q, a } of g.faq) out.push(`### ${q}`, '', a, '');
+  out.push(startNowMarkdown(startNowTag(guideMdPath(g.slug))));
   return out.join('\n').replace(/\]\(\//g, '](https://tangle.tools/');
 }
 

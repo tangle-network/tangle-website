@@ -14,4 +14,5 @@ export const AGENT_PROMPT =
   `Sign me up with my email, ${EMAIL_PLACEHOLDER}, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. ` +
   `If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. ` +
   `Then make one real call with Tangle Sandbox: create a sandbox, run \`echo hello from tangle && uname -s\` in it, and delete it. ` +
-  `Report the command's output, the sandbox id and whether the delete succeeded. Never print, log or commit the API key.`;
+  `Report the command's output, the sandbox id and whether the delete succeeded, then tell me which of the setup file's four parts ` +
+  `(sandboxes, inference, integrations, products) this project needs next. Never print, log or commit the API key.`;

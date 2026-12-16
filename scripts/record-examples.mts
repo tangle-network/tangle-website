@@ -209,11 +209,22 @@ async function instrument(out: string, file: string) {
     },
   });
 
-  if (readFileSync(file, "utf8").includes("@tangle-network/")) {
+  const text = readFileSync(file, "utf8");
+  if (text.includes("@tangle-network/")) {
     const require = createRequire(file);
     for (const entry of ["@tangle-network/sandbox", "@tangle-network/sandbox/agent"]) {
       const sdk = await import(pathToFileURL(require.resolve(entry)).href);
       instrumentValue(Object.create(sdk.Sandbox.prototype));
+    }
+  }
+  // The Hub SDK's domain clients (hub.workflows, hub.tools, hub.approvals) are fields set in the constructor, so
+  // their classes are wrapped directly.
+  if (text.includes("@tangle-network/hub-sdk")) {
+    // An import-only package: resolve its entry from the example's own node_modules.
+    const root = join(dirname(file), "node_modules/@tangle-network/hub-sdk");
+    const hub = await import(pathToFileURL(join(root, JSON.parse(readFileSync(join(root, "package.json"), "utf8")).exports["."].import)).href);
+    for (const [name, value] of Object.entries(hub)) {
+      if (typeof value === "function" && /^Hub\w*Client$/.test(name)) instrumentValue(Object.create(value.prototype));
     }
   }
 
@@ -336,7 +347,7 @@ function collect(record: Event[]) {
 
 // A record holds what the pages and check:runs read, minus text naming this machine, a per-host route, a preview edge or
 // agent session id, a private address or the account's usage, and credential-shaped assignments an agent printed; anything still key-shaped is not written.
-const UNREAD = /^(host(name)?|baseUrl|ids|traceIds|node|parent|args|on)$/, ID = /(?<!^(fleet|trace|agent))I[dD]s?$/;
+const UNREAD = /^(host(name)?|baseUrl|ids|traceIds|node|parent|args|on|requesterPrincipal|requesterBinding)$/, ID = /(?<!^(fleet|trace|agent))I[dD]s?$/;
 const scrub = (text: string) => text.replace(/(\n\S*Connection\S*\n\S*─+\S*)?\n\S*API URL:.*|\nPreview ID: .*/g, "").replaceAll(hostname(), "[redacted]").replace(/"account": \{(?:[^{}]|\{[^{}]*\})*\}/g, '"account": "…"')
   .replace(/\b(?:10(?:\.\d{1,3}){3}|(?:192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2}|\d+\.h\.tangle\.sh|edge-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|ses_\w{20,})\b/g, "[redacted]");
 function save(path: string, record: RunRecord, key?: string) {
@@ -350,7 +361,8 @@ function save(path: string, record: RunRecord, key?: string) {
   });
   const json = JSON.stringify({ ...record, events }, (k, v) => UNREAD.test(k) || (ID.test(k) && !source.includes(k)) ? undefined : k === "account" ? "…" : typeof v === "string" ? scrub(v) : v, 1)
     .replace(/\b([A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*)=([^\s"\\]+)/g, "$1=[redacted]")
-    .replace(/proxy-[a-z-]+-token\.[\w-]+/g, "[redacted]");
+    .replace(/proxy-[a-z-]+-token\.[\w-]+/g, "[redacted]")
+    .replace(/(approve\.html)#a=[\w.-]+/g, "$1#[redacted]"); // a Hub approval link carries its capability in the fragment
   if ((key && json.includes(key)) || /sk-tan-[A-Za-z0-9]{8,}|eyJ[A-Za-z0-9_-]{20,}\./.test(json)) throw new Error(`${path}: the record holds a credential; not written.`);
   writeFileSync(path, json + "\n");
 }

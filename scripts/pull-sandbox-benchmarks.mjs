@@ -4,7 +4,7 @@
 // Every number comes from the feed's raw records over the last 7 days: production, Docker, not skipped, and marked CLEAN,
 // so a sample taken while a release landed counts nowhere. Failed attempts that recorded a time stay in.
 // A new chart is one entry in `panels`; the page draws whatever is here. The headline's new sandbox pools the By region create rows.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const FACTS_URL = 'https://facts.tangle.tools/sandbox.json';
 const OUT = new URL('../src/data/benchmarks/sandbox.json', import.meta.url);
@@ -133,18 +133,34 @@ const find = (title, label) => panels.find((p) => p.title === title).rows.find((
 const rateCard = facts.rate_card.find((r) => r.route === '/v1/pricing/sandboxes');
 if (rateCard?.status !== 200) throw new Error('facts feed carries no sandbox rate card');
 
+// Pass rates carry their own window and refresh on every pull. The latency block (headline, panels, memory, trends) needs
+// each headline row and the empty-sandbox memory row measured in this window; when one is not, the latency block stays
+// as last published, under its own window, instead of the whole pull failing: on 16 Dec 2026 one missing row (First
+// command, 1 sample in 7 days) had kept the pass rates 13 days old.
+const headlineRows = [['New sandbox', row('New sandbox', journey('sandbox_create'), 'provision_ms')], ['First command', find('First command', 'Both')], ['First agent reply', firstReplies[0]], ['Resume', find('Lifecycle, base image', 'Resume')], ['Fork a snapshot', find('Snapshots and checkpoints', 'Fork a snapshot')], ['16 branches', find('Branching', '16 children')]];
+const emptyMemory = stats(recent.filter((r) => r.scenario_id === 'compute.parity.create.host-agent-dk').map((r) => r.peak_memory_mb));
+const unmeasured = [...headlineRows.filter(([, r]) => !r).map(([label]) => label), ...(emptyMemory ? [] : ['Empty sandbox memory'])];
+const latency = unmeasured.length
+  ? (({ window, headline, panels, memory, memory_empty, trends }) => ({ window, headline, panels, memory, memory_empty, trends }))(JSON.parse(readFileSync(OUT, 'utf8')))
+  : {
+      window: { from, to, samples: recent.length },
+      headline: headlineRows.map(([label, r]) => ({ label, p50: r.p50, p95: r.p95 })),
+      panels,
+      memory: byAgent(firstText, 'peak_memory_mb'),
+      // The same peak for a sandbox created with no agent (agent: false), the floor every agent bar sits on.
+      memory_empty: { n: emptyMemory.n, p50: emptyMemory.p50 },
+      trends: [trend('New sandbox, daily', 'lifecycle_waterfall', 'create_ms'), trend('First reply, daily', 'sandbox_run_stream', 'create_to_first_text_ms'), trend('Fork a snapshot, daily', 'snapshot_fork', 'provision_ms')],
+    };
+
 const out = {
   rate_card: { ...rateCard.body.pools.general, source: rateCard.url, fetched_at: rateCard.fetched_at },
   source: FACTS_URL,
-  window: { from, to, samples: recent.length },
-  headline: [['New sandbox', row('New sandbox', journey('sandbox_create'), 'provision_ms')], ['First command', find('First command', 'Both')], ['First agent reply', firstReplies[0]], ['Resume', find('Lifecycle, base image', 'Resume')], ['Fork a snapshot', find('Snapshots and checkpoints', 'Fork a snapshot')], ['16 branches', find('Branching', '16 children')]].map(([label, r]) => ({ label, p50: r.p50, p95: r.p95 })),
-  panels,
-  memory: byAgent(firstText, 'peak_memory_mb'),
-  // The same peak for a sandbox created with no agent (agent: false), the floor every agent bar sits on.
-  memory_empty: (({ n, p50 }) => ({ n, p50 }))(stats(recent.filter((r) => r.scenario_id === 'compute.parity.create.host-agent-dk').map((r) => r.peak_memory_mb))),
+  ...latency,
   passed,
   passed_window: passedWindow,
-  trends: [trend('New sandbox, daily', 'lifecycle_waterfall', 'create_ms'), trend('First reply, daily', 'sandbox_run_stream', 'create_to_first_text_ms'), trend('Fork a snapshot, daily', 'snapshot_fork', 'provision_ms')],
 };
 writeFileSync(OUT, `${JSON.stringify(out, null, 1)}\n`);
-console.log(`wrote ${OUT.pathname}: ${recent.length} clean samples from ${from.slice(0, 10)} to ${to.slice(0, 10)}, ${panels.length} panels, feed published ${facts.published_at}`);
+console.log(`wrote ${OUT.pathname}: pass rates ${passedWindow.from.slice(0, 10)} to ${passedWindow.to.slice(0, 10)} (${passed.map((r) => `${r.label} ${r.passed}/${r.attempts}`).join(', ')}), feed published ${facts.published_at}`);
+console.log(unmeasured.length
+  ? `latency kept from ${latency.window.from.slice(0, 10)} to ${latency.window.to.slice(0, 10)}: fewer than 3 clean samples from ${from.slice(0, 10)} to ${to.slice(0, 10)} for ${unmeasured.join(', ')}`
+  : `latency: ${recent.length} clean samples from ${from.slice(0, 10)} to ${to.slice(0, 10)}, ${panels.length} panels`);

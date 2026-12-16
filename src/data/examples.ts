@@ -50,11 +50,17 @@ const grid: [string, string, string, [string, string, string?][]][] = [
     ['find-todos', 'Find every TODO'],
     ['fix-a-test', 'Fix a failing test'],
     ['fix-and-commit', 'Fix a test, then commit'],
+    ['multi-turn', 'Several turns, one session'],
+    ['ralph-loop', 'Loop until the tests pass'],
     ['watch-an-agent', 'Watch an agent work'],
     ['browser-task', 'Use a browser'],
     ['host-a-page', 'Put a page online'],
     ['ask-for-an-app', 'Ask an agent for an app'],
     ['worker', 'Run a long job'],
+  ]],
+  ['integrations', 'Integrations', 'npm install @tangle-network/hub-sdk @tangle-network/sandbox', [
+    ['webhook-to-agent', 'Start an agent from a webhook'],
+    ['github-issue-reply', 'Reply on GitHub, with approval'],
   ]],
   ['router', 'Router', 'npm install --save-dev tsx', [
     ['list-serving-models', 'List serving models'],
@@ -133,17 +139,23 @@ export const subjects: ExampleSubject[] = grid.map(([id, label, install, ideas])
 /** The example the editor opens on. */
 export const initialExample = 'sandboxes/fix-a-test';
 
-// The home page's editor carries in its HTML only what its first view shows: every topic and example title, and the
-// opening example's source and run details. Its recorded steps and every other example arrive with the full set,
-// a file named by its contents (src/pages/example-data, cached for a year), which the editor fetches as it starts.
-// Serialised into the page, the full set made the home page about 670 KB, most of it this one island.
-const body = JSON.stringify(subjects);
+// The library shows the test results, without printing a generated diff in the transcript.
+// The recording, the public run endpoint and the Sandbox site's examples stay intact.
+const library = subjects.map(subject => ({ ...subject, ideas: subject.ideas.map(idea => {
+  if (`${subject.id}/${idea.id}` !== initialExample || !idea.run) return idea;
+  const events = presentedRuns[initialExample].events.map(event => {
+    if (event.name !== 'exec' || !event.result?.stdout?.startsWith('diff --git ')) return event;
+    return { ...event, result: { ...event.result, stdout: undefined } };
+  });
+  return { ...idea, run: { ...idea.run, events } };
+}) }));
+const body = JSON.stringify(library);
 export const homeExamples = {
   url: `/example-data/${createHash('sha256').update(body).digest('hex').slice(0, 16)}.json`,
   body,
-  shell: subjects.map((subject) => ({ ...subject, ideas: subject.ideas.map((idea) =>
+  shell: library.map((subject) => ({ ...subject, ideas: subject.ideas.map((idea) =>
     `${subject.id}/${idea.id}` === initialExample
-      ? { ...idea, run: idea.run && { ...idea.run, events: undefined } }
+      ? idea
       : { id: idea.id, title: idea.title, code: '', ...(idea.provider ? { provider: idea.provider } : {}) }) })),
 };
 /** The one path of src/pages/example-data. */

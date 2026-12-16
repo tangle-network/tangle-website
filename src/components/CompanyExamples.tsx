@@ -1,53 +1,29 @@
 import { ExampleWorkbench, type ExampleSubject } from '@tangle-network/ui/marketing';
 import {
-  Button, DropdownMenu, DropdownMenuContent,
+  Button, PageHeader, DropdownMenu, DropdownMenuContent,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@tangle-network/ui/primitives';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './company-examples.css';
 
-// `subjects` is the page's shell: every topic and title, and the opening example in full apart from its recorded
-// steps. `src` is the full set (src/data/examples.ts homeExamples), fetched as the editor starts; a choice made
+// `subjects` is the page's shell: every topic and title, and the opening example in full.
+// `src` is the full set (src/data/examples.ts homeExamples), fetched as the editor starts; a choice made
 // before it arrives waits for it.
 interface Props {
   subjects: ExampleSubject[];
   initial: string;
   src: string;
-  result?: { tests: number; patch: string; duration: number; cost: number | null };
 }
 type Choice = { key: string; action: 'topic' | 'example' | 'history' };
 
-const introductions: Record<string, { title: string; description: string; link: string; path: string }> = {
-  sandboxes: {
-    title: 'Run code in a fresh sandbox.',
-    description: 'Run a command, open a browser or let a coding agent work on a copy of your repo.',
-    link: 'Sandbox SDK reference', path: 'sandbox/sdk-typescript',
-  },
-  router: {
-    title: 'Switch models with one API key.',
-    description: 'Point your OpenAI SDK at Tangle Router. Choose a model for each request and track the cost in one place.',
-    link: 'Router quickstart', path: 'gateway/getting-started',
-  },
-  evals: {
-    title: 'Compare two agents on the same task.',
-    description: 'Run the same test cases against both versions. See which answers got better and which got worse.',
-    link: 'Evaluation guide', path: 'sandbox/evaluation',
-  },
-  products: {
-    title: 'Build an agent for each customer.',
-    description: 'Keep files and conversations separate. When a customer returns, their agent can continue the work.',
-    link: 'Agent app examples', path: 'sandbox/examples/products',
-  },
-  fleets: {
-    title: 'Split a job across agents.',
-    description: 'Run test suites in parallel or assign each agent a package. Set one spending limit for the whole job.',
-    link: 'Fleet guide', path: 'sandbox/agents-fleet',
-  },
-  runtime: {
-    title: 'Run the same agent on another cloud.',
-    description: 'Keep the agent and the task, and change the provider to E2B, Daytona, Boat or ComputeSDK.',
-    link: 'Provider guide', path: 'sandbox/other-providers',
-  },
+const guides: Record<string, string> = {
+  sandboxes: 'sandbox/sdk-typescript',
+  integrations: 'sandbox/workflows',
+  router: 'gateway/getting-started',
+  evals: 'sandbox/evaluation',
+  products: 'sandbox/examples/products',
+  fleets: 'sandbox/agents-fleet',
+  runtime: 'sandbox/other-providers',
 };
 
 function Picker({ label, value, options, choose }: {
@@ -74,7 +50,7 @@ function Picker({ label, value, options, choose }: {
   </DropdownMenu>;
 }
 
-export default function CompanyExamples({ subjects: shell, initial, src, result }: Props) {
+export default function CompanyExamples({ subjects: shell, initial, src }: Props) {
   const [full, setFull] = useState<ExampleSubject[] | null>(null);
   const subjects = full ?? shell;
   const [ready, setReady] = useState(false);
@@ -146,20 +122,14 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
   }
   const [topic] = selection.split('/');
   const subject = subjects.find(item => item.id === topic) ?? subjects[0];
-  const intro = introductions[subject.id];
-  const fix = selection === 'sandboxes/fix-a-test';
-  const sample = fix && result;
-  // The patch is output, not an editor control. Inserting it in the fieldset can collapse
-  // the workbench in Chromium when a reader switches back to this example.
-  return <>
-    <fieldset className="company-examples" aria-label="Code examples" aria-busy={!ready || loading} disabled={!ready}>
-      <header className="quickstart-heading">
-        <h2 id="quickstart-title">{fix ? 'Fix a failing build.' : intro.title}</h2>
-        <div>
-          <p>{fix ? 'Claude Code fixes three bugs in a copy of the repo. The script reruns the tests and saves a patch for you to review.' : intro.description}</p>
-          <a className="quickstart-link" href={`https://docs.tangle.tools/${intro.path}`}>{intro.link} <span aria-hidden="true">↗</span></a>
+  return (
+    <fieldset className="company-examples" data-example={selection} aria-label="Code examples" aria-busy={!ready || loading} disabled={!ready}>
+      <PageHeader title="Code examples" titleId="quickstart-title" className="quickstart-heading" actions={
+        <div className="ce-links">
+          <a className="quickstart-link" href="/examples/apps/">Demo apps</a>
+          <a className="quickstart-link" href={`https://docs.tangle.tools/${guides[subject.id]}`} aria-label={`${subject.label} guide`}>Guide <span aria-hidden="true">↗</span></a>
         </div>
-      </header>
+      } />
       <nav className="ce-topics" aria-label="Example topics">
         {subjects.map(item => <Button variant="ghost" size="sm" type="button" key={item.id} aria-pressed={item.id === subject.id} onClick={() => void chooseSubject(item.id)}>{item.label}</Button>)}
       </nav>
@@ -181,16 +151,5 @@ export default function CompanyExamples({ subjects: shell, initial, src, result 
         showReceipt={false}
       />
     </fieldset>
-    {sample && <div className="ce-result">
-      <span><strong>{sample.tests} tests passed</strong> · {sample.duration}-second run
-        {sample.cost != null && <> · ${sample.cost.toFixed(2)} for the agent call</>}</span>
-      <details>
-        <summary>View patch</summary>
-        <a download="fix.patch" href={`data:text/plain;charset=utf-8,${encodeURIComponent(sample.patch)}`}>Download fix.patch</a>
-        <pre tabIndex={0} aria-label="Changes made by Claude Code"><code>{sample.patch.trimEnd().split('\n').map((line, index) =>
-          <span key={index} className={line.startsWith('+') ? 'added' : line.startsWith('-') ? 'removed' : undefined}>{line}{'\n'}</span>
-        )}</code></pre>
-      </details>
-    </div>}
-  </>;
+  );
 }

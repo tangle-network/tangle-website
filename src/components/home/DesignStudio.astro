@@ -25,90 +25,92 @@ const firstLines = (text: string, n: number) => {
 const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
 ---
 <div class="brief">
-  <h3>Pitch three working sites from one brief.</h3>
-  <p>Three Claude Code agents got the same festival brief and a different art direction, each on its own sandbox. This is the recording of that run: what each agent ran, checked and fixed, and the site it handed back.</p>
+  <h2>Build three sites from one brief.</h2>
+  <p>Three Claude Code agents built these festival sites in parallel, each in its own sandbox.</p>
 </div>
 
 <div class="fleet-run" data-end={end} data-speed={SPEED}>
-  <div class="bar">
-    <span class="id"><code>{run.fleetId}</code> · {agents.length} sandboxes</span>
-    <span class="clock" aria-live="off"><span data-clock>{clock(end)}</span> <span class="of">/ {clock(end)}</span></span>
-    <Button type="button" variant="ghost" data-replay data-cta="build-studio-replay">Replay run</Button>
-  </div>
-  <blockquote class="ask"><span>Brief</span> {brief}</blockquote>
-
-  <div class="agents">
-    {agents.map(agent => (
-      <section class="agent" data-phase="done" data-agent={agent.agentId} data-start={agent.startedAtMs} data-finish={agent.finishedAtMs} aria-label={agent.label + ' agent'}>
-        <header>
-          <div>
-            <strong>{agent.label}</strong>
-            <span>{agent.direction}</span>
-          </div>
-          <div class="state" data-state>
-            <span class="done">{agent.status === 'completed' ? 'Done' : agent.status} in {clock(agent.durationMs)}</span>
-            <span class="busy">Working</span>
-            <span class="wait">Starting</span>
-          </div>
-        </header>
-        <div class="term" tabindex="0" aria-label={agent.label + ' terminal'}>
-          <div class="host"><code>{agent.sandboxId}</code> <span>claude-code · {agent.model}</span></div>
-          {agent.events.map((e: Event) => (
-            e.kind === 'task' ? (
-              <p class="line task" data-t={e.t}><span class="mark">›</span><span>{plain(e.text)}</span></p>
-            ) : e.kind === 'think' ? (
-              <p class="line think" data-t={e.t} data-stream={JSON.stringify(e.stream)}><span class="mark">✻</span><span class="text">{plain(e.text)}</span></p>
-            ) : e.kind === 'say' ? (
-              <p class="line say" data-t={e.t} data-stream={JSON.stringify(e.stream)}><span class="mark">●</span><span class="text">{plain(e.text)}</span></p>
-            ) : e.kind === 'tool' ? (
-              <div class={'line tool ' + (e.status === 'completed' ? 'ok' : 'bad')} data-t={e.t} data-end={e.end ?? e.t}>
-                <p class="call">
-                  <span class="mark">{toolLabel(e)}</span>
-                  <code>{e.command ? firstLines(e.command, 3) : e.path}</code>
-                  {e.bytes ? <span class="meta">{kb(e.bytes)}</span> : null}
-                  <span class="spin" aria-hidden="true"></span>
-                </p>
-                {e.image ? (
-                  <img class="seen" src={e.image.src} width={e.image.shown[0]} height={e.image.shown[1]} loading="lazy" decoding="async"
-                    alt={`Screenshot the ${agent.label} agent took of its own page in the sandbox (${e.image.width} by ${e.image.height} pixels)`} />
-                ) : e.output ? (
-                  <pre class="out">{firstLines(e.output, e.status === 'completed' ? 3 : 4)}</pre>
-                ) : null}
-                {e.status !== 'completed' && <p class="exit">{e.status}{exitOf(e) ? ', exit code ' + exitOf(e) : ''}</p>}
-              </div>
-            ) : null
-          ))}
-          <p class="line end" data-t={agent.finishedAtMs}><span class="mark">■</span>Turn {agent.status} · {usd(agent.machineCostUsd)} for this sandbox</p>
-        </div>
-      </section>
-    ))}
-  </div>
-
   <div class="sites">
     {agents.map(agent => (
-      <figure class="site" data-agent={agent.agentId} data-finish={agent.finishedAtMs}>
-        <Button type="button" variant="ghost" className="open-site" data-href={agent.site.href} data-label={agent.label}
+      <figure class="site">
+        <Button type="button" variant="ghost" className="open-site" aria-label={'Open ' + agent.label + ' site'} data-href={agent.site.href} data-label={agent.label}
           aria-haspopup="dialog" data-cta={'build-site-' + agent.agentId}>
           <picture>
             <source media="(max-width: 700px)" srcset={`/recordings/festival-sites/${agent.agentId}-390.webp`} width="780" height="1688" />
             <img src={`/recordings/festival-sites/${agent.agentId}-1440.webp`} width="1440" height="900" loading="lazy" decoding="async"
               alt={`The ${agent.label} site the agent built, first screen`} />
           </picture>
-          <span class="pending">Building</span>
+          <span class="caption">{agent.label}<span class="go" aria-hidden="true">↗</span></span>
         </Button>
-        <figcaption><span>{agent.label}</span> <span class="meta">{kb(agent.site.bytes)} · one HTML file</span> <span class="go" aria-hidden="true">Open ↗</span></figcaption>
       </figure>
     ))}
   </div>
 
-  <dl class="ledger">
-    <div><dt>Wall time</dt><dd>{clock(end)} from create to the last site</dd></div>
-    <div><dt>Sandbox compute</dt><dd>{usd(compute)} for {agents.length} machines</dd></div>
-    <div><dt>Model tokens</dt><dd>{tokens === 0 ? '$0. Each agent ran on a Claude plan' : usd(tokens)}</dd></div>
-    <div><dt>Cleanup</dt><dd>{deleted} of {agents.length} sandboxes deleted after the run</dd></div>
-  </dl>
-  {failed.length > 0 && <p class="note">{failed.map(a => a.label + ' ended ' + a.status).join('; ')}.</p>}
-  <p class="note">Recorded {run.startedAt.slice(0, 16).replace('T', ' ')} UTC on sandbox.tangle.tools. Replays at {SPEED}× speed. <a href={source} data-cta="build-studio-record">Recorded run ↗</a></p>
+  <dialog class="recording" id="studio-replay" aria-label="Three agents building the festival sites">
+    <div class="bar">
+      <strong>{agents.length} parallel builds</strong>
+      <span class="clock" aria-live="off"><span data-clock>{clock(end)}</span> <span class="of">/ {clock(end)}</span></span>
+      <Button type="button" variant="ghost" data-replay data-cta="build-studio-repeat">Replay run</Button>
+      <Button type="button" variant="ghost" id="close-replay" aria-label="Close replay">✕</Button>
+    </div>
+    <blockquote class="ask"><span>Brief</span> {brief}</blockquote>
+
+    <div class="agents">
+      {agents.map(agent => (
+        <section class="agent" data-phase="done" data-agent={agent.agentId} data-start={agent.startedAtMs} data-finish={agent.finishedAtMs} aria-label={agent.label + ' agent'}>
+          <header>
+            <div>
+              <strong>{agent.label}</strong>
+              <span>{agent.direction}</span>
+            </div>
+            <div class="state" data-state>
+              <span class="done">{agent.status === 'completed' ? 'Done' : agent.status} in {clock(agent.durationMs)}</span>
+              <span class="busy">Working</span>
+              <span class="wait">Starting</span>
+            </div>
+          </header>
+          <div class="term" tabindex="0" aria-label={agent.label + ' terminal'}>
+            <div class="host"><code>{agent.sandboxId}</code> <span>claude-code · {agent.model}</span></div>
+            {agent.events.map((e: Event) => (
+              e.kind === 'task' ? (
+                <p class="line task" data-t={e.t}><span class="mark">›</span><span>{plain(e.text)}</span></p>
+              ) : e.kind === 'think' ? (
+                <p class="line think" data-t={e.t} data-stream={JSON.stringify(e.stream)}><span class="mark">✻</span><span class="text">{plain(e.text)}</span></p>
+              ) : e.kind === 'say' ? (
+                <p class="line say" data-t={e.t} data-stream={JSON.stringify(e.stream)}><span class="mark">●</span><span class="text">{plain(e.text)}</span></p>
+              ) : e.kind === 'tool' ? (
+                <div class={'line tool ' + (e.status === 'completed' ? 'ok' : 'bad')} data-t={e.t} data-end={e.end ?? e.t}>
+                  <p class="call">
+                    <span class="mark">{toolLabel(e)}</span>
+                    <code>{e.command ? firstLines(e.command, 3) : e.path}</code>
+                    {e.bytes ? <span class="meta">{kb(e.bytes)}</span> : null}
+                    <span class="spin" aria-hidden="true"></span>
+                  </p>
+                  {e.image ? (
+                    <img class="seen" src={e.image.src} width={e.image.shown[0]} height={e.image.shown[1]} loading="lazy" decoding="async"
+                      alt={`Screenshot the ${agent.label} agent took of its own page in the sandbox (${e.image.width} by ${e.image.height} pixels)`} />
+                  ) : e.output ? (
+                    <pre class="out">{firstLines(e.output, e.status === 'completed' ? 3 : 4)}</pre>
+                  ) : null}
+                  {e.status !== 'completed' && <p class="exit">{e.status}{exitOf(e) ? ', exit code ' + exitOf(e) : ''}</p>}
+                </div>
+              ) : null
+            ))}
+            <p class="line end" data-t={agent.finishedAtMs}><span class="mark">■</span>Turn {agent.status} · {usd(agent.machineCostUsd)} for this sandbox</p>
+          </div>
+        </section>
+      ))}
+    </div>
+
+    <dl class="ledger">
+      <div><dt>Wall time</dt><dd>{clock(end)} from create to the last site</dd></div>
+      <div><dt>Sandbox compute</dt><dd>{usd(compute)} for {agents.length} machines</dd></div>
+      <div><dt>Model tokens</dt><dd>{tokens === 0 ? '$0. Each agent ran on a Claude plan' : usd(tokens)}</dd></div>
+      <div><dt>Cleanup</dt><dd>{deleted} of {agents.length} sandboxes deleted after the run</dd></div>
+    </dl>
+    {failed.length > 0 && <p class="note">{failed.map(a => a.label + ' ended ' + a.status).join('; ')}.</p>}
+    <p class="note">Run <code>{run.fleetId}</code> · {run.startedAt.slice(0, 16).replace('T', ' ')} UTC on sandbox.tangle.tools. Replays at {SPEED}× speed. <a href={source} data-cta="build-studio-record">Recorded run ↗</a></p>
+  </dialog>
 </div>
 
 <dialog id="site-view" aria-label="Site the agent built">
@@ -138,7 +140,7 @@ const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
       };
     }),
   }));
-  const sites = [...root.querySelectorAll<HTMLElement>('.site')];
+  const recording = root.querySelector<HTMLDialogElement>('#studio-replay')!;
 
   // Text shows as much as the recording had seen by then; between two polls it grows evenly.
   function shown(stream: [number, number][], full: number, ms: number) {
@@ -164,7 +166,6 @@ const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
       }
       if (changed) a.term.scrollTop = a.term.scrollHeight;
     }
-    for (const site of sites) site.dataset.ready = String(ms >= Number(site.dataset.finish));
   }
   let request = 0;
   function finish() {
@@ -174,7 +175,7 @@ const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
     replay.textContent = 'Replay run';
     draw(end);
   }
-  replay.addEventListener('click', () => {
+  function play() {
     if (request) return finish();
     const began = performance.now();
     root.dataset.playing = 'true';
@@ -186,7 +187,15 @@ const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
       request = requestAnimationFrame(tick);
     };
     tick();
+  }
+  replay.addEventListener('click', play);
+  document.getElementById('open-replay')!.addEventListener('click', () => {
+    recording.showModal();
+    recording.scrollTop = 0;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play();
   });
+  recording.querySelector('#close-replay')!.addEventListener('click', () => recording.close());
+  recording.addEventListener('close', finish);
   draw(end);
   // At rest each terminal opens at its start; Replay follows the newest line.
   for (const a of agents) a.term.scrollTop = 0;
@@ -199,7 +208,7 @@ const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
     button.addEventListener('click', () => {
       frame.src = button.dataset.href!;
       tab.href = button.dataset.href!;
-      title.textContent = button.dataset.label + ', as the agent wrote it';
+      title.textContent = button.dataset.label!;
       preview.showModal();
     });
   }
@@ -209,7 +218,19 @@ const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
 
 <style>
   .brief p { max-width: 62ch; }
-  .fleet-run { margin-top: 2rem; background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; }
+  .fleet-run { margin-top: clamp(1.5rem, 3vw, 2.5rem); }
+  .recording {
+    width: min(76rem, 100% - 1.5rem); max-height: calc(100dvh - 2rem);
+    margin: auto; padding: 0; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 1rem;
+    color-scheme: dark;
+  }
+  .recording::backdrop { background: hsl(240 35% 3% / .76); backdrop-filter: blur(.375rem); }
+  .recording :global(#close-replay) { width: 44px; height: 44px; color: var(--paper); cursor: pointer; }
+  .recording :global(:focus-visible) { outline-color: var(--lilac); }
+  .recording .bar { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+  .recording .note { overflow-wrap: anywhere; }
+  .recording .bar strong { font-weight: 550; color: var(--paper); }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; padding: .875rem clamp(1rem, 2.5vw, 1.5rem); border-bottom: 1px solid var(--line); color: var(--soft); font-size: var(--font-size-sm); }
   .bar code { color: var(--paper); font-family: var(--mono); font-size: inherit; }
   .clock { margin-left: auto; font-family: var(--mono); color: var(--paper); font-variant-numeric: tabular-nums; }
@@ -264,21 +285,24 @@ const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
   .end { color: var(--soft); border-top: 1px dashed var(--line); padding-top: .625rem; }
   .agent[data-phase="busy"] .term::after { content: '▍'; color: var(--lilac); animation: pulse 1s steps(2) infinite; }
 
-  .sites { padding: .625rem .625rem 0; gap: .625rem; }
+  .sites { gap: clamp(.75rem, 1.5vw, 1.5rem); }
   .site { margin: 0; min-width: 0; }
   .site :global(.open-site) {
     position: relative; display: block; width: 100%; height: auto; padding: 0; overflow: hidden; cursor: pointer;
-    background: hsl(235 30% 4%); border: 1px solid var(--line); border-radius: .625rem;
+    background: white; border: 1px solid var(--line); border-radius: .875rem;
+    box-shadow: 0 2px 0 var(--line), 0 .75rem 1.25rem color-mix(in srgb, var(--iris-3) 6%, transparent);
   }
   .site img { display: block; width: 100%; height: auto; transition: opacity .5s var(--ease), transform var(--t1) var(--ease); }
   .site :global(.open-site:hover) img, .site :global(.open-site:focus-visible) img { transform: scale(1.015); }
   .site :global(.open-site:focus-visible) { outline: 2px solid var(--lilac); outline-offset: 2px; }
-  .pending { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: var(--font-size-xs); color: var(--soft); opacity: 0; transition: opacity .3s; }
-  .site[data-ready="false"] img { opacity: 0; }
-  .site[data-ready="false"] .pending { opacity: 1; }
-  figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: .625rem .25rem 0; color: var(--paper); font-size: var(--font-size-sm); }
-  figcaption .meta { font-size: var(--font-size-xs); font-family: var(--mono); }
-  figcaption .go { margin-left: auto; color: var(--lilac); }
+  .site picture { display: block; overflow: hidden; }
+  .caption {
+    display: flex; align-items: center; justify-content: space-between; color: var(--paper);
+    padding: .75rem 1rem; font: 550 1rem/1.35 var(--sans); border-top: 1px solid var(--line);
+  }
+  .caption .go { color: var(--lilac); }
+  .site :global(.open-site:hover) { border-color: var(--lilac); }
+  .site :global(.open-site:hover) .caption { color: var(--lilac); }
 
   .ledger { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 1rem 0 0; background: var(--line); border-top: 1px solid var(--line); }
   .ledger div { background: var(--panel); padding: .875rem 1rem; }
@@ -287,7 +311,7 @@ const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
   .note { margin: 0; padding: .75rem clamp(1rem, 2.5vw, 1.5rem); color: var(--soft); font-size: var(--font-size-xs); border-top: 1px solid var(--line); }
   .note a { color: var(--lilac); text-underline-offset: .25em; }
 
-  :global(html:has(#site-view[open])) { overflow: hidden; }
+  :global(html:has(#site-view[open], #studio-replay[open])) { overflow: hidden; }
   #site-view {
     padding: 0; margin: auto; width: min(72rem, calc(100% - 1.5rem)); height: min(48rem, calc(100dvh - 2rem));
     color: var(--paper); background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden;
@@ -302,6 +326,7 @@ const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
   @keyframes arrive { from { opacity: 0; transform: translateY(.25rem); } }
   @keyframes spin { to { transform: rotate(1turn); } }
   @keyframes pulse { 50% { opacity: .3; } }
+  @media (max-width: 365px) { .caption .go { display: none; } }
   @media (prefers-reduced-motion: reduce) { .line, .spin, .busy::before, .term::after { animation: none; } }
 
   @media (max-width: 980px) {
@@ -312,9 +337,11 @@ const exitOf = (e: Event) => /^Exit code (\d+)/.exec(e.output ?? '')?.[1];
   }
   @media (max-width: 700px) {
     .sites { gap: .5rem; }
-    figcaption { flex-direction: column; gap: .125rem; font-size: var(--font-size-xs); }
-    figcaption .go { margin-left: 0; }
-    .bar :global([data-replay]) { width: 100%; }
+    .site :global(.open-site) { border-radius: .625rem; }
+    .caption { gap: .25rem; padding: .625rem .375rem; font-size: var(--font-size-xs); }
+    .bar { display: grid; grid-template-columns: 1fr auto; gap: .5rem; }
+    .bar :global(#close-replay) { grid-area: 1 / 2; justify-self: end; }
+    .bar :global([data-replay]) { grid-area: 2 / 2; }
     .clock { margin-left: 0; }
   }
 </style>

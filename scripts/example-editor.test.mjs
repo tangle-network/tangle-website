@@ -11,8 +11,9 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const out = process.env.EDITOR_EVIDENCE_DIR ?? await fs.mkdtemp(join(tmpdir(), 'tangle-editor-'));
 const base = new URL(process.argv[2] ?? 'http://127.0.0.1:4321').origin;
 await fs.mkdir(out, { recursive: true });
-const home = `${base}/#quickstart-title`;
-const directExample = `${base}/?example=sandboxes/fix-a-test#quickstart-title`;
+const home = `${base}/`;
+const library = `${base}/examples/#quickstart-title`;
+const directExample = `${base}/examples/?example=sandboxes/fix-a-test#quickstart-title`;
 const expectedRevision = process.env.TANGLE_BUILD_REVISION;
 // Pages can switch version.json before the unmodified public document URLs reach the new release.
 async function waitForDocument(url) {
@@ -29,7 +30,7 @@ async function waitForDocument(url) {
   } while (Date.now() < deadline);
   throw new Error(`Expected ${expectedRevision ?? 'a ready document'} at ${url}, received ${observed}`);
 }
-await Promise.all([home, directExample].map(waitForDocument));
+await Promise.all([home, library, directExample].map(waitForDocument));
 // The browser's connection can still reach an edge serving the previous release after fetch saw the new one
 // (d298c09, 14 Dec: fetch matched, the page read 2a3c2fd). Reload until the browser sees it, within the same bound.
 // A retry reloads: both URLs end in a fragment, so going to the URL the page is already on is a same-document
@@ -64,7 +65,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
   page.on('pageerror', error => { errors.push(String(error)); item.errorDetails.push({ message: String(error), stack: error.stack, at: Date.now() }); });
   page.on('requestfailed', request => requestFailures.push({ url: request.url(), method: request.method(), type: request.resourceType(), error: request.failure()?.errorText, at: Date.now() }));
   try {
-    await visit(page, home);
+    await visit(page, library);
     const editor = page.locator('#quickstart .qs-editor'), main = editor.locator('.qs-main'), output = editor.locator('.qs-feed');
     // Keep the replay visible after a click retries with scrollIntoView and smooth page scrolling.
     const settle = () => editor.evaluate(root => root.scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -81,8 +82,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await output.getByText(/client\.create/).first().waitFor();
     await editor.getByRole('button', { name: 'Pause the recorded run' }).click();
     const controls = page.locator('.company-examples');
-    const heading = page.locator('#quickstart-title'), guide = page.locator('.quickstart-link');
-    check(await heading.innerText() === 'Fix a failing build.', 'Default Sandbox heading', item);
+    const heading = page.locator('#quickstart-title'), guide = page.locator('.quickstart-link[aria-label]');
+    const title = await heading.innerText();
+    check(title === 'Code examples', 'The editor has one stable heading', item);
     const group = controls.getByRole('navigation', { name: 'Example topics' });
     const selectedFile = (id, filename = id + '.mts') => editor.getByRole('region', { name: `${filename} source`, exact: true });
     const providerRail = editor.getByRole('radiogroup', { name: 'Sandbox provider' });
@@ -121,7 +123,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await editor.locator('.qs-main[data-state="running"]').waitFor();
       await page.goBack();
       await selectedFile('fix-a-test').waitFor();
-      check(await heading.innerText() === 'Fix a failing build.', 'Back restores the Sandbox heading', item);
+      check(await heading.innerText() === title && (await guide.getAttribute('href')).endsWith('/sandbox/sdk-typescript'), 'Back restores the Sandbox guide without moving the heading', item);
       await page.goForward();
       await selectedFile('any-cloud').waitFor();
       await settle();
@@ -134,7 +136,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await group.getByRole('button', { name: 'Sandboxes', exact: true }).click();
       await picker.click();
       const options = menu.getByRole('menuitemradio');
-      check(await options.count() === 13, 'All Sandbox examples are available from one picker', item);
+      const sandboxExamples = (await fs.readdir(join(ROOT, 'src/examples/sandboxes'))).filter(name => name.endsWith('.mts')).length;
+      check(await options.count() === sandboxExamples, 'All Sandbox examples are available from one picker', item);
       await menu.getByRole('menuitemradio', { name: 'Run a command', exact: true }).focus();
       await page.keyboard.press('ArrowDown');
       await page.waitForFunction(() => document.activeElement?.textContent === 'Crunch a CSV in Python');
@@ -145,7 +148,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await controls.getByRole('button', { name: /^Topic,/ }).tap();
       await page.getByRole('menuitemradio', { name: 'Providers', exact: true }).tap();
       await selectedFile('any-cloud').waitFor();
-      check((await guide.getAttribute('href')).endsWith('/sandbox/other-providers') && /cloud/.test(await heading.innerText()), 'Touch topic selection updates the heading and guide', item);
+      check((await guide.getAttribute('href')).endsWith('/sandbox/other-providers') && (await heading.innerText()) === title, 'Touch topic selection changes only the guide', item);
       await editor.getByRole('button', { name: 'Pause the recorded run' }).tap();
       await providerRail.getByRole('radio', { name: 'Daytona' }).tap();
       await selectedFile('any-cloud-daytona').waitFor();
@@ -190,9 +193,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await editor.locator('.qs-receipt,.qs-patch').count() === 0, 'Company examples omit the full-width receipt and its download control', item);
     check(!/inputTokens|outputTokens|npm notice/.test(await output.innerText()), 'No accounting dumps or stderr notices in output', item);
     await page.screenshot({ path: `${out}/${name}-result.png` });
-    const patch = output.locator('details').filter({ has: page.getByText('View recorded patch', { exact: true }) });
-    await patch.locator('summary').click();
-    check((await patch.innerText()).includes('diff --git'), 'The timeline retains the actual patch', item);
+    check(await output.getByText('View recorded patch', { exact: true }).count() === 0 &&
+      !(await transcript()).includes('diff --git '), 'The transcript omits the diff', item);
     if (engine === chromium) {
       await editor.locator('.qs-actions').getByRole('button', { name: 'Copy file', exact: true }).click();
       await editor.locator('.qs-actions').getByRole('button', { name: 'Copied', exact: true }).waitFor();
@@ -226,12 +228,15 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await editor.getByRole('button', { name: 'Pause the recorded run', exact: true }).count() === 0, 'Reduced motion must finish without autoplay', item);
     if (name === 'desktop') {
       const catalog = await (await fetch(base + '/examples.json')).json();
-      const topicGuides = new Map();
+      const topicGuides = new Set();
+      const titleBounds = await heading.boundingBox();
       for (const subject of catalog.subjects) {
         await group.getByRole('button', { name: subject.label, exact: true }).click();
         const topicHeading = await heading.innerText(), topicGuide = await guide.getAttribute('href');
-        check(!topicGuides.has(topicHeading) && ![...topicGuides.values()].includes(topicGuide), 'Distinct heading and documentation for ' + subject.label, item);
-        topicGuides.set(topicHeading, topicGuide);
+        check(topicHeading === title && !topicGuides.has(topicGuide), 'Stable heading and distinct documentation for ' + subject.label, item);
+        const current = await heading.boundingBox();
+        check(current.height === titleBounds.height && current.width === titleBounds.width, 'Stable title size for ' + subject.label, item);
+        topicGuides.add(topicGuide);
         if (subject.ideas.every(idea => idea.provider)) {
           const labels = await providerRail.getByRole('radio').allTextContents();
           const expected = [...new Set(subject.ideas.map(idea => idea.provider.name))];
@@ -283,21 +288,58 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         }
       }
     }
-    // Test the buyer's path using the build's recorded diff and chosen machine rate.
+    // The shorter homepage leads to the library without loading the editor or replay on first visit.
+    await visit(page, home);
+    const sections = await page.locator('.world :is(.hero,#integrations,#quickstart,#pricing)').evaluateAll(nodes => nodes.map(node => node.id || 'hero'));
+    check(sections.join(',') === 'hero,integrations,quickstart,pricing', 'The app picker follows the hero', item);
+    check(await page.locator('.hero .acts a').count() === 1 && await page.locator('#pricing .acts a').count() === 1,
+      'One primary action at the opening and one after the plans', item);
+    check(await page.locator('#quickstart pre').count() === 1 && await page.locator('.ce-result,.qs-editor,#ralph-loop,#fleet-code,.app-tabs').count() === 0,
+      'One homepage example with no additional editor or transcript', item);
+    check((await page.locator('#quickstart pre').innerText()).includes('parent.branch(2)'), 'Show the branching call', item);
+    const sheet = page.locator('#quick-start');
+    await page.locator('.hero [data-open-start]').click();
+    await sheet.waitFor();
+    check(await sheet.locator('pre:visible').innerText().then(text => text.includes('saved note')), 'Start with a sandbox the user can resume', item);
+    await sheet.locator('select').selectOption('router');
+    check((await sheet.locator('pre:visible').innerText()).includes('Tangle Router'), 'A model request can replace the sandbox prompt', item);
+    await sheet.getByRole('button', { name: 'Close quick start' }).click();
     if (name === 'desktop' || name === 'phone') {
-      await visit(page, directExample);
-      const result = page.locator('.ce-result');
-      await result.locator('summary').click();
-      const patch = record.events.find(e => e.name === 'exec' && e.result.stdout?.startsWith('diff --git '));
-      check((await result.locator('pre').textContent()).trimEnd() === patch.result.stdout.trimEnd(), 'The displayed patch matches the recorded diff', item);
-      await result.locator('summary').click();
-      await page.locator('a[href="#pricing"]').first().click();
+      await page.locator('.project[data-project="feedback"]').click();
+      await page.locator('#project-prompt').click();
+      await sheet.waitFor();
+      const brief = await sheet.locator('pre:visible').innerText();
+      check(brief.includes('Figma') && brief.includes('Linear') && !brief.includes('Tangle Router'), 'The project opens its own prompt', item);
+      if (engine === chromium) {
+        await sheet.locator('[data-start-now-copy]').click();
+        await page.waitForFunction(() => document.querySelector('#quick-start [data-start-now-copy] span').textContent === 'Copied');
+        const copy = await page.evaluate(() => navigator.clipboard.readText());
+        check(copy.includes('Figma') && copy.includes('Linear') && copy.includes('agent-setup.md?utm_source=assistant&utm_medium=home'), 'The copied project includes the setup link', item);
+      }
+      await page.keyboard.press('Escape');
+      await page.locator('#hub-clear').click();
+      await page.locator('[data-cta="branch-example"]').click();
+      await selectedFile('branch-into-two').waitFor();
+      check(new URL(page.url()).pathname === '/examples/', 'The full example opens at its source', item);
+      await page.goBack();
+      await page.locator('.hub-pin[data-provider="github"]').click();
+      await page.locator('.hub-pin[data-provider="slack"]').click();
+      const target = new URL(await page.locator('.selection .setup').getAttribute('href'));
+      check(target.hostname === 'id.tangle.tools' && target.searchParams.get('connect') === 'github,slack', 'Send both apps to Hub', item);
+      await page.locator('.hub-pin[data-provider="slack"]').click();
+      check(await page.locator('#hub-chips button').count() === 1, 'Remove a single app from the map', item);
+      await page.locator('#hub-clear').click();
       const estimate = page.locator('[data-compute-estimate]');
       await estimate.getByLabel('Sandbox size').selectOption({ index: 0 });
       await estimate.getByLabel('Runs', { exact: true }).fill('200');
       await estimate.getByLabel('Minutes per run').fill('15');
       const rate = Number(await estimate.locator('select').inputValue());
       check(rate > 0 && (await estimate.locator('output').innerText()).trim() === '$' + (50 * rate).toFixed(2), '200 quarter-hour runs use 50 hours of the selected machine', item);
+    }
+    if (name === 'desktop') {
+      await page.goto(base + '/?example=sandboxes/ralph-loop&utm_source=qa-example#quickstart-title', { waitUntil: 'commit' });
+      await selectedFile('ralph-loop').waitFor();
+      check(new URL(page.url()).searchParams.get('utm_source') === 'qa-example', 'Bookmarked examples keep their source', item);
     }
     const knownTelemetry = request => {
       const { origin, pathname } = new URL(request.url);

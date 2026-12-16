@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLANS, PLANS_URL, planPrice, formatUsdCents } from './plans.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
+import { startNowMarkdown } from './start-now.mjs';
 
 export const RATE_CARD_URL = 'https://sandbox.tangle.tools/v1/pricing/sandboxes';
 const SITE = 'https://tangle.tools';
@@ -52,16 +53,62 @@ export function factLines({ rates, benchmarks }) {
   ];
 }
 
-/** The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines and {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs. */
-export function renderLlms({ root = process.cwd(), rates }) {
+export const CATALOG_PATH = 'public/.well-known/tangle-products.json';
+
+const pkg = (repo) => (repo.package ? `\`${repo.package}\`` : 'no npm package');
+
+/** One "Open source" line per catalog `open_source` entry, in catalog order (most useful first). */
+export function openSourceLines(catalog) {
+  const closed = catalog.closed_source_packages.map((p) => `\`${p.package}\` (${p.does}${p.registry ? `, from ${p.registry}` : ''})`);
+  return [
+    ...catalog.open_source.map((repo) => `- [${repo.name}](${repo.repo}): ${pkg(repo)}. ${repo.does}`),
+    `- Not open source, installed from npm or PyPI: ${closed.join('; ')}.`,
+  ];
+}
+
+/** The one line a pillar section gives its open-source repos, from the catalog entries tagged with that pillar. */
+export function pillarRepoLine(catalog, pillar) {
+  const repos = catalog.open_source.filter((repo) => repo.pillar === pillar);
+  if (!repos.length) throw new Error(`${CATALOG_PATH} has no open_source entry for the pillar "${pillar}"`);
+  return `- Open source: ${repos.map((repo) => `[${repo.name}](${repo.repo}) (${pkg(repo)})`).join(', ')}`;
+}
+
+/** Apps outside the four pillars, on one Optional line: every catalog product with priority "other" that has its own site. */
+export function otherAppsLine(catalog) {
+  const apps = catalog.products.filter((p) => p.priority === 'other' && p.kind === 'product' && !p.url.startsWith(SITE));
+  const app = (p) => {
+    const notes = [p.agent_setup && `setup ${p.agent_setup}`, p.package && `CLI \`${p.package}\``].filter(Boolean);
+    return `[${p.name}](${p.url})${notes.length ? ` (${notes.join(', ')})` : ''}`;
+  };
+  const named = apps.map(app);
+  return `- [Other Tangle apps](${SITE}/.well-known/tangle-products.json): apps built on the same infrastructure, not needed to set up an agent: ${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
+}
+
+/**
+ * The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines, {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs,
+ * and the repo and app lists ({{REPOS:<pillar>}}, {{OPEN_SOURCE}}, {{OTHER_APPS}}) by the product catalog, closed by the
+ * tagged Start now block (left off when llms-full.txt embeds it, which closes with its own).
+ */
+export function renderLlms({ root = process.cwd(), rates, startNow = true }) {
   const template = read(root, 'src/data/llms.md');
   if (!template.includes('{{FACTS}}\n')) throw new Error('src/data/llms.md has no {{FACTS}} line');
   const benchmarks = JSON.parse(read(root, 'src/data/benchmarks/sandbox.json'));
   if (!template.includes('{{UPLOAD_LIMITS}}')) throw new Error('src/data/llms.md has no {{UPLOAD_LIMITS}}');
-  return template
+  const catalog = JSON.parse(read(root, CATALOG_PATH));
+  for (const name of ['{{OPEN_SOURCE}}', '{{OTHER_APPS}}', ...catalog.pillars.map((p) => `{{REPOS:${p.id}}}`)]) {
+    if (!template.includes(name)) throw new Error(`src/data/llms.md has no ${name}`);
+  }
+  const text = template
     .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks }).join('\n')}\n`)
-    .replace('{{UPLOAD_LIMITS}}', uploadLimitsText());
+    .replace('{{UPLOAD_LIMITS}}', uploadLimitsText())
+    .replace('{{OPEN_SOURCE}}', openSourceLines(catalog).join('\n'))
+    .replace('{{OTHER_APPS}}', otherAppsLine(catalog))
+    .replace(/\{\{REPOS:([a-z-]+)\}\}/g, (_, pillar) => pillarRepoLine(catalog, pillar));
+  return startNow ? `${text.trimEnd()}\n\n${startNowMarkdown('llms-txt', { heading: false })}` : text;
 }
+
+/** agent-setup.md without its closing Start now block, for llms-full.txt, which closes with its own. */
+const withoutStartNow = (markdown) => markdown.replace(/\n## Start now\n[\s\S]*$/, '\n');
 
 const stripFrontmatter = (markdown) => markdown.replace(/^---\n[\s\S]*?\n---\n+/, '');
 const read = (root, path) => readFileSync(join(root, path), 'utf8');
@@ -69,14 +116,31 @@ const read = (root, path) => readFileSync(join(root, path), 'utf8');
 function productSection(catalog) {
   const fields = [
     ['Status', 'status'], ['Role', 'role'], ['Site', 'url'], ['Setup skill', 'agent_setup'], ['llms.txt', 'llms'],
-    ['Manifest', 'manifest'], ['OpenAPI', 'openapi'], ['Package', 'package'], ['CLI', 'cli'], ['Key', 'key'], ['Plans', 'plans'],
+    ['Manifest', 'manifest'], ['API', 'api'], ['App', 'app'], ['OpenAPI', 'openapi'], ['Package', 'package'], ['CLI', 'cli'], ['Key', 'key'], ['Plans', 'plans'],
   ];
-  const out = ['## Products', '', `From ${SITE}/.well-known/tangle-products.json.`, ''];
-  for (const product of catalog.products) {
-    out.push(`### ${product.name}`, '', product.does, '');
+  const byId = new Map(catalog.products.map((p) => [p.id, p]));
+  const out = ['## Products', '', `From ${SITE}/.well-known/tangle-products.json, grouped by the four things to set up, in order.`, ''];
+  const full = (product, level = '###') => {
+    out.push(`${level} ${product.name}`, '', product.does, '');
     for (const [label, key] of fields) if (product[key]) out.push(`- ${label}: ${product[key]}`);
     out.push('');
+  };
+  for (const pillar of catalog.pillars) {
+    out.push(`### ${pillar.name}`, '', pillar.summary, '');
+    for (const id of pillar.products) {
+      const product = byId.get(id);
+      if (!product) throw new Error(`${CATALOG_PATH}: pillar ${pillar.id} names the unknown product ${id}`);
+      full(product, '####');
+    }
   }
+  const inPillar = new Set(catalog.pillars.flatMap((pillar) => pillar.products));
+  for (const product of catalog.products.filter((p) => p.priority === 'primary' && !inPillar.has(p.id))) full(product);
+  out.push('### Other Tangle apps', '', 'Apps built on the same infrastructure. None is needed to set up an agent on Tangle.', '');
+  // Libraries with priority "other" (Agent Eval) are listed under Open source instead.
+  for (const product of catalog.products.filter((p) => p.priority === 'other' && p.kind !== 'library')) {
+    out.push(`- ${product.name} (${product.status}): ${product.does} ${product.url}${product.agent_setup ? ` Setup: ${product.agent_setup}` : ''}`);
+  }
+  out.push('');
   for (const project of catalog.separate_projects ?? []) {
     out.push(`### ${project.name} (separate project)`, '', project.does, '', `- Posts: ${project.url}`);
     for (const app of project.apps ?? []) out.push(`- App: ${app}`);
@@ -151,13 +215,13 @@ function seriesSection(series, published) {
 
 /** The whole llms-full.txt text. `root` is the repository root; `rates` is the Sandbox rate card's general pool. */
 export function buildLlmsFull({ root = process.cwd(), rates }) {
-  const llms = renderLlms({ root, rates });
+  const llms = renderLlms({ root, rates, startNow: false });
   const [, title, rest] = /^(# [^\n]+)\n+([\s\S]*)$/.exec(llms) ?? [];
   if (!title) throw new Error('src/data/llms.md must start with an H1');
   const catalog = JSON.parse(read(root, 'public/.well-known/tangle-products.json'));
   const compare = JSON.parse(read(root, 'src/data/compare.json'));
   const series = JSON.parse(read(root, 'src/data/blogSeries.json'));
-  const setup = stripFrontmatter(read(root, 'public/agent-setup.md'));
+  const setup = withoutStartNow(stripFrontmatter(read(root, 'public/agent-setup.md')));
   const summary = /^>[^\n]*/m.exec(rest)[0];
   return [
     `${title}: full text`,
@@ -180,5 +244,6 @@ export function buildLlmsFull({ root = process.cwd(), rates }) {
     ...pricingSection(rates),
     ...compareSection(compare),
     ...seriesSection(series, seriesWithPosts(root)),
+    startNowMarkdown('llms-full-txt'),
   ].join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }
