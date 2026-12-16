@@ -40,10 +40,10 @@ For each agent:
 4. Run `npm test` through `tangle exec` to score the result.
 5. Delete the sandbox.
 
-The only key sent to any terminal besides the detach was one Escape. It went to claude-code-1 at 49.95 s, after the
-agent had finished at 25.1 s, to close Claude Code's "Install this LSP plugin?" dialog. The page cuts that tile at the
-agent's finish, so neither the Escape nor the redraw it caused is shown. The dialog stays in the tile's last frame, as
-recorded.
+The only key sent to any terminal besides the detach was one Escape. It went to claude-code-1 at 49.95 s to close
+Claude Code's "Install this LSP plugin?" dialog. Claude Code had drawn the dialog below the agent's work about 20 s in,
+and the agent finished at 25.1 s with the dialog still open. The page cuts that tile at the agent's finish, so neither
+the Escape nor the redraw it caused is shown. The dialog shows in the tile from about 0:20, as recorded.
 
 ## Onto the page
 
