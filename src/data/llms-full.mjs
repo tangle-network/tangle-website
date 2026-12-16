@@ -10,19 +10,20 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, planPrice, formatUsdCents } from './plans.mjs';
+import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, planPrice, formatUsdCents } from './plans.mjs';
 import { limitsLine } from './plan-limits.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
 import { startNowMarkdown } from './start-now.mjs';
 
-export const RATE_CARD_URL = 'https://sandbox.tangle.tools/v1/pricing/sandboxes';
+export { RATE_CARD_URL };
 const SITE = 'https://tangle.tools';
 
-/** The live Sandbox rate card's general pool, as /pricing reads it. */
+/** The live Sandbox rate card's general pool, as /pricing reads it, with the card's firstTopupMinUsd beside it. */
 export async function fetchRates() {
   const response = await fetch(RATE_CARD_URL, { headers: { accept: 'application/json' } });
   if (!response.ok) throw new Error(`${RATE_CARD_URL} returned ${response.status}`);
-  return (await response.json()).pools.general;
+  const card = await response.json();
+  return { ...card.pools.general, firstTopupMinUsd: firstTopupFrom(card) };
 }
 
 /** Demote every Markdown heading outside fenced code by one level, so a whole file nests under one section. */
@@ -87,13 +88,15 @@ export function otherAppsLine(catalog) {
 }
 
 /**
- * The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines, {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs,
- * and the repo and app lists ({{REPOS:<pillar>}}, {{OPEN_SOURCE}}, {{OTHER_APPS}}) by the product catalog, closed by the
- * tagged Start now block (left off when llms-full.txt embeds it, which closes with its own).
+ * The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines, {{FIRST_TOPUP}} by the rate card's first
+ * top-up, {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs, and the repo and app lists ({{REPOS:<pillar>}},
+ * {{OPEN_SOURCE}}, {{OTHER_APPS}}) by the product catalog, closed by the tagged Start now block (left off when
+ * llms-full.txt embeds it, which closes with its own).
  */
 export function renderLlms({ root = process.cwd(), rates, limits, startNow = true }) {
   const template = read(root, 'src/data/llms.md');
   if (!template.includes('{{FACTS}}\n')) throw new Error('src/data/llms.md has no {{FACTS}} line');
+  if (!template.includes('{{FIRST_TOPUP}}')) throw new Error('src/data/llms.md has no {{FIRST_TOPUP}}');
   const benchmarks = JSON.parse(read(root, 'src/data/benchmarks/sandbox.json'));
   if (!template.includes('{{UPLOAD_LIMITS}}')) throw new Error('src/data/llms.md has no {{UPLOAD_LIMITS}}');
   const catalog = JSON.parse(read(root, CATALOG_PATH));
@@ -102,6 +105,7 @@ export function renderLlms({ root = process.cwd(), rates, limits, startNow = tru
   }
   const text = template
     .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks, limits }).join('\n')}\n`)
+    .replace('{{FIRST_TOPUP}}', firstTopupSentence(rates.firstTopupMinUsd))
     .replace('{{UPLOAD_LIMITS}}', uploadLimitsText())
     .replace('{{OPEN_SOURCE}}', openSourceLines(catalog).join('\n'))
     .replace('{{OTHER_APPS}}', otherAppsLine(catalog))
@@ -179,7 +183,7 @@ function pricingSection(rates, limits) {
     '',
     'Tangle Router charges each request per input and output token at the model\'s listed price, from the same prepaid balance. Prices: https://router.tangle.tools/pricing. Every response reports its price in the `x-tangle-price-input` and `x-tangle-price-output` headers, and the dollars it was charged as `usage.cost` in the response body, streamed or not, left out when the charge is estimated or unknown or the provider key is your own.',
     '',
-    'There is no free credit on a normal signup. Credit comes from the owner\'s billing page (https://id.tangle.tools/app/billing) or from an invitation credit link.',
+    `There is no free credit on a normal signup. ${firstTopupSentence(rates.firstTopupMinUsd)}. Credit comes from the owner's billing page (https://id.tangle.tools/app/billing) or from an invitation credit link.`,
     '',
   );
   return out;

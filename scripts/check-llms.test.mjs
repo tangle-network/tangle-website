@@ -5,7 +5,7 @@ import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormat
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { demote, renderLlms } from '../src/data/llms-full.mjs';
 
-const rates = { cpuCoreHourUsd: 0.01, memoryGBHourUsd: 0.007, diskGBHourUsd: 0.0007, minChargeHourUsd: 0.04 };
+const rates = { cpuCoreHourUsd: 0.01, memoryGBHourUsd: 0.007, diskGBHourUsd: 0.0007, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
 const limits = [
   { id: 'free', name: 'Pay as you go', cpuCores: 2, memoryGB: 2, diskGB: 50, maxAgentRunSeconds: 21600, concurrent: 1 },
   { id: 'pro', name: 'Pro', cpuCores: 8, memoryGB: 16, diskGB: 256, maxAgentRunSeconds: 21600, concurrent: -1 },
@@ -16,6 +16,8 @@ const llms = renderLlms({ root: '.', rates, limits });
 test('the rendered llms.txt has the llmstxt.org shape and states the plans and rates', () => {
   assert.deepEqual(llmsFormatProblems(llms), []);
   assert.ok(!llms.includes('{{FACTS}}'));
+  assert.ok(!llms.includes('{{FIRST_TOPUP}}'));
+  assert.match(llms, /refused until you add prepaid credit, from \$5\./);
   assert.match(llms, /Pro \$29\.99 a month/);
   assert.match(llms, /\$0\.0100 per vCPU-hour/);
   assert.match(llms, /never below \$0\.04 an hour/);

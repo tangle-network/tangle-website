@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { featureCells, renderedLimitProblems, renderedMatrixProblems } from './check-plans.mjs';
+import { featureCells, firstTopupProblems, renderedLimitProblems, renderedMatrixProblems } from './check-plans.mjs';
 import { LIMIT_ROWS, planLimits } from '../src/data/plan-limits.mjs';
 import { PLANS, featureCellText, planPrice } from '../src/data/plans.mjs';
 
@@ -53,4 +53,12 @@ test('the /pricing limits table must print exactly what the served limits say', 
   assert.equal(renderedLimitProblems(table((t) => t.replace('>256 GiB<', '>100 GiB<')), limits).length, 1);
   assert.equal(renderedLimitProblems(table((t) => t.replace(/<td[^>]*data-limit="vcpu:pro"[^>]*>8<\/td>/, '')), limits).length, 1);
   assert.throws(() => planLimits({ plans: {} }, platform));
+});
+
+test('built files must state the first top-up the rate card serves', () => {
+  const said = (amount) => `<td>None. A new account starts with no credit, so its first sandbox create is refused until you add prepaid credit, from ${amount}</td>`;
+  const files = (amount) => [['compare/e2b/index.html', said(amount)], ['llms.txt', `${said(amount)}.`], ['guides/x.md', 'no credit question here']];
+  assert.deepEqual(firstTopupProblems(files('$5'), 5), []);
+  assert.equal(firstTopupProblems(files('$1'), 5).length, 4);
+  assert.equal(firstTopupProblems([['compare.md', 'no amount'], ['guides/y.md', 'Is there free credit? Yes.']], 5).length, 2);
 });

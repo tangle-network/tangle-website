@@ -3,7 +3,7 @@
 import { inlineText, mdCell, where } from './inline';
 import type { TangleFacts } from './facts';
 import { PRICE_LIST } from './facts';
-import { NO_FREE_CREDIT } from './plans.mjs';
+import { NO_FREE_CREDIT } from './first-topup.mjs';
 import { CHECKED, ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type SandboxRow } from './rival-facts';
 
 const PRICING = 'https://tangle.tools/pricing/';
