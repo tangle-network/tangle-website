@@ -1,16 +1,14 @@
 ---
-// The home page as one world drawn in code from a production record (wall5: seven agents on one bug). Your laptop
-// sits at the left. A row of seven lit windows runs to the hall. Each window is one machine's terminal, and it
-// replays that agent's own tool calls and replies at the run's timestamps. A pulse runs down the agent's cable for
-// each model reply, and the window's band turns green when its tests pass. Scrolling moves a camera through the
-// drawing. The record's source, date and repo live in the JSON and on /benchmarks, never as captions on the page.
+// The home page on a plain dark ground: the headlines, the agents' own terminal windows from a production record
+// (wall5: seven agents on one bug), the customers' windows, the cap, the quickstart and the plans. Each window
+// replays that agent's tool calls and replies at the run's timestamps, and its band turns green when its tests pass.
+// The record's source, date and repo live in the JSON and on /benchmarks, never as captions on the page.
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { hourlyFrom, SIGN_UP } from '../components/home/price';
 import PlanMatrix from '../components/home/PlanMatrix.astro';
 import SandboxQuickstart from '../components/SandboxQuickstart.astro';
 import FleetWindows from '../components/home/FleetWindows.astro';
 import CapMeter from '../components/home/CapMeter.astro';
-import { knotSvg } from '@tangle-network/brand/knot';
 import wall from '../components/hero-run/wall5-run.json';
 import '../components/home/site.css';
 import '../components/world/world.css';
@@ -43,11 +41,11 @@ const icon: Record<string, string> = {
   opencode: '/images/harness/opencode.svg',
   pi: '/images/harness/pi.svg',
 };
-// Each agent keeps one colour everywhere: its window, its cable, its bar and its name.
+// Each agent keeps one colour everywhere: its window, its name and its fix.
 const hue: Record<string, string> = { 'claude-code': '#f08c5e', opencode: '#4fd8c4', pi: '#b49dff', codex: '#7cc4ff' };
 
 // The run's machines that finished with every test passing, fastest first. Its two Codex machines stopped on a
-// model error that is being fixed (board #11482); they are not drawn, and the bill counts only the seven shown.
+// model error that is being fixed (board #11482); they are not shown, and the bill counts only the seven shown.
 const SPEED = 6;
 const LINES = 9;
 type Item = { kind?: string; role?: string; content?: string; call?: { label?: string; status?: string } };
@@ -84,7 +82,6 @@ const agents = wall.agents
     return {
       key: a.key, agent: a.agent, harness: a.harness, start: a.steps[0]?.t ?? 0, end: a.end, cost: a.costUsd, tests: a.testsAfter, patch: a.patch,
       lines: lines.map((l) => [Number(l.t.toFixed(2)), l.pre, l.body] as [number, string, string]),
-      calls: lines.filter((l) => l.reply).map((l) => l.t.toFixed(2)).join(' '),
     };
   })
   .sort((a, b) => a.end - b.end);
@@ -95,27 +92,20 @@ const firstStart = Math.min(...agents.map((a) => a.start));
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const usd = (n: number, d = 4) => `$${n.toFixed(d)}`;
 
-// The drawing, in its own units. G is the ground line; the land runs far past both edges, so any shot is covered.
-const W = 3600, H = 1300, G = 1010;
-const WIN_W = 300, WIN_H = 380, WIN_X0 = 700, WIN_STEP = 330, WIN_Y = G - 410;
-const HALL_X = 3060;
+// The windows open LEAD record-seconds into the run, so the first frame already shows work. The server draws that
+// opening (its lines, its clock, who is running) and the replay plays on from it, so the first paint never jumps.
+const LEAD = 4;
+const openClock = mmss(firstStart + LEAD);
 const rooms = agents.map((a, i) => {
-  const x = WIN_X0 + i * WIN_STEP;
-  const cx = x + WIN_W / 2;
-  // The cables leave the hall as one bundle; the window nearest the hall takes the lowest, so none cross.
-  const cy = 506 + 8 * i;
+  const open = a.lines.filter(([t]) => t - firstStart <= LEAD).slice(-LINES);
+  const pad = LINES - open.length;
   return {
-    ...a, i, x, cx, color: hue[a.harness] ?? '#a9afff',
-    cable: `M${HALL_X} ${cy} H${cx + 16} Q${cx} ${cy} ${cx} ${cy + 16} V${WIN_Y}`,
-    bar: Math.round(a.cost * 2200),
-    last: a.lines.slice(-LINES),
+    ...a, i, color: hue[a.harness] ?? '#a9afff',
+    opening: Array.from({ length: LINES }, (_, n) => open[n - pad]),
+    openState: a.start - firstStart <= LEAD ? 'run' : 'idle',
   };
 });
 const steps = Object.fromEntries(rooms.map((r) => [r.key, r.lines]));
-// The first shot frames the three fastest rooms; the rest wait off stage there (world.css), so none is cut.
-const far = (r: { i: number }) => (r.i >= 3 ? '' : undefined);
-const harnesses = [...new Set(rooms.map((r) => r.harness))];
-const knot = knotSvg({ id: 'hall-knot', size: 64 });
 
 // Compare the fixes: crop to the one pattern where the two fastest passing fixes differ.
 const patternOf = (patch: string) => (patch.split('\n').find((l) => l.startsWith('+') && l.includes('flags[name] =')) ?? '').match(/\/\^.*?\$\//)?.[0] ?? '';
@@ -127,7 +117,7 @@ const EXTRA = '(?:\\.\\d+)?';
 if (!piPattern.includes(EXTRA) || ccPattern.includes(EXTRA)) throw new Error('compare: the two fixes no longer differ on decimals');
 const [piHead, piTail] = piPattern.split(EXTRA);
 
-// The three reasons for a room, as the recordings show them (growth-first-touch's terminal takes and
+// The three reasons for a machine of its own, as the recordings show them (growth-first-touch's terminal takes and
 // growth-publish's ports1 run; every machine in them was deleted by id after the take). Each page is what that
 // machine's port 3000 served; the machine ids stay off the page.
 const ports = [
@@ -136,346 +126,195 @@ const ports = [
   { page: 'Served by Pi', color: hue.pi },
 ];
 
-// Camera shots, in drawing units: the point to frame (cx, cy), zoom over the cover fit (z), and where on screen
-// the point lands (px, py, as fractions of the scene). d is desktop, m is phone.
-const SHOTS = {
-  // The first screen won five candidate rounds (site-pages/ROUNDS.md, r5e): the big headline left, the three
-  // fastest windows turned into the screen so each lands its green band inside the first eight seconds. On a phone,
-  // one window that is still working when the reader arrives.
-  // At 1.3 (r5e) the Pi window's title bar sat under the install command. At 1.2 the bottoms of the second
-  // and third windows fell below the fold. Raising the frame instead (.52, .88) put the install command over
-  // the Pi window and its cable through the subhead. 1.0 lands all three whole below the install command, and
-  // the far rooms and the laptop wait off stage (world.css), so none is cut at the right edge.
-  wide: { d: [1000, 1000, 1.0, 0.56, 0.915], m: [1690, 630, 1.5, 0.103, 0.567] },
-  one: { d: [-645, 930, 2.64, 0.7, 0.62], m: [-645, 930, 2.2, 0.5, 0.78] },
-  rooms: { d: [1840, 1010, 0.886, 0.5, 0.904], m: [1840, 1010, 0.27, 0.5, 0.9] },
-  room: { d: [850, 790, 2.02, 0.72, 0.52], m: [850, 820, 1.83, 0.5, 0.72] },
-  desk: { d: [850, 790, 2.95, 0.7, 0.5], m: [850, 760, 2.0, 0.5, 0.75] },
-  hall: { d: [3290, 700, 1.87, 0.72, 0.55], m: [3290, 700, 1.3, 0.5, 0.75] },
-  three: { d: [1180, 820, 1.32, 0.7, 0.6], m: [1180, 820, 0.5, 0.5, 0.75] },
-  ledger: { d: [1840, 1010, 0.886, 0.5, 0.78], m: [1840, 1010, 0.27, 0.5, 0.88] },
-  pair: { d: [1180, 820, 1.4, 0.83, 0.6], m: [1180, 820, 0.6, 0.5, 0.8] },
-  hallin: { d: [3290, 760, 2.5, 0.78, 0.5], m: [3290, 760, 1.5, 0.5, 1.25] },
-  // Open land west of the laptop: the plans, the customers' windows and the cap get the sky to themselves.
-  plans: { d: [-2000, 1010, 1.2, 0.5, 0.97], m: [-2000, 1010, 0.5, 0.5, 0.97] },
-  close: { d: [2100, 1010, 0.78, 0.62, 0.92], m: [1840, 1010, 0.27, 0.5, 0.9] },
-};
-
-// The quickstart (the "Start them from your own code." beat) is SandboxQuickstart: it owns #quickstart,
+// The quickstart (the "Start them from your own code." section) is SandboxQuickstart: it owns #quickstart,
 // #quickstart-title and the ?example= handling blog posts link to.
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
   <script type="application/ld+json" set:html={JSON.stringify(organizationJsonLd)} />
 
-  <div class="site world" data-world data-shot="wide" data-shots={JSON.stringify(SHOTS)} data-speed={SPEED} data-from={firstStart.toFixed(2)} data-tilt="-26" data-sky="violet">
-    <div class="scene" aria-hidden="true">
-      <svg class="layer" data-layer width={W} height={H} viewBox={`0 0 ${W} ${H}`} xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <radialGradient id="w-halo"><stop offset="0" stop-color="#2a2f8a" stop-opacity=".55" /><stop offset="1" stop-color="#2a2f8a" stop-opacity="0" /></radialGradient>
-          <linearGradient id="w-hall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2dcae" /><stop offset="1" stop-color="#c99353" /></linearGradient>
-          {harnesses.map((h) => (
-            <radialGradient id={`w-glow-${h}`}><stop offset="0" stop-color={hue[h]} stop-opacity=".5" /><stop offset=".55" stop-color={hue[h]} stop-opacity=".14" /><stop offset="1" stop-color={hue[h]} stop-opacity="0" /></radialGradient>
-          ))}
-        </defs>
-
-        <ellipse cx={HALL_X + 230} cy="640" rx="900" ry="560" fill="url(#w-halo)" />
-        <path class="ridge" d={`M-3000 ${G - 84} L0 ${G - 70} C 400 ${G - 130} 900 ${G - 84} 1400 ${G - 110} S 2400 ${G - 140} 2900 ${G - 96} S 3500 ${G - 126} 3800 ${G - 90} L6600 ${G - 104} V${G} H-3000 Z`} />
-        <rect x="-3000" y={G} width="9600" height={H - G + 400} class="land" />
-        <line x1="-3000" x2="6600" y1={G} y2={G} class="ground-line" />
-
-        {/* Your laptop: one desk, one lamp, one agent thinking. */}
-        <g class="laptop" data-laptop data-far transform="translate(-1100 0)">
-          <rect x="330" y={G - 78} width="240" height="8" rx="2" class="wood" />
-          <rect x="346" y={G - 70} width="8" height="70" class="wood" /><rect x="546" y={G - 70} width="8" height="70" class="wood" />
-          <path d={`M380 ${G - 78} L392 ${G - 86} H508 L520 ${G - 78} Z`} class="metal" />
-          <rect x="396" y={G - 160} width="108" height="72" rx="5" class="metal" />
-          <rect x="401" y={G - 155} width="98" height="62" rx="2" class="screen" />
-          <text x="408" y={G - 136} class="t-screen">› claude</text>
-          <text x="408" y={G - 120} class="t-screen dim">thinking…</text>
-          <text x="408" y={G - 104} class="t-screen dim" data-laptop-clock>0:02</text>
-          <path d={`M548 ${G - 78} V${G - 130} L528 ${G - 152}`} class="lamp-arm" />
-          <path d={`M512 ${G - 160} L542 ${G - 146} L530 ${G - 138} Z`} class="lamp-shade" />
-          <rect x="350" y={G - 96} width="16" height="18" rx="3" class="metal" />
-        </g>
-
-
-        <g class="cables">
-          {rooms.map((r) => <path d={r.cable} class="cable" data-far={far(r)} />)}
-          {rooms.map((r) => <path d={r.cable} class="cable-lit" pathLength="1" data-cable={r.key} data-far={far(r)} style={`--i:${r.i};--c:${r.color}`} />)}
-          {rooms.map((r) => <path d={r.cable} class="pulse" pathLength="1" data-pulse={r.key} data-far={far(r)} style={`--c:${r.color}`} />)}
-        </g>
-
-        {/* The windows, fastest finisher nearest the laptop. Each is that machine's terminal. */}
-        {rooms.map((r) => (
-          <g class="room" data-room={r.key} data-far={far(r)} data-state="pass" style={`--i:${r.i};--c:${r.color}`}>
-            <ellipse cx={r.cx} cy={WIN_Y + WIN_H / 2} rx={WIN_W * 0.95} ry={WIN_H * 0.8} fill={`url(#w-glow-${r.harness})`} class="glow" />
-            <rect x={r.x} y={WIN_Y} width={WIN_W} height={WIN_H} rx="12" class="win" />
-            <rect x={r.x} y={WIN_Y} width={WIN_W} height="44" rx="12" class="bar" />
-            <rect x={r.x} y={WIN_Y + 32} width={WIN_W} height="12" class="bar" />
-            <image href={icon[r.harness]} x={r.x + 14} y={WIN_Y + 12} width="20" height="20" />
-            <text x={r.x + 44} y={WIN_Y + 28} class="t-title">{r.agent}</text>
-            <text x={r.x + WIN_W - 16} y={WIN_Y + 28} class="t-clock" data-time data-final={mmss(r.end)}>{mmss(r.end)}</text>
-            <g class="lines" data-lines>
-              {Array.from({ length: LINES }, (_, n) => {
-                const l = r.last[n];
-                return <text x={r.x + 16} y={WIN_Y + 76 + n * 26} class={`t-line ${l?.[1] === '›' ? 'say' : ''}`}><tspan class="pre">{l?.[1] ?? ''}</tspan><tspan dx="8">{l?.[2] ?? ''}</tspan></text>;
-              })}
-            </g>
-            <g class="working">
-              <circle cx={r.x + 22} cy={WIN_Y + WIN_H - 30} r="5" class="dot" />
-              <text x={r.x + 36} y={WIN_Y + WIN_H - 24} class="t-working">working</text>
-            </g>
-            <g class="done">
-              <rect x={r.x} y={WIN_Y + WIN_H - 62} width={WIN_W} height="62" class="done-band" />
-              <rect x={r.x} y={WIN_Y + WIN_H - 62} width={WIN_W} height="50" class="done-band" />
-              <text x={r.x + 16} y={WIN_Y + WIN_H - 24} class="t-done">✓ {r.tests.pass} passed</text>
-              <text x={r.x + WIN_W - 16} y={WIN_Y + WIN_H - 24} class="t-done-cost">{usd(r.cost)}</text>
-            </g>
-            <g class="label">
-              <text x={r.cx} y={G + 60} class="t-name">{r.agent}</text>
-              <text x={r.cx} y={G + 100} class="t-time" data-time data-final={mmss(r.end)}>{mmss(r.end)}</text>
-              <text x={r.cx} y={G + 132} class="t-cost">{usd(r.cost)}</text>
-            </g>
-            <g class="bar-g"><rect x={r.cx - 30} y={G + 152} width="60" height={r.bar} rx="4" class="cost-bar" /></g>
-          </g>
-        ))}
-
-        {/* The hall: Tangle's switchboard. Each agent's model calls pass through it; the key never leaves it. */}
-        <g class="hall" transform={`translate(${HALL_X - 1900} 0)`}>
-          <path d="M1888 432 Q 2120 262 2352 432 Z" class="hall-roof" />
-          <rect x="1900" y="430" width="440" height={G - 430} class="hall-body" />
-          <path d={`M2076 ${G} V880 Q 2120 836 2164 880 V${G} Z`} fill="url(#w-hall)" class="hall-door" />
-          <path d="M1932 620 V500 Q 1957 470 1982 500 V620 Z" class="hall-window" />
-          <path d="M2258 620 V500 Q 2283 470 2308 500 V620 Z" class="hall-window" />
-          <rect x="2020" y="630" width="200" height="146" rx="6" class="board" />
-          <g transform="translate(2088 316)" set:html={knot} />
-          {Array.from({ length: 5 }, (_, row) => Array.from({ length: 8 }, (_, col) => {
-            const r = row === 1 && col < rooms.length ? rooms[col] : undefined;
-            return <circle cx={2043 + col * 22} cy={656 + row * 24} r="5.5" class="jack" data-jack={r?.key} style={r ? `--i:${col};--c:${r.color}` : undefined} />;
-          }))}
-        </g>
-      </svg>
-    </div>
-    <script is:inline>
-      // Before the first paint: hold the world in its pre-intro state so the reader never sees it jump. The page
-      // script releases it; if that script never runs, the timer does.
-      (function () {
-        var w = document.currentScript && document.currentScript.closest('[data-world]');
-        if (!w || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        w.classList.add('intro');
-        setTimeout(function () { w.classList.remove('intro'); }, 3000);
-      })();
-    </script>
+  <div class="site world" data-world data-speed={SPEED} data-from={firstStart.toFixed(2)} data-lead={LEAD}>
     <script is:inline type="application/json" data-steps set:html={JSON.stringify(steps).replace(/</g, '\\u003c')} />
 
-    <div class="beats">
-      <section class="beat hero top" data-shot="wide" data-sky="violet" aria-labelledby="hero-title" data-cta-placement="hero">
-        <div class="inner">
-          <h1 id="hero-title" class="display">Put <em>more agents</em> on your repo than your laptop can hold.</h1>
-          <p class="lead">Claude Code, Codex, OpenCode and Pi, each in a machine of its own, from {hourly} an hour.</p>
-          <div class="acts">
-            <a class="btn" href={SIGN_UP} data-cta="hero-start">Create a sandbox account</a>
-            <button class="copy" type="button" data-copy="npx tangle-sandbox auth login"><code>npx tangle-sandbox auth login</code><span class="copy-state" data-copy-state>Copy</span></button>
+    <section class="beat hero" aria-labelledby="hero-title" data-cta-placement="hero">
+      <div class="inner">
+        <h1 id="hero-title" class="display">Put <em>more agents</em> on your repo than your laptop can hold.</h1>
+        <p class="lead">Claude Code, Codex, OpenCode and Pi, each in a machine of its own, from {hourly} an hour.</p>
+        <div class="acts">
+          <a class="btn" href={SIGN_UP} data-cta="hero-start">Create a sandbox account</a>
+          <button class="copy" type="button" data-copy="npx tangle-sandbox auth login"><code>npx tangle-sandbox auth login</code><span class="copy-state" data-copy-state>Copy</span></button>
+        </div>
+      </div>
+      {/* The windows, fastest finisher first. Each is that machine's terminal; the roster below carries the same
+          times and costs for screen readers. */}
+      <div class="agents" aria-hidden="true">
+        {rooms.map((r) => (
+          <article class="agent" data-room={r.key} data-state={r.openState} style={`--i:${r.i};--c:${r.color}`}>
+            <header>
+              <img src={icon[r.harness]} alt="" width="18" height="18" />
+              <span class="name">{r.agent}</span>
+              <span class="clock" data-time data-final={mmss(r.end)}>{openClock}</span>
+            </header>
+            <ol class="lines" data-lines>
+              {r.opening.map((l) => <li class={l?.[1] === '›' ? 'say' : undefined}><span class="pre">{l?.[1] ?? ''}</span><span class="body">{l?.[2] ?? ''}</span></li>)}
+            </ol>
+            <footer>
+              <span class="working"><i class="dot"></i>working</span>
+              <span class="done"><b>✓ {r.tests.pass} passed</b><span>{usd(r.cost)}</span></span>
+            </footer>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="beat race" aria-labelledby="rooms-title">
+      <div class="inner">
+        <h2 id="rooms-title" class="display">Watch seven fix the same bug.</h2>
+        <p class="lead">Same repo, same three failing tests, seven machines at once.</p>
+      </div>
+      <ol class="roster" aria-label="Seven agents on one bug">
+        {rooms.map((r) => (
+          <li data-row={r.key} data-state="pass" data-start={r.start.toFixed(2)} data-end={r.end.toFixed(2)} style={`--c:${r.color}`}>
+            <img src={icon[r.harness]} alt="" width="18" height="18" />
+            <span class="name">{r.agent}</span>
+            <span class="time" data-time data-final={mmss(r.end)}>{mmss(r.end)}</span>
+            <span class="cost">{usd(r.cost)}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="beat split" aria-labelledby="whoami-title">
+      <div class="inner">
+        <h2 id="whoami-title" class="display">Run whoami.</h2>
+        <div class="proof">
+          <p class="cmd-line"><code><span class="who">machine $</span> whoami</code></p>
+          <p class="answer"><code>agent</code></p>
+        </div>
+        <p class="lead">Not you. Not your shell, not your keys.</p>
+      </div>
+    </section>
+
+    <section class="beat split" aria-labelledby="key-title">
+      <div class="inner">
+        <h2 id="key-title" class="display">It can use the key. Not read it.</h2>
+        <div class="proof two">
+          <div>
+            <p class="cmd-line"><code><span class="who">agent $</span> echo $TANGLE_API_KEY | cut -c1-6</code></p>
+            <p class="answer"><code>proxy-</code></p>
+          </div>
+          <div>
+            <p class="cmd-line"><code><span class="who">agent $</span> curl …/chat/completions</code></p>
+            <p class="answer ok"><code>200</code></p>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section class="beat" data-shot="one" data-sky="black" data-mood="solo" aria-labelledby="one-title">
-        <div class="inner">
-          <h2 id="one-title" class="display">Stop watching one agent think.</h2>
-          <p class="lead">On your laptop it’s one agent at a time, and it runs as you: your shell, your keys, your localhost:3000.</p>
-        </div>
-      </section>
+    <section class="beat split" aria-labelledby="ports-title">
+      <div class="inner">
+        <h2 id="ports-title" class="display">Every agent gets its own :3000.</h2>
+        <ul class="ports">
+          {ports.map((p) => <li style={`--c:${p.color}`}><code class="host">:3000</code><span class="page">{p.page}</span></li>)}
+        </ul>
+      </div>
+    </section>
 
-      <section class="beat top" data-shot="rooms" data-sky="violet" data-replay aria-labelledby="rooms-title">
-        <div class="inner">
-          <h2 id="rooms-title" class="display">Watch seven fix the same bug.</h2>
-          <p class="lead">Same repo, same three failing tests, seven machines at once.</p>
-        </div>
-        <ol class="roster" aria-label="Seven agents on one bug">
-            {rooms.map((r) => (
-              <li data-row={r.key} data-state="pass" data-start={r.start.toFixed(2)} data-end={r.end.toFixed(2)} data-calls={r.calls} style={`--c:${r.color}`}>
-                <img src={icon[r.harness]} alt="" width="18" height="18" />
-                <span class="name">{r.agent}</span>
-                <span class="time" data-time data-final={mmss(r.end)}>{mmss(r.end)}</span>
-                <span class="cost">{usd(r.cost)}</span>
-              </li>
-            ))}
-        </ol>
-      </section>
+    <section class="beat" aria-labelledby="pay-title">
+      <div class="inner">
+        <h2 id="pay-title" class="display">Seven agents, one bug, {cents} cents.</h2>
+      </div>
+    </section>
 
-      <section class="beat" data-shot="room" data-sky="night" aria-labelledby="room-title">
-        <div class="inner">
-          <h2 id="room-title" class="display">Each works in a room of its own.</h2>
-          <p class="lead">Its own Linux machine, with a shell, git, a disk and your repo. Nothing on it is yours.</p>
-        </div>
-      </section>
-
-      <section class="beat" data-shot="desk" data-sky="night" aria-labelledby="whoami-title">
-        <div class="inner">
-          <h2 id="whoami-title" class="display">Run whoami.</h2>
-          <div class="proof">
-            <p class="cmd-line"><code><span class="who">machine $</span> whoami</code></p>
-            <p class="answer"><code>agent</code></p>
+    <section class="beat" aria-labelledby="pair-title">
+      <div class="inner wide">
+        <h2 id="pair-title" class="display">Compare the fixes and keep the best.</h2>
+        <div class="fixes">
+          <div class="fix" style={`--c:${pi.color}`}>
+            <p class="who"><img src={icon.pi} alt="" width="22" height="22" />Pi</p>
+            <p class="pattern"><code>{piHead}<mark>{EXTRA}</mark>{piTail}</code></p>
+            <p class="reads"><code>--retries 2.5</code><span class="arrow">→</span><code class="val">2.5</code></p>
           </div>
-          <p class="lead">Not you. Not your shell, not your keys.</p>
-        </div>
-      </section>
-
-      <section class="beat" data-shot="hall" data-sky="plum" data-mood="hall" aria-labelledby="key-title">
-        <div class="inner">
-          <h2 id="key-title" class="display">It can use the key. Not read it.</h2>
-          <div class="proof two">
-            <div>
-              <p class="cmd-line"><code><span class="who">agent $</span> echo $TANGLE_API_KEY | cut -c1-6</code></p>
-              <p class="answer"><code>proxy-</code></p>
-            </div>
-            <div>
-              <p class="cmd-line"><code><span class="who">agent $</span> curl …/chat/completions</code></p>
-              <p class="answer ok"><code>200</code></p>
-            </div>
+          <div class="fix" style={`--c:${cc.color}`}>
+            <p class="who"><img src={icon['claude-code']} alt="" width="22" height="22" />Claude Code</p>
+            <p class="pattern"><code>{ccPattern}</code></p>
+            <p class="reads"><code>--retries 2.5</code><span class="arrow">→</span><code class="val">“2.5”</code></p>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section class="beat" data-shot="three" data-sky="teal" aria-labelledby="ports-title">
-        <div class="inner">
-          <h2 id="ports-title" class="display">Every agent gets its own :3000.</h2>
-          <ul class="ports">
-            {ports.map((p) => <li style={`--c:${p.color}`}><code class="host">:3000</code><span class="page">{p.page}</span></li>)}
-          </ul>
-        </div>
-      </section>
+    <section class="beat" aria-labelledby="customers-title">
+      <div class="inner">
+        <h2 id="customers-title" class="display">Building a product? Give each customer a machine.</h2>
+        <p class="lead">Every machine and every model call is billed on its own, so you know what each customer’s agent cost.</p>
+      </div>
+      <FleetWindows
+        hues={{ 'Claude Code': hue['claude-code'], OpenCode: hue.opencode }}
+        icons={{ 'Claude Code': icon['claude-code'], OpenCode: icon.opencode }}
+      />
+    </section>
 
-      <section class="beat top" data-shot="ledger" data-sky="dawn" data-mood="ledger" aria-labelledby="pay-title">
-        <div class="inner">
-          <h2 id="pay-title" class="display">Seven agents, one bug, {cents} cents.</h2>
-          <p class="lead">Each bar is one machine’s whole bill.</p>
-        </div>
-      </section>
+    <section class="beat" aria-labelledby="cap-title">
+      <div class="inner">
+        <h2 id="cap-title" class="display">Tangle never bills a key past its cap.</h2>
+        <p class="lead">Every call’s worst case is held against the cap before it runs. A call that would pass it is refused.</p>
+      </div>
+      <CapMeter />
+    </section>
 
-      <section class="beat" data-shot="pair" data-sky="violet" aria-labelledby="pair-title">
-        <div class="inner wide">
-          <h2 id="pair-title" class="display">Compare the fixes and keep the best.</h2>
-          <div class="fixes">
-            <div class="fix" style={`--c:${pi.color}`}>
-              <p class="who"><img src={icon.pi} alt="" width="22" height="22" />Pi</p>
-              <p class="pattern"><code>{piHead}<mark>{EXTRA}</mark>{piTail}</code></p>
-              <p class="reads"><code>--retries 2.5</code><span class="arrow">→</span><code class="val">2.5</code></p>
-            </div>
-            <div class="fix" style={`--c:${cc.color}`}>
-              <p class="who"><img src={icon['claude-code']} alt="" width="22" height="22" />Claude Code</p>
-              <p class="pattern"><code>{ccPattern}</code></p>
-              <p class="reads"><code>--retries 2.5</code><span class="arrow">→</span><code class="val">“2.5”</code></p>
-            </div>
-          </div>
-        </div>
-      </section>
+    <section class="beat" aria-labelledby="code-title">
+      <div class="inner wide">
+        <h2 id="code-title" class="display">Start them from your own code.</h2>
+        <SandboxQuickstart />
+        <a class="link" href="https://docs.tangle.tools/sandbox/sdk-typescript">Read the TypeScript SDK docs</a>
+      </div>
+    </section>
 
-      <section class="beat top" data-shot="plans" data-sky="night" aria-labelledby="customers-title">
-        <div class="inner">
-          <h2 id="customers-title" class="display">Building a product? Give each customer a machine.</h2>
-          <p class="lead">Every machine and every model call is billed on its own, so you know what each customer’s agent cost.</p>
-        </div>
-        <FleetWindows
-          hues={{ 'Claude Code': hue['claude-code'], OpenCode: hue.opencode }}
-          icons={{ 'Claude Code': icon['claude-code'], OpenCode: icon.opencode }}
-        />
-      </section>
+    <section class="beat" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
+      <div class="inner">
+        <h2 id="pricing-title" class="display">Pay for the seconds your machines run.</h2>
+        <PlanMatrix />
+        <a class="link" href="/pricing/">See every price</a>
+      </div>
+    </section>
 
-      <section class="beat top" data-shot="plans" data-sky="teal" aria-labelledby="cap-title">
-        <div class="inner">
-          <h2 id="cap-title" class="display">Tangle never bills a key past its cap.</h2>
-          <p class="lead">Every call’s worst case is held against the cap before it runs. A call that would pass it is refused.</p>
-        </div>
-        <CapMeter />
-      </section>
-
-      <section class="beat" data-shot="hallin" data-sky="plum" data-mood="hall" aria-labelledby="code-title">
-        <div class="inner wide">
-          <h2 id="code-title" class="display">Start them from your own code.</h2>
-          <SandboxQuickstart />
-          <a class="link" href="https://docs.tangle.tools/sandbox/sdk-typescript">Read the TypeScript SDK docs</a>
-        </div>
-      </section>
-
-      <section class="beat top" id="pricing" data-shot="plans" data-sky="violet" aria-labelledby="pricing-title" data-cta-placement="pricing">
-        <div class="inner wide">
-          <h2 id="pricing-title" class="display">Pay for the seconds your machines run.</h2>
-          <PlanMatrix />
-          <a class="link" href="/pricing/">See every price</a>
-        </div>
-      </section>
-
-      <section class="beat top close" data-shot="close" data-sky="dawn" aria-labelledby="close-title">
-        <div class="inner">
-          <h2 id="close-title" class="display">Put your next agent in a room of its own.</h2>
-          <div class="acts"><a class="btn" href={SIGN_UP}>Create account</a></div>
-        </div>
-      </section>
-    </div>
+    <section class="beat close" aria-labelledby="close-title">
+      <div class="inner">
+        <h2 id="close-title" class="display">Put your next agent in a room of its own.</h2>
+        <div class="acts"><a class="btn" href={SIGN_UP}>Create account</a></div>
+      </div>
+    </section>
   </div>
 </BaseLayout>
 
 <script>
-  // The camera: each beat names a shot; the beat in the middle of the screen moves the drawing to it.
-  // The replay: windows, cables, jacks and rows follow the run's own timestamps, sped up by data-speed.
+  // The replay: the windows and the roster follow the run's own timestamps, sped up by data-speed.
   const world = document.querySelector<HTMLElement>('[data-world]');
-  const layer = world?.querySelector<SVGSVGElement>('[data-layer]');
-  if (world && layer) {
-    const W = 3600, H = 1300;
-    const shots = JSON.parse(world.dataset.shots ?? '{}') as Record<string, { d: number[]; m: number[] }>;
+  if (world) {
     const speed = Number(world.dataset.speed ?? 10);
     const from = Number(world.dataset.from ?? 0);
+    const lead = Number(world.dataset.lead ?? 0);
     const steps = JSON.parse(world.querySelector('[data-steps]')?.textContent ?? '{}') as Record<string, [number, string, string][]>;
-    const scene = world.querySelector<HTMLElement>('.scene')!;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let current = 'wide';
-    // The first screen turns the street toward the reader (r5e in site-pages/ROUNDS.md); a phone keeps it flat.
-    const tilt = Number(world.dataset.tilt ?? 0);
-    // The land runs far past the drawing's edges, so a shot is placed exactly where it asks, with no clamping.
-    const place = () => {
-      const vw = scene.clientWidth, vh = scene.clientHeight;
-      const s = shots[current]?.[vw < 720 ? 'm' : 'd'];
-      if (!s) return;
-      const [cx, cy, z, px, py] = s;
-      const k = Math.max(vw / W, vh / H) * z;
-      // The perspective lives in this one shot's transform, not on the scene: a perspective on the scene made
-      // every later frame a 3D composite (about 6 ms a frame more without a GPU).
-      const turn = current === 'wide' && tilt && vw >= 720 ? `translate(${vw / 2}px, ${vh / 2}px) perspective(1400px) rotateY(${tilt}deg) translate(${-vw / 2}px, ${-vh / 2}px) ` : '';
-      layer.style.transform = `${turn}translate3d(${(px * vw - cx * k).toFixed(1)}px, ${(py * vh - cy * k).toFixed(1)}px, 0) scale(${k.toFixed(4)})`;
-      world.dataset.shot = current;
-    };
-    place();
-    addEventListener('resize', place);
-    requestAnimationFrame(() => requestAnimationFrame(() => world.classList.add('moving')));
 
-    const EASE = 'cubic-bezier(.22, .61, .18, 1)';
     const rows = [...world.querySelectorAll<HTMLElement>('[data-row]')];
     const keys = rows.map((r) => r.dataset.row!);
     const timing = new Map(rows.map((r) => {
       const k = r.dataset.row!;
-      const room = world.querySelector<SVGGElement>(`[data-room="${k}"]`)!;
+      const room = world.querySelector<HTMLElement>(`[data-room="${k}"]`)!;
       return [k, {
         room, row: r, start: Number(r.dataset.start), end: Number(r.dataset.end),
-        calls: (r.dataset.calls ?? '').split(' ').filter(Boolean).map(Number),
-        lines: [...room.querySelectorAll<SVGTextElement>('[data-lines] text')],
+        lines: [...room.querySelectorAll<HTMLElement>('[data-lines] li')],
         shown: [] as [string, string][],
-        pulse: world.querySelector<SVGPathElement>(`[data-pulse="${k}"]`),
       }];
     }));
-    const jacks = new Map([...world.querySelectorAll<SVGCircleElement>('[data-jack]')].map((j) => [j.dataset.jack!, j]));
-    const cables = new Map([...world.querySelectorAll<SVGPathElement>('[data-cable]')].map((c) => [c.dataset.cable!, c]));
-    const clock = world.querySelector<SVGTextElement>('[data-laptop-clock]');
     const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
     const set = (key: string, state: string) => {
       const t = timing.get(key)!;
       t.room.dataset.state = state;
       t.row.dataset.state = state;
-      jacks.get(key)?.setAttribute('data-state', state);
-      cables.get(key)?.setAttribute('data-state', state);
     };
     const showFinal = (key: string) => {
       const t = timing.get(key)!;
@@ -488,10 +327,9 @@ const SHOTS = {
       const pad = t.lines.length - t.shown.length;
       t.lines.forEach((el, n) => {
         const l = t.shown[n - pad];
-        const [pre, body] = el.querySelectorAll('tspan');
-        pre.textContent = l?.[0] ?? '';
-        body.textContent = l?.[1] ?? '';
-        el.setAttribute('class', `t-line ${l?.[0] === '›' ? 'say' : ''}`);
+        el.querySelector('.pre')!.textContent = l?.[0] ?? '';
+        el.querySelector('.body')!.textContent = l?.[1] ?? '';
+        el.className = l?.[0] === '›' ? 'say' : '';
       });
     };
     const push = (key: string, pre: string, body: string) => {
@@ -500,7 +338,6 @@ const SHOTS = {
       if (t.shown.length > t.lines.length) t.shown.shift();
       paint(key);
     };
-    const pulse = (el: SVGPathElement | null) => el?.animate([{ strokeDashoffset: 0.05, opacity: 1 }, { strokeDashoffset: -1, opacity: 1 }], { duration: 900, easing: EASE });
 
     let timers: number[] = [];
     let tick = 0;
@@ -524,7 +361,6 @@ const SHOTS = {
         }
         t.shown = t.shown.slice(-t.lines.length);
         paint(k);
-        for (const c of t.calls) if (c - from > lead) timers.push(window.setTimeout(() => pulse(t.pulse), at(c)));
       }
       tick = window.setInterval(() => {
         const now = from + ((performance.now() - t0) / 1000) * speed;
@@ -538,15 +374,6 @@ const SHOTS = {
         if (now >= last) clearInterval(tick);
       }, 200);
     };
-    // One agent at a time: every window dark; only the laptop's screen and its clock are alive.
-    const solo = () => {
-      stop();
-      world.classList.add('replaying');
-      keys.forEach((k) => set(k, 'idle'));
-      // The clock opens two seconds in, so it never shows a zero.
-      const t0 = performance.now() - 2000;
-      tick = window.setInterval(() => { if (clock) clock.textContent = mmss((performance.now() - t0) / 1000); }, 250);
-    };
     const finish = () => {
       stop();
       keys.forEach((k) => {
@@ -558,46 +385,9 @@ const SHOTS = {
       });
     };
 
-    // The first screen plays the run itself, opening four record-seconds in so every window already has lines.
+    // The first screen plays the run itself from the opening the server drew; reduced motion shows the end.
     if (still) finish();
-    else { replay(4); requestAnimationFrame(() => requestAnimationFrame(() => world.classList.remove('intro'))); }
-    let fresh = false;
-    let lastShot = 0;
-
-    const beats = [...world.querySelectorAll<HTMLElement>('.beat')];
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        const beat = e.target as HTMLElement;
-        const mood = beat.dataset.mood ?? '';
-        if (world.dataset.mood !== mood) world.dataset.mood = mood;
-        world.dataset.sky = beat.dataset.sky ?? 'night';
-        world.dataset.side = beat.classList.contains('top') ? '' : 'left';
-        // The words of every other beat carry their patch of sky (world.css), so they never cross a shot drawn for
-        // another beat's words.
-        for (const b of beats) b.classList.toggle('on', b === beat);
-        if (beat.dataset.shot && beat.dataset.shot !== current) {
-          // The camera glides onto a beat when the reader arrives after a pause, and cuts when they are moving
-          // through beats quickly: a glide redraws the whole scaled drawing on every frame, which a fast scroll
-          // cannot afford without a GPU (site-pages ROUNDS.md, 15 s scroll: 53 to 54.5 fps gliding, 59.7 cutting).
-          const now = performance.now();
-          world.classList.toggle('moving', now - lastShot > 1500);
-          lastShot = now;
-          current = beat.dataset.shot;
-          place();
-        }
-        if (mood === 'solo') { if (still) stop(); else { solo(); fresh = true; } }
-        else if (beat.hasAttribute('data-replay')) { if (fresh) { fresh = false; if (still) finish(); else replay(2); } }
-        else if (mood === 'ledger' || beat.classList.contains('close')) finish();
-      }
-    }, { rootMargin: '-45% 0px -45% 0px' });
-    // A shot keeps its drawing clear of its words once the beat has scrolled up to fill the screen (its top in
-    // the top 5%). Before that, and after the next beat takes over, the words keep their patch (world.css).
-    const settle = new IntersectionObserver((entries) => {
-      for (const e of entries) e.target.classList.toggle('settled', e.isIntersecting);
-    }, { rootMargin: '0px 0px -95% 0px' });
-    for (const b of beats) settle.observe(b);
-    beats.forEach((b) => io.observe(b));
+    else replay(lead);
 
     // The install command copies on click, and says so.
     for (const button of world.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
