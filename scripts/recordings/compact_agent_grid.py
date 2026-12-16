@@ -17,6 +17,10 @@ run, root = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 manifest = json.loads((run / 'manifest.json').read_text())
 ORDER = ['claude-code-1', 'codex-1', 'claude-code-2', 'codex-2', 'kimi-code']
 TAIL_S = 3.0
+# Where the recorder's "last output" is not the agent's: claude-code-1 printed its summary and "Worked for 21s · done"
+# at 25.11 s, then Claude Code drew an "Install this LSP plugin?" prompt that sat until the recorder's Escape redrew the
+# screen at 49.95 s. The tile ends when the agent finished; the prompt stays in its last frame, as recorded.
+DONE_AT_S = {'claude-code-1': 25.11}
 SHORT_MODEL = {'claude-code': 'Sonnet 5.5', 'codex': 'GPT-6.3-Astra', 'kimi-code': 'kimi-for-coding'}
 
 out_casts = root / 'public/recordings/agent-grid'
@@ -31,7 +35,7 @@ for tile_id in ORDER:
     assert h['status'] == 'completed' and h['outcome']['pass'] == h['outcome']['tests'], tile_id
     lines = (run / h['cast']).read_text().split('\n')
     header, events = lines[0], [json.loads(line) for line in lines[1:] if line.strip()]
-    cut = h['agentDoneAtS'] + TAIL_S
+    cut = DONE_AT_S.get(tile_id, h['agentDoneAtS']) + TAIL_S
     kept = [e for e in events if e[0] <= cut]
     (out_casts / f'{tile_id}.cast').write_text('\n'.join([header, *(json.dumps(e, ensure_ascii=False) for e in kept)]) + '\n')
     tiles.append({

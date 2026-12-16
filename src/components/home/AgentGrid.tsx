@@ -102,7 +102,8 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
                 <code title="Sandbox id">{tile.sandboxId}</code>
                 <span className="agrid-state">
                   {state === 'waiting' ? 'starting' : state === 'working' ? clock(at)
-                    : tile.tests ? `${tile.tests.pass}/${tile.tests.total} tests pass` : tile.status === 'timeout' ? 'time limit' : tile.status}
+                    : tile.tests ? <>{passed ? '✓ ' : ''}{tile.tests.pass}/{tile.tests.total}<span className="agrid-unit"> tests pass</span></>
+                    : tile.status === 'timeout' ? 'time limit' : tile.status}
                 </span>
               </header>
               <TerminalReplay src={tile.cast} title={`${tile.name} terminal, recorded in ${tile.sandboxId}`}

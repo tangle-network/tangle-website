@@ -21,7 +21,7 @@ prompt at the same moment, each in its own sandbox, and each terminal was record
 
 | Tile | Sandbox | Model shown in the terminal | Agent's last output (s) |
 |---|---|---|---|
-| claude-code-1 | sandbox-us1-525fd4988eb3 | Sonnet 5.5 | 50.0 |
+| claude-code-1 | sandbox-us1-525fd4988eb3 | Sonnet 5.5 | 25.1 (see below) |
 | claude-code-2 | sandbox-us1-241d99da21d6 | Sonnet 5.5 | 24.9 |
 | codex-1 | sandbox-us1-184b6fa72cf4 | GPT-6.3-Astra | 46.0 |
 | codex-2 | sandbox-us1-7c3e2be6a61e | GPT-6.3-Astra | 44.0 |
@@ -40,8 +40,10 @@ For each agent:
 4. Run `npm test` through `tangle exec` to score the result.
 5. Delete the sandbox.
 
-The only key sent to any terminal besides the detach was one Escape. It went to claude-code-1 after the agent had
-finished, to close Claude Code's "Install this LSP plugin?" dialog.
+The only key sent to any terminal besides the detach was one Escape. It went to claude-code-1 at 49.95 s, after the
+agent had finished at 25.1 s, to close Claude Code's "Install this LSP plugin?" dialog. The page cuts that tile at the
+agent's finish, so neither the Escape nor the redraw it caused is shown. The dialog stays in the tile's last frame, as
+recorded.
 
 ## Onto the page
 
