@@ -56,7 +56,7 @@ export async function fetchPlanLimits() {
 }
 
 /** @param {number} s */
-const duration = (s) => (s % 3600 === 0 ? `${s / 3600} hours` : s % 60 === 0 ? `${s / 60} minutes` : `${s} seconds`);
+export const duration = (s) => (s % 3600 === 0 ? `${s / 3600} hours` : s % 60 === 0 ? `${s / 60} minutes` : `${s} seconds`);
 /** @param {number} n */
 const atOnce = (n) => (n < 0 ? 'No limit' : `${n}`);
 
