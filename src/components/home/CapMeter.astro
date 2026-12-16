@@ -14,8 +14,9 @@ const computeUsd = charges.filter((c) => c.type === 'compute').reduce((sum, c) =
 const billed = charges.reduce((sum, c) => sum + c.usd, 0);
 const charged = held.requests.filter((r) => r.state === 'charged').length;
 const refused = held.requests.filter((r) => r.state === 'refused').length;
-const cut5 = (v: number) => (Math.floor(v * 1e5) / 1e5).toFixed(5);
+const cut6 = (v: number) => (Math.floor(v * 1e6) / 1e6).toFixed(6);
 const capText = `$${cap.toFixed(2)}`;
+const over = `$${Math.max(0, billed - cap).toFixed(2)}`;
 // An edited clock over the run's own times: it opens once the bill passes a cent, the model charges land over
 // 1.7 s, and the machines' tail follows by 2.6 s. Every value drawn is the running total at that time.
 let run = 0;
@@ -23,10 +24,10 @@ const opening = charges.find((c) => (run += c.usd) >= 0.01)!.tMs;
 const knots = [[0, opening], [1700, model.at(-1)!.tMs], [2600, charges.at(-1)!.tMs]];
 const data = { computeUsd, knots, charges: charges.map((c) => [c.tMs, c.usd, c.type === 'compute' ? 0 : 1]) };
 const ticks = [0, 0.25, 0.5, 0.75];
-const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} refused, $${cut5(billed)} billed.`;
+const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} refused, $${cut6(billed)} billed.`;
 ---
 <figure class="capm" data-capm={JSON.stringify(data)} aria-label={label}>
-  <div class="answer"><b><span data-num>${cut5(billed)}</span><span class="of">/ {capText}</span></b></div>
+  <div class="answer"><b><span data-num>${cut6(billed)}</span><span class="of">/ {capText}</span></b></div>
   <div class="stage">
     <div class="blocks" style={`--n1:${model.length}`}>
       <i class="cstrip" style={`--u:${computeUsd / cap}`}></i>
@@ -41,9 +42,9 @@ const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} 
         {ticks.map((f) => <><i style={`left:${f * 100}%`}></i><span style={`left:${f * 100}%`}>{f ? `${f * 100}¢` : '$0'}</span></>)}
         <span class="cap1" style="left:100%">{capText}</span>
       </div>
-      <span class="ran"><b>{charged}</b> calls ran <i class="dot"></i> <b>{held.machines.length}</b> machines</span>
+      <span class="ran"><span><b>{charged}</b> calls ran</span><i class="dot"></i><span><b>{held.machines.length}</b> machines stopped</span><i class="dot"></i><span><b>{over}</b> over</span></span>
     </div>
-    <span class="rcount"><b>{refused}</b> refused</span>
+    <span class="rcount"><b>{refused}</b> refused<span class="code">HTTP 402</span></span>
   </div>
 </figure>
 
@@ -126,9 +127,12 @@ const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} 
     font-size: var(--small); line-height: 1.3; color: var(--soft);
   }
   .ran b { color: var(--paper); font-weight: 600; }
+  .ran > span { white-space: nowrap; }
+  .ran .dot { align-self: center; width: 4px; height: 4px; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--paper) 72%, transparent); }
   /* The refusals are half of the story: their count is the second number. */
   .rcount { display: grid; align-content: start; gap: 4px; font-size: var(--small); line-height: 1.3; color: var(--soft); }
+  .rcount .code { font: 500 12px/1 var(--mono); color: var(--dim); }
   .rcount b { font-size: calc(var(--display) * .62); font-weight: 600; line-height: 1; letter-spacing: -.03em; color: var(--warm); }
 
   @media (max-width: 719px) {
@@ -137,13 +141,14 @@ const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} 
     .answer b { font-size: 54px; }
     .of { font-size: .36em; }
     .refused { gap: 3px; }
-    .rcount b { font-size: 30px; }
+    .rcount .code { font: 500 12px/1 var(--mono); color: var(--dim); }
+  .rcount b { font-size: 30px; }
   }
 </style>
 
 <script>
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const cut5 = (v: number) => (Math.floor(v * 1e5) / 1e5).toFixed(5);
+  const cut6 = (v: number) => (Math.floor(v * 1e6) / 1e6).toFixed(6);
 
   for (const fig of document.querySelectorAll<HTMLElement>('figure[data-capm]')) {
     if (reduce) continue;
@@ -177,7 +182,7 @@ const label = `A key capped at ${capText}: ${charged} calls charged, ${refused} 
       }
       const s = Math.round((compute / computeUsd) * 1000) / 1000;
       if (s !== lastStrip) { strip.style.transform = `scaleX(${s})`; lastStrip = s; }
-      const text = `$${cut5(sum)}`;
+      const text = `$${cut6(sum)}`;
       if (text !== lastText) { num.textContent = text; lastText = text; }
     };
     // Each refused call starts at the wall and is thrown out to its place past it.
