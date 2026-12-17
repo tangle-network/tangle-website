@@ -382,6 +382,26 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await hub.locator('#browse-hub').click();
       await hub.locator('#hub-search').fill('GitHub');
       await hub.locator('#hub-list input[value="github"]').check();
+      await hub.locator('#hub-filter').click();
+      const chosenApps = hub.locator('#hub-list label:visible');
+      check(await chosenApps.count() === 2, 'Selected shows only the chosen apps', item);
+      // Browsers can return colors as rgb() or color(srgb ...). Sample both as sRGB.
+      const contrast = await chosenApps.first().evaluate(row => {
+        const ctx = document.createElement('canvas').getContext('2d');
+        const luminance = color => {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const rgb = ctx.getImageData(0, 0, 1, 1).data;
+          return [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+            const c = rgb[i] / 255;
+            return sum + weight * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+          }, 0);
+        };
+        const style = getComputedStyle(row);
+        const a = luminance(style.color), b = luminance(style.backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      check(contrast >= 4.5, 'Selected app names remain legible', item);
       const dialogLink = hub.locator('#hub-picker .setup');
       check(await dialogLink.getAttribute('href') === await hubSetup.getAttribute('href') && await selected() === 'slack,github',
         'Search adds to the same selection', item);
