@@ -186,7 +186,8 @@ export const CLAIMS = [
           return;
         }
         const hosts = grouped ? `all hosts median ${span(h.all.p50)}` : 'all hosts';
-        const want = `${label} ${span(h.p50)} ${tail} · ${hosts}`;
+        const samples = h.p95 == null ? '' : ` ${h.n.toLocaleString('en-US')} samples`;
+        const want = `${label} ${span(h.p50)} ${tail} · ${hosts}${samples}`;
         checked += 1;
         if (!t.includes(want)) mismatches.push({ claim: `${label} headline`, expected: want, found: t.match(new RegExp(`${label} \\S+ (?:p95|max of \\d+:) \\S+`))?.[0] ?? 'not printed' });
       });
