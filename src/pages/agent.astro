@@ -1,12 +1,19 @@
 ---
 // /agent/ (and /start/, which redirects here): the prompt a person pastes into a coding agent to get set up.
 // The prompt text lives in src/data/agent-prompt.mjs; llms.txt and agent-setup.md quote it, and check:llms keeps them equal.
+import { fetchRates, RATE_CARD_URL } from '../data/llms-full.mjs';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { AGENT_PROMPT, EMAIL_PLACEHOLDER } from '../data/agent-prompt.mjs';
 import StartNow from '../components/StartNow.astro';
 import PageTitle from '../components/PageTitle.astro';
 // The four parts and their order come from the product catalog, which llms.txt and agent-setup.md follow too.
 import catalog from '../../public/.well-known/tangle-products.json';
+
+const rates = await fetchRates();
+// Default sandbox: 2 vCPU, 4 GB memory and 2 GB disk.
+const hourlyUsd = Math.max(rates.minChargeHourUsd,
+  2 * rates.cpuCoreHourUsd + 4 * rates.memoryGBHourUsd + 2 * rates.diskGBHourUsd);
+const fiveMinutesUsd = (hourlyUsd * 5 / 60).toFixed(4);
 
 const productUrl = new Map(catalog.products.map((p) => [p.id, p.url]));
 const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pillar.summary, url: productUrl.get(pillar.products[0]) }));
@@ -33,7 +40,7 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
 
     <p class="note">Prefer a terminal? <a href="/cli/" data-track="agent-cli">Install the Tangle CLI</a> or <a href="/cli.txt">read the command help</a>.</p>
 
-    <p class="note">Your agent uses the <a href="https://sandbox.tangle.tools/v1/pricing/sandboxes">live sandbox rates</a> for the estimate. Runs draw on your prepaid balance. You can <a href="https://id.tangle.tools/app/keys">revoke the key</a> at any time.</p>
+    <p class="note">Five minutes on the default sandbox costs about ${fiveMinutesUsd} in compute at the <a href={RATE_CARD_URL}>published sandbox rates</a>. Runs draw on your prepaid balance. You can <a href="https://id.tangle.tools/app/keys">revoke the key</a> at any time.</p>
 
     <h2>What your agent can set up</h2>
     <ol class="parts">
