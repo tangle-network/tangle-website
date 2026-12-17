@@ -4,7 +4,9 @@ Branch `redesign/showcase-1216`. Draft; nothing here is approved to merge.
 
 ## Checks that ran
 
-- `pnpm verify` on 41ed6ece54ab through `beelink-gate auto` (Tangle Sandbox run, eu1): typecheck, examples, runs,
+- `pnpm verify` on 054eba0c39ef (after the lead's review fixes) through `beelink-gate auto`: pass, gate_id
+  `sandbox-c690acadb53ac25aebdffed6f42bcebe`, job `job_2ffknes6ppmedx5ziufdvivt`, 85 s, $0.0042.
+- Earlier: `pnpm verify` on 41ed6ece54ab through `beelink-gate auto` (Tangle Sandbox run, eu1): typecheck, examples, runs,
   build, plans, public and llms checks all pass. Receipt: gate_id `sandbox-dcb3833cefbed6baf65876f4dfbdfe8d`, job
   `job_6c3prquutmcevj5vckj4zrnq`, verdict pass, 109 s, $0.0051.
 
@@ -23,8 +25,13 @@ not a served route. Of the 16 Dec run's five sandboxes, all were deleted afterwa
 
 ## Recordings used
 
-`public/recordings/agent-grid/claude-code-1.cast` and `codex-1.cast` (one production run, 16 Dec 2026, sandboxes
-sandbox-us1-525fd4988eb3 and sandbox-us1-184b6fa72cf4). Chapter times were read off the casts. Not used:
-- OpenCode has no recording: its 16 Dec terminal stayed blank (scripts/recordings/record-agent-grid.md). Its tab says so.
-- "Your own agent" has no recording. Its tab says so.
-- The Tangle CLI version of that run was not recorded, so the proof strip shows the agent's version and leaves the CLI out.
+- Claude Code (`public/recordings/agent-grid/claude-code-2.cast`, sandbox-us1-241d99da21d6) and Codex (`codex-1.cast`,
+  sandbox-us1-184b6fa72cf4): the 16 Dec 2026 run. Claude Code is `-2` because `-1` draws a plugin prompt from 0:20; each
+  replay ends where the agent printed its result.
+- OpenCode (sandbox-23d49c665a9e, OpenCode 1.19.6) and Pi (sandbox-0fc77bbecd11, Pi 1.5.2): the captures in Sandbox's
+  harness catalog (`https://sandbox.tangle.tools/harnesses.json`, 18 Nov 2026, Tangle CLI 0.23.29), byte-identical to
+  `https://sandbox.tangle.tools/harness-casts/*.cast` and pinned in `public/recordings/showcase/`. They answer a shorter task
+  (read the repository, name the test command) and are not part of the 16 Dec run. They were in the tree at a70ccf7 and
+  were dropped later; the 16 Dec OpenCode terminal stayed blank (scripts/recordings/record-agent-grid.md).
+- Chapter times were read off the casts. The Tangle CLI version of the 16 Dec run was not recorded (agent-grid.json holds
+  the agents' versions only), so Claude Code and Codex show the agent version and no CLI version; OpenCode and Pi show both.
