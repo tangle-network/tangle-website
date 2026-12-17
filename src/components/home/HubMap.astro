@@ -1,9 +1,8 @@
 ---
-// Home section 4, one frame: a list of templates, the orbit of apps they use, and the three steps of the one picked. Picking
-// a template lights its apps in the orbit and draws its steps with those apps' logos; one button opens it in the editor.
-// The templates (src/data/templates.ts) are checked against their recorded runs, and every app is one the Hub catalog has.
+// Selecting a template previews its steps. Selecting logos starts a separate Hub setup.
+import { Button, Input } from '@tangle-network/ui/primitives';
 import HubMark from './HubMark.astro';
-import { catalog } from '../../data/hub';
+import { catalog, hub } from '../../data/hub';
 import { editorHref, templates } from '../../data/templates';
 
 const marks = [
@@ -47,8 +46,9 @@ const first = picks[0];
       <p class="lead">Your customers connect their own accounts. You decide what each agent can read and change.</p>
       <p class="logins">Logins are stored encrypted and used only for the actions you, or an app you authorized, ask for (<a href="/privacy-policy/#connected-services">privacy policy</a>).</p>
     </div>
-    <div class="orbits" aria-hidden="true">
-      <svg class="sky" viewBox="0 0 100 100" fill="none">
+    <div class="orbits" role="group" aria-label="Choose apps" aria-describedby="hub-keys">
+      <span id="hub-keys" class="sr-only">Move between apps with the arrow keys. Press Space to select or remove an app.</span>
+      <svg class="sky" viewBox="0 0 100 100" fill="none" aria-hidden="true">
         <g stroke="currentColor">
           {rings.map(({ radius }) => <circle cx="50" cy="50" r={radius} stroke-width=".21" />)}
           {[10, 23.5, 37.25, 49.8].map(radius => <circle cx="50" cy="50" r={radius} stroke-dasharray=".15 1.42" stroke-width=".23" />)}
@@ -60,14 +60,16 @@ const first = picks[0];
       <div class="sun">
         <img src="/images/webflow/Tnt Logo.png" loading="lazy" width="112" height="112" alt="" />
       </div>
-      {pins.map((pin) => (
-        <span class="hub-pin" data-provider={pin.id} data-lit={first.apps.includes(pin.id) ? '' : undefined}
+      {pins.map((pin, i) => (
+        <Button type="button" variant="ghost" aria-label={pin.name} aria-pressed="false"
+          tabIndex={i === 0 ? 0 : -1} className="hub-pin" data-provider={pin.id} data-lit={first.apps.includes(pin.id) ? '' : undefined}
+          data-edge={Number(pin.x) < 24 ? 'left' : Number(pin.x) > 76 ? 'right' : 'center'}
           style={{ left: pin.x + '%', top: pin.y + '%' }}>
           <HubMark name={pin.mark} />
-        </span>
+        </Button>
       ))}
     </div>
-    <div class="tpl-list" role="group" aria-label="Choose a template">
+    <div class="tpl-list" role="group" aria-label="Workflows and apps">
       {picks.map((pick, i) => (
         <button type="button" class="tpl-item" aria-pressed={i === 0 ? 'true' : 'false'} data-template={pick.id}
           data-apps={pick.apps.join(',')} data-href={editorHref(pick.id)} data-cta={'template-' + pick.id} data-track={'template-' + pick.id}>
@@ -77,8 +79,12 @@ const first = picks[0];
           <span>{pick.name}</span>
         </button>
       ))}
+      <Button type="button" variant="ghost" aria-haspopup="dialog" aria-controls="hub-picker" id="browse-hub" data-cta="hub-directory" data-track="hub-directory">
+        Browse all {catalog.length} apps
+      </Button>
+      <noscript><a href={hub}>Open Hub</a></noscript>
     </div>
-    <div class="tpl-card">
+    <div class="tpl-card" data-preview>
       {picks.map((pick, i) => (
         <ol class="flow" data-panel={pick.id} aria-label={pick.name + ': its steps'} hidden={i !== 0}>
           {pick.steps.map((step, n) => (
@@ -92,26 +98,43 @@ const first = picks[0];
       ))}
       <a class="btn tpl-go" id="tpl-go" href={editorHref(first.id)} data-cta="template-open" data-track="template-open">Open in the editor <span aria-hidden="true">→</span></a>
     </div>
+    <aside class="tpl-card selection" id="hub-chosen" aria-label="Your apps" hidden>
+      <div class="choices">
+        <div class="choices-top">
+          <span id="hub-summary" role="status"></span>
+          <Button type="button" variant="ghost" id="hub-clear">Clear all</Button>
+        </div>
+        <div id="hub-chips" role="group" aria-label="Selected apps"></div>
+      </div>
+      <div class="setup-row">
+        <a class="btn setup" data-cta="hub-setup" data-track="hub-setup" hidden></a>
+        <span>Approve each connection in Hub.</span>
+      </div>
+    </aside>
   </div>
+
+  <dialog id="hub-picker" aria-labelledby="hub-picker-title">
+    <div class="picker-controls">
+      <h3 id="hub-picker-title">Choose apps</h3>
+      <Button type="button" variant="ghost" id="close-picker" aria-label="Close app list">×</Button>
+    </div>
+    <p class="picker-help">You approve each app in Hub. <a href="https://docs.tangle.tools/sandbox/connections" data-cta="hub-guide">How it works</a></p>
+    <Input type="search" id="hub-search" autoComplete="off" aria-label="Search apps" placeholder="Search by app name" />
+    <div class="picker-status">
+      <span role="status" id="hub-count"></span>
+      <Button type="button" variant="ghost" id="hub-filter" aria-pressed="false">Selected (0)</Button>
+    </div>
+    <div id="hub-list" role="group" aria-label="Apps"></div>
+    <div class="picker-actions">
+      <Button type="button" variant="ghost" id="hub-done">Done</Button>
+      <a class="btn setup" data-cta="hub-setup" data-track="hub-setup" hidden></a>
+    </div>
+  </dialog>
 </section>
 <script>
-  const root = document.querySelector<HTMLElement>('#integrations [data-templates]')!;
-  const items = [...root.querySelectorAll<HTMLButtonElement>('.tpl-item')];
-  const panels = [...root.querySelectorAll<HTMLElement>('[data-panel]')];
-  const pins = [...root.querySelectorAll<HTMLElement>('[data-provider]')];
-  const rays = [...root.querySelectorAll<SVGLineElement>('[data-ray]')];
-  const go = root.querySelector<HTMLAnchorElement>('#tpl-go')!;
-
-  for (const item of items) {
-    item.addEventListener('click', () => {
-      const apps = new Set(item.dataset.apps!.split(','));
-      for (const other of items) other.setAttribute('aria-pressed', String(other === item));
-      for (const panel of panels) panel.hidden = panel.dataset.panel !== item.dataset.template;
-      for (const pin of pins) pin.toggleAttribute('data-lit', apps.has(pin.dataset.provider!));
-      for (const ray of rays) ray.classList.toggle('on', apps.has(ray.dataset.ray!));
-      go.href = item.dataset.href!;
-    });
-  }
+  import { wireHub } from './hub-picker';
+  const region = document.querySelector<HTMLElement>('#integrations');
+  if (region) wireHub(region);
 </script>
 <style>
   #integrations { scroll-margin-top: 4rem; }
@@ -147,7 +170,7 @@ const first = picks[0];
   .logos > span + span { margin-left: -.35rem; }
   .logos :global(svg) { width: 1.125rem; height: 1.125rem; }
 
-  /* The orbit: decorative; the template picked lights its apps. */
+  /* Preview rays and check marks have separate meanings. */
   .orbits {
     position: relative; isolation: isolate; grid-column: 2; grid-row: 1 / 3; align-self: start;
     width: min(100%, 35rem); justify-self: center; aspect-ratio: 1; color: color-mix(in srgb, var(--iris-8) 36%, transparent); container-type: inline-size;
@@ -164,7 +187,7 @@ const first = picks[0];
     .rays line.on { stroke-dasharray: 48; animation: join .38s var(--ease); }
     @keyframes join { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
   }
-  .sun, .hub-pin {
+  .sun, .orbits :global(.hub-pin) {
     position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center;
     height: auto; aspect-ratio: 1; min-width: 0; min-height: 0;
   }
@@ -174,16 +197,42 @@ const first = picks[0];
     box-shadow: 0 0 0 .7cqw color-mix(in srgb, var(--iris-12) 33%, transparent), 0 0 6cqw var(--iris-11);
   }
   .sun img { width: 65%; height: auto; }
-  .hub-pin {
-    width: 10%; border-radius: 31%; color: var(--iris-2); background: white;
+  .orbits :global(.hub-pin) {
+    padding: 0; width: 10%; border-radius: 31%; cursor: pointer; color: var(--iris-2); overflow: visible;
+    background: white;
     border: 1px solid var(--line); box-shadow: 0 .35cqw 0 color-mix(in srgb, var(--iris-10) 45%, white), 0 .75cqw 1.5cqw color-mix(in srgb, var(--iris-3) 10%, transparent);
-    transition: box-shadow var(--t1), opacity var(--t1);
+    transition: transform var(--t1) var(--ease), box-shadow var(--t1), opacity var(--t1);
   }
-  .hub-pin :global(svg) { position: absolute; width: 56%; height: 56%; inset: 22%; }
-  .orbits:has([data-lit]) .hub-pin:not([data-lit]) { opacity: .55; }
-  .hub-pin[data-lit] {
-    border-color: white; box-shadow: 0 0 0 .58cqw var(--btn-primary-bg), 0 .8cqw 1cqw color-mix(in srgb, var(--iris-3) 43%, transparent);
+  .orbits :global(.hub-pin svg) { position: absolute; width: 56%; height: 56%; inset: 22%; }
+  .orbits :global(.hub-pin[data-lit]) {
     z-index: 1;
+    background: white; border-color: white;
+    box-shadow: 0 0 0 .58cqw var(--btn-primary-bg), 0 .8cqw 1cqw color-mix(in srgb, var(--iris-3) 43%, transparent);
+  }
+  .orbits :global(.hub-pin[aria-pressed="true"]::before) {
+    content: '✓'; position: absolute; right: -15%; top: -15%; z-index: 1;
+    display: grid; place-items: center; width: 40%; height: 40%; border-radius: 50%;
+    background: var(--btn-primary-bg); color: white; font: 800 2.65cqw/1 var(--sans); box-shadow: 0 0 0 .3cqw white;
+  }
+  .orbits :global(.hub-pin::after) {
+    content: attr(aria-label); position: absolute; bottom: calc(100% + .625rem);
+    left: 50%; transform: translateX(-50%); pointer-events: none; display: none;
+    padding: .375rem .625rem; font: 550 .8125rem/1.2 var(--sans); border-radius: .375rem;
+    color: white; background: var(--iris-2); width: max-content; max-width: 8.5rem; white-space: normal;
+  }
+  .orbits :global(.hub-pin[data-edge="left"]::after) { left: 0; transform: none; }
+  .orbits :global(.hub-pin[data-edge="right"]::after) { left: auto; right: 0; transform: none; }
+  .orbits :global(.hub-pin:focus-visible) { outline: 3px solid var(--iris-5); outline-offset: 4px; z-index: 3; }
+  .orbits :global(.hub-pin:focus-visible::after) { display: block; }
+  @media (hover: hover) {
+    .orbits :global(.hub-pin:hover) { transform: translate(-50%, -56%); background: white; z-index: 2; }
+    .orbits :global(.hub-pin:hover::after) { display: block; }
+  }
+  .orbits :global(.hub-pin:active) { transform: translate(-50%, -47%); }
+  .orbits:has([data-lit]) :global(.hub-pin:not([data-lit], :hover, :focus-visible)) { opacity: .64; }
+  .tpl-list :global(#browse-hub) {
+    justify-self: start; background: transparent; min-height: 44px; padding: 0; color: var(--lilac);
+    cursor: pointer; font: 550 var(--font-size-sm)/1.25 var(--sans); text-decoration: underline; text-underline-offset: .22em;
   }
 
   /* The picked template: its three steps with the apps' logos on them, and the one button. */
@@ -234,7 +283,87 @@ const first = picks[0];
     .node + .node::after { left: 19px; top: -9px; border: 5px solid transparent; border-top: 8px solid color-mix(in srgb, var(--iris-9) 55%, white); border-bottom: 0; }
   }
   @media (max-width: 520px) {
-    .hub-pin :global(svg) { width: 63%; height: 63%; inset: 18.5%; }
+    .orbits :global(.hub-pin svg) { width: 63%; height: 63%; inset: 18.5%; }
     .tpl-go { justify-self: stretch; justify-content: center; }
+  }
+  .selection .choices { min-width: 0; width: 100%; }
+  .selection .setup-row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; color: var(--soft); font-size: var(--font-size-sm); }
+  .choices-top, .picker-controls, .picker-actions, .picker-status {
+    display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap;
+  }
+  .choices-top { gap: .25rem .75rem; font-size: var(--font-size-sm); font-weight: 550; color: var(--soft); }
+  .selection :global(#hub-clear) {
+    display: inline-flex; align-items: center; gap: .375rem; min-height: 44px; padding: 0; cursor: pointer;
+    border: none; background: transparent; color: var(--soft); font-size: var(--font-size-sm);
+    text-decoration: underline; text-underline-offset: .25em; text-decoration-color: var(--iris-10);
+  }
+  .selection :global(#hub-clear:hover) { color: var(--lilac); text-decoration-color: currentColor; }
+  #hub-chips {
+    display: flex; flex-wrap: wrap; gap: .5rem; max-height: 9rem; padding: 5px; margin: -5px;
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  #hub-chips :global(button) {
+    display: inline-flex; align-items: center; gap: .75rem; max-width: 100%; min-height: 40px;
+    padding: .5rem .75rem; overflow-wrap: anywhere; text-align: left; cursor: pointer;
+    border: 1px solid var(--iris-11); border-radius: .625rem; background: color-mix(in srgb, var(--iris-12) 40%, white); color: var(--iris-3);
+    font: 550 .875rem/1.2 var(--sans);
+  }
+  #hub-chips :global(button::after) { content: '×'; font-size: var(--font-size-lg); }
+  #hub-chips :global(button:hover) { background: white; }
+  .picker-help { margin: 0 1.25rem 1rem; font-size: var(--font-size-sm); color: var(--soft); }
+  .picker-help a { color: var(--lilac); text-decoration: underline; text-underline-offset: .16rem; }
+  #integrations .setup::after { content: '→'; }
+  :global(html:has(#hub-picker[open])) { overflow: hidden; }
+  #hub-picker {
+    --focus: var(--btn-primary-bg); width: min(calc(100% - 1.5rem), 35rem); height: min(calc(100dvh - 2rem), 40rem);
+    max-height: 95dvh; margin: auto; padding: 0; border: none; border-radius: 1.125rem;
+    background: color-mix(in srgb, var(--iris-12) 34%, white); color: var(--paper); box-shadow: 0 1.5rem 6rem color-mix(in srgb, var(--iris-1) 50%, transparent);
+  }
+  #hub-picker[open] { display: flex; flex-direction: column; }
+  #hub-picker::backdrop { background: color-mix(in srgb, var(--iris-1) 70%, transparent); backdrop-filter: blur(.5rem); }
+  .picker-controls { padding: 1rem 1.25rem .75rem; }
+  .picker-controls h3 { font: 600 1.5rem/1.1 var(--sans); letter-spacing: -.03em; margin: 0; color: inherit; }
+  #hub-picker :global(button) {
+    background: white; color: inherit; min-height: 44px; border: 1px solid color-mix(in srgb, var(--iris-12) 72%, var(--mauve-11)); border-radius: .625rem;
+    font: 550 .875rem/1.25 var(--sans); cursor: pointer; padding: .5rem .75rem;
+  }
+  #hub-picker :global(button:hover) { border-color: var(--btn-primary-bg); }
+  #hub-picker :global(#close-picker) { padding: 0; width: 44px; font-size: var(--font-size-2xl); }
+  #hub-picker :global(#hub-search) {
+    margin: 0 1.25rem; width: auto; padding: .75rem 1rem; min-height: 46px; color: inherit;
+    font-size: var(--font-size-base); border: 1px solid color-mix(in srgb, var(--iris-7) 50%, var(--iris-12)); border-radius: .625rem; background: white;
+  }
+  #hub-picker :global(#hub-search::placeholder) { color: var(--mauve-8); }
+  #hub-picker :global(#hub-search:focus) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .picker-status { font-size: var(--font-size-sm); padding: .75rem 1.25rem; }
+  #hub-picker :global(#hub-filter[aria-pressed="true"]) { color: white; background: var(--iris-6); }
+  #hub-list { background: white; flex: 1; overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--iris-12); }
+  #hub-list :global(label:not([hidden])) {
+    padding: .625rem 1.25rem; display: flex; gap: .875rem; align-items: center;
+    cursor: pointer; font-size: var(--font-size-base); border-bottom: 1px solid var(--mauve-12);
+  }
+  #hub-list :global(input) { width: 1.25rem; height: 1.25rem; flex-shrink: 0; accent-color: var(--btn-primary-bg); cursor: pointer; }
+  /* A white chip keeps dark and light logos visible on every row and chip ground. */
+  #integrations :global(.app-logo) {
+    flex: none; box-sizing: border-box; width: 2rem; height: 2rem; padding: 3px; object-fit: contain;
+    border: 1px solid color-mix(in srgb, var(--iris-12) 72%, var(--mauve-11)); border-radius: .5rem; background: white;
+  }
+  #integrations :global(.app-logo.letter) {
+    display: grid; place-items: center; background: var(--mauve-12); color: var(--mauve-8); font: 650 .875rem/1 var(--sans);
+  }
+  #hub-chips :global(.app-logo) { width: 1.5rem; height: 1.5rem; padding: 2px; margin-left: -.25rem; border-radius: .375rem; }
+  #hub-chips :global(.app-logo.letter) { font-size: .75rem; }
+  #hub-list :global(label:is(:hover,:focus-within)) { background: color-mix(in srgb, var(--iris-12) 34%, white); }
+  #hub-list :global(label:has(:checked)) { background: var(--iris-12); }
+  .picker-actions { padding: 1rem 1.25rem; }
+  @media (max-width: 520px) {
+    .selection .setup-row { gap: .75rem; width: 100%; }
+    .selection .setup { width: 100%; justify-content: center; }
+    .picker-actions, .picker-controls, .picker-status { padding-inline: 1rem; }
+    #hub-picker .setup { padding-inline: .75rem; }
+  }
+  @media (max-height: 520px) {
+    .picker-status, .picker-controls, .picker-actions { padding-block: .3rem; }
+    #hub-list { flex: auto; min-height: 3.5rem; }
   }
 </style>
