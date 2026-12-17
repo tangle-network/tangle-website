@@ -1,5 +1,5 @@
 ---
-import { formatSpanDuration as time, latencyRange, timeSeries } from '@tangle-network/charts';
+import { formatSpanDuration as time, latencyRange, timeSeries, type Figure as Chart, type Refusal } from '@tangle-network/charts';
 import { Metric, MetricStrip } from '@tangle-network/ui/primitives';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BenchHead from '../../components/BenchHead.astro';
@@ -10,39 +10,151 @@ import snapshot from '../../data/benchmarks/sandbox.json';
 import '@tangle-network/charts/figure.css';
 import '../../styles/bench.css';
 
-const { headline, memory, memory_empty: empty, panels, passed, source, trends, window } = snapshot;
-type Panel = (typeof panels)[number];
-type Row = Panel['rows'][number] & { logo?: string; p90?: number };
+type Cells = Record<string, number>;
+type Row = {
+  label: string; n: number; p50: number; p50_band: number[] | null; p95: number | null; p95_band: number[] | null; p99?: number; max: number;
+  attempts: number; failed: number; cells?: Cells; logo?: string;
+  burst?: { size: number; ok: number; asked: number; p90_max: number; from: string; to: string };
+};
+type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[] };
+type Day = { day: string; n: number; p50: number; p95: number | null; max: number };
+type Trend = { title: string; lines: { label: string; days: Day[]; breaks: string[] }[] };
+type Snapshot = {
+  // `hosts`: which hosts the number counts. `customer-placement` is the hosts a customer's create is placed on, with every
+  // host's number in `all`; `all` (or absent, pulled before the feed named host groups) counts every host.
+  headline: {
+    label: string; n: number; p50: number; p95: number | null; max: number; cells: Cells;
+    hosts?: 'customer-placement' | 'all'; all?: { n: number; p50: number; p95: number | null; max: number } | null;
+  }[];
+  panels: Panel[]; trends: Trend[]; memory: Row[]; memory_empty: { n: number; p50: number }; memory_runtime?: string; memory_window?: { first: string; to: string };
+  passed: { label: string; rate: number; passed: number; attempts: number; lower: number; upper: number; target?: number }[];
+  passed_window?: { from: string; first?: string; to: string; target: number; runtime?: string };
+  window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[]; host_groups?: Record<string, number> };
+  left_out: { measurements: number; reasons: { tag: string; why: string; n: number }[] };
+  client: { rtt: { cell: string; n: number; p50: number; max: number }[] };
+  reply_models: string[];
+  source: string;
+};
+const data = snapshot as unknown as Snapshot;
+const { headline, memory, memory_empty: empty, panels, passed, source, trends, window, left_out: leftOut, client } = data;
 
 // The runtime each block's rows ran on. A block pulled before the field existed counted Docker rows.
 const RUNTIMES: Record<string, string> = { firecracker: 'Firecracker microVMs', docker: 'Docker containers' };
 const runtimeOf = (block: { runtime?: string }) => block.runtime ?? 'docker';
 const runtime = runtimeOf(window);
-const memoryRuntime = (snapshot as { memory_runtime?: string }).memory_runtime ?? runtime;
+const memoryRuntime = data.memory_runtime ?? runtime;
 
-const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const marks = (rows: { label: string; logo?: string }[]) => Object.fromEntries(rows.flatMap((r) => (r.logo ? [[r.label, { model: { label: r.label, src: r.logo } }]] : [])));
-const band = (b: number[] | null) => (b ? { lo: b[0], hi: b[1] } : null);
+const count = (n: number) => n.toLocaleString('en-US');
+const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+// The one cell a row or panel was measured in, or null when it ran in more than one.
+const onlyCell = (cells: Cells | undefined) => { const keys = Object.keys(cells ?? {}); return keys.length === 1 ? keys[0] : null; };
 
-const range = ({ title, rows, span = 4 }: Panel & { span?: number }) =>
-  latencyRange((rows as Row[]).map((r) => {
-    const p50 = band(r.p50_band), p95 = band(r.p95_band);
+// Under 20 samples a nearest-rank p95 is the slowest sample, so the pull carries p95: null there and every row its max.
+// @tangle-network/charts draws a p95 column only, so a panel whose rows all lack a p95 draws each max in that column and
+// is relabelled here: the column head, each row's hover line and the data table say max. In a panel that mixes both,
+// a row without a p95 draws no diamond, and its max is printed under the chart. Each relabel counts what it changed, so a
+// library change that moves the markup stops the build instead of printing "p95" over a max.
+const relabel = (figure: Chart | Refusal, rows: number, title: string): Chart | Refusal => {
+  if ('refused' in figure) return figure;
+  const swap = (text: string, pattern: RegExp, to: string, want: number, where: string) => {
+    const found = text.match(pattern)?.length ?? 0;
+    if (found !== want) throw new Error(`${title}: expected ${want} "p95" ${where} to relabel as max, found ${found}; @tangle-network/charts changed its latency-range markup.`);
+    return text.replace(pattern, to);
+  };
+  const svg = (s: string) => [
+    [/(<text class="tgc-ink-muted"[^>]*text-anchor="end">)p95(<\/text>)/g, '$1max$2', 1, 'column heads'],
+    [/(<text class="tgc-tip-key"[^>]*>)p95(<\/text>)/g, '$1max$2', rows, 'hover keys'],
+    [/ · p95: /g, ' · max: ', rows, 'row labels'],
+  ].reduce((t, [pattern, to, want, where]) => swap(t, pattern as RegExp, to as string, want as number, where as string), s);
+  return {
+    ...figure,
+    read: figure.read.replace('the diamond p95', 'the diamond the max (under 20 samples a p95 is the slowest sample)'),
+    svg: { ...figure.svg, wide: svg(figure.svg.wide), narrow: figure.svg.narrow && svg(figure.svg.narrow) },
+    table: swap(figure.table, /(<th scope="col" class="tgc-n">)p95(<\/th>)/g, '$1max$2', 1, 'table heads'),
+  };
+};
+
+const range = ({ title, rows, span = 6 }: Panel) => {
+  const allMax = rows.every((r) => r.p95 === null);
+  const figure = latencyRange(rows.map((r) => {
+    const tail = allMax ? r.max : r.p95;
     return {
-      id: r.label, label: r.label, p50Ms: r.p50, p95Ms: r.p95, n: r.n,
-      ...(p50 ? { p50Band: [p50.lo, p50.hi] as const } : {}),
-      ...(p95 ? { p95Band: [p95.lo, p95.hi] as const } : {}),
-      facts: [...(r.p90 ? [`p90: ${time(r.p90)}`] : []), ...(r.failed ? [`Failed runs: ${r.failed} of ${r.attempts}`] : [])],
+      id: r.label, label: r.label, p50Ms: r.p50, p95Ms: tail, n: r.n,
+      ...(r.p50_band ? { p50Band: [r.p50_band[0], r.p50_band[1]] as const } : {}),
+      ...(r.p95_band && !allMax ? { p95Band: [r.p95_band[0], r.p95_band[1]] as const } : {}),
+      facts: [
+        ...(r.p99 ? [`p99: ${time(r.p99)}`] : []),
+        ...(r.p95 !== null ? [`max: ${time(r.max)}`] : allMax ? [] : [`max of ${r.n}: ${time(r.max)}`]),
+        ...(r.burst ? [`Slowest burst p90: ${time(r.burst.p90_max)}`, `Ran their command: ${r.burst.ok} of ${r.burst.asked}`] : []),
+        ...(r.failed ? [`Failed runs: ${r.failed} of ${r.attempts}`] : []),
+      ],
     };
-  }), { id: slug(title), measure: title, minN: 1, identities: marks(rows as Row[]), width: drawnWidth(span) });
+  }), { id: slug(title), measure: title, minN: 1, identities: marks(rows), width: drawnWidth(span) });
+  return allMax ? relabel(figure, rows.length, title) : figure;
+};
 
-const daily = ({ title, days }: (typeof trends)[number]) => {
-  const values = days.flatMap((d) => [d.p50, d.p95]);
-  const points = (key: 'p50' | 'p95') => days.map((d, i) => ({ x: i, y: d[key], observations: { count: d.n, label: 'samples' } }));
-  return timeSeries([{ id: 'p50', label: 'p50', points: points('p50') }, { id: 'p95', label: 'p95', colorIndex: 1, points: points('p95') }], {
-    id: slug(title), width: drawnWidth(4), dense: true, crosshair: true, formatY: time,
-    x: { label: 'Day', domain: [0, days.length - 1], categories: days.map((d, i) => ({ at: i, label: d.day.slice(5) })) },
+const utc = (iso: string) => `${iso.slice(8, 10).replace(/^0/, '')} ${new Date(iso).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} ${iso.slice(11, 16)}Z`;
+const models = list(data.reply_models);
+// What a reader needs beside each chart to read it right, from the snapshot.
+const note = (p: Panel) => {
+  const lines: string[] = [];
+  const cells = [...new Set(p.rows.flatMap((r) => Object.keys(r.cells ?? {})))];
+  if (cells.length === 1 && window.cells.length > 1) lines.push(`Measured in ${cells[0]} only.`);
+  const thin = p.rows.filter((r) => r.p95 === null);
+  if (thin.length && thin.length < p.rows.length) lines.push(`Under 20 samples, so no p95: ${list(thin.map((r) => `${r.label} (max of ${r.n}: ${time(r.max)})`))}.`);
+  if (p.thin?.length) lines.push(`Not drawn, under 10 samples: ${list(p.thin.map((r) => `${r.label} (${r.n}, median ${time(r.p50)})`))}.`);
+  if (p.unsplit?.length) {
+    lines.push(`Not split out of Ready: ${list(p.unsplit.map((s) => `${s.label} (${s.recorded ? `recorded on ${s.recorded}` : s.zero ? `recorded as 0 ms on ${s.zero}` : 'recorded on none'} of ${s.of} creates)`))}.`);
+    lines.push('Ready is the time the test client waited, so it includes the round trip to the host.');
+  }
+  if (p.title.startsWith('First reply')) lines.push(`Every reply came from Tangle's synthetic model ${models}, which makes no model call.${p.title.endsWith('running') ? ' Timed from the prompt to the first text at the test client.' : ''}`);
+  if (p.title === 'Inside an agent turn') lines.push('In the order a turn happens. Sandbox to client is the gap between the first text in the sandbox and at the client, a duration rather than a point in the turn.');
+  if (p.title.startsWith('First authenticated Router call')) lines.push('No model runs. Direct, Exec and Terminal are timed from a running sandbox; the startup script from before the test sweeps its own stale scripts and registers this one, through the create, to the script’s result.');
+  if (p.title === 'First command') lines.push('The round trip is a ping on the command’s own connection: the test client’s network distance to the host.');
+  const burst = p.rows.find((r) => r.burst)?.burst;
+  if (burst) lines.push(`Each sample is one burst: the median time from its creates to each sandbox’s first command. ${p.rows[0].n} bursts of each size, ${utc(burst.from)} to ${utc(burst.to)}.`);
+  return lines.join(' ');
+};
+
+// A calendar axis: one unit per day, so a week with no runs reads as a week. A day under 20 samples plots its max on the
+// upper line and says so on hover.
+const DAY = 864e5;
+const dayOf = (day: string) => Math.round(Date.parse(day) / DAY);
+const dayName = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const daily = ({ title, lines }: Trend) => {
+  const all = lines.flatMap((l) => l.days);
+  const start = Math.min(...all.map((d) => dayOf(d.day))), last = Math.max(...all.map((d) => dayOf(d.day)));
+  const values = all.flatMap((d) => [d.p50, d.p95 ?? d.max]);
+  const series = lines.flatMap(({ label, days, breaks }, i) => {
+    const name = lines.length > 1 ? `${label}: ` : '';
+    const points = (y: (d: Day) => number, annotation?: (d: Day) => string) => [
+      ...days.map((d) => ({ x: dayOf(d.day) - start, y: y(d), observations: { count: d.n, label: 'samples' }, ...(annotation ? { annotation: annotation(d) } : {}) })),
+      ...breaks.map((b) => ({ x: dayOf(b) - start, y: null })),
+    ].sort((a, b) => a.x - b.x);
+    return [
+      { id: `${slug(label)}-p50`, label: `${name}p50`, colorIndex: i, points: points((d) => d.p50) },
+      { id: `${slug(label)}-tail`, label: `${name}p95 or max`, colorIndex: i, secondary: true, points: points((d) => d.p95 ?? d.max, (d) => (d.p95 !== null ? `p95 of ${d.n} samples` : `max of ${d.n} samples, too few for a p95`)) },
+    ];
+  });
+  return timeSeries(series, {
+    // The two-image chart needs a wrapping HTML key. Keep SVG labels for its tooltips and accessible table.
+    legend: lines.length === 1,
+    id: slug(title), width: drawnWidth(12), dense: true, crosshair: true, formatY: time,
+    formatX: (x) => dayName.format(new Date((start + x) * DAY)),
+    x: { label: 'Day', domain: [0, last - start] },
     y: { label: 'Time', unit: '', scale: 'log', domain: [Math.min(...values) / 1.3, Math.max(...values) * 1.3] },
   });
+};
+const trendNote = ({ title, lines }: Trend) => {
+  const days = lines.flatMap((l) => l.days.map((d) => d.day)).sort();
+  return [
+    `Each day with 5 or more samples on ${RUNTIMES[runtime]}, ${dayName.format(new Date(days[0]))} to ${dayName.format(new Date(days.at(-1)!))}. A gap with no samples breaks the line.`,
+    'With fewer than 20 samples, the upper line shows the maximum.',
+    ...(lines.length > 1 ? ['New sandbox measures the base image. The desktop image has its own line.'] : []),
+    ...(title.startsWith('First reply') ? [`Every reply came from Tangle's synthetic model ${models}, which makes no model call.`] : []),
+  ].join(' ');
 };
 
 // The two harnesses without marks in the snapshot have local assets. ACP runs Hermes with Copilot CLI.
@@ -53,12 +165,13 @@ const extraLogos: Record<string, string> = {
 const memoryRows = [...memory].sort((a, b) => a.p50 - b.p50).map((r) => ({
   label: r.label, logo: r.logo ?? extraLogos[r.label],
   value: r.p50, text: `${r.p50.toLocaleString('en-US')} MiB`,
-  lower: r.p50_band[0], upper: r.p50_band[1],
-  detail: `${r.n} runs · 95% interval ${r.p50_band.join('–')} MiB${r.p95 ? ` · p95 ${r.p95} MiB` : ''}`,
+  lower: r.p50_band![0], upper: r.p50_band![1],
+  detail: `${r.n} runs · 95% interval ${r.p50_band!.join('–')} MiB · ${r.p95 !== null ? `p95 ${r.p95} MiB` : `max of ${r.n} ${r.max} MiB`}`,
 }));
 const memoryMax = Math.max(...memoryRows.map((r) => r.upper));
 const dates = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const period = dates.formatRange(new Date(window.from), new Date(window.to));
+const memoryWindow = data.memory_window ?? { first: window.first, to: window.to };
+const period = dates.formatRange(new Date(memoryWindow.first), new Date(memoryWindow.to));
 const [fewestRuns, mostRuns] = [Math.min(...memory.map((r) => r.n)), Math.max(...memory.map((r) => r.n))];
 const memoryRuns = fewestRuns === mostRuns ? `${fewestRuns}` : `${fewestRuns} to ${mostRuns}`;
 
@@ -71,19 +184,58 @@ const passedRows = passed.map((r) => ({
 }));
 
 // A snapshot pulled before the feed published its own pass-rate window falls back to the page's sample window.
-const passedWindow = (snapshot as { passed_window?: { from: string; to: string; target: number; runtime?: string } }).passed_window ?? { from: window.from, to: window.to, target: 0.995, runtime };
+const passedWindow = data.passed_window ?? { from: window.from, first: window.first, to: window.to, target: 0.995, runtime };
 const targetPct = (x: number) => `${+(x * 100).toFixed(3)}%`;
-const raised = (passed as { label: string; target?: number }[]).filter((r) => r.target !== undefined && r.target > passedWindow.target) as { label: string; target: number }[];
+const raised = passed.filter((r) => r.target !== undefined && r.target > passedWindow.target) as { label: string; target: number }[];
 const passedNote = [
-  `Production runs on ${RUNTIMES[runtimeOf(passedWindow)]}, ${passedWindow.from.slice(0, 10)} to ${passedWindow.to.slice(0, 10)}, with the number of runs beside each bar.`,
+  `Production runs on ${RUNTIMES[runtimeOf(passedWindow)]}, ${(passedWindow.first ?? passedWindow.from).slice(0, 10)} to ${passedWindow.to.slice(0, 10)}, with the number of runs beside each bar.`,
   `A run passes only when every check in it passes. The target is ${targetPct(passedWindow.target)} for each suite${raised.length ? `, and ${raised.map((r) => `${targetPct(r.target)} for ${r.label}`).join(', ')}` : ''}.`,
 ].join(' ');
 
-const [first, second] = [headline[0], headline[2]];
-// check-public.mjs finds `runs` on the built page word for word, so the runtime follows it rather than splitting it.
-const runs = `${window.samples.toLocaleString('en-US')} test runs against production, ${window.from.slice(0, 10)} to ${window.to.slice(0, 10)}`;
+// check-public.mjs reads the headline (label, median, tail) and `runs` back from the built page word for word.
+const stamp = (iso: string) => iso.slice(0, 16).replace('T', ' ');
+const runs = `${count(window.samples)} measurements from ${window.runs} test-suite runs against production, ${stamp(window.first)} to ${stamp(window.to)} UTC`;
+const tailLabel = (h: (typeof headline)[number]) => (h.p95 !== null ? `p95 ${time(h.p95)}` : `max of ${h.n}: ${time(h.max)}`);
+// Beside the tail: every host's median when the number counts customer-placement hosts, else that it counts every host.
+const hostsLabel = (h: (typeof headline)[number]) =>
+  h.hosts === 'customer-placement' && h.all ? `all hosts median ${time(h.all.p50)}` : 'all hosts';
 const on = `on ${RUNTIMES[runtime]}${runtime === 'firecracker' ? ', the default runtime' : ''}`;
-const summary = `A new sandbox in ${time(first.p50)} at the median and ${time(first.p95)} at p95, and the fastest coding agent's first reply in ${time(second.p50)}, over ${runs}, ${on}.`;
+const label = (h: (typeof headline)[number]) => { const cell = onlyCell(h.cells); return cell && window.cells.length > 1 ? `${h.label}, ${cell}` : h.label; };
+const [first, reply] = [headline[0], headline[2]];
+const tailWords = (h: (typeof headline)[number]) => (h.p95 !== null ? `${time(h.p95)} at p95` : `a max of ${time(h.max)} over ${h.n} runs`);
+const summary = `A new sandbox in ${time(first.p50)} at the median and ${tailWords(first)}, and a coding agent's first reply in ${time(reply.p50)} at the median across ${reply.n} runs with a synthetic model, over ${runs}, ${on}.`;
+
+const rtt = client.rtt.map((r) => `${r.p50} ms to ${r.cell} (${r.n === 1 ? '1 sample' : `median of ${r.n} samples`})`);
+const why: Record<string, (n: string) => string> = { UNVERIFIED: (n) => `${n} whose release state the feed could not verify`, DISTURBED: (n) => `${n} taken while a release landed` };
+const dropped = leftOut.reasons.reduce((s, r) => s + r.n, 0);
+const leftOutLine = dropped
+  ? `Of ${count(leftOut.measurements)} ${RUNTIMES[runtime].replace(/s$/, '')} measurements in the same seven days, ${count(dropped)} are left out: ${list(leftOut.reasons.map((r) => (why[r.tag] ?? ((n: string) => `${n} marked ${r.tag}`))(count(r.n))))}.`
+  : `No ${RUNTIMES[runtime].replace(/s$/, '')} measurement in the same seven days is left out.`;
+// Placement puts internal creates, this account's among them, on each runtime's slower CPU hosts first and a customer's
+// create on the rest (agent-container slowCpuHostIds), so the headline counts the rest when the records name them.
+const CUSTOMER_HOSTS = 'customer-placement';
+const groups = window.host_groups ?? {};
+const customerCount = groups[CUSTOMER_HOSTS] ?? 0;
+const slowCount = groups['slow-cpu'] ?? 0;
+const hostsLine = [
+  'The scheduler tries slower CPUs first for this test account. Customer sandboxes run on a different group of hosts.',
+  ...(customerCount || slowCount ? [
+    'Each headline uses timings from hosts that serve customers when at least three are available, with the median across all hosts alongside.',
+    'With fewer than three, the headline includes all hosts. The charts always include all hosts.',
+    `We recorded ${count(customerCount)} measurements on hosts that serve customers and ${count(slowCount)} on slower hosts.`,
+    ...(groups.unrecorded ? [`We lack host information for ${count(groups.unrecorded)} measurements.`] : []),
+  ] : [
+    `The host group was not recorded for these ${count(window.samples)} measurements, so the headlines and charts include all hosts.`,
+  ]),
+].join(' ');
+const method = [
+  'One synthetic test account runs a fixed set of scenarios against production; these are not customer sandboxes.',
+  hostsLine,
+  `Times are measured at the test client, one machine in the United States, whose network round trip to a host is ${list(rtt)}; only the stages inside an agent turn are stamped in the sandbox.`,
+  leftOutLine,
+  'Bands are 95% confidence intervals. Under 20 samples a p95 would be the slowest sample, so the page shows the max of those samples instead; p99 is shown from 100 samples.',
+  'A run fails when any of its checks fails, and the times it recorded still count. First reply from create starts at the create call; with the sandbox running, it starts at the prompt.',
+].join(' ');
 ---
 
 <BaseLayout title="Sandbox benchmarks" description={summary}>
@@ -91,13 +243,34 @@ const summary = `A new sandbox in ${time(first.p50)} at the median and ${time(fi
     <BenchHead title="Sandbox benchmarks" status={`How fast a sandbox starts, runs a command and gets a coding agent's reply: ${runs}, ${on}.`} />
 
     <MetricStrip columns={6} className="bench-stats">
-      {headline.map((h) => <Metric label={h === second ? 'First reply, fastest agent' : h.label} value={time(h.p50)} hint={h.p95 ? `p95 ${time(h.p95)}` : undefined} />)}
+      {headline.map((h) => <Metric label={label(h)} value={time(h.p50)} hint={`${tailLabel(h)} · ${hostsLabel(h)}`} />)}
     </MetricStrip>
 
     <div class="bench-grid">
-      {panels.slice(0, 6).map((p) => <Figure title={p.title} figure={range(p)} />)}
-      {trends.map((t) => <Figure title={t.title} figure={daily(t)} />)}
-      {panels.slice(6).map((p: Panel & { span?: number }) => <Figure title={p.title} span={p.span} figure={range(p)} />)}
+      {panels.slice(0, 6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
+      {trends.map((t) => (
+        <Figure title={t.title} span={12} figure={daily(t)} note={trendNote(t)}>
+          {t.lines.length > 1 && (
+            <div class="daily-key">
+              {t.lines.map(({ label }, i) => (
+                <div class={`tgc-checker-${i}`}>
+                  <span>{label}</span>
+                  {['p50', 'p95 or max'].map((stat, j) => (
+                    <span>
+                      <svg class:list={{ 'tgc-series-secondary': j === 1 }} width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
+                        <path class="tgc-series-line" d="M0 6h24" stroke-dasharray={i ? '4 3' : undefined} />
+                        {i ? <rect class="tgc-series-key" x="8" y="2" width="8" height="8" /> : <circle class="tgc-series-key" cx="12" cy="6" r="4" />}
+                      </svg>
+                      {stat}
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </Figure>
+      ))}
+      {panels.slice(6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
       <BenchmarkBars id="memory" title="Peak memory by coding agent" rows={memoryRows} total={memoryMax}>
         <p class="chart-note">
           From sandbox start to first reply, median of {memoryRuns} runs per agent, {period}.<br />
@@ -118,12 +291,16 @@ const summary = `A new sandbox in ${time(first.p50)} at the median and ${time(fi
     </div>
 
     <footer class="bench-method">
-      <p>From the <a href={source}>production facts feed</a>; samples taken while a release landed are left out. Bands are 95% confidence intervals. A run fails when any of its checks fails, and the times it recorded still count. First reply from create starts at the create call; with the sandbox running, it starts at the prompt. <a href="https://github.com/PrimeIntellect-ai/prime-agent">Prime Agent</a> is Prime Intellect's coding agent.</p>
+      <p>From the <a href={source}>production facts feed</a>. {method} Every first reply came from Tangle’s synthetic model <code>{models}</code>, which makes no model call. <a href="https://github.com/PrimeIntellect-ai/prime-agent">Prime Agent</a> is Prime Intellect's coding agent.</p>
     </footer>
   </article>
 </BaseLayout>
 
 <style>
+  .daily-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.25rem 2rem; font-size: var(--font-size-xs); }
+  .daily-key div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+  .daily-key span { display: flex; align-items: center; gap: 0.25rem; }
+  .daily-key span:first-child { min-width: 7.5em; }
   .method { margin-top: 0.375rem; color: var(--text-secondary); font-size: var(--font-size-sm); }
   .method summary { width: fit-content; color: var(--accent-text); cursor: pointer; }
   .method summary:hover { text-decoration: underline; }

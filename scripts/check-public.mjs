@@ -155,6 +155,12 @@ const sandboxRecord = () => {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
 };
 
+// The docs checkout also runs this script and does not carry the Hub catalog.
+const hubFile = new URL('../src/data/hub-connectors.json', import.meta.url);
+const hubCount = existsSync(hubFile)
+  ? (await import('../src/data/hub-apps.mjs')).hubApps(JSON.parse(readFileSync(hubFile, 'utf8'))).appCount
+  : null;
+
 // Each claim reads a page and returns {checked, mismatches[]}; a mismatch names the claim as printed,
 // what the source says and where the source is.
 export const CLAIMS = [
@@ -167,15 +173,27 @@ export const CLAIMS = [
       const t = text(page.html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ''));
       const mismatches = [];
       let checked = 0;
-      data.headline.forEach((h, i) => {
-        const label = i === 2 ? 'First reply, fastest agent' : h.label;
-        const want = `${label} ${span(h.p50)} p95 ${span(h.p95)}`;
+      // Under 20 samples the page prints the max of n in place of a p95 (a nearest-rank p95 there is the slowest sample),
+      // and a row measured in one cell alone names it.
+      const cells = data.window.cells ?? [];
+      data.headline.forEach((h) => {
+        const only = Object.keys(h.cells ?? {});
+        const label = only.length === 1 && cells.length > 1 ? `${h.label}, ${only[0]}` : h.label;
+        const tail = h.p95 != null ? `p95 ${span(h.p95)}` : `max of ${h.n}: ${span(h.max)}`;
+        const grouped = h.hosts === 'customer-placement';
+        if (grouped && (h.n < 3 || !h.all || h.all.n < h.n || !Number.isFinite(h.all.p50))) {
+          mismatches.push({ claim: `${label} host group`, expected: '3 or more customer-host samples and an all-host median', found: h });
+          return;
+        }
+        const hosts = grouped ? `all hosts median ${span(h.all.p50)}` : 'all hosts';
+        const want = `${label} ${span(h.p50)} ${tail} · ${hosts}`;
         checked += 1;
-        if (!t.includes(want)) mismatches.push({ claim: `${label} headline`, expected: want, found: t.match(new RegExp(`${label} \\S+ p95 \\S+`))?.[0] ?? 'not printed' });
+        if (!t.includes(want)) mismatches.push({ claim: `${label} headline`, expected: want, found: t.match(new RegExp(`${label} \\S+ (?:p95|max of \\d+:) \\S+`))?.[0] ?? 'not printed' });
       });
-      const runs = `${data.window.samples.toLocaleString('en-US')} test runs against production, ${data.window.from.slice(0, 10)} to ${data.window.to.slice(0, 10)}`;
+      const stamp = (iso) => iso.slice(0, 16).replace('T', ' ');
+      const runs = `${data.window.samples.toLocaleString('en-US')} measurements from ${data.window.runs} test-suite runs against production, ${stamp(data.window.first)} to ${stamp(data.window.to)} UTC`;
       checked += 1;
-      if (!t.includes(runs)) mismatches.push({ claim: 'sample count and window', expected: runs, found: t.match(/[\d,]+ test runs against production, [\d-]+ to [\d-]+/)?.[0] ?? 'not printed' });
+      if (!t.includes(runs)) mismatches.push({ claim: 'sample count and window', expected: runs, found: t.match(/[\d,]+ measurements from \d+ test-suite runs against production, [\d: -]+ to [\d: -]+ UTC/)?.[0] ?? 'not printed' });
       return { checked, mismatches };
     },
   },
@@ -188,6 +206,23 @@ export const CLAIMS = [
       const want = `$${data.rate_card.minChargeHourUsd.toFixed(3)}`;
       const found = [...text(page.html).matchAll(/sandboxes, from (\$[\d.]+) an hour/g)];
       return { checked: found.length, mismatches: found.filter((m) => m[1] !== want).map((m) => ({ claim: 'sandbox price per hour', expected: `from ${want} an hour`, found: m[0] })) };
+    },
+  },
+  {
+    id: 'hub-app-count',
+    source: 'src/data/hub-connectors.json (distinct displayed app names)',
+    async run(page) {
+      if (hubCount === null) return { checked: 0, mismatches: [] };
+      const copy = text(page.html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ''));
+      const scan = [copy, ...metaDescriptions(page.html)].join('\n');
+      const claims = [...scan.matchAll(/\b(\d[\d,]*)\+?\s+(?:Hub\s+)?apps?\b/gi)];
+      const mismatches = [];
+      for (const [claim, number] of claims) {
+        if (Number(number.replace(/,/g, '')) !== hubCount) {
+          mismatches.push({ claim, expected: String(hubCount), found: number });
+        }
+      }
+      return { checked: claims.length, mismatches };
     },
   },
   {

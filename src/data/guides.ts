@@ -8,7 +8,7 @@ import continueSession from '../../scripts/examples-typecheck/guides/continue-se
 import { duration, fetchPlanLimits, LIMITS_URL } from './plan-limits.mjs';
 import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
 import { rivalCell } from './price-chart';
-import { tangleFacts, usd, PRICE_LIST, SANDBOX_CAP_BEHAVIOR, type TangleFacts } from './facts';
+import { firstReplyTiming, tangleFacts, usd, PRICE_LIST, SANDBOX_CAP_BEHAVIOR, type TangleFacts } from './facts';
 import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
 import { PROVIDER_KEY } from './router-billing.mjs';
@@ -109,7 +109,10 @@ function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLim
       ].join(' ') },
       { h2: 'How fast it starts' },
       { p: 'Tangle defaults to a Firecracker microVM with Docker as the fallback. Request `runtime: "firecracker"` to rule out the fallback.' },
-      { p: `From create to Claude Code's first reply took ${f.bench.claude.p50} at p50 and ${f.bench.claude.p95} at p95 over ${f.bench.claude.n} runs. Codex took ${f.bench.codex.p50} and ${f.bench.codex.p95} (${src('benchmarks', BENCH)}, ${f.bench.window}).` },
+      { p: [
+        `We timed the ${src('first reply', BENCH)} from sandbox creation (${f.bench.window}). The test used ${f.bench.replyModels} to simulate a model reply.`,
+        `Claude Code had ${firstReplyTiming('Claude Code')}. Codex had ${firstReplyTiming('Codex')}.`,
+      ].join(' ') },
     ],
     alternatives: [
       `${src('E2B', rivalCell('e2b', 'isolation').src)} runs every sandbox on a Firecracker microVM.`,
@@ -266,9 +269,9 @@ console.log(result.stdout);`,
       {
         list: [
           `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time (${src('pricing', PRICING)}).`,
-          `Sandbox creation succeeded in ${f.bench.createRate.rate} of our ${src('benchmark runs', BENCH)} (${f.bench.window}).`,
+          `Sandbox creation succeeded in ${f.bench.createRate.rate} of our ${src('benchmark runs', BENCH)} (${f.bench.passWindow}).`,
           '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts.',
-          `A new sandbox is ready in ${f.bench.create.p50} at p50 and ${f.bench.create.p95} at p95 (${src('benchmarks', BENCH)}).`,
+          `Sandbox creation had ${f.bench.create} (${src('benchmarks', BENCH)}, ${f.bench.window}).`,
         ],
       },
     ],
