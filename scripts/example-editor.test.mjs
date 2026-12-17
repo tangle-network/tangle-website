@@ -316,10 +316,23 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await screen.filter({ hasText: /41\s+tests\s+pass/ }).waitFor();
     check(await agents.getByRole('button', { name: 'Claude Code', pressed: true }).isVisible(), 'Claude Code opens on its recorded result', item);
     await agents.getByRole('button', { name: 'Codex', exact: true }).click();
-    await agents.getByRole('button', { name: 'Playing', disabled: true }).waitFor();
+    const pause = agents.getByRole('button', { name: 'Pause', exact: true });
+    await pause.waitFor();
     await screen.filter({ hasText: /Codex/i }).waitFor();
     check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() &&
       (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
+
+    await pause.click();
+    await agents.getByRole('button', { name: 'Resume', exact: true }).click();
+    await pause.waitFor();
+    const setup = agents.getByRole('link', { name: 'Set up Codex' });
+    check(await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
+      'Sandbox setup follows the selected agent', item);
+    await agents.getByRole('button', { name: 'More agents' }).click();
+    await agents.getByRole('button', { name: 'OpenCode', exact: true }).click();
+    await screen.waitFor();
+    check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
+      'Switching from Codex to a shorter recording starts a fresh terminal', item);
 
     const sheet = page.locator('#quick-start');
     await page.locator('#start [data-open-start]').click();
@@ -357,12 +370,12 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
 
       // The highlighted workflow is an example. Only manual choices go to Hub.
       const pin = id => hub.locator('[data-provider="' + id + '"]');
-      const setup = hub.locator('#hub-chosen .setup');
-      const selected = async () => new URL(await setup.getAttribute('href')).searchParams.get('connect');
+      const hubSetup = hub.locator('#hub-chosen .setup');
+      const selected = async () => new URL(await hubSetup.getAttribute('href')).searchParams.get('connect');
       await pin('figma').click();
       check(await selected() === 'figma' && await hub.locator('#tpl-go').isHidden(), 'Start with one chosen app', item);
       await pin('slack').click();
-      check(await setup.getAttribute('href') === 'https://id.tangle.tools/app/integrations?connect=figma%2Cslack',
+      check(await hubSetup.getAttribute('href') === 'https://id.tangle.tools/app/integrations?connect=figma%2Cslack',
         'Set up just the two chosen apps in order', item);
       await pin('figma').click();
       check(await selected() === 'slack' && await pin('figma').getAttribute('aria-pressed') === 'false', 'Toggle a logo off', item);
@@ -370,11 +383,11 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await hub.locator('#hub-search').fill('GitHub');
       await hub.locator('#hub-list input[value="github"]').check();
       const dialogLink = hub.locator('#hub-picker .setup');
-      check(await dialogLink.getAttribute('href') === await setup.getAttribute('href') && await selected() === 'slack,github',
+      check(await dialogLink.getAttribute('href') === await hubSetup.getAttribute('href') && await selected() === 'slack,github',
         'Search adds to the same selection', item);
       await page.keyboard.press('Escape');
       await hub.locator('#hub-clear').click();
-      check(await setup.isHidden() && await setup.getAttribute('href') === null &&
+      check(await hubSetup.isHidden() && await hubSetup.getAttribute('href') === null &&
         await hub.locator('[data-panel]:visible').getAttribute('data-panel') === 'open-prs-slack-digest',
         'Clearing removes the setup link and restores the last preview', item);
 
