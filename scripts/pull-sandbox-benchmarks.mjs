@@ -1,18 +1,23 @@
 // Pull the sandbox benchmarks into src/data/benchmarks/sandbox.json from the production facts feed,
 // https://facts.tangle.tools/sandbox.json (agent-container tools/sandbox-facts).
 //
-// Every number comes from the feed's raw records over the last 7 days: production, Docker, not skipped, and marked CLEAN,
-// so a sample taken while a release landed counts nowhere. Failed attempts that recorded a time stay in.
-// A new chart is one entry in `panels`; the page draws whatever is here. The headline's new sandbox pools the By region create rows.
+// Every number comes from the feed's raw records over the last 7 days: production, on the runtime a customer's create gets
+// by default, not skipped, and marked CLEAN, so a sample taken while a release landed counts nowhere. Failed attempts that
+// recorded a time stay in. A new chart is one entry in `panels`; the page draws whatever is here. The headline's new
+// sandbox pools the By region create rows.
+// SANDBOX_FACTS_FILE=<path> reads a downloaded copy of the feed instead of fetching it.
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const FACTS_URL = 'https://facts.tangle.tools/sandbox.json';
 const OUT = new URL('../src/data/benchmarks/sandbox.json', import.meta.url);
 const WINDOW_MS = 7 * 864e5;
+// A create that names no runtime gets a Firecracker microVM first (agent-container #27540, 17 Dec 2026), so the page counts
+// Firecracker rows; until then it counted Docker rows.
+const RUNTIME = 'firecracker';
 
-const res = await fetch(FACTS_URL);
-if (!res.ok) throw new Error(`${FACTS_URL}: ${res.status}`);
-const bytes = Buffer.from(await res.arrayBuffer());
+const bytes = process.env.SANDBOX_FACTS_FILE
+  ? readFileSync(process.env.SANDBOX_FACTS_FILE)
+  : await fetch(FACTS_URL).then(async (res) => { if (!res.ok) throw new Error(`${FACTS_URL}: ${res.status}`); return Buffer.from(await res.arrayBuffer()); });
 
 // The feed outgrew one JavaScript string (540 MB on 3 Dec 2026), so it is parsed a member at a time: the top-level fields
 // this script reads, and the daily matrix one run at a time. `members` returns [key, from, to] byte ranges of the direct
@@ -39,12 +44,13 @@ const top = members(0);
 const facts = Object.fromEntries(['published_at', 'rate_card', 'lanes'].map((name) => [name, value(field(top, name))]));
 
 // The feed can list one artifact's records under two runs (the workflow's run and the lane's own upload), so a record
-// identical in every field counts once.
+// identical in every field counts once. Docker rows are kept apart for peak memory alone (see `memory` below).
 const seen = new Set();
-const counted = (r) => r.target === 'production' && !r.skipped && r.host_agent_runtime_backend !== 'firecracker' && r.tags?.includes('sample:CLEAN');
-const clean = members(field(members(field(top, 'daily_matrix')[1]), 'runs')[1])
+const counted = (r) => r.target === 'production' && !r.skipped && r.tags?.includes('sample:CLEAN');
+const both = members(field(members(field(top, 'daily_matrix')[1]), 'runs')[1])
   .flatMap((run) => value(run).records.filter(counted))
   .filter((r) => { const key = JSON.stringify(r); return !seen.has(key) && seen.add(key); });
+const clean = both.filter((r) => r.host_agent_runtime_backend === RUNTIME);
 const to = clean.map((r) => r.timestamp).sort().at(-1);
 const from = new Date(Date.parse(to) - WINDOW_MS).toISOString();
 const recent = clean.filter((r) => r.timestamp >= from);
@@ -85,7 +91,7 @@ const fanout = journey('branch_fanout');
 const region = (label, name, field) => ['eu1', 'us1'].map((cell) => row(`${label}, ${cell}`, journey(name, (r) => r.cell === cell), field));
 const firstCall = (label, path) => row(label, journey('first_call', (r) => r.scenario_id?.startsWith(`first-call.${path}.`)), 'first_call_ms');
 const size = (name) => row(name[0].toUpperCase() + name.slice(1), journey(`compute.size.${name}`), 'operation_ms');
-const bursts = facts.lanes['create-burst'].burst.filter((b) => b.runtime_backend !== 'firecracker').map((b) => ({ label: `${b.size} at once`, n: b.ok, p50: Math.round(b.p50_ms), p50_band: null, p95: null, p95_band: null, attempts: b.asked, failed: b.asked - b.ok, p90: Math.round(b.p90_ms) }));
+const bursts = facts.lanes['create-burst'].burst.filter((b) => b.runtime_backend === RUNTIME).map((b) => ({ label: `${b.size} at once`, n: b.ok, p50: Math.round(b.p50_ms), p50_band: null, p95: null, p95_band: null, attempts: b.asked, failed: b.asked - b.ok, p90: Math.round(b.p90_ms) }));
 const hundred = stats(recent.map((r) => r.burst_matched_n100_p50_ms));
 
 const firstReplies = byAgent(firstText, 'create_to_first_text_ms');
@@ -110,21 +116,27 @@ const wilson = (k, n) => {
   const z = 1.96, p = k / n, d = 1 + z ** 2 / n, c = (p + z ** 2 / (2 * n)) / d, h = (z * Math.sqrt((p * (1 - p)) / n + z ** 2 / (4 * n ** 2))) / d;
   return { lower: Math.max(0, c - h), upper: Math.min(1, c + h) };
 };
-// The facts publisher computes these once (agent-container tests/harness/src/dashboard/published-pass-rates.ts) over the same
-// rows, and the release check reads the same numbers against the same target; the computation below is the fallback for a feed
-// that predates that field.
-const lanesView = await fetch(`${FACTS_URL}?view=lanes`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-const published = lanesView?.published_pass_rates;
-const passed = published?.suites?.length
-  ? published.suites.map(({ label, rate, passed: k, attempts, lower, upper, target }) => ({ label, rate, passed: k, attempts, lower, upper, target: target ?? published.target }))
+// The facts publisher computes pass rates once (agent-container tests/harness/src/dashboard/published-pass-rates.ts), and
+// the release check reads them against each suite's target; the page prints them when they count this page's runtime. On
+// 17 Dec 2026 they still counted Docker rows, so the same rule (the seven days ending at the newest counted suite row, a
+// run passes only on pass: true) runs here over Firecracker rows, with the floor and each suite's target from the feed.
+const published = top.some(([key]) => key === 'published_pass_rates') ? value(field(top, 'published_pass_rates')) : null;
+const floor = published?.target ?? 0.995;
+const targets = Object.fromEntries((published?.suites ?? []).map((s) => [s.preset, s.target]));
+const suiteRows = clean.filter((r) => Object.hasOwn(PASS_LABELS, r.benchmark_preset));
+const suiteTo = suiteRows.map((r) => r.timestamp).sort().at(-1);
+const suiteFrom = new Date(Date.parse(suiteTo) - WINDOW_MS).toISOString();
+const fromFeed = published?.runtime === RUNTIME && published.suites?.length > 0;
+const passed = fromFeed
+  ? published.suites.map(({ label, rate, passed: k, attempts, lower, upper, target }) => ({ label, rate, passed: k, attempts, lower, upper, target: target ?? floor }))
   : Object.entries(PASS_LABELS)
       .map(([preset, label]) => {
-        const records = recent.filter((r) => r.benchmark_preset === preset), k = records.filter((r) => r.pass).length;
-        return records.length ? { label, rate: k / records.length, passed: k, attempts: records.length, ...wilson(k, records.length) } : null;
+        const records = suiteRows.filter((r) => r.benchmark_preset === preset && r.timestamp >= suiteFrom), k = records.filter((r) => r.pass === true).length;
+        return records.length ? { label, rate: k / records.length, passed: k, attempts: records.length, ...wilson(k, records.length), target: targets[preset] ?? floor } : null;
       })
       .filter(Boolean)
       .sort((a, b) => b.rate - a.rate);
-const passedWindow = published?.suites?.length ? { from: published.from, to: published.to, target: published.target } : { from, to, target: 0.995 };
+const passedWindow = { ...(fromFeed ? { from: published.from, to: published.to } : { from: suiteFrom, to: suiteTo }), target: floor, runtime: RUNTIME };
 
 const days = [...new Set(clean.map((r) => r.timestamp.slice(0, 10)))].sort();
 const trend = (title, name, field) => ({ title, days: days.flatMap((day) => { const s = stats(clean.filter((r) => r.journey === name && r.timestamp.startsWith(day)).map((r) => r[field])); return s?.p95 ? [{ day, n: s.n, p50: s.p50, p95: s.p95 }] : []; }) });
@@ -138,17 +150,26 @@ if (rateCard?.status !== 200) throw new Error('facts feed carries no sandbox rat
 // as last published, under its own window, instead of the whole pull failing: on 16 Dec 2026 one missing row (First
 // command, 1 sample in 7 days) had kept the pass rates 13 days old.
 const headlineRows = [['New sandbox', row('New sandbox', journey('sandbox_create'), 'provision_ms')], ['First command', find('First command', 'Both')], ['First agent reply', firstReplies[0]], ['Resume', find('Lifecycle, base image', 'Resume')], ['Fork a snapshot', find('Snapshots and checkpoints', 'Fork a snapshot')], ['16 branches', find('Branching', '16 children')]];
-const emptyMemory = stats(recent.filter((r) => r.scenario_id === 'compute.parity.create.host-agent-dk').map((r) => r.peak_memory_mb));
+// Peak memory, by agent and for a sandbox created with no agent (agent: false, the floor every agent bar sits on). Firecracker
+// rows record no peak_memory_mb (17 Dec 2026: compute.parity.create.host-agent-fc carries none), so until they do, the memory
+// chart and its floor count Docker rows in the same window and the page names Docker beside them.
+const memoryRuntime = recent.some((r) => r.peak_memory_mb > 0) ? RUNTIME : 'docker';
+const memoryRows = both.filter((r) => r.host_agent_runtime_backend === memoryRuntime && r.timestamp >= from);
+const memory = byAgent(memoryRows.filter((r) => r.journey === 'sandbox_run_stream' && r.benchmark_preset === 'first-text'), 'peak_memory_mb');
+const emptyMemory = stats(memoryRows.filter((r) => r.scenario_id === `compute.parity.create.host-agent-${memoryRuntime === 'docker' ? 'dk' : 'fc'}`).map((r) => r.peak_memory_mb));
 const unmeasured = [...headlineRows.filter(([, r]) => !r).map(([label]) => label), ...(emptyMemory ? [] : ['Empty sandbox memory'])];
+const previous = JSON.parse(readFileSync(OUT, 'utf8'));
+// Panel rows the last pull printed that this one leaves out for want of 3 samples, so a refresh says what the page lost.
+const dropped = previous.panels.flatMap((p) => p.rows.filter((r) => !panels.find((q) => q.title === p.title)?.rows.some((x) => x.label === r.label)).map((r) => `${p.title}: ${r.label}`));
 const latency = unmeasured.length
-  ? (({ window, headline, panels, memory, memory_empty, trends }) => ({ window, headline, panels, memory, memory_empty, trends }))(JSON.parse(readFileSync(OUT, 'utf8')))
+  ? (({ window, headline, panels, memory, memory_empty, memory_runtime, trends }) => ({ window, headline, panels, memory, memory_empty, memory_runtime, trends }))(previous)
   : {
-      window: { from, to, samples: recent.length },
+      window: { from, to, samples: recent.length, runtime: RUNTIME },
       headline: headlineRows.map(([label, r]) => ({ label, p50: r.p50, p95: r.p95 })),
       panels,
-      memory: byAgent(firstText, 'peak_memory_mb'),
-      // The same peak for a sandbox created with no agent (agent: false), the floor every agent bar sits on.
+      memory,
       memory_empty: { n: emptyMemory.n, p50: emptyMemory.p50 },
+      memory_runtime: memoryRuntime,
       trends: [trend('New sandbox, daily', 'lifecycle_waterfall', 'create_ms'), trend('First reply, daily', 'sandbox_run_stream', 'create_to_first_text_ms'), trend('Fork a snapshot, daily', 'snapshot_fork', 'provision_ms')],
     };
 
@@ -163,4 +184,4 @@ writeFileSync(OUT, `${JSON.stringify(out, null, 1)}\n`);
 console.log(`wrote ${OUT.pathname}: pass rates ${passedWindow.from.slice(0, 10)} to ${passedWindow.to.slice(0, 10)} (${passed.map((r) => `${r.label} ${r.passed}/${r.attempts}`).join(', ')}), feed published ${facts.published_at}`);
 console.log(unmeasured.length
   ? `latency kept from ${latency.window.from.slice(0, 10)} to ${latency.window.to.slice(0, 10)}: fewer than 3 clean samples from ${from.slice(0, 10)} to ${to.slice(0, 10)} for ${unmeasured.join(', ')}`
-  : `latency: ${recent.length} clean samples from ${from.slice(0, 10)} to ${to.slice(0, 10)}, ${panels.length} panels`);
+  : `latency: ${recent.length} clean ${RUNTIME} samples from ${from.slice(0, 10)} to ${to.slice(0, 10)}, ${panels.length} panels; memory from ${memoryRuntime} rows${dropped.length ? `; fewer than 3 samples, left out: ${dropped.join(', ')}` : ''}`);

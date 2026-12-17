@@ -13,6 +13,12 @@ const { headline, memory, memory_empty: empty, panels, passed, source, trends, w
 type Panel = (typeof panels)[number];
 type Row = Panel['rows'][number] & { logo?: string; p90?: number };
 
+// The runtime each block's rows ran on. A block pulled before the field existed counted Docker rows.
+const RUNTIMES: Record<string, string> = { firecracker: 'Firecracker microVMs', docker: 'Docker containers' };
+const runtimeOf = (block: { runtime?: string }) => block.runtime ?? 'docker';
+const runtime = runtimeOf(window);
+const memoryRuntime = (snapshot as { memory_runtime?: string }).memory_runtime ?? runtime;
+
 const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 const marks = (rows: { label: string; logo?: string }[]) => Object.fromEntries(rows.flatMap((r) => (r.logo ? [[r.label, { model: { label: r.label, src: r.logo } }]] : [])));
 const band = (b: number[] | null) => (b ? { lo: b[0], hi: b[1] } : null);
@@ -50,8 +56,9 @@ const memoryRuns = fewestRuns === mostRuns ? `${fewestRuns}` : `${fewestRuns} to
 const memoryNote = [
   'Peak memory of the whole sandbox from start to the agent\'s reply, for the prompt "Reply with exactly READY"',
   'answered by Tangle\'s synthetic test model (tangle/canary-echo), which replies without calling a real model.',
-  `Median of ${memoryRuns} runs per agent, each in a fresh sandbox, ${window.from.slice(0, 10)} to ${window.to.slice(0, 10)};`,
+  `Median of ${memoryRuns} runs per agent, each in a fresh sandbox on ${RUNTIMES[memoryRuntime]}, ${window.from.slice(0, 10)} to ${window.to.slice(0, 10)};`,
   'with a real model the numbers differ.',
+  ...(memoryRuntime === runtime ? [] : [`${RUNTIMES[runtime]} do not record peak memory yet, so this chart alone is from ${RUNTIMES[memoryRuntime]}.`]),
   `A sandbox with no agent in it peaks at ${empty.p50} MiB (median of ${empty.n} runs).`,
   'The Hermes over ACP bar includes a GitHub Copilot CLI that Hermes started in the sandbox.',
 ].join(' ');
@@ -65,22 +72,24 @@ const passedFigure = metricBars(passed.map((r) => ({
 })), { id: 'passed', measure: 'Share of runs', unit: '', domain: [0, 1], formatValue: pct, width: drawnWidth(6) });
 
 // A snapshot pulled before the feed published its own pass-rate window falls back to the page's sample window.
-const passedWindow = (snapshot as { passed_window?: { from: string; to: string; target: number } }).passed_window ?? { from: window.from, to: window.to, target: 0.995 };
+const passedWindow = (snapshot as { passed_window?: { from: string; to: string; target: number; runtime?: string } }).passed_window ?? { from: window.from, to: window.to, target: 0.995, runtime };
 const targetPct = (x: number) => `${+(x * 100).toFixed(3)}%`;
 const raised = (passed as { label: string; target?: number }[]).filter((r) => r.target !== undefined && r.target > passedWindow.target) as { label: string; target: number }[];
 const passedNote = [
-  `Production runs on Docker, ${passedWindow.from.slice(0, 10)} to ${passedWindow.to.slice(0, 10)}, with the number of runs beside each bar.`,
+  `Production runs on ${RUNTIMES[runtimeOf(passedWindow)]}, ${passedWindow.from.slice(0, 10)} to ${passedWindow.to.slice(0, 10)}, with the number of runs beside each bar.`,
   `A run passes only when every check in it passes. The target is ${targetPct(passedWindow.target)} for each suite${raised.length ? `, and ${raised.map((r) => `${targetPct(r.target)} for ${r.label}`).join(', ')}` : ''}.`,
 ].join(' ');
 
 const [first, second] = [headline[0], headline[2]];
+// check-public.mjs finds `runs` on the built page word for word, so the runtime follows it rather than splitting it.
 const runs = `${window.samples.toLocaleString('en-US')} test runs against production, ${window.from.slice(0, 10)} to ${window.to.slice(0, 10)}`;
-const summary = `A new sandbox in ${time(first.p50)} at the median and ${time(first.p95)} at p95, and the fastest coding agent's first reply in ${time(second.p50)}, over ${runs}.`;
+const on = `on ${RUNTIMES[runtime]}${runtime === 'firecracker' ? ', the default runtime' : ''}`;
+const summary = `A new sandbox in ${time(first.p50)} at the median and ${time(first.p95)} at p95, and the fastest coding agent's first reply in ${time(second.p50)}, over ${runs}, ${on}.`;
 ---
 
 <BaseLayout title="Sandbox benchmarks" description={summary}>
   <article class="bench site-wrap">
-    <BenchHead regime="stack" title="Sandbox benchmarks" status={`How fast a sandbox starts, runs a command and gets a coding agent's reply: ${runs}.`} />
+    <BenchHead regime="stack" title="Sandbox benchmarks" status={`How fast a sandbox starts, runs a command and gets a coding agent's reply: ${runs}, ${on}.`} />
 
     <MetricStrip columns={6} className="bench-stats">
       {headline.map((h) => <Metric label={h === second ? 'First reply, fastest agent' : h.label} value={time(h.p50)} hint={h.p95 ? `p95 ${time(h.p95)}` : undefined} />)}
