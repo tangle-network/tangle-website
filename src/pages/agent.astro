@@ -45,7 +45,16 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
         <h2>What you approve</h2>
         <p>Check the confirmation code for a Sandbox-only key with a $1 lifetime budget. You can <a href="https://id.tangle.tools/app/keys">revoke the key</a> at any time.</p>
         <h2>What it costs</h2>
-        <p>Five minutes of compute on the default sandbox costs about <a href={RATE_CARD_URL}>${fiveMinutesUsd}</a>. New accounts have no free credit. Add at least {firstTopup} before your first run.</p>
+        <p>Five minutes of compute on the default sandbox costs about <a href={RATE_CARD_URL}>${fiveMinutesUsd}</a>. New accounts have no free credit. The first top-up starts at {firstTopup}.</p>
+        <details class="resume" id="resume">
+          <summary>Did your agent stop for credit?</summary>
+          <p>After you approve the key, <a href="https://id.tangle.tools/app/billing" target="_blank" rel="noopener" data-track="agent-billing">add credit in Billing<span aria-hidden="true"> ↗</span></a> on the same account. Then paste this reply into the same chat.</p>
+          <p id="resume-message" tabindex="-1">Repeat step 3 with the approved key. Recheck its scope, lifetime budget and my balance. Stop if any check fails. If step 4 hasn’t started, complete it once.</p>
+          <div class="reply">
+            <Button type="button" id="copy-reply" variant="ghost" data-track="agent-copy-reply">Copy reply</Button>
+            <span id="reply-state" role="status"></span>
+          </div>
+        </details>
         <h2>What runs</h2>
         <p>With enough credit, your agent runs this command, reports the output and deletes the sandbox.</p>
         <code>echo hello from tangle &amp;&amp; uname -s</code>
@@ -79,6 +88,8 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   const email = document.getElementById('agent-email') as HTMLInputElement | null;
   const button = document.getElementById('copy-prompt');
   const state = document.getElementById('copy-state');
+  const reply = document.getElementById('resume-message');
+  const replyState = document.getElementById('reply-state');
   const personalize = document.querySelector<HTMLDetailsElement>('#personalize');
   const render = () => {
     if (!pre) return;
@@ -93,18 +104,25 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   render();
   email?.addEventListener('input', render);
   personalize?.addEventListener('toggle', render);
-  button?.addEventListener('click', async () => {
+  async function copy(source: HTMLElement, feedback: HTMLElement, success: string) {
+    if (state) state.textContent = '';
+    if (replyState) replyState.textContent = '';
+    try {
+      await navigator.clipboard.writeText(source.textContent ?? '');
+      feedback.textContent = success;
+    } catch {
+      source.focus();
+      window.getSelection()?.selectAllChildren(source);
+      feedback.textContent = 'Copy the selected text and paste it into your agent.';
+    }
+  }
+  button?.addEventListener('click', () => {
     if (personalize?.open && email && !email.reportValidity()) return;
     render();
-    if (!pre || !state) return;
-    try {
-      await navigator.clipboard.writeText(pre.textContent ?? '');
-      state.textContent = 'Copied. Paste into Claude Code, Codex or Cursor.';
-    } catch {
-      pre.focus();
-      window.getSelection()?.selectAllChildren(pre);
-      state.textContent = 'Copy the selected prompt and paste it into your agent.';
-    }
+    if (pre && state) void copy(pre, state, 'Copied. Paste into Claude Code, Codex or Cursor.');
+  });
+  document.getElementById('copy-reply')?.addEventListener('click', () => {
+    if (reply && replyState) void copy(reply, replyState, 'Copied. Paste into the same chat.');
   });
 </script>
 
@@ -118,6 +136,12 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   .actions :global(button) { min-height: 2.75rem; padding-inline: 1.125rem; font-weight: 600; }
   .setup summary { color: var(--accent-text); font-weight: 500; cursor: pointer; padding-block: 0.75rem; }
   summary span { color: var(--text-secondary); font-weight: 400; }
+  .resume { margin-top: .5rem; border-block: 1px solid var(--border-default); }
+  .resume summary { font-weight: 600; }
+  .resume #resume-message { margin-top: .875rem; padding-left: .875rem; border-left: 2px solid var(--accent-text); color: var(--text-primary); }
+  .reply { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin-block: .625rem 1rem; }
+  .reply :global(button) { min-height: 2.75rem; }
+  #reply-state { font-size: var(--font-size-sm); color: var(--accent-text); }
   #personalize[open] { flex-basis: 100%; }
   label { display: block; margin-bottom: 0.5rem; color: var(--text-secondary); }
   #personalize :global(input) { width: min(100%, 26rem); min-height: 2.75rem; padding-inline: 0.9rem; border: 1px solid var(--border-hover); border-radius: var(--radius-md); background: var(--bg-card); color: var(--text-primary); font: inherit; }
