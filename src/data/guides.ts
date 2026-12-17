@@ -125,7 +125,7 @@ function untrusted(f: TangleFacts): Guide {
   return {
     slug: GUIDE_SLUGS[1],
     title: 'A sandbox for untrusted LLM-generated code: isolation and egress',
-    answer: 'Create the sandbox with `runtime: "firecracker"` so the code gets its own kernel, install what it needs under a strict allowlist, then switch egress to blocked before the code runs. Both are options you set: the default is a Docker container with a default allowlist.',
+    answer: 'Create the sandbox with `runtime: "firecracker"` so the code gets its own kernel, install what it needs under a strict allowlist, then switch egress to blocked before the code runs. Firecracker is already the default; naming it guarantees the sandbox never lands in a Docker container instead. Egress starts on a default allowlist.',
     code: {
       lang: 'ts',
       note: '`egress.update` changes the policy on the running sandbox. `egress.activity` returns every host the sandbox reached, and says whether that record is complete.',
@@ -161,7 +161,7 @@ try {
         table: {
           head: ['', 'Default', 'On request', 'Source'],
           rows: [
-            ['Isolation', 'A Docker container on the host’s kernel', 'A Firecracker microVM with its own kernel: `runtime: "firecracker"`. A named runtime never falls back to the other', src('docs', RUNTIME_DOCS)],
+            ['Isolation', 'A Firecracker microVM with its own kernel, falling back to a Docker container', 'Name the runtime (`runtime: "firecracker"` or `"docker"`) and it never falls back to the other', src('docs', RUNTIME_DOCS)],
             ['Egress', 'A default allowlist: package registries, GitHub, GitLab, Bitbucket, container registries, model endpoints and public Tangle sites', '`open`, `strict` with your `allowDomains`, or `blocked`; changeable while the sandbox runs', src('docs', EGRESS_DOCS)],
             ['Secrets', 'None in the sandbox', 'A proxy secret: the sandbox sees a placeholder, and the proxy adds the value only on requests to the hosts you name', src('docs', EGRESS_DOCS)],
             ['Evidence', '`egress.denials()`, best effort', '`egress.activity()`: allowed and refused hosts, with `complete: true` when the record is whole', src('docs', EGRESS_DOCS)],
@@ -185,7 +185,7 @@ try {
       'You must keep generated code inside your own cloud account: E2B (Enterprise), Northflank and Daytona run there. Tangle does not yet.',
     ],
     faq: [
-      { q: 'Is a Tangle sandbox a microVM by default?', a: 'No. The default is a Docker container on the host’s kernel. Ask for a Firecracker microVM with `runtime: "firecracker"`; a named runtime never falls back to Docker.' },
+      { q: 'Is a Tangle sandbox a microVM by default?', a: 'Yes. Since 16 Dec 2026 a new sandbox is a Firecracker microVM with its own kernel, and Docker is the fallback. Name `runtime: "firecracker"` to rule out the fallback, or `runtime: "docker"` for a container.' },
       { q: 'Can code in a blocked sandbox reach the internet?', a: `No outbound internet, but blocked is not an air gap: the sandbox still reaches ${BLOCKED_STILL_REACHES}, and the Sandbox API.` },
       { q: 'Can the generated code read my API keys?', a: 'Not if you store them as proxy secrets: the sandbox gets a placeholder, and the proxy adds the real value only on HTTPS requests to the hosts you name.' },
       { q: 'How do I prove what the code reached?', a: '`box.egress.activity()` lists every allowed and refused host. An empty list with `complete: true` is evidence the sandbox reached nothing.' },
