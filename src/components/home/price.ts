@@ -59,7 +59,7 @@ export function estimatedCompute(hourly: number, minutes: number, runs: number) 
 }
 
 export const MODEL_BILLING =
-  'Model calls through the Tangle Router are billed separately. An agent on your own Claude or Codex plan pays us nothing for the model.';
+  'Model calls through the Tangle Router are billed separately. With your own key, Claude plan or ChatGPT plan for Codex, Tangle adds no model charge.';
 
 // The home's one action: opens the Sign Up form directly and lands on New sandbox once the account exists.
 export const SIGN_UP = 'https://sandbox.tangle.tools/login?mode=signup&returnTo=%2Fdashboard%2Fnew&utm_source=tangle-website';
