@@ -1,6 +1,5 @@
 ---
 import { formatSpanDuration as time, latencyRange, timeSeries, type Figure as Chart, type Refusal } from '@tangle-network/charts';
-import { Metric, MetricStrip } from '@tangle-network/ui/primitives';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BenchHead from '../../components/BenchHead.astro';
 import Figure from '../../components/Figure.astro';
@@ -112,7 +111,7 @@ const note = (p: Panel) => {
   if (p.thin?.length) lines.push(`Not drawn, under 10 samples: ${list(p.thin.map((r) => `${r.label} (${r.n}, median ${time(r.p50)})`))}.`);
   if (p.unsplit?.length) {
     lines.push(`Not split out of Ready: ${list(p.unsplit.map((s) => `${s.label} (${s.recorded ? `recorded on ${s.recorded}` : s.zero ? `recorded as 0 ms on ${s.zero}` : 'recorded on none'} of ${s.of} creates)`))}.`);
-    lines.push('Ready is the time the test client waited, so it includes the round trip to the host.');
+    lines.push('Ready is the total time to provision the sandbox.');
   }
   if (p.title.startsWith('First reply')) lines.push(`Every reply came from Tangle's synthetic model ${models}, which makes no model call.${p.title.endsWith('running') ? ' Timed from the prompt to the first text at the test client.' : ''}`);
   if (p.title === 'Inside an agent turn') {
@@ -224,6 +223,15 @@ const hostsLabel = (h: (typeof headline)[number]) =>
   h.hosts === 'customer-placement' && h.all ? `all hosts median ${time(h.all.p50)}` : 'all hosts';
 const on = `on ${RUNTIMES[runtime]}${runtime === 'firecracker' ? ', the default runtime' : ''}`;
 const label = (h: (typeof headline)[number]) => { const cell = onlyCell(h.cells); return cell && window.cells.length > 1 ? `${h.label}, ${cell}` : h.label; };
+// The plot IDs come from the chart titles. The creation result uses Ready. Lifecycle is a separate test.
+const chartFor: Record<string, string> = {
+  'New sandbox': 'Inside create',
+  'First command': 'First command',
+  'First reply, all agents': 'First reply, from create',
+  Resume: 'Lifecycle, base image',
+  'Fork a snapshot': 'Snapshots and checkpoints',
+  '16 branches': 'Branching',
+};
 const [first, reply] = [headline[0], headline[2]];
 const tailWords = (h: (typeof headline)[number]) => (h.p95 !== null ? `${time(h.p95)} at p95` : `a max of ${time(h.max)} over ${h.n} runs`);
 const summary = `A new sandbox in ${time(first.p50)} at the median and ${tailWords(first)}, and a coding agent's first reply in ${time(reply.p50)} at the median across ${reply.n} runs with a synthetic model, over ${runs}, ${on}.`;
@@ -278,11 +286,33 @@ const method = [
 
 <BaseLayout title="Sandbox benchmarks" description={summary}>
   <article class="bench site-wrap">
-    <BenchHead title="Sandbox benchmarks" status={`How fast a sandbox starts, runs a command and gets a coding agent's reply: ${runs}, ${on}.`} />
+    <BenchHead title="Sandbox benchmarks"
+      status="Median times from separate production tests. First command and first reply include startup. A synthetic model supplied the replies.">
+      <a class="try-agent" href="/agent/" data-cta="bench-agent" data-track="bench-agent">
+        Get a setup prompt for Claude Code or Codex <span aria-hidden="true">→</span>
+      </a>
+    </BenchHead>
 
-    <MetricStrip columns={6} className="bench-stats">
-      {headline.map((h) => <Metric label={label(h)} value={time(h.p50)} hint={`${tailLabel(h)} · ${hostsLabel(h)}`} />)}
-    </MetricStrip>
+    <dl class="bench-stats" aria-label="Median times and related charts">
+      {headline.map((h) => (
+        <div>
+          <dt>
+            <a href={`#fig-${slug(chartFor[h.label])}`}>
+              {label(h)}
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <path d="M8 2v11m-5-5 5 5 5-5" />
+              </svg>
+            </a>
+          </dt>
+          <dd>{time(h.p50)}</dd>
+          <dd>
+            {tailLabel(h)} · {hostsLabel(h)}
+            {h.p95 !== null && <span class="samples">{count(h.n)} samples</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+    <p class="window">{runs}, {on}.</p>
 
     <div class="bench-grid">
       {panels.slice(0, 6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
@@ -335,6 +365,32 @@ const method = [
 </BaseLayout>
 
 <style>
+  .bench .try-agent { font-size: var(--font-size-sm); font-weight: 600; text-wrap: balance; text-underline-offset: .22em; }
+  .bench .try-agent:hover { color: var(--text-primary); }
+  .window { margin: 1rem 0; color: var(--text-muted); font-size: var(--font-size-sm); text-wrap: pretty; }
+  .bench-stats {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px; background: var(--border-default); border-block: 1px solid var(--border-default);
+  }
+  .bench-stats > div {
+    position: relative; display: grid; grid-template-rows: subgrid; grid-row: span 3;
+    row-gap: .25rem; padding: .875rem .75rem; background: var(--bg-card);
+  }
+  .bench-stats > div:has(a:hover, a:focus-visible) { background: var(--iris-4); }
+  .bench-stats a {
+    display: flex; align-items: center; justify-content: space-between; gap: .25rem; text-decoration: none;
+    font-size: var(--font-size-sm); font-weight: 500;
+  }
+  .bench-stats a::after { content: ""; position: absolute; inset: 0; }
+  .bench-stats a:focus-visible::after { outline: 2px solid currentColor; outline-offset: -2px; }
+  .bench-stats svg { flex: none; }
+  .bench-stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .bench-stats dd:last-child { font-size: var(--font-size-xs); color: var(--text-secondary); }
+  .samples { display: block; }
+  .bench-grid :global([id^="fig-"]) { scroll-margin-top: 5.25rem; }
+  .bench-grid :global(.chart:has(:target)) { border-color: var(--accent-text); }
+  @media (min-width: 40rem) { .bench-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (min-width: 72rem) { .bench-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   .daily-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.25rem 2rem; font-size: var(--font-size-xs); }
   .daily-key div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
   .daily-key span { display: flex; align-items: center; gap: 0.25rem; }
