@@ -71,6 +71,7 @@ Success prints `hello from tangle`, `Linux`, `sandbox sandbox-<id>` and `sandbox
 - [Tangle Sandbox](https://sandbox.tangle.tools/): the service and its dashboard. Setup: https://sandbox.tangle.tools/agent-setup.md. llms.txt: https://sandbox.tangle.tools/llms.txt. OpenAPI: https://sandbox.tangle.tools/openapi.json
 - [Sandbox quickstart](https://docs.tangle.tools/sandbox/quickstart): first sandbox and coding-agent prompt in TypeScript, Python or the CLI
 - [Run a coding agent](https://docs.tangle.tools/sandbox/cloud-agents): start Claude Code, Codex or OpenCode on a repository in a sandbox
+- [AI agent sandbox](https://tangle.tools/blog/ai-agent-sandbox/) explains how to set a dollar cap per sandbox and per customer, covering compute and model calls. Use a Tangle API key to create one sandbox per customer and set `maxSpendUsd` in `client.create()`. This lifetime cap covers compute and Tangle Router calls.
 - [Fleets](https://docs.tangle.tools/sandbox/agents-fleet): run work across many sandboxes under one spend budget
 {{REPOS:sandboxes}}
 - Source: the Sandbox SDKs and CLI are not open source; install them from npm and PyPI as above.
