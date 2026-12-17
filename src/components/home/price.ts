@@ -46,6 +46,9 @@ export function hourText(hourly: number) {
 }
 
 /** "$0.0506": a price to the precision the rate card is quoted in. */
+/** An hourly rate in cents to three significant digits: 0.0104454 is "1.04¢", 0.0007345 is "0.0734¢", 0.04 is "4¢". */
+export const rateCents = (hourly: number) => `${Number((hourly * 100).toPrecision(3))}¢`;
+
 export const hourExact = (hourly: number) => `$${hourly.toFixed(4)}`;
 
 export function estimatedCompute(hourly: number, minutes: number, runs: number) {
