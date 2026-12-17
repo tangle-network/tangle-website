@@ -188,7 +188,9 @@ const startup = {
   ]),
   unplaced: journey('first_call', (r) => r.scenario_id?.startsWith('first-call.startup.') && !fromCreate(r) && r.timestamp >= STARTUP_FROM_CREATE).length,
 };
-const OUTSIDE_SANDBOX = 'Outside the sandbox (prompt in, text out)';
+// The row's label fits the chart's label column at 1440 px; the page's note says it holds the prompt's way in and the
+// first text's way out.
+const OUTSIDE_SANDBOX = 'Outside the sandbox';
 const size = (name) => row(name[0].toUpperCase() + name.slice(1), journey(`compute.size.${name}`), 'operation_ms');
 // Many at once counts every create-burst record in the window, one burst of each size per record: a burst's value is the
 // median, over its 10 or 25 creates, of the time to that sandbox's first command result, so n counts bursts. One run can
