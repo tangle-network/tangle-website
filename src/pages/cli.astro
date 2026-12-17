@@ -6,10 +6,20 @@ import { help, version } from '../data/cli-help.json';
 
 const installer = 'https://sandbox.tangle.tools/install.sh';
 const install = `curl -fsSL ${installer} | sh`;
+const setup = [
+  { id: 'install', label: 'Install', command: install, hint: '' },
+  { id: 'sign-in', label: 'Sign in', command: 'tangle auth login', hint: 'Open a new terminal and sign in through your browser.' },
+  { id: 'check-account', label: 'Check your account', command: 'tangle auth status', hint: 'Confirm which account the CLI is using.' },
+];
+// The CLI indents wrapped descriptions to their second column. Keep them with the flag on narrow screens.
+const helpRows = (body: string) => body.trimEnd().replace(/\n {4,}/g, ' ').split('\n').map((line) => {
+  const option = /^  (\S.*?) {2,}(.+)$/.exec(line);
+  return option ? { text: option[1], description: option[2] } : { text: line };
+});
 const topics = Object.entries(help).map(([topic, body]) => ({
   id: topic.replaceAll(' ', '-') || 'all',
   command: ['tangle', topic, '--help'].filter(Boolean).join(' '),
-  body,
+  rows: helpRows(body),
 }));
 ---
 
@@ -18,19 +28,37 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   description="Download the Tangle CLI for macOS or Linux. Read the commands for running sandboxes and coding agents before you sign in."
 >
   <div class="site-wrap cli">
-    <PageTitle title="Install the Tangle CLI" summary="Run a command on a remote Linux machine, or give several agents the same commit and get a patch from each one." />
+    <PageTitle title="Install the Tangle CLI" summary="Run Claude Code or Codex in a cloud sandbox from your terminal on macOS or Linux." />
 
-    <section aria-label="Install on macOS or Linux">
-      <div class="install">
-        <code id="install">{install}</code>
-        <Button type="button" data-cli-copy="install" data-track="cli-install" data-cta="copy-cli-install"><span aria-live="polite">Copy command</span></Button>
+    <section class="setup" aria-label="Set up your terminal">
+      {setup.map(({ id, label, command, hint }) => (
+        <div class="step">
+          <div>
+            <h2>{label}</h2>
+            <p>{id === 'install' ? <Fragment>The <a href={installer} data-track="cli-download">installer</a> includes Node.js.</Fragment> : hint}</p>
+          </div>
+          <div class="command">
+            <code id={id}>{command}</code>
+            <Button type="button" variant={id === 'install' ? undefined : 'ghost'} data-cli-copy={id} data-track={`cli-${id}`} data-cta={`copy-cli-${id}`} aria-label={`Copy ${command}`}>
+              <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <rect x="6" y="6" width="10" height="10" rx="2" />
+                <path d="M11.5 4V3.5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2H4" />
+              </svg>
+              <span aria-live="polite">Copy</span>
+            </Button>
+          </div>
+        </div>
+      ))}
+      <p>Running a sandbox uses <a href="/pricing/">prepaid credit</a>. Model calls through the Tangle Router are billed separately. With your own key, Claude plan or ChatGPT plan for Codex, Tangle adds no model charge.</p>
+      <div class="paths">
+        <a href="https://docs.tangle.tools/sandbox/cli/sandboxes" data-track="cli-guide">Run your first command →</a>
+        <a href="/agent/" data-track="cli-agent">Try Claude Code or Codex →</a>
       </div>
-      <p>For macOS and Linux. The <a href={installer} data-track="cli-download">installer</a> includes Node.js. Open a new terminal and run <code>tangle --help</code>.</p>
     </section>
 
     <section aria-labelledby="help-heading" class="reference">
       <h2 id="help-heading">Command help</h2>
-      <p>Explore the commands before signing in. Running a sandbox or calling a paid model uses <a href="/pricing/">prepaid credit</a>.</p>
+      <p>Read the help for CLI {version} before you sign in.</p>
       <div class="terminal">
         <div class="bar">
           <details id="cli-topic">
@@ -41,14 +69,18 @@ const topics = Object.entries(help).map(([topic, body]) => ({
           </details>
           <Button type="button" variant="ghost" data-cli-copy="cli-topic"><span aria-live="polite">Copy command</span></Button>
         </div>
-        {topics.map(({ id, command, body }, i) => (
-          <pre tabindex="0" aria-label={command} data-help={id} hidden={i !== 0}><code>{body}</code></pre>
+        {topics.map(({ id, command, rows }, i) => (
+          <pre tabindex="0" aria-label={command} data-help={id} hidden={i !== 0}><code>{rows.map(({ text, description }) =>
+            description
+              ? <span class="option"><span>{text}</span> <span>{description}</span></span>
+              : <span class="line">{text}</span>
+          )}</code></pre>
         ))}
       </div>
       <p class="source">
         <a href="/cli.txt">Plain text</a>
         <a href={`https://www.npmjs.com/package/@tangle-network/sandbox-cli/v/${version}`}>CLI {version}</a>
-        <a href="https://docs.tangle.tools/sandbox/cli#log-in" data-track="cli-guide">Log in and run a sandbox &rarr;</a>
+        <a href="https://docs.tangle.tools/sandbox/cli#log-in" data-track="cli-options">Sign-in options →</a>
       </p>
       <p role="status" id="cli-status"></p>
     </section>
@@ -66,7 +98,9 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   function reset() {
     ++revision;
     status.textContent = '';
-    for (const button of buttons) button.querySelector('span')!.textContent = 'Copy command';
+    for (const button of buttons) {
+      button.querySelector('span')!.textContent = button.dataset.cliCopy === 'cli-topic' ? 'Copy command' : 'Copy';
+    }
   }
   function fromLocation() {
     const id = location.hash.slice(1);
@@ -100,9 +134,8 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     button.addEventListener('click', async () => {
       reset();
       const current = revision;
-      const command = button.dataset.cliCopy === 'install'
-        ? document.getElementById('install')!.textContent!
-        : label.textContent!;
+      const id = button.dataset.cliCopy!;
+      const command = (id === 'cli-topic' ? label : document.getElementById(id)!).textContent!;
       try {
         await navigator.clipboard.writeText(command);
         if (current !== revision) return;
@@ -114,7 +147,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
         const code = document.createElement('code');
         code.textContent = command;
         status.append(' ', code);
-        button.after(status);
+        (button.closest('.command') ?? button).after(status);
         const range = document.createRange();
         range.selectNodeContents(code);
         const selection = window.getSelection();
@@ -127,19 +160,17 @@ const topics = Object.entries(help).map(([topic, body]) => ({
 
 <style>
   .cli { padding-bottom: clamp(3rem, 7vw, 6rem); }
-  .cli section { max-width: 58rem; }
-  .install, .bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
-  .install { padding: 1rem 1.25rem; background: var(--bg-card); border: 1px solid var(--border-hover); border-radius: 1rem; }
+  .cli section { max-width: 66rem; }
   .cli code, .bar summary { font-family: var(--font-mono); }
   .cli code { overflow-wrap: anywhere; }
   .cli section > p { margin: 1rem 0 0; max-width: 44rem; color: var(--text-secondary); line-height: 1.6; }
   .cli a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2em; }
-  .cli :global(button) { min-width: 9.5rem; min-height: 44px; cursor: pointer; }
+  .cli :global(button) { min-height: 44px; cursor: pointer; }
+  .reference :global(button) { min-width: 9.5rem; }
   .reference { margin-top: clamp(2.5rem, 5vw, 4rem); }
   .cli h2 { margin: 0; font-size: var(--font-size-2xl); line-height: 1.2; letter-spacing: -.025em; font-weight: 600; }
   .terminal { margin-top: 1.25rem; background: var(--bg-card); border-radius: 1rem; overflow: hidden; border: 1px solid var(--border-hover); }
-  .bar { padding: .75rem 1.25rem; border-bottom: 1px solid var(--border-hover); }
-  .bar { position: relative; }
+  .bar { position: relative; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: .75rem 1.25rem; border-bottom: 1px solid var(--border-hover); }
   .bar details { min-width: 0; max-width: 100%; }
   .bar nav { display: grid; position: absolute; z-index: 1; top: 100%; left: .75rem; right: .75rem; max-width: 25rem; max-height: 17rem; overflow: auto; background: var(--bg-root); border: 1px solid var(--border-hover); border-radius: .75rem; box-shadow: 0 .75rem 2.5rem color-mix(in srgb, var(--text-primary) 13%, transparent); }
   .bar a { display: flex; align-items: center; min-height: 44px; padding: .5rem 1rem; color: var(--text-primary); font-family: var(--font-mono); text-decoration: none; }
@@ -147,12 +178,48 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   .bar summary { max-width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-root); color: var(--text-primary); cursor: pointer; }
   .terminal pre { margin: 0; padding: 1.25rem; overflow: auto; height: clamp(19rem, 55vh, 31rem); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: var(--font-size-sm); }
   .terminal pre:focus-visible { outline-offset: -4px; }
+  .line { display: block; min-height: 1lh; }
+  .option { display: grid; grid-template-columns: 2fr 3fr; column-gap: 1.5rem; padding-block: 0.25rem; }
+  .option span + span { color: var(--text-secondary); }
   .cli .source { display: flex; flex-wrap: wrap; gap: .625rem 1.5rem; align-items: center; }
   #cli-status { flex-basis: 100%; }
   #cli-status:empty { display: none; }
   @media (max-width: 44rem) {
-    .install, .bar { padding: 1rem; }
-    .bar details, .bar summary, .cli :global(button) { width: 100%; }
+    .option { grid-template-columns: 1fr; padding-block: 0.5rem; }
+    .bar { padding: 1rem; }
+    .bar details, .bar summary, .reference :global(button) { width: 100%; }
     .terminal pre { padding: 1rem; }
+  }
+  .command {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.375rem 0.5rem 0.375rem 1rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-hover);
+    border-radius: 0.75rem;
+    font-size: var(--font-size-sm);
+  }
+  .command :global(button) { gap: 0.5rem; flex: none; margin-left: auto; }
+  .command :global(button:not([data-cli-copy="install"])) { color: var(--text-primary); }
+  .paths { display: flex; flex-wrap: wrap; gap: 0.625rem 1.5rem; margin-top: 1rem; font-weight: 500; }
+  @media (max-width: 32rem) {
+    .command { padding-left: 0.75rem; }
+    .command code { font-size: var(--font-size-xs); }
+    .command:has(#install) { flex-wrap: wrap; padding-top: 0.75rem; }
+  }
+  .step {
+    display: grid;
+    align-items: center;
+    gap: 0.75rem 2rem;
+    grid-template-columns: minmax(15rem, 1fr) minmax(0, 2.1fr);
+    padding: 1.375rem 0;
+    border-top: 1px solid var(--border-default);
+  }
+  .step p { margin: 0.25rem 0 0; color: var(--text-secondary); line-height: 1.5; }
+  .cli .step h2 { font-size: var(--font-size-lg); }
+  @media (max-width: 64rem) {
+    .step { grid-template-columns: 1fr; padding: 1rem 0; gap: 0.5rem; }
   }
 </style>
