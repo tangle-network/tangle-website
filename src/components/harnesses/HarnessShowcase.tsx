@@ -75,12 +75,21 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
       <div className="hs-grid" role="group" aria-label="Coding agent">
         {harnesses.map((h) => (
           <button key={h.id} type="button" className="hs-logo" aria-pressed={h.id === harness.id} onClick={() => pick(h)}>
-            <img src={h.logo} alt="" width="40" height="40" loading="lazy" />
+            <img src={h.logo} alt="" width="26" height="26" loading="lazy" />
             <span>{h.name}</span>
           </button>
         ))}
       </div>
-      <div className="hs-stage">
+      <div className="hs-stage" data-playing={playing}>
+        <div className="hs-controls">
+          <button type="button" className="hs-play" onClick={() => start(recording)} disabled={playing}>
+            {playing ? 'Playing' : 'Replay'}
+          </button>
+          <span>{runTime(recording)}{recording.note && ` · ${recording.note}`}</span>
+          <a className="hs-start" href={harness.launchHref ?? '/agent/'} data-track="agent-setup" data-cta="agent-setup">
+            {harness.launchHref ? `Set up ${harness.name}` : 'Try Tangle Sandbox'} <span aria-hidden="true">↗</span>
+          </a>
+        </div>
         {wide === null ? <div className="hs-screen" />
           : wide ? (
             <div className="hs-screen">
@@ -92,9 +101,9 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
             </div>
           )}
         <p className="hs-proof">
-          <span>{recording.run ? <a href={recording.run}>{harness.name} · {runTime(recording)}</a> : `${harness.name} · ${runTime(recording)}`}</span>
-          {recording.note && <span>{recording.note}</span>}
-          <button type="button" className="hs-play" onClick={() => start(recording)} disabled={playing}>{playing ? 'Playing' : 'Replay'}</button>
+          <span>{harness.name}</span>
+          <span className="hs-mobile-time">{runTime(recording)}{recording.note && ` · ${recording.note}`}</span>
+          {recording.run && <a href={recording.run}>Full run</a>}
         </p>
       </div>
     </div>
