@@ -1,0 +1,76 @@
+// Compare the shipped text with the snapshot, including collapsed examples and machine-readable pages.
+// check-public.mjs checks /benchmarks/ itself. A dated post or a recorded session has its own measurements.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { formatSpanDuration as time } from '@tangle-network/charts';
+import { recordDates } from '../src/data/benchmarks/timing.mjs';
+import { extractCopy } from './extract-copy.mjs';
+
+const read = (path) => readFileSync(path, 'utf8');
+const bench = JSON.parse(read('src/data/benchmarks/sandbox.json'));
+const compare = JSON.parse(read('src/data/compare.json'));
+const create = bench.headline.find(h => h.label === 'New sandbox');
+const agents = bench.panels.find(p => p.title === 'First reply, from create').rows;
+const dates = recordDates(bench.window);
+const passed = recordDates(bench.passed_window);
+const rate = (label) => bench.passed.find(p => p.label === label).rate * 100;
+
+// Check the statistic, value and run count together so two agents cannot trade results.
+function result({ p50, p95, max, n }) {
+  const median = `a median of ${time(p50)}`;
+  if (n == null) return median;
+  const tail = n < 20 ? `maximum of ${time(max ?? p95)}` : `p95 of ${time(p95)}`;
+  return `${median} and a ${tail} across ${n} ${n === 1 ? 'run' : 'runs'}`;
+}
+const reply = (name) => result(agents.find(r => r.label === name));
+const creation = `Sandbox creation had ${result(create)}`;
+const table = `${creation} (${dates}). The full suite passed ${Math.round(rate('Full suite'))}% of runs (${passed}).`;
+const expected = new Map([
+  ['index.html', [`Starts in ${(create.p50 / 1000).toFixed(1)} s`]],
+  ['compare.md', [table]],
+]);
+for (const file of ['llms.txt', 'llms-full.txt']) {
+  expected.set(file, [
+    `Production benchmarks (${dates}). ${bench.window.samples.toLocaleString('en-US')} records`,
+    ...bench.headline.slice(0, 3).map(h => `${h.label} had ${result(h)}.`),
+  ]);
+}
+for (const ext of ['.md', '/index.html']) {
+  expected.set(`guides/claude-code-codex-cloud-spend-cap${ext}`, [
+    `from sandbox creation (${dates}).`, ...['Claude Code', 'Codex'].map(name => `${name} had ${reply(name)}.`),
+  ]);
+  expected.set(`guides/cheapest-sandbox-per-vcpu-hour${ext}`, [
+    `Sandbox creation succeeded in ${rate('Create matrix').toFixed(1)}% of our benchmark runs (${passed}).`,
+    `${creation} (benchmarks, ${dates}).`,
+  ]);
+}
+for (const { slug, sell } of [{ slug: '', sell: compare.index }, ...compare.rivals]) {
+  const agent = sell.code.agent;
+  if (agent) expected.set(`compare/${slug ? slug + '/' : ''}index.html`, [
+    `${agent}’s first reply, we measured ${reply(agent)} (${dates}).`,
+  ]);
+}
+
+test('public speed claims agree with src/data/benchmarks/sandbox.json', () => {
+  const problems = [];
+  const files = readdirSync('dist/client', { recursive: true }).filter(file =>
+    /\.(html|md|txt)$/.test(file) && !/^(?:_|blog\/|recordings\/|benchmarks\/)/.test(file));
+  for (const file of new Set([...files, ...expected.keys()])) {
+    const raw = read('dist/client/' + file);
+    let copy = file.endsWith('.html') ? extractCopy(raw).replace(/ \[[^\]\n]+\]/g, '') : raw.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    copy = copy.replace(/[ \t]+/g, ' ');
+    const claims = [...(expected.get(file) ?? [])];
+    if (file.endsWith('.html') && copy.includes('Published startup figure')) claims.push(table);
+    for (const claim of claims) {
+      if (!copy.includes(claim)) problems.push(`${file} should say "${claim}"`);
+      copy = copy.replace(claim, '');
+    }
+    // Catch a second, stale figure even if the expected one is also present. Ignore rivals' own times.
+    for (const line of copy.split(/[\n|]/)) {
+      if (/\b(starts in|new sandbox|sandbox creation|first (?:agent )?reply|first command|p50|p95)\b/i.test(line)
+          && /\b\d+(?:\.\d+)? ?(?:ms|s|seconds?)\b/.test(line)) problems.push(`${file} has an unchecked timing: ${line.slice(0, 180)}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
