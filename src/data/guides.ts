@@ -8,7 +8,7 @@ import continueSession from '../examples/sandboxes/continue-session.mts?raw';
 import { duration, fetchPlanLimits, LIMITS_URL } from './plan-limits.mjs';
 import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
 import { rivalCell } from './price-chart';
-import { tangleFacts, usd, PRICE_LIST, SANDBOX_SPEND_CAP, type TangleFacts } from './facts';
+import { tangleFacts, usd, PRICE_LIST, SANDBOX_CAP_BEHAVIOR, type TangleFacts } from './facts';
 import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
@@ -26,7 +26,7 @@ export interface Guide {
   title: string;
   /** The answer, first. Inline marks allowed. */
   answer: string;
-  code: { lang: 'ts' | 'bash'; text: string; setup?: string; note: string };
+  code: { lang: 'ts' | 'bash'; text: string; setup?: string[]; note: string };
   blocks: Block[];
   alternatives: string[];
   faq: { q: string; a: string }[];
@@ -40,6 +40,7 @@ export const GUIDE_SLUGS = [
   'openai-compatible-router-per-request-cost',
 ] as const;
 
+const CAP_DETAILS = `${SANDBOX_CAP_BEHAVIOR} A key budget and an empty paid balance stop running sandboxes the same way.`;
 const PRICING = '/pricing/';
 const BENCH = '/benchmarks/';
 const src = (label: string, url?: string) => (url ? `[${label}](${url})` : label);
@@ -60,9 +61,10 @@ function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLim
     code: {
       lang: 'ts',
       setup: [
-        'For this example, sign in to the [CLI](https://docs.tangle.tools/sandbox/cli/account) with an API key.',
-        'Run `tangle keys create coding-task --product sandbox --budget-usd 10` and set `TANGLE_API_KEY` to the new key. Both runs share its $10 budget.',
-      ].join(' '),
+        'Sign in to the [CLI](https://docs.tangle.tools/sandbox/cli/account) with an API key. Create a key with a $10 budget for both runs.',
+        '`tangle keys create coding --product sandbox --budget-usd 10`',
+        'Set `TANGLE_API_KEY` to the new key.',
+      ],
       note: 'Save the sandbox ID. The example stops the sandbox after the last step or on error so you can resume it later.',
       text: continueSession.trim(),
     },
@@ -98,22 +100,22 @@ function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLim
         },
       },
       { h2: 'What happens at the cap' },
-      { p: SANDBOX_SPEND_CAP },
+      { p: CAP_DETAILS },
       { p: [
         'A key budget covers all the sandboxes that use that key.',
         `In a ${src('key budget test', PRICING + '#cap')} on ${f.cap.when}, ${f.cap.calls} model calls and ${f.cap.machines} machines shared a ${f.cap.cap} budget.`,
         `The machines stopped and the final charge was ${f.cap.charged}.`,
       ].join(' ') },
       { h2: 'How fast it starts' },
+      { p: 'Tangle defaults to a Firecracker microVM with Docker as the fallback. Request `runtime: "firecracker"` to rule out the fallback.' },
       { p: `From create to Claude Code's first reply took ${f.bench.claude.p50} at p50 and ${f.bench.claude.p95} at p95 over ${f.bench.claude.n} runs. Codex took ${f.bench.codex.p50} and ${f.bench.codex.p95} (${src('benchmarks', BENCH)}, ${f.bench.window}).` },
     ],
     alternatives: [
       `${src('E2B', rivalCell('e2b', 'isolation').src)} runs every sandbox on a Firecracker microVM.`,
-      'Tangle defaults to a Firecracker microVM with Docker as the fallback. Request `runtime: "firecracker"` to rule out the fallback.',
     ],
     faq: [
       { q: 'How long can one agent run?', a: `Up to ${runLimit}. The sandbox lifetime is separate. See the ${src('plan limits', LIMITS_URL)}.` },
-      { q: 'Does a spend cap stop a running sandbox?', a: `Yes. ${SANDBOX_SPEND_CAP}` },
+      { q: 'Does a spend cap stop a running sandbox?', a: `Yes. ${SANDBOX_CAP_BEHAVIOR}` },
       { q: 'Does my budget cover model calls?', a: 'Yes, for calls through Tangle Router. With your own key or subscription, the provider handles model billing.' },
       { q: 'Is there free credit?', a: `${NO_FREE_CREDIT}.` },
     ],
@@ -130,6 +132,7 @@ function untrusted(f: TangleFacts): Guide {
     ].join(' '),
     code: {
       lang: 'ts',
+      setup: ['Pass your pinned requirements and hashes in `reviewedRequirements` and the Python source in `generatedCode`.'],
       note: '`egress.update` changes the policy on the running sandbox. `egress.activity` returns every host the sandbox reached, and says whether that record is complete.',
       text: `import { Sandbox } from "@tangle-network/sandbox";
 
@@ -321,7 +324,7 @@ export async function reply(customerId: string, key: string, text: string, messa
         },
       },
       { h2: 'What happens at the cap' },
-      { p: SANDBOX_SPEND_CAP },
+      { p: CAP_DETAILS },
       { h2: 'What you build yourself' },
       {
         list: [
@@ -378,7 +381,7 @@ console.log("charged USD", response.usage.cost);`,
     },
     blocks: [
       { h2: 'What the cost looks like' },
-      { p: `In our published test of the Router, a non-streamed \`deepseek/deepseek-v4.1-flash\` call of 38 input tokens and 62 output tokens returned \`usage.cost: 0.000135778\`, which is 38 × \`x-tangle-price-input\` plus 62 × \`x-tangle-price-output\` and the same amount as its \`x-tangle-cost-usd\` header. A streamed call's last usage chunk carried \`usage.cost\` the same way (${src('the test', ROUTER_RECORD)}).` },
+      { p: `In our published test of the Router, a non-streamed \`deepseek/deepseek-v4.1-flash\` call of 38 input tokens and 62 output tokens returned \`usage.cost: 0.000135778\`, the rounded sum of 38 × \`x-tangle-price-input\` and 62 × \`x-tangle-price-output\`. Its \`x-tangle-cost-usd\` header matched. A streamed call's last usage chunk carried \`usage.cost\` the same way (${src('the test', ROUTER_RECORD)}).` },
       { h2: 'Tangle Router, OpenRouter and LiteLLM' },
       { md: tableMarkdown(ROUTER_ROWS, columns), html: 'router-table' },
       { p: checkedLine },
@@ -415,8 +418,8 @@ export const guideMdPath = (slug: string) => `/guides/${slug}.md`;
 
 /** The guide as Markdown, for agents that fetch the .md copy. Same copy as the page, block for block. */
 export function guideMarkdown(g: Guide): string {
-  const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)} · Checked ${CHECKED}`, ''];
-  if (g.code.setup) out.push(g.code.setup, '');
+  const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)} · Rival sources checked ${CHECKED}`, ''];
+  for (const step of g.code.setup ?? []) out.push(step, '');
   out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '', g.code.note, '');
   for (const b of g.blocks) {
     if ('h2' in b) out.push(`## ${b.h2}`, '');
