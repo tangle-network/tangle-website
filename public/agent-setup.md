@@ -7,6 +7,8 @@ description: Set up Tangle for this agent end to end: one owner approval, one sc
 
 Tangle is an infrastructure company for AI agents. This hub skill gets your agent one key with one owner approval, then sets up four parts in order: sandboxes, inference, integrations and your own agent product. Where a part has its own setup skill, it sends you there for install, first call and verification.
 
+For a terminal, [install the Tangle CLI](https://tangle.tools/cli/) or read [tangle --help](https://tangle.tools/cli.txt) without installing. Setup through the API below works without the CLI.
+
 ## Prompt for your agent
 
 If you are a person, paste this into Claude Code, Codex, Cursor or another coding agent, with your email in place of `<your email>`:

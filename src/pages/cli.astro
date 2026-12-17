@@ -1,0 +1,139 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageTitle from '../components/PageTitle.astro';
+import { Button } from '@tangle-network/ui/primitives';
+import { help, version } from '../data/cli-help.json';
+
+const installer = 'https://sandbox.tangle.tools/install.sh';
+const install = `curl -fsSL ${installer} | sh`;
+const topics = Object.entries(help).map(([topic, body]) => ({
+  id: topic.replaceAll(' ', '-') || 'all',
+  command: ['tangle', topic, '--help'].filter(Boolean).join(' '),
+  body,
+}));
+---
+
+<BaseLayout
+  title="Install the Tangle CLI"
+  description="Download the Tangle CLI for macOS or Linux. Read the commands for running sandboxes and coding agents before you sign in."
+  paper
+>
+  <div class="site-wrap cli">
+    <PageTitle title="Install the Tangle CLI" summary="Run a command on a remote Linux machine, or give several agents the same commit and get a patch from each one." />
+
+    <section aria-label="Install on macOS or Linux">
+      <div class="install">
+        <code id="install">{install}</code>
+        <Button type="button" data-cli-copy="install" data-track="cli-install" data-cta="copy-cli-install"><span aria-live="polite">Copy command</span></Button>
+      </div>
+      <p>For macOS and Linux. The <a href={installer} data-track="cli-download">installer</a> includes Node.js. Open a new terminal and run <code>tangle --help</code>.</p>
+    </section>
+
+    <section aria-labelledby="help-heading" class="reference">
+      <h2 id="help-heading">Command help</h2>
+      <p>Explore the commands before signing in. Running a sandbox or calling a paid model uses <a href="/pricing/">prepaid credit</a>.</p>
+      <div class="terminal">
+        <div class="bar">
+          <select id="cli-topic" aria-label="Choose a command">
+            {topics.map(({ id, command }) => <option value={id}>{command}</option>)}
+          </select>
+          <Button type="button" variant="ghost" data-cli-copy="cli-topic"><span aria-live="polite">Copy command</span></Button>
+        </div>
+        {topics.map(({ id, command, body }, i) => (
+          <pre tabindex="0" aria-label={command} data-help={id} hidden={i !== 0}><code>{body}</code></pre>
+        ))}
+      </div>
+      <p class="source">
+        <a href="/cli.txt">Plain text</a>
+        <a href={`https://www.npmjs.com/package/@tangle-network/sandbox-cli/v/${version}`}>CLI {version}</a>
+        <a href="https://docs.tangle.tools/sandbox/cli#log-in" data-track="cli-guide">Log in and run a sandbox &rarr;</a>
+      </p>
+      <p role="status" id="cli-status"></p>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  const topic = document.querySelector<HTMLSelectElement>('#cli-topic')!;
+  const status = document.querySelector<HTMLElement>('#cli-status')!;
+  const panels = [...document.querySelectorAll<HTMLPreElement>('pre[data-help]')];
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('button[data-cli-copy]')];
+  let revision = 0;
+  function reset() {
+    ++revision;
+    status.textContent = '';
+    for (const button of buttons) button.querySelector('span')!.textContent = 'Copy command';
+  }
+  function show() {
+    reset();
+    for (const panel of panels) {
+      panel.hidden = panel.dataset.help !== topic.value;
+      if (!panel.hidden) panel.scrollTop = 0;
+    }
+  }
+  function fromLocation() {
+    const name = location.hash.slice(1);
+    if (panels.some(p => p.dataset.help === name)) topic.value = name;
+    show();
+  }
+  topic.addEventListener('change', () => {
+    show();
+    history.replaceState(history.state, '', '#' + topic.value);
+  });
+  fromLocation();
+  window.addEventListener('hashchange', fromLocation);
+  for (const button of buttons) {
+    button.addEventListener('click', async () => {
+      reset();
+      const current = revision;
+      const command = button.dataset.cliCopy === 'install'
+        ? document.getElementById('install')!.textContent!
+        : topic.selectedOptions[0].text;
+      try {
+        await navigator.clipboard.writeText(command);
+        if (current !== revision) return;
+        button.querySelector('span')!.textContent = 'Copied';
+        setTimeout(() => { if (current === revision) reset(); }, 2200);
+      } catch {
+        if (current !== revision) return;
+        status.textContent = 'Copy this command manually';
+        const code = document.createElement('code');
+        code.textContent = command;
+        status.append(' ', code);
+        button.after(status);
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+    });
+  }
+</script>
+
+<style>
+  .cli { padding-bottom: clamp(3rem, 7vw, 6rem); }
+  .cli section { max-width: 58rem; }
+  .install, .bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+  .install { padding: 1rem 1.25rem; background: var(--bg-card); border: 1px solid var(--border-hover); border-radius: 1rem; }
+  .cli code, .bar select { font-family: var(--font-mono); }
+  .cli code { overflow-wrap: anywhere; }
+  .cli p { margin: 1rem 0 0; max-width: 44rem; color: var(--text-secondary); line-height: 1.6; }
+  .cli a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2em; }
+  .cli :global(button) { min-width: 9.5rem; min-height: 44px; cursor: pointer; }
+  .reference { margin-top: clamp(2.5rem, 5vw, 4rem); }
+  .cli h2 { margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.2; letter-spacing: -.025em; font-weight: 600; }
+  .terminal { margin-top: 1.25rem; background: var(--bg-card); border-radius: 1rem; overflow: hidden; border: 1px solid var(--border-hover); }
+  .bar { padding: .75rem 1.25rem; border-bottom: 1px solid var(--border-hover); }
+  .bar select { max-width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-root); color: var(--text-primary); cursor: pointer; }
+  .terminal pre { margin: 0; padding: 1.25rem; overflow: auto; max-height: min(60vh, 31rem); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: .875rem; }
+  .terminal pre:focus-visible { outline-offset: -4px; }
+  .cli .source { display: flex; flex-wrap: wrap; gap: .625rem 1.5rem; align-items: center; }
+  #cli-status { flex-basis: 100%; }
+  #cli-status:empty { display: none; }
+  @media (max-width: 44rem) {
+    .install, .bar { padding: 1rem; }
+    .bar select, .cli :global(button) { width: 100%; }
+    .terminal pre { padding: 1rem; font-size: .8125rem; }
+  }
+</style>
