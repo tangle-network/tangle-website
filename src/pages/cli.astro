@@ -11,10 +11,15 @@ const setup = [
   { id: 'sign-in', label: 'Sign in', command: 'tangle auth login', hint: 'Open a new terminal and sign in through your browser.' },
   { id: 'check-account', label: 'Check your account', command: 'tangle auth status', hint: 'Confirm which account the CLI is using.' },
 ];
+// The CLI indents wrapped descriptions to their second column. Keep them with the flag on narrow screens.
+const helpRows = (body: string) => body.trimEnd().replace(/\n {4,}/g, ' ').split('\n').map((line) => {
+  const option = /^  (\S.*?) {2,}(.+)$/.exec(line);
+  return option ? { text: option[1], description: option[2] } : { text: line };
+});
 const topics = Object.entries(help).map(([topic, body]) => ({
   id: topic.replaceAll(' ', '-') || 'all',
   command: ['tangle', topic, '--help'].filter(Boolean).join(' '),
-  body,
+  rows: helpRows(body),
 }));
 ---
 
@@ -23,7 +28,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   description="Download the Tangle CLI for macOS or Linux. Read the commands for running sandboxes and coding agents before you sign in."
 >
   <div class="site-wrap cli">
-    <PageTitle title="Install the Tangle CLI" summary="Run commands and coding agents in a cloud sandbox from your macOS or Linux terminal." />
+    <PageTitle title="Install the Tangle CLI" summary="Run Claude Code or Codex in a cloud sandbox from your terminal on macOS or Linux." />
 
     <section class="setup" aria-label="Set up your terminal">
       {setup.map(({ id, label, command, hint }) => (
@@ -34,7 +39,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
           </div>
           <div class="command">
             <code id={id}>{command}</code>
-            <Button type="button" variant="ghost" data-cli-copy={id} data-track={`cli-${id}`} data-cta={`copy-cli-${id}`} aria-label={`Copy ${command}`}>
+            <Button type="button" variant={id === 'install' ? undefined : 'ghost'} data-cli-copy={id} data-track={`cli-${id}`} data-cta={`copy-cli-${id}`} aria-label={`Copy ${command}`}>
               <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                 <rect x="6" y="6" width="10" height="10" rx="2" />
                 <path d="M11.5 4V3.5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2H4" />
@@ -44,7 +49,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
           </div>
         </div>
       ))}
-      <p>Running a sandbox or calling a paid model uses <a href="/pricing/">prepaid credit</a>.</p>
+      <p>Running a sandbox uses <a href="/pricing/">prepaid credit</a>. Model calls through the Tangle Router are billed separately. With your own key, Claude plan or ChatGPT plan for Codex, Tangle adds no model charge.</p>
       <div class="paths">
         <a href="https://docs.tangle.tools/sandbox/cli/sandboxes" data-track="cli-guide">Run your first command →</a>
         <a href="/agent/" data-track="cli-agent">Try Claude Code or Codex →</a>
@@ -53,7 +58,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
 
     <section aria-labelledby="help-heading" class="reference">
       <h2 id="help-heading">Command help</h2>
-      <p>You can read command help before you sign in.</p>
+      <p>Read the help for CLI {version} before you sign in.</p>
       <div class="terminal">
         <div class="bar">
           <details id="cli-topic">
@@ -64,8 +69,12 @@ const topics = Object.entries(help).map(([topic, body]) => ({
           </details>
           <Button type="button" variant="ghost" data-cli-copy="cli-topic"><span aria-live="polite">Copy command</span></Button>
         </div>
-        {topics.map(({ id, command, body }, i) => (
-          <pre tabindex="0" aria-label={command} data-help={id} hidden={i !== 0}><code>{body}</code></pre>
+        {topics.map(({ id, command, rows }, i) => (
+          <pre tabindex="0" aria-label={command} data-help={id} hidden={i !== 0}><code>{rows.map(({ text, description }) =>
+            description
+              ? <span class="option"><span>{text}</span> <span>{description}</span></span>
+              : <span class="line">{text}</span>
+          )}</code></pre>
         ))}
       </div>
       <p class="source">
@@ -152,8 +161,6 @@ const topics = Object.entries(help).map(([topic, body]) => ({
 <style>
   .cli { padding-bottom: clamp(3rem, 7vw, 6rem); }
   .cli section { max-width: 66rem; }
-  .bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
-
   .cli code, .bar summary { font-family: var(--font-mono); }
   .cli code { overflow-wrap: anywhere; }
   .cli section > p { margin: 1rem 0 0; max-width: 44rem; color: var(--text-secondary); line-height: 1.6; }
@@ -163,8 +170,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   .reference { margin-top: clamp(2.5rem, 5vw, 4rem); }
   .cli h2 { margin: 0; font-size: var(--font-size-2xl); line-height: 1.2; letter-spacing: -.025em; font-weight: 600; }
   .terminal { margin-top: 1.25rem; background: var(--bg-card); border-radius: 1rem; overflow: hidden; border: 1px solid var(--border-hover); }
-  .bar { padding: .75rem 1.25rem; border-bottom: 1px solid var(--border-hover); }
-  .bar { position: relative; }
+  .bar { position: relative; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: .75rem 1.25rem; border-bottom: 1px solid var(--border-hover); }
   .bar details { min-width: 0; max-width: 100%; }
   .bar nav { display: grid; position: absolute; z-index: 1; top: 100%; left: .75rem; right: .75rem; max-width: 25rem; max-height: 17rem; overflow: auto; background: var(--bg-root); border: 1px solid var(--border-hover); border-radius: .75rem; box-shadow: 0 .75rem 2.5rem color-mix(in srgb, var(--text-primary) 13%, transparent); }
   .bar a { display: flex; align-items: center; min-height: 44px; padding: .5rem 1rem; color: var(--text-primary); font-family: var(--font-mono); text-decoration: none; }
@@ -172,10 +178,14 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   .bar summary { max-width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-root); color: var(--text-primary); cursor: pointer; }
   .terminal pre { margin: 0; padding: 1.25rem; overflow: auto; height: clamp(19rem, 55vh, 31rem); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: var(--font-size-sm); }
   .terminal pre:focus-visible { outline-offset: -4px; }
+  .line { display: block; min-height: 1lh; }
+  .option { display: grid; grid-template-columns: 2fr 3fr; column-gap: 1.5rem; padding-block: 0.25rem; }
+  .option span + span { color: var(--text-secondary); }
   .cli .source { display: flex; flex-wrap: wrap; gap: .625rem 1.5rem; align-items: center; }
   #cli-status { flex-basis: 100%; }
   #cli-status:empty { display: none; }
   @media (max-width: 44rem) {
+    .option { grid-template-columns: 1fr; padding-block: 0.5rem; }
     .bar { padding: 1rem; }
     .bar details, .bar summary, .reference :global(button) { width: 100%; }
     .terminal pre { padding: 1rem; }
@@ -191,7 +201,8 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     border-radius: 0.75rem;
     font-size: var(--font-size-sm);
   }
-  .command :global(button) { gap: 0.5rem; flex: none; color: var(--text-primary); }
+  .command :global(button) { gap: 0.5rem; flex: none; margin-left: auto; }
+  .command :global(button:not([data-cli-copy="install"])) { color: var(--text-primary); }
   .paths { display: flex; flex-wrap: wrap; gap: 0.625rem 1.5rem; margin-top: 1rem; font-weight: 500; }
   @media (max-width: 32rem) {
     .command { padding-left: 0.75rem; }
