@@ -6,12 +6,14 @@
  * and paste the new text into both files.
  */
 
-/** Where the person's email goes. /agent/ swaps it for the address typed into its email box. */
-export const EMAIL_PLACEHOLDER = '<your email>';
+export const EMAIL_REQUEST = 'Ask for my email.';
 
-export const AGENT_PROMPT = `Help me try Tangle Sandbox. Follow https://sandbox.tangle.tools/agent-setup.md for the current setup commands.
+export const AGENT_PROMPT = `Help me try Tangle Sandbox. Use the commands in https://sandbox.tangle.tools/agent-setup.md.
 
-1. Before asking me to sign in, read https://sandbox.tangle.tools/v1/pricing/sandboxes and show me the estimated compute cost for five minutes on the default sandbox.
-2. Ask for my email (${EMAIL_PLACEHOLDER}) and request a sandbox-only key with a lifetime budget of 1 USD. Show me the confirmation code and wait for my approval. Never print, log or commit the key.
-3. If my prepaid balance cannot cover the run, stop before creating anything and give me the add-credits link.
-4. Create one default sandbox with a five-minute lifetime. Save its ID, run \`echo hello from tangle && uname -s\` in that sandbox, and delete it by ID even if the command fails. Report the output, ID and deletion result.`;
+1. Before sign-in, estimate five minutes of compute on the default sandbox using https://sandbox.tangle.tools/v1/pricing/sandboxes.
+
+2. ${EMAIL_REQUEST} Request a new key with --products sandbox --budget-usd 1. Show me the confirmation code and wait for my approval. Never print, log or commit the key.
+
+3. Verify the key is for Sandbox only with a lifetime budget of 1 USD. Stop if either differs. Check my prepaid balance. If it cannot cover the run, give me the add-credits link and stop.
+
+4. Create one default sandbox with maxLifetimeSeconds set to 300. Save its ID. Run \`echo hello from tangle && uname -s\` inside it. Always delete it by ID, even if the command fails. Report the output, ID and deletion result.`;
