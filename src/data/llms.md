@@ -26,7 +26,7 @@ Sandbox, Router, and Intelligence have live service entry points. Runtime is the
 Use this file to set up an agent, or the product it is building, on Tangle. Start here gets one key with one owner approval; then there are four things to set up, in this order:
 
 1. Sandboxes: isolated Linux machines where agents run code.
-2. Inference: one OpenAI-compatible endpoint for every model, with each request's cost.
+2. Inference: One OpenAI-compatible endpoint for [supported models](https://router.tangle.tools/models). Responses include the charge when available.
 3. Integrations: a person's connected accounts and their actions, and workflows started by events, schedules or webhooks.
 4. Products: your own agent product on Tangle, with chat, tools, payments and billing per customer.
 

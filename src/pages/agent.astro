@@ -4,9 +4,11 @@
 import { fetchRates, RATE_CARD_URL } from '../data/llms-full.mjs';
 import { standardHour } from '../components/home/price';
 import { formatUsdCents } from '../data/plans.mjs';
+import { inlineHtml } from '../data/inline';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { AGENT_PROMPT, EMAIL_REQUEST } from '../data/agent-prompt.mjs';
 import StartNow from '../components/StartNow.astro';
+import { Button, Input } from '@tangle-network/ui/primitives';
 import PageTitle from '../components/PageTitle.astro';
 // The four parts and their order come from the product catalog, which llms.txt and agent-setup.md follow too.
 import catalog from '../../public/.well-known/tangle-products.json';
@@ -25,34 +27,48 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   description="Copy a prompt to estimate five minutes of compute and run a command in a sandbox with a $1-capped key."
 >
   <div class="agent-page site-wrap">
-    <PageTitle title="Try Tangle Sandbox with your coding agent" summary="Paste the prompt into Claude Code, Codex or Cursor. See the estimate before signing in, then approve a Sandbox key with a $1 lifetime budget." />
+    <PageTitle title="Try Tangle Sandbox" summary="Paste the prompt into Claude Code, Codex or Cursor to get a compute estimate before you sign in." />
+    <div class="setup">
+      <section class="instructions" aria-label="Run a first command">
+        <div class="controls">
+          <div class="actions">
+            <Button id="copy-prompt" type="button" data-track="agent-copy-prompt">Copy prompt</Button>
+            <a class="review" href="#prompt-heading">Review prompt ↓</a>
+            <details id="personalize">
+              <summary>Add email <span>(optional)</span></summary>
+              <label for="agent-email">Include this address in the prompt</label>
+              <Input id="agent-email" type="email" autoComplete="email" placeholder="you@example.com" />
+            </details>
+          </div>
+          <p id="copy-state" role="status"></p>
+        </div>
+        <h2>What you approve</h2>
+        <p>Check the confirmation code for a Sandbox-only key with a $1 lifetime budget. You can <a href="https://id.tangle.tools/app/keys">revoke the key</a> at any time.</p>
+        <h2>What it costs</h2>
+        <p>Five minutes of compute on the default sandbox costs about <a href={RATE_CARD_URL}>${fiveMinutesUsd}</a>. New accounts have no free credit. Add at least {firstTopup} before your first run.</p>
+        <h2>What runs</h2>
+        <p>With enough credit, your agent runs this command, reports the output and deletes the sandbox.</p>
+        <code>echo hello from tangle &amp;&amp; uname -s</code>
+      </section>
+      <section class="source" aria-labelledby="prompt-heading">
+        <h2 id="prompt-heading" tabindex="-1">Prompt for your agent</h2>
+        <pre id="agent-prompt" tabindex="0" data-template={AGENT_PROMPT} data-request={EMAIL_REQUEST}>{AGENT_PROMPT}</pre>
+      </section>
+    </div>
     <div class="site-prose">
-    <p class="cost">Five minutes on the default sandbox costs about <a href={RATE_CARD_URL}>${fiveMinutesUsd} in compute</a>. New accounts have no free credit. The minimum first top-up is {firstTopup}.</p>
+      <p class="note">Prefer a terminal? <a href="/cli/" data-track="agent-cli">Install the Tangle CLI</a> or <a href="/cli.txt">read the command help</a>.</p>
 
-    <section class="prompt-box" aria-labelledby="prompt-heading">
-      <div class="prompt-header">
-        <label class="email" for="agent-email">Email <span>(optional)</span></label>
-        <input id="agent-email" type="email" autocomplete="email" placeholder="you@example.com" />
-        <button type="button" id="copy-prompt">Copy prompt</button>
-      </div>
-      <span id="copy-state" role="status"></span>
-      <h2 id="prompt-heading">Prompt for your agent</h2>
-      <pre id="agent-prompt" data-template={AGENT_PROMPT} data-request={EMAIL_REQUEST}>{AGENT_PROMPT}</pre>
-    </section>
-    <p class="note">You can <a href="https://id.tangle.tools/app/keys">revoke the key</a> at any time.</p>
-    <p class="note">Prefer a terminal? <a href="/cli/" data-track="agent-cli">Install the Tangle CLI</a> or <a href="/cli.txt">read the command help</a>.</p>
+      <h2>What your agent can set up</h2>
+      <ol class="parts">
+        {parts.map((part) => <li><a href={part.url}>{part.name}</a><span set:html={inlineHtml(part.summary)} /></li>)}
+      </ol>
 
-    <h2>What your agent can set up</h2>
-    <ol class="parts">
-      {parts.map((part) => <li><a href={part.url}>{part.name}</a>: {part.summary}</li>)}
-    </ol>
-
-    <h2>For agents</h2>
-    <ul class="links">
-      <li><a href="https://sandbox.tangle.tools/agent-setup.md">Sandbox setup guide and current CLI commands</a></li>
-      <li><a href="/agent-setup.md">agent-setup.md</a>: the setup guide for all four products</li>
-      <li><a href="/llms.txt">llms.txt</a> and <a href="/llms-full.txt">llms-full.txt</a>: the four parts with a first call for each, our open-source repos, and pricing</li>
-    </ul>
+      <h2>For agents</h2>
+      <ul class="links">
+        <li><a href="https://sandbox.tangle.tools/agent-setup.md">Sandbox setup guide and current CLI commands</a></li>
+        <li><a href="/agent-setup.md">agent-setup.md</a>: the setup guide for all four products</li>
+        <li><a href="/llms.txt">llms.txt</a> and <a href="/llms-full.txt">llms-full.txt</a>: the four parts with a first call for each, our open-source repos, and pricing</li>
+      </ul>
     </div>
   </div>
   <StartNow />
@@ -63,11 +79,12 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   const email = document.getElementById('agent-email') as HTMLInputElement | null;
   const button = document.getElementById('copy-prompt');
   const state = document.getElementById('copy-state');
+  const personalize = document.querySelector<HTMLDetailsElement>('#personalize');
   const render = () => {
     if (!pre) return;
     if (state) state.textContent = '';
     const template = pre.dataset.template ?? '';
-    const typed = email?.value.trim();
+    const typed = personalize?.open ? email?.value.trim() : '';
     const prompt = typed ? template.replace(pre.dataset.request!, () => `Use my email ${typed}.`) : template;
     // Let long URLs wrap at path boundaries without adding characters to the clipboard.
     pre.replaceChildren(...prompt.split(/(?<=\/)(?=[a-z])/i).flatMap((part, i) =>
@@ -75,31 +92,56 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   };
   render();
   email?.addEventListener('input', render);
+  personalize?.addEventListener('toggle', render);
   button?.addEventListener('click', async () => {
-    if (email && !email.reportValidity()) return;
+    if (personalize?.open && email && !email.reportValidity()) return;
     render();
-    try { await navigator.clipboard.writeText(pre?.textContent ?? ''); if (state) state.textContent = 'Copied'; }
-    catch { if (state) state.textContent = 'Select the text and copy it'; }
+    if (!pre || !state) return;
+    try {
+      await navigator.clipboard.writeText(pre.textContent ?? '');
+      state.textContent = 'Copied. Paste into Claude Code, Codex or Cursor.';
+    } catch {
+      pre.focus();
+      window.getSelection()?.selectAllChildren(pre);
+      state.textContent = 'Copy the selected prompt and paste it into your agent.';
+    }
   });
 </script>
 
 <style>
   .agent-page { padding-bottom: 6rem; color: var(--text-primary); }
   h2, p { margin: 0; }
-  .prompt-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
-  #prompt-heading { margin-top: 1.25rem; font-size: inherit; }
-  .email { font-weight: 600; }
-  .email span { color: var(--text-muted); font-weight: 400; }
-  input { flex: 1 1 15rem; min-width: 0; width: 100%; padding: .7rem .9rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-card); color: var(--text-primary); font: inherit; }
-  .prompt-box { margin-top: 1rem; padding: 1.25rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-card); }
-  pre { margin: 1rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .95rem/1.6 ui-monospace, monospace; }
-  button { padding: .65rem 1.1rem; border: 0; border-radius: .5rem; background: var(--btn-primary-bg); color: var(--btn-primary-text); font-weight: 600; cursor: pointer; }
-  #copy-state { display: block; text-align: right; color: var(--text-muted); }
+  .setup h2 { margin: 0; font-size: var(--font-size-lg); line-height: 1.35; }
+  .setup p { line-height: 1.55; color: var(--text-secondary); }
+  .actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+  .review { display: none; }
+  .actions :global(button) { min-height: 2.75rem; padding-inline: 1.125rem; font-weight: 600; }
+  .setup summary { color: var(--accent-text); font-weight: 500; cursor: pointer; padding-block: 0.75rem; }
+  summary span { color: var(--text-secondary); font-weight: 400; }
+  #personalize[open] { flex-basis: 100%; }
+  label { display: block; margin-bottom: 0.5rem; color: var(--text-secondary); }
+  #personalize :global(input) { width: min(100%, 26rem); min-height: 2.75rem; padding-inline: 0.9rem; border: 1px solid var(--border-hover); border-radius: var(--radius-md); background: var(--bg-card); color: var(--text-primary); font: inherit; }
+  #copy-state:not(:empty) { margin-top: 0.625rem; color: var(--accent-text); }
+  pre { padding: 1.25rem; margin: 0; border-top: 1px solid var(--border-default); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--font-size-sm)/1.6 var(--font-mono); }
+  code { display: block; margin-top: 0.75rem; font: var(--font-size-sm)/1.5 var(--font-mono); overflow-wrap: anywhere; }
+  .site-prose { margin-top: 2.5rem; padding-top: 0.5rem; border-top: 1px solid var(--border-default); }
+  .setup { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: clamp(2rem, 5vw, 5rem); }
+  .instructions h2 { margin-top: 1.5rem; }
+  .instructions h2 + p { margin-top: 0.4rem; }
+  .source { min-width: 0; align-self: start; border: 1px solid var(--border-default); border-radius: var(--radius-lg); overflow: hidden; }
+  .source h2 { scroll-margin-top: 5rem; padding: 0.875rem 1.25rem; background: var(--bg-card); }
+  @media (max-width: 58rem) {
+    .setup { grid-template-columns: minmax(0, 1fr); }
+    .actions { row-gap: 0; }
+    .review { display: block; font-weight: 500; }
+    #personalize { flex-basis: 100%; }
+    .instructions h2 { margin-top: 1.125rem; }
+  }
   h2 { margin-top: 3rem; font-size: 1.5rem; font-weight: 600; }
   .parts, .links { margin: 1rem 0 0; padding-left: 1.25rem; line-height: 1.65; color: var(--text-secondary); }
-  .parts li + li, .links li + li { margin-top: .4rem; }
-  .cost { color: var(--text-secondary); line-height: 1.6; }
-  @media (max-width: 40rem) { .prompt-header button { width: 100%; } }
+  .parts li > a { display: block; font-weight: 600; }
+  .parts li + li { margin-top: 1rem; }
+  .links li + li { margin-top: .4rem; }
   .note { margin-top: 1.25rem; color: var(--text-secondary); line-height: 1.65; }
-  a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2rem; }
+  a, .parts :global(a) { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2rem; }
 </style>
