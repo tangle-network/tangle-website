@@ -3,7 +3,7 @@ import ReplayTerminal from './ReplayTerminal';
 import TextReplay from './TextReplay';
 import { recordedOn, runTime, VIEW_ROWS, type Harness } from '../../data/harnesses';
 
-// Home section 2: every harness as a logo, and one terminal under them.
+// Home section 2: choose an agent, replay its recording or start setup.
 //
 // Nothing plays by itself. The terminal opens on the first agent's result, the frame its recording ends on and holds, so
 // the page, the first paint and a screenshot all show what the agent did. Choosing a logo, or pressing Replay, plays that
@@ -30,6 +30,10 @@ function useMedia(query: string) {
 
 export default function HarnessShowcase({ harnesses, initial }: Props) {
   const [id, setId] = useState(initial);
+  const [expanded, setExpanded] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const featured = harnesses.filter((h) => h.id === initial || h.id === 'codex');
+  const others = harnesses.filter((h) => !featured.includes(h));
   const harness = harnesses.find((h) => h.id === id) ?? harnesses[0];
   const recording = harness.recording;
   const end = recording.endMs;
@@ -70,17 +74,39 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
 
   const title = `${harness.name} working in a Tangle sandbox, recorded ${recordedOn(recording.date)}`;
 
+  const choice = (h: Harness) => (
+    <button key={h.id} type="button" className="hs-logo" aria-pressed={h.id === harness.id} onClick={() => {
+      pick(h);
+      if (expanded && !featured.includes(h)) toggle.current?.focus();
+      setExpanded(false);
+    }}>
+      <img src={h.logo} alt="" width="28" height="28" loading="lazy" />
+      {h.name}
+    </button>
+  );
+
   return (
     <div className="hs">
-      <div className="hs-grid" role="group" aria-label="Coding agent">
-        {harnesses.map((h) => (
-          <button key={h.id} type="button" className="hs-logo" aria-pressed={h.id === harness.id} onClick={() => pick(h)}>
-            <img src={h.logo} alt="" width="40" height="40" loading="lazy" />
-            <span>{h.name}</span>
+      <div className="hs-picker" role="group" aria-label="Coding agent">
+        <div className="hs-tabs">
+          {featured.map(choice)}
+          <button type="button" ref={toggle} className="hs-more" aria-expanded={expanded}
+            aria-controls="hs-options" onClick={() => setExpanded(!expanded)}>
+            More <span aria-hidden="true" />
           </button>
-        ))}
+        </div>
+        <div className="hs-options" id="hs-options" hidden={!expanded}>{others.map(choice)}</div>
       </div>
-      <div className="hs-stage">
+      <div className="hs-stage" data-playing={playing}>
+        <div className="hs-bar">
+          <button type="button" className="hs-play" onClick={() => start(recording)} disabled={playing}>
+            {playing ? 'Playing' : 'Replay'}
+          </button>
+          <span className="hs-duration">{runTime(recording)}{recording.note && ` · ${recording.note}`}</span>
+          <a className="btn" href={harness.launchHref ?? '/agent/'} data-track="agent-setup" data-cta="agent-setup">
+            {harness.launchHref ? `Set up ${harness.name}` : 'Try Tangle Sandbox'} <span aria-hidden="true">→</span>
+          </a>
+        </div>
         {wide === null ? <div className="hs-screen" />
           : wide ? (
             <div className="hs-screen">
@@ -92,9 +118,9 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
             </div>
           )}
         <p className="hs-proof">
-          <span>{recording.run ? <a href={recording.run}>{harness.name} · {runTime(recording)}</a> : `${harness.name} · ${runTime(recording)}`}</span>
-          {recording.note && <span>{recording.note}</span>}
-          <button type="button" className="hs-play" onClick={() => start(recording)} disabled={playing}>{playing ? 'Playing' : 'Replay'}</button>
+          <span>{harness.name}</span>
+          <span className="hs-mobile-time">{runTime(recording)}{recording.note && ` · ${recording.note}`}</span>
+          {recording.run && <a href={recording.run}>Full run</a>}
         </p>
       </div>
     </div>

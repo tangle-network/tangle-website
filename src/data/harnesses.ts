@@ -38,6 +38,8 @@ export type Harness = {
   name: string;
   /** A pinned copy under /images/harness/. */
   logo: string;
+  /** Registry destination for a new sandbox with this agent selected, when offered. */
+  launchHref?: string;
   recording: Recording;
 };
 
@@ -80,7 +82,7 @@ const logos: Record<string, string> = {
 
 let loaded: Promise<Harness[]> | undefined;
 
-type RegistryHarness = { id: string; name: string; capture?: { ok?: boolean } };
+type RegistryHarness = { id: string; name: string; launchHref?: string; capture?: { ok?: boolean } };
 
 /**
  * The harnesses whose capture ran, in the registry's order, each with its recording. A harness the registry marks
@@ -96,12 +98,13 @@ export function loadHarnesses(): Promise<Harness[]> {
     const working = body.harnesses.filter((h) => h.capture?.ok === true);
     const stray = Object.keys(recordings).filter((id) => !working.some((h) => h.id === id));
     if (stray.length) throw new Error(`harnesses: a recording is pinned for ${stray.join(', ')}, which the registry does not list as working`);
-    return working.map(({ id, name }) => {
+    return working.map(({ id, name, launchHref }) => {
       const logo = logos[id];
       if (!logo) throw new Error(`harnesses: no pinned logo for "${id}"; add it to public/images/harness/ and to logos in src/data/harnesses.ts`);
       const recording = recordings[id];
       if (!recording) throw new Error(`harnesses: "${id}" works in the registry but has no recording; pin one in public/recordings/ and add its window`);
-      return { id, name, logo: `/images/harness/${logo}`, recording };
+      const setup = `https://sandbox.tangle.tools/dashboard/new?harness=${encodeURIComponent(id)}`;
+      return { id, name, logo: `/images/harness/${logo}`, recording, launchHref: launchHref === setup ? setup : undefined };
     });
   })();
   return loaded;
