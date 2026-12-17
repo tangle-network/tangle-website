@@ -1,0 +1,35 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { estimate, rivalLine } from '../src/components/pricing/estimate.mjs';
+
+// 2 vCPU, 4 GB memory and 2 GB of disk on shared cores, and the rival's price for the same machine, as dollars an hour.
+const shape = { shared: 0.050567, dedicated: 0.1, rival: 0.1656 };
+const single = { name: 'Pay as you go', fee: 0 };
+const many = { name: 'Pro', fee: 29.99 };
+const sentence = (result) => { const [before, after] = rivalLine(result); return `${before}E2B${after}`; };
+
+test('a cap that stops usage compares the uncapped month with the rival', () => {
+  // 10 agents x 4 h x 30 days = 1,200 machine-hours.
+  const result = estimate({ agents: 10, hours: 4, shape, cores: 'shared', cap: 30, single, many });
+  assert.equal(result.stopped, true);
+  assert.equal(result.expected, 30);
+  assert.equal(result.worst, 30);
+  assert.equal(result.full.toFixed(2), '60.68');
+  assert.equal(result.rival.toFixed(2), '198.72');
+  assert.match(sentence(result), /^Uncapped, this month costs \$60\.68 here\. E2B would charge \$199 for the same\.$/);
+});
+
+test('without a stop the line is the rival price alone', () => {
+  const free = estimate({ agents: 10, hours: 4, shape, cores: 'shared', cap: null, single, many });
+  assert.equal(free.stopped, false);
+  assert.equal(sentence(free), 'E2B would charge $199 for the same.');
+  const roomy = estimate({ agents: 10, hours: 4, shape, cores: 'shared', cap: 200, single, many });
+  assert.equal(roomy.stopped, false);
+  assert.equal(roomy.expected, roomy.full);
+  assert.equal(sentence(roomy), 'E2B would charge $199 for the same.');
+});
+
+test('the uncapped month is never below the plan fee', () => {
+  const small = estimate({ agents: 2, hours: 1, shape, cores: 'shared', cap: 5, single, many });
+  assert.equal(small.full, many.fee);
+});

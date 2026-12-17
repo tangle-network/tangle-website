@@ -1,39 +1,102 @@
 ---
-// The pricing page. Rates come from the live Sandbox price list at build time, plans from the identity
-// service's list (src/data/plans.mjs, checked before every deploy), and the two pictures are real records:
-// the billing ledger of a twelve-customer production run and a production cap test on one key.
+// The pricing page, on the same ground, container and components as the home page: a dark title, then light sections
+// (plans, the price chart, the estimate, the cap, the questions), then the closer. Plans are PlanTable, the component the
+// home page renders; the price chart is PriceBars, the component its "Why Tangle" block renders. Prices come from the
+// live rate card, plans from the identity service's list (src/data/plans.mjs), rivals from rival-facts.ts, and the two
+// recorded runs from home/runs: nothing on this page is a figure of its own.
 import BaseLayout from '../layouts/BaseLayout.astro';
-import Plans from '../components/home/Plans.astro';
-import Ledger from '../components/home/Ledger.astro';
-import StartNow from '../components/StartNow.astro';
-import PageTitle from '../components/PageTitle.astro';
+import PlanSection from '../components/home/PlanSection.astro';
+import PriceBars from '../components/home/PriceBars.astro';
+import Closer from '../components/home/Closer.astro';
+import Estimate from '../components/pricing/Estimate';
 import cap from '../components/home/runs/cap-receipt.json';
-import fleet from '../components/home/runs/fleet-12.json';
-import { PLANS, planPrice } from '../data/plans.mjs';
-import { LIMITS_URL, LIMIT_ROWS, fetchPlanLimits } from '../data/plan-limits.mjs';
+import { STANDARD, hourText, hourlyPrice, rateCents, sandboxRates } from '../components/home/price';
+import { CHECKED, priceBars, rivalCell, rivalHourly, rivalSource } from '../data/price-chart';
+import { PLANS, planPrice, shownFeatures } from '../data/plans.mjs';
+import { EGRESS_CARD, SANDBOX_CARD, allowance, egressFeature, loadBilling, perGb } from '../data/billing';
+import { duration, fetchPlanLimits } from '../data/plan-limits.mjs';
+import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
+import { firstTopupSentence } from '../data/plans.mjs';
 import { ORGANIZATION } from '../data/organization.mjs';
-import '../components/home/site.css';
+import '../components/world/world.css';
+import '../components/pricing/pricing.css';
 
+const rates = await sandboxRates();
 const limits = await fetchPlanLimits();
-const res = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
-if (!res.ok) throw new Error(`Sandbox pricing returned ${res.status}`);
-const pool = (await res.json()).pools.general;
+const bars = priceBars(rates);
+const standard = bars.find((bar) => bar.id === 'tangle')!;
+
 const usd = (n: number, digits = 4) => `$${n.toFixed(digits)}`;
-const perSec = (h: number) => `$${(h / 3600).toFixed(8).replace(/0+$/, '')}`;
-const rates = [
-  { what: 'CPU', unit: 'per vCPU', hour: pool.cpuCoreHourUsd },
-  { what: 'Memory', unit: 'per GB', hour: pool.memoryGBHourUsd },
-  { what: 'Disk', unit: 'per GB', hour: pool.diskGBHourUsd },
-];
-const minimum = usd(pool.minChargeHourUsd, 2);
-const twoByFour = 2 * pool.cpuCoreHourUsd + 4 * pool.memoryGBHourUsd;
-const model = fleet.rows.reduce((s: number, r: any) => s + r.modelUsd, 0);
-const machine = fleet.rows.reduce((s: number, r: any) => s + r.machineUsd, 0);
-const capWhen = new Date(cap.firedAt);
+
+// The calculator's machines: the standard machine (the one every price on the site is quoted for) and three sizes
+// around it, each with the standard 2 GB of disk. Disk is a small part of an hour's price.
+const shapes = [[1, 2], [STANDARD.cpu, STANDARD.memoryGB], [4, 8], [8, 16]].map(([cpu, memory]) => ({
+  id: `${cpu}-${memory}`,
+  label: `${cpu} vCPU, ${memory} GB memory, ${STANDARD.diskGB} GB disk`,
+  shared: hourlyPrice(rates, cpu, memory, STANDARD.diskGB),
+  dedicated: hourlyPrice(rates, cpu, memory, STANDARD.diskGB, true),
+  rival: rivalHourly('e2b', cpu, memory),
+}));
+// More than one agent at once needs a paid plan; the calculator names the cheapest.
+const single = PLANS.find((plan) => plan.monthlyPriceCents === 0)!;
+const many = PLANS.filter((plan) => plan.monthlyPriceCents > 0).sort((a, b) => a.monthlyPriceCents - b.monthlyPriceCents)[0];
+const paidNames = PLANS.filter((plan) => plan.monthlyPriceCents > 0).map((plan) => plan.name).join(' and ');
+const facts = (plan: (typeof PLANS)[number]) => ({ name: plan.name, fee: plan.monthlyPriceCents / 100 });
+
+// The cap test, as the receipt records it.
 const paid = cap.outcomes['model:200'];
-const refusedFirst = cap.modelCalls - paid;
-const followUps = cap.outcomes['model:402:key_budget_exhausted'] - refusedFirst;
+const refused = cap.modelCalls - paid;
+if (cap.machinesStopped !== cap.machines || cap.overshootUsd !== 0 || cap.chargedUsd > cap.capUsd) throw new Error('pricing: the cap receipt does not support "the machines shut down" and a bill within the cap');
 const payGo = PLANS.find((p) => p.monthlyPriceCents === 0)?.name ?? 'Pay as you go';
+
+// The billing table's storage and egress rows are read from the live rate cards, not typed. Each plan's egress feature
+// (the identity service's wording, which check:plans pins) must also say what the egress card says, or the build stops.
+const billing = await loadBilling();
+const planNamed = (id: 'free' | 'pro' | 'enterprise') => PLANS.find((p) => p.id === id)!;
+for (const id of ['free', 'pro', 'enterprise'] as const) {
+  const want = egressFeature(billing.egress[id]);
+  if (!planNamed(id).features.includes(want)) throw new Error(`pricing: the egress card says "${want}" for ${id}, which plans.mjs does not carry`);
+}
+const egressRows = (['free', 'pro', 'enterprise'] as const).map((id) => {
+  const card = billing.egress[id];
+  return card.overage === 'refused'
+    ? `${planNamed(id).name}: ${allowance(card.includedBytes)} a month included, refused beyond it, never charged.`
+    : `${planNamed(id).name}: ${allowance(card.includedBytes)} included, then ${perGb(card.usdPerGb)}.`;
+});
+const perGbMonth = (usd: number) => `$${usd.toFixed(2)} per GB-month`;
+
+// The longest agent run is each plan's own served limit; one sentence when they agree.
+const runs = [...new Set(limits.map((l) => duration(l.maxAgentRunSeconds)))];
+const runAnswer = runs.length === 1
+  ? `A coding-agent run stops after ${runs[0]} on every plan. A sandbox itself lives as long as the maxLifetimeSeconds you set.`
+  : `A coding-agent run stops after ${limits.map((l) => `${duration(l.maxAgentRunSeconds)} on ${l.name}`).join(', ')}. A sandbox itself lives as long as the maxLifetimeSeconds you set.`;
+
+// "Is there free credit?" is answered with the closer's line: what the first top-up buys of the standard machine on
+// shared cores, to the nearest ten hours (the same sum Closer.astro prints).
+const topupHours = Math.round(FIRST_TOPUP_MIN_USD / standard.hourly / 10) * 10;
+const freeCredit = `No free credit, but ${usd(FIRST_TOPUP_MIN_USD, 0)} buys about ${topupHours} hours of an agent’s computer. ${firstTopupSentence(FIRST_TOPUP_MIN_USD)}.`;
+
+// The rows a buyer checks, the ones where others are ahead included, each rival cell linked to the page it was read from.
+type CheckRow = 'session' | 'concurrency' | 'credit';
+const checkRivals = [{ name: 'E2B', slug: 'e2b' }, { name: 'Daytona', slug: 'daytona' }];
+const checkRows: { label: string; tangle: string; rivals: [string, CheckRow][] }[] = [
+  { label: 'Longest run', tangle: `${runs[0]} for a coding agent`, rivals: [['24 hours on Pro, 1 hour on Hobby', 'session'], ['No cap published', 'session']] },
+  { label: 'Sandboxes at once', tangle: `One on ${single.name}; more on ${paidNames}`, rivals: [['100 on Pro, 10 on Hobby', 'concurrency'], ['Capped by vCPU, from 10 to 500', 'concurrency']] },
+  { label: 'Free credit', tangle: `None. Start with ${usd(FIRST_TOPUP_MIN_USD, 0)}.`, rivals: [['$100 once, on Hobby', 'credit'], ['$200 of compute', 'credit']] },
+];
+
+// Each answer is plain sentences; where it rests on a page, the link is on the words it backs. The strings are ours.
+const faq: [string, string][] = [
+  ['Who pays for the model?', 'A model call through Tangle Router draws from the same balance as your machines, and each call is its own charge. If the agent uses your own key or subscription, your provider bills you instead.'],
+  ['Is there free credit?', freeCredit],
+  [`What happens past the ${payGo} plan’s egress?`, `Traffic past ${allowance(billing.egress.free.includedBytes)} in a month is refused, never charged. ${planNamed('pro').name} and ${planNamed('enterprise').name} include ${allowance(billing.egress.pro.includedBytes)}, then bill per GB.`],
+  ['How long can an agent run?', runAnswer],
+  ['Can I see every charge?', 'Yes. Every charge is a line with its machine, its type and its amount.'],
+  ['What happens to a stopped sandbox?', 'It costs nothing for vCPU, memory or disk, and its files are kept until you delete it or the auto-delete time you set (<code>deleteAfterStoppedSeconds</code>) passes. See <a href="https://docs.tangle.tools/sandbox/cost">how a stopped sandbox is billed</a>.'],
+  ['Can I take my work and leave?', 'Yes. <a href="/terms-of-service/">What you build is yours.</a> <a href="https://docs.tangle.tools/sandbox/files">Copy your files out</a> at any time through the SDK or the terminal, and email hello@tangle.tools to <a href="/privacy-policy/#data-retention">close your account</a>.'],
+  ['Can I run Claude Code or Codex on my own plan?', 'Yes. <a href="https://sandbox.tangle.tools/docs/cloud-agents/claude-code">Give the sandbox your plan’s token as a secret</a>, and the model calls go to that plan while Tangle bills only the machine. What a plan allows is set by <a href="https://www.anthropic.com/legal/consumer-terms">Anthropic’s</a> and <a href="https://openai.com/policies/terms-of-use">OpenAI’s</a> terms, not by Tangle, so read them first.'],
+];
+
 // Structured data for search and answer engines: each plan as an Offer at its real price, and the live per-hour rates.
 const productJsonLd = {
   '@context': 'https://schema.org',
@@ -49,7 +112,7 @@ const productJsonLd = {
       name: plan.name,
       price: (plan.monthlyPriceCents / 100).toFixed(2),
       priceCurrency: 'USD',
-      description: `${planPrice(plan)} a month. ${plan.features.join('. ')}.`,
+      description: `${planPrice(plan)} a month. ${shownFeatures(plan).map((f) => f.text).join('. ')}.`,
       url: 'https://tangle.tools/pricing/',
     })),
     {
@@ -57,135 +120,120 @@ const productJsonLd = {
       name: 'Sandbox usage',
       priceCurrency: 'USD',
       url: 'https://sandbox.tangle.tools/v1/pricing/sandboxes',
-      priceSpecification: rates.map((rate) => ({ '@type': 'UnitPriceSpecification', name: rate.what, price: rate.hour, priceCurrency: 'USD', unitText: `${rate.unit.replace(/^per /, '')}-hour` })),
+      priceSpecification: [
+        { name: 'CPU', price: rates.cpuCoreHourUsd, unitText: 'vCPU-hour' },
+        { name: 'Memory', price: rates.memoryGBHourUsd, unitText: 'GB-hour' },
+        { name: 'Disk', price: rates.diskGBHourUsd, unitText: 'GB-hour' },
+      ].map((spec) => ({ '@type': 'UnitPriceSpecification', priceCurrency: 'USD', ...spec })),
     },
   ],
 };
-const faq = [
-  ['What happens when a customer reaches their cap?', 'Tangle refuses any model call or machine charge that would take them past it. Each model call reserves its worst case before it starts, so calls that arrive together cannot overshoot. A machine stops when its own next charge is refused.'],
-  ['What does a stopped machine cost?', 'Nothing. Its disk stays, and it resumes where it left off.'],
-  ['Are model calls billed separately?', 'They draw from the same balance as machines and appear as their own lines in the ledger, one per machine.'],
-  [`What happens past the ${payGo} plan’s egress?`, 'Traffic past 100 GiB in a month is refused, never charged. Pro and Team include 2 TB, then bill per GB.'],
-  ['Can I see every charge?', 'Every charge is a ledger line with its machine, its type and its amount, like the table above.'],
-];
 ---
-<BaseLayout title="Pricing" description="Pay for the seconds your machines run. Plans, per-second rates, and what a cap does.">
+<BaseLayout title="Pricing" description="Pay for the seconds your machines run. Plans, rates and what a cap does.">
   <script slot="head" type="application/ld+json" set:html={JSON.stringify(productJsonLd)} />
-  <div class="site">
-  <section class="wrap" aria-labelledby="title">
-    <PageTitle id="title" title="Pay for the seconds your machines run." summary="A machine bills by its CPU, memory and disk while it runs and nothing while it is stopped. Model calls draw from the same balance, and each customer's key can carry a cap." />
-  </section>
-
-  <section class="wrap block" aria-label="Plans"><Plans /></section>
-
-  <section class="wrap block" aria-labelledby="limits-title">
-    <h2 id="limits-title" class="t-h3">Plan limits</h2>
-    <figure class="console limits">
-      <div class="scroll">
-        <table>
-          <thead><tr><th>Limit</th>{limits.map((l) => <th class="num">{l.name}</th>)}</tr></thead>
-          <tbody>
-            {LIMIT_ROWS.map(([row, label, cell]) => <tr><td>{label}</td>{limits.map((l) => <td class="num mono" data-limit={`${row}:${l.id}`}>{cell(l)}</td>)}</tr>)}
-          </tbody>
-        </table>
+  <div class="world">
+    <section class="sect pr-title" aria-labelledby="title" data-cta-placement="pricing-title">
+      <div class="wrap">
+        <h1 id="title" class="display">About {hourText(standard.hourly)} an hour for an agent’s computer.</h1>
+        <p class="lead">You pay by the second for the CPU, memory and disk a machine uses, and only while it runs.</p>
       </div>
-      <footer><span>Read from {LIMITS_URL.replace('https://', '')} and the plan list when this page was built. A sandbox runs as long as the <code>maxLifetimeSeconds</code> you set.</span></footer>
-    </figure>
-  </section>
+    </section>
 
-  <section class="band wrap" aria-labelledby="rates-title">
-    <div class="split">
-      <div class="text">
-        <h2 id="rates-title" class="t-h2">Machine rates</h2>
-        <p class="t-lead">A 2 vCPU, 4 GB machine costs {usd(twoByFour)} an hour before disk, billed by the second, with a minimum of {minimum} an hour.</p>
-        <a class="lab-source" href="https://docs.tangle.tools/sandbox/cost">How a machine's cost is counted</a>
-        <a class="lab-source" href="/benchmarks/">How fast a machine starts, by region and image</a>
-      </div>
-      <div class="panel">
-        <figure class="console rates">
-          <header><span class="dot"></span><span>Price list · general pool</span></header>
-          <table>
-            <thead><tr><th>Resource</th><th class="num">Per hour</th><th class="num">Per second</th></tr></thead>
+    <div class="daylight">
+      <PlanSection title="Plans" link={false} />
+
+      <section class="sect" id="compare" aria-labelledby="compare-title" data-cta-placement="price-chart">
+        <div class="wrap">
+          <div class="sect-head">
+            <h2 id="compare-title" class="display">What an hour costs.</h2>
+          </div>
+          <PriceBars bars={bars} label="Price of an hour of a 2-core, 4 GB machine" />
+          <table class="checks" aria-label="Tangle, E2B and Daytona side by side">
+            <thead><tr><th scope="col"><span class="sr-only">Row</span></th><th scope="col">Tangle</th>{checkRivals.map((rival) => <th scope="col">{rival.name}</th>)}</tr></thead>
             <tbody>
-              {rates.map((r) => <tr><td>{r.what} <small>{r.unit}</small></td><td class="num mono">{usd(r.hour, 6)}</td><td class="num mono">{perSec(r.hour)}</td></tr>)}
-              <tr><td>Minimum <small>per machine</small></td><td class="num mono">{minimum}</td><td class="num mono">{perSec(pool.minChargeHourUsd)}</td></tr>
+              {checkRows.map((row) => (
+                <tr>
+                  <th scope="row">{row.label}</th>
+                  <td>{row.tangle}</td>
+                  {row.rivals.map(([text, cell], i) => <td><a href={rivalCell(checkRivals[i].slug, cell).src} rel="noopener">{text}</a></td>)}
+                </tr>
+              ))}
             </tbody>
           </table>
-          <footer><span>Read from sandbox.tangle.tools/v1/pricing/sandboxes when this page was built</span></footer>
-        </figure>
-      </div>
-    </div>
-  </section>
+          <div class="more">
+            <a class="jump" href="/compare/e2b/" data-cta="compare-e2b" data-track="compare-e2b">Compare with E2B <span aria-hidden="true">→</span></a>
+            <a class="jump" href="/compare/daytona/" data-cta="compare-daytona" data-track="compare-daytona">Compare with Daytona <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </section>
 
-  <section class="band wrap" aria-labelledby="ledger-title">
-    <div class="split">
-      <div class="text">
-        <h2 id="ledger-title" class="t-h2">What a real run cost</h2>
-        <p class="t-lead">Twelve customers' agents, each fixing a task in its own machine. The machines came to {usd(machine)} and the model calls to {usd(model, 3)}.</p>
-        <dl class="facts">
-          <div><dt>{Math.round((model / (model + machine)) * 100)}%</dt><dd>of the bill was the model</dd></div>
-          <div><dt>{usd(machine / fleet.rows.length, 5)}</dt><dd>per machine, on average</dd></div>
-        </dl>
-      </div>
-      <div class="panel"><Ledger /></div>
-    </div>
-  </section>
+      <section class="sect" id="estimate" aria-labelledby="estimate-title" data-cta-placement="estimate">
+        <div class="wrap">
+          <div class="sect-head">
+            <h2 id="estimate-title" class="display">Estimate your month.</h2>
+          </div>
+          <Estimate client:visible shapes={shapes} single={facts(single)} many={facts(many)} rival={rivalSource('e2b')} />
+        </div>
+      </section>
 
-  <section class="band wrap" aria-labelledby="cap-title">
-    <div class="split">
-      <div class="text">
-        <h2 id="cap-title" class="t-h2">Set a budget for each customer.</h2>
-        <p class="t-lead">Compute and model calls count toward the same limit. Tangle declines a request if it could take you over budget.</p>
-        <a class="lab-source" href="https://docs.tangle.tools/sandbox/agents-fleet#budgets">Set a budget for a key</a>
-      </div>
-      <div class="panel">
-        <figure class="console receipt" aria-label="A production cap test on one key">
-          <header><span class="dot"></span><span>Shared budget example</span><span class="clock"><time datetime={cap.firedAt}>{capWhen.toISOString().slice(0, 16).replace('T', ' ')} UTC</time></span></header>
-          <dl>
-            <div><dt>Cap</dt><dd class="mono">{usd(cap.capUsd, 2)}</dd></div>
-            <div><dt>Sent at once</dt><dd class="mono">{cap.modelCalls} model calls · {cap.machines} machines</dd></div>
-            <div><dt>Charged</dt><dd class="mono">{usd(cap.chargedUsd, 2)}</dd></div>
-            <div><dt>Over budget</dt><dd class="mono pass">{usd(cap.overshootUsd, 2)}</dd></div>
-            <div><dt>Model calls paid</dt><dd class="mono">{paid}</dd></div>
-            <div><dt>Refused at the cap</dt><dd class="mono">{followUps > 0 ? `${refusedFirst}, then all ${followUps} follow-up calls` : refusedFirst}</dd></div>
-            {cap.machinesStopped != null && <div><dt>Machines stopped</dt><dd class="mono">{cap.machinesStopped} of {cap.machines}</dd></div>}
-          </dl>
-          <footer><span>Recorded charges rounded to the nearest cent</span></footer>
-        </figure>
-      </div>
-    </div>
-  </section>
+      <section class="sect" id="cap" aria-labelledby="cap-title" data-cta-placement="cap">
+        <div class="wrap pr-cap">
+          <div class="sect-head">
+            <h2 id="cap-title" class="display">Your bill can’t run away.</h2>
+            <p class="lead">Give each key a cap. Machines and model calls both count toward it, and Tangle refuses any request that would cross it.</p>
+            <a class="quiet" href="https://docs.tangle.tools/sandbox/agents-fleet#budgets">Set a budget for a key <span aria-hidden="true">→</span></a>
+          </div>
+          <figure class="receipt" aria-label={`A ${usd(cap.capUsd, 0)} cap test`}>
+            <div class="meter" role="img" aria-label={`${usd(cap.chargedUsd, 2)} charged against a ${usd(cap.capUsd, 2)} cap`}>
+              <i style={`width:${Math.min(100, (cap.chargedUsd / cap.capUsd) * 100).toFixed(2)}%`}></i>
+              <span>{usd(cap.chargedUsd, 2)} charged</span>
+              <span>{usd(cap.capUsd, 2)} cap</span>
+            </div>
+            <p>We tested it with a {usd(cap.capUsd, 0)} cap: {cap.modelCalls} model calls and {cap.machines} machines, all at once. {paid} calls went through, {refused} were refused, the machines shut down, and the bill came to {usd(cap.chargedUsd, 2)}.</p>
+          </figure>
+        </div>
+      </section>
 
-  <section class="band wrap" aria-labelledby="faq-title">
-    <h2 id="faq-title" class="t-h2">Questions</h2>
-    <dl class="faq">{faq.map(([q, a]) => <div><dt class="t-h3">{q}</dt><dd>{a}</dd></div>)}</dl>
-  </section>
-  <StartNow />
+      <section class="sect" id="questions" aria-labelledby="questions-title" data-cta-placement="questions">
+        <div class="wrap">
+          <div class="sect-head">
+            <h2 id="questions-title" class="display">Questions.</h2>
+          </div>
+          <div class="faq">
+            <details class="bill" open>
+              <summary>What am I billed for?</summary>
+              <div class="answer">
+                <table>
+                  <thead><tr><th scope="col">What you pay for</th><th scope="col">Price</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row">Running machine: CPU (shared)</th><td>{rateCents(rates.cpuCoreHourUsd)} per vCPU-hour</td></tr>
+                    <tr><th scope="row">Running machine: CPU (dedicated)</th><td>{rateCents(rates.dedicatedCpuCoreHourUsd)} per vCPU-hour</td></tr>
+                    <tr><th scope="row">Running machine: memory</th><td>{rateCents(rates.memoryGBHourUsd)} per GB-hour</td></tr>
+                    <tr><th scope="row">Running machine: disk</th><td>{rateCents(rates.diskGBHourUsd)} per GB-hour</td></tr>
+                    <tr><th scope="row">Stopped machine</th><td>No charge for vCPU, memory or disk. Its files are kept until you delete it or the auto-delete time you set passes.</td></tr>
+                    <tr><th scope="row">Volumes</th><td>{perGbMonth(billing.volumes.usdPerGbMonth)}</td></tr>
+                    <tr><th scope="row">Custom images</th><td>{perGbMonth(billing.images.usdPerGbMonth)}; pulls are free</td></tr>
+                    <tr><th scope="row">GPUs ({planNamed('pro').name} and {planNamed('enterprise').name})</th><td>The GPU provider price, no markup, billed per second. A GPU keeps billing while its machine is stopped, until you detach it. {planNamed('pro').name} allows up to 2 GPUs per sandbox and {planNamed('enterprise').name} up to 16.</td></tr>
+                    <tr><th scope="row">Data out</th><td>{egressRows.join(' ')} Data in is free.</td></tr>
+                    <tr><th scope="row">Model calls</th><td>Free on your own Claude or ChatGPT plan. Through Tangle Router, at <a href="https://router.tangle.tools/pricing">Router prices</a>.</td></tr>
+                  </tbody>
+                </table>
+                <p>Billed by the second, at least {rateCents(rates.minChargeHourUsd)} an hour per machine.</p>
+                <p>Exact rates: <a href={SANDBOX_CARD}>sandbox rate card</a> · <a href={EGRESS_CARD}>egress rate card</a></p>
+                <p><a href="https://docs.tangle.tools/sandbox/cost">How a machine’s cost is counted</a></p>
+              </div>
+            </details>
+            {faq.map(([question, answer]) => (
+              <details>
+                <summary>{question}</summary>
+                <div class="answer"><p set:html={answer} /></div>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <Closer />
   </div>
 </BaseLayout>
-
-<style>
-  /* The site frame's container (global.css), so every section here starts on the header logo's left edge; the
-     page system's own gutter floors at 20 px, 4 px off the logo on a phone. */
-  .site { --edge: var(--site-gutter); --max: var(--site-max); }
-  /* Padding, not margin: the system's .site .wrap rule sets margin: 0 auto and outranks a scoped margin. */
-  .block { padding-top: clamp(40px, 5vw, 64px); }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--ink-3); font: 400 11px/16px var(--font-mono); text-align: left; }
-  td { padding: 12px 16px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); color: var(--ink-2); }
-  td:first-child { color: var(--ink); }
-  td small { display: block; color: var(--ink-3); font-size: 12px; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
-  td.mono { font-family: var(--font-mono); font-size: 13px; color: var(--ink); }
-  .receipt dl { display: grid; margin: 0; }
-  .receipt dl div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 16px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
-  .receipt dt { color: var(--ink-2); font-size: 14px; }
-  .receipt dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .receipt dd.pass { color: var(--pass); }
-  .limits .scroll { overflow-x: auto; }
-  #limits-title { margin: 0 0 16px; }
-  .faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px var(--gap); margin: 32px 0 0; }
-  .faq div { display: grid; align-content: start; gap: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
-  .faq dd { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 22px; }
-  @media (max-width: 760px) { .faq { grid-template-columns: 1fr; } th, td { padding-inline: 12px; } .limits th, .limits td { padding: 10px 6px; font-size: 12px; } .limits td.mono { font-size: 12px; } .limits th:first-child, .limits td:first-child { padding-left: 12px; } }
-</style>

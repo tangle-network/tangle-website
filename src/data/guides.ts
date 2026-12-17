@@ -86,7 +86,7 @@ console.log(result.success, result.response);`,
             ['Minimum', `${f.minimum} an hour per running sandbox; a stopped sandbox costs nothing`, src('pricing', PRICING)],
             ['Model calls on Tangle Router', 'Each model’s listed per-token price, from the same balance', src('router.tangle.tools/models', 'https://router.tangle.tools/models')],
             ['Model calls on your Claude or ChatGPT plan', 'Billed by that plan; Tangle bills only the compute', src('docs', 'https://sandbox.tangle.tools/docs/cloud-agents/claude-code')],
-            ['Plan', `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} is ${f.plans.pro.price} a month with that much credit and no sandbox limit`, src('pricing', PRICING)],
+            ['Plan', `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} is ${f.plans.pro.price} a month with that much credit`, src('pricing', PRICING)],
           ],
         },
       },
@@ -257,7 +257,7 @@ for (let start = 0; start < 1000; start += 50) {
       { h2: 'Limits to plan around' },
       {
         list: [
-          `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} and ${f.plans.team.name} have no sandbox limit (${src('pricing', PRICING)}).`,
+          `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time (${src('pricing', PRICING)}).`,
           `Our create test passed ${f.bench.createRate.passed} of ${f.bench.createRate.attempts} times (${f.bench.createRate.rate}) in the last benchmark window, so retry a failed create (${src('benchmarks', BENCH)}).`,
           '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts.',
           `A new sandbox is ready in ${f.bench.create.p50} at p50 and ${f.bench.create.p95} at p95 (${src('benchmarks', BENCH)}).`,
@@ -273,7 +273,7 @@ for (let start = 0; start < 1000; start += 50) {
     faq: [
       { q: 'Is the hourly minimum a minimum billed time?', a: `No. It is a floor on the hourly rate: a sandbox bills by the second at the larger of its resource rate and ${f.minimum} an hour.` },
       { q: 'Does a stopped sandbox cost anything?', a: 'No. A stopped sandbox accrues no compute or disk charge until it runs again.' },
-      { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.name}: ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')}. ${f.plans.pro.name} and ${f.plans.team.name}: no sandbox limit.` },
+      { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.name}: ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')}. ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time.` },
       { q: 'How big a file can I upload?', a: 'Up to 2 GiB per file, sent in 1 MiB parts.' },
     ],
   };
