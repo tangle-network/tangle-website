@@ -21,6 +21,7 @@ interface Claim { text: string; src: string }
 interface Sell {
   headline: string;
   summary: string;
+  alternativeSummary?: string;
   code: { lang: 'ts' | 'python' | 'bash'; proof: string; src: string; agent?: string }
     & ({ backend: string } | { text: string });
   reasons: Claim[];
@@ -36,8 +37,9 @@ export const getStaticPaths = () => [undefined, ...compare.rivals.map((r) => r.s
 const rival = rivals.find((r) => r.slug === Astro.params.rival);
 const page: Sell = rival?.sell ?? (compare.index as Sell);
 const name = rival?.name ?? `${rivals.slice(0, 3).map((r) => r.name).join(', ')} and ${rivals.length - 3} more`;
-// The title carries the search a buyer types ("Tangle vs <rival>") and the gain.
-const title = `Tangle vs ${name}: ${page.headline[0].toLowerCase()}${page.headline.slice(1).replace(/\.$/, '')}`;
+const title = page.alternativeSummary
+  ? `${name} alternative for coding agents`
+  : `Tangle vs ${name}: ${page.headline[0].toLowerCase()}${page.headline.slice(1).replace(/\.$/, '')}`;
 // The first reply of the agent the code starts, from create.
 const reply = page.code.agent ? bench.panels.find((p) => p.title === 'First reply, from create')?.rows.find((r) => r.label === page.code.agent) : undefined;
 if (page.code.agent && !reply) throw new Error(`compare: /benchmarks has no "First reply, from create" row "${page.code.agent}"`);
@@ -64,10 +66,10 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
 }
 ---
 
-<BaseLayout title={title} description={page.summary}>
+<BaseLayout title={title} description={page.alternativeSummary ?? page.summary}>
   <div class="comparison">
     <div class="site-wrap product-body">
-      <CompareHero rival={rival} cta={page.cta} replay={replay} />
+      <CompareHero rival={rival} cta={page.cta} replay={replay} migration={page.alternativeSummary && move?.guide.href} />
       {!rival && (
         <nav id="providers" aria-label="Compare Tangle with a provider">
           {rivals.map(r => (
