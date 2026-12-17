@@ -127,7 +127,7 @@ export default function CompanyExamples({ subjects: shell, initial, src }: Props
       {/* The page above titles the editor (src/pages/examples/index.astro, #quickstart-title). */}
       <div className="ce-links">
         <a className="quickstart-link" href="/examples/apps/">Demo apps</a>
-        <a className="quickstart-link" href={`https://docs.tangle.tools/${guides[subject.id]}`} aria-label={`${subject.label} guide`}>Guide <span aria-hidden="true">↗</span></a>
+        <a className="quickstart-link" href={`https://docs.tangle.tools/${guides[subject.id]}`} aria-label={`${subject.label} guide`}>{topic === 'sandboxes' ? 'SDK guide' : 'Guide'} <span aria-hidden="true">↗</span></a>
       </div>
       <nav className="ce-topics" aria-label="Example topics">
         {subjects.map(item => <Button variant="ghost" size="sm" type="button" key={item.id} aria-pressed={item.id === subject.id} onClick={() => void chooseSubject(item.id)}>{item.label}</Button>)}
