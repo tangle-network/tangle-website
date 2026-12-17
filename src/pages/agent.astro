@@ -7,6 +7,7 @@ import { formatUsdCents } from '../data/plans.mjs';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { AGENT_PROMPT, EMAIL_REQUEST } from '../data/agent-prompt.mjs';
 import StartNow from '../components/StartNow.astro';
+import { Button } from '@tangle-network/ui/primitives';
 import PageTitle from '../components/PageTitle.astro';
 // The four parts and their order come from the product catalog, which llms.txt and agent-setup.md follow too.
 import catalog from '../../public/.well-known/tangle-products.json';
@@ -25,21 +26,43 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   description="Copy a prompt to estimate five minutes of compute and run a command in a sandbox with a $1-capped key."
 >
   <div class="agent-page site-wrap">
-    <PageTitle title="Try Tangle Sandbox with your coding agent" summary="Paste the prompt into Claude Code, Codex or Cursor. See the estimate before signing in, then approve a Sandbox key with a $1 lifetime budget." />
+    <PageTitle title="Run your first sandbox" summary="Paste the prompt into Claude Code, Codex or Cursor. Your agent will run one command in a fresh sandbox, then delete it." />
+    <div class="setup">
+      <section class="task" aria-labelledby="prompt-heading">
+        <h2 id="prompt-heading">The command</h2>
+        <code>echo hello from tangle &amp;&amp; uname -s</code>
+        <div class="controls">
+          <div class="actions">
+            <Button id="copy-prompt" type="button" data-track="agent-copy-prompt">Copy prompt</Button>
+            <details id="personalize">
+              <summary>Add email <span>(optional)</span></summary>
+              <label for="agent-email">Include this address in the prompt</label>
+              <input id="agent-email" type="email" autocomplete="email" placeholder="you@example.com" />
+            </details>
+          </div>
+          <p id="copy-state" role="status"></p>
+        </div>
+        <details class="source">
+          <summary>Read the full prompt</summary>
+          <pre id="agent-prompt" tabindex="0" data-template={AGENT_PROMPT} data-request={EMAIL_REQUEST}>{AGENT_PROMPT}</pre>
+        </details>
+      </section>
+      <ol class="sequence">
+        <li>
+          <h2>See the estimate before signing in</h2>
+          <p>Five minutes on the default sandbox costs about <a href={RATE_CARD_URL}>${fiveMinutesUsd} in compute</a>. New accounts have no free credit. The minimum first top-up is {firstTopup}.</p>
+        </li>
+        <li>
+          <h2>Approve a Sandbox key</h2>
+          <p>Check the confirmation code. The key is for Sandbox only, with a $1 lifetime budget. You can <a href="https://id.tangle.tools/app/keys">revoke it</a> at any time.</p>
+        </li>
+        <li>
+          <h2>Check the result</h2>
+          <p>If your balance covers the run, your agent returns the output, the sandbox ID and the deletion result. Otherwise it stops and gives you a link to add credit.</p>
+        </li>
+      </ol>
+    </div>
     <div class="site-prose">
-    <p class="cost">Five minutes on the default sandbox costs about <a href={RATE_CARD_URL}>${fiveMinutesUsd} in compute</a>. New accounts have no free credit. The minimum first top-up is {firstTopup}.</p>
-
-    <section class="prompt-box" aria-labelledby="prompt-heading">
-      <div class="prompt-header">
-        <label class="email" for="agent-email">Email <span>(optional)</span></label>
-        <input id="agent-email" type="email" autocomplete="email" placeholder="you@example.com" />
-        <button type="button" id="copy-prompt">Copy prompt</button>
-      </div>
-      <span id="copy-state" role="status"></span>
-      <h2 id="prompt-heading">Prompt for your agent</h2>
-      <pre id="agent-prompt" data-template={AGENT_PROMPT} data-request={EMAIL_REQUEST}>{AGENT_PROMPT}</pre>
-    </section>
-    <p class="note">You can <a href="https://id.tangle.tools/app/keys">revoke the key</a> at any time.</p>
     <p class="note">Prefer a terminal? <a href="/cli/" data-track="agent-cli">Install the Tangle CLI</a> or <a href="/cli.txt">read the command help</a>.</p>
 
     <h2>What your agent can set up</h2>
@@ -63,11 +86,12 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   const email = document.getElementById('agent-email') as HTMLInputElement | null;
   const button = document.getElementById('copy-prompt');
   const state = document.getElementById('copy-state');
+  const personalize = document.querySelector<HTMLDetailsElement>('#personalize');
   const render = () => {
     if (!pre) return;
     if (state) state.textContent = '';
     const template = pre.dataset.template ?? '';
-    const typed = email?.value.trim();
+    const typed = personalize?.open ? email?.value.trim() : '';
     const prompt = typed ? template.replace(pre.dataset.request!, () => `Use my email ${typed}.`) : template;
     // Let long URLs wrap at path boundaries without adding characters to the clipboard.
     pre.replaceChildren(...prompt.split(/(?<=\/)(?=[a-z])/i).flatMap((part, i) =>
@@ -75,31 +99,53 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   };
   render();
   email?.addEventListener('input', render);
+  personalize?.addEventListener('toggle', render);
   button?.addEventListener('click', async () => {
-    if (email && !email.reportValidity()) return;
+    if (personalize?.open && email && !email.reportValidity()) return;
     render();
-    try { await navigator.clipboard.writeText(pre?.textContent ?? ''); if (state) state.textContent = 'Copied'; }
-    catch { if (state) state.textContent = 'Select the text and copy it'; }
+    if (!pre || !state) return;
+    try {
+      await navigator.clipboard.writeText(pre.textContent ?? '');
+      state.textContent = 'Copied. Paste into Claude Code, Codex or Cursor.';
+    } catch {
+      const details = pre.closest('details');
+      if (details) details.open = true;
+      pre.focus();
+      window.getSelection()?.selectAllChildren(pre);
+      state.textContent = 'Copy the selected prompt and paste it into your agent.';
+    }
   });
 </script>
 
 <style>
   .agent-page { padding-bottom: 6rem; color: var(--text-primary); }
   h2, p { margin: 0; }
-  .prompt-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
-  #prompt-heading { margin-top: 1.25rem; font-size: inherit; }
-  .email { font-weight: 600; }
-  .email span { color: var(--text-muted); font-weight: 400; }
-  input { flex: 1 1 15rem; min-width: 0; width: 100%; padding: .7rem .9rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-card); color: var(--text-primary); font: inherit; }
-  .prompt-box { margin-top: 1rem; padding: 1.25rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-card); }
-  pre { margin: 1rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .95rem/1.6 ui-monospace, monospace; }
-  button { padding: .65rem 1.1rem; border: 0; border-radius: .5rem; background: var(--btn-primary-bg); color: var(--btn-primary-text); font-weight: 600; cursor: pointer; }
-  #copy-state { display: block; text-align: right; color: var(--text-muted); }
+  .setup h2 { margin: 0; font-size: var(--font-size-lg); line-height: 1.35; }
+  .setup p { line-height: 1.55; color: var(--text-secondary); }
+  .actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+  .actions :global(button) { padding: 0.75rem 1.125rem; font-weight: 600; }
+  .setup summary { color: var(--accent-text); font-weight: 500; cursor: pointer; padding-block: 0.75rem; }
+  summary span { color: var(--text-secondary); font-weight: 400; }
+  #personalize[open] { flex-basis: 100%; }
+  label { display: block; margin-bottom: 0.5rem; color: var(--text-secondary); }
+  input { width: min(100%, 26rem); padding: 0.7rem 0.9rem; border: 1px solid var(--border-hover); border-radius: var(--radius-md); background: var(--bg-card); color: var(--text-primary); font: inherit; }
+  #copy-state:not(:empty) { margin-top: 0.625rem; color: var(--accent-text); }
+  pre { padding: 1.25rem; margin: 0; border-top: 1px solid var(--border-default); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--font-size-sm)/1.6 var(--font-mono); }
+  code { display: block; margin-top: 0.75rem; font: var(--font-size-base)/1.5 var(--font-mono); overflow-wrap: anywhere; }
+  .site-prose { margin-top: 2.5rem; padding-top: 0.5rem; border-top: 1px solid var(--border-default); }
+  .setup { max-width: 57rem; }
+  .task { border: 1px solid var(--border-default); border-radius: var(--radius-lg); }
+  .task h2 { padding: 1.25rem 1.25rem 0; }
+  .task code { padding: 0 1.25rem; }
+  .controls { padding: 1.5rem 1.25rem; }
+  .source summary { padding: 1rem 1.25rem; border-top: 1px solid var(--border-default); }
+  .sequence { padding: 0; margin: 2.5rem 0 0; list-style: none; counter-reset: step; }
+  .sequence li { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: 0.375rem 0; counter-increment: step; padding: 1.2rem 0; border-top: 1px solid var(--border-default); }
+  .sequence li::before { content: counter(step, decimal-leading-zero); font: 500 var(--font-size-sm)/1.75 var(--font-mono); color: var(--accent-text); }
+  .sequence p { grid-column: 2; max-width: 42rem; }
   h2 { margin-top: 3rem; font-size: 1.5rem; font-weight: 600; }
   .parts, .links { margin: 1rem 0 0; padding-left: 1.25rem; line-height: 1.65; color: var(--text-secondary); }
   .parts li + li, .links li + li { margin-top: .4rem; }
-  .cost { color: var(--text-secondary); line-height: 1.6; }
-  @media (max-width: 40rem) { .prompt-header button { width: 100%; } }
   .note { margin-top: 1.25rem; color: var(--text-secondary); line-height: 1.65; }
   a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2rem; }
 </style>
