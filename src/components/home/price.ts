@@ -58,5 +58,8 @@ export function estimatedCompute(hourly: number, minutes: number, runs: number) 
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
 }
 
+export const MODEL_BILLING =
+  'Model calls through the Tangle Router are billed separately. With your own key, Claude plan or ChatGPT plan for Codex, Tangle adds no model charge.';
+
 // The home's one action: opens the Sign Up form directly and lands on New sandbox once the account exists.
 export const SIGN_UP = 'https://sandbox.tangle.tools/login?mode=signup&returnTo=%2Fdashboard%2Fnew&utm_source=tangle-website';
