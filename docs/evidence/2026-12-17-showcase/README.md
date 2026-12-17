@@ -140,3 +140,11 @@ Design:
   from a card: the sandbox rate card has no GPU fields.
 - Left off on purpose: snapshot storage (free today, not confirmed intended), any Team discount.
 - Not browser-verified from this box.
+
+## Estimator compares equal work (17 Dec, from `calc-fix-1217.md`)
+
+- When a cap stops usage, the capped month covers only part of the work, so the last line first says what the whole month
+  costs here, then what E2B would charge: "Uncapped, this month costs $60.68 here. E2B would charge $199 for the same."
+  Without a stop the line is unchanged. The sums moved to `estimate.mjs`; `scripts/estimate.test.mjs` (run by
+  `check:plans`) pins 10 agents x 4 h x 30 days at a $30 cap: stopped, uncapped $60.68, E2B $198.72 (printed $199, the
+  page's whole-dollar rule above $100).

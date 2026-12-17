@@ -1,11 +1,13 @@
 import { useId, useMemo, useState } from 'react';
+import { estimate, money, rivalLine } from './estimate.mjs';
 import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
 
 // The estimate on /pricing: how many agents run at once, for how many hours a day, on which machine. Every rate arrives
 // as a prop, read at build time from the live rate card (and, for E2B, from the page rival-facts.ts records), so nothing
 // here is a price of its own. The month is 30 days. The controls are the brand components in their light theme, inside
 // the light card. The answer is the expected month, the worst case at the cap you set, the plan it lands on, and one line
-// on E2B. A paid plan's fee is also its usage credit, so no month costs less than the fee.
+// on E2B. A paid plan's fee is also its usage credit, so no month costs less than the fee. When a cap stops usage, the last line
+// sets the uncapped month beside E2B's, so both prices are for the same work. The sums are in estimate.mjs, which a test runs.
 
 export type Shape = { id: string; label: string; shared: number; dedicated: number; rival: number };
 export type PlanFacts = { name: string; fee: number };
@@ -17,9 +19,7 @@ type Props = {
   rival: { name: string; src: string };
 };
 
-const DAYS = 30;
 const rate = (n: number) => `$${n.toFixed(4)}`;
-const money = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n < 100 ? 2 : 0 }).format(n);
 
 export default function Estimate({ shapes, single, many, rival }: Props) {
   const [agents, setAgents] = useState(10);
@@ -33,21 +33,11 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
   const cap = Number(capText);
   const capped = capText.trim() !== '' && Number.isFinite(cap) && cap > 0;
 
-  const result = useMemo(() => {
-    const machineHours = agents * hours * DAYS;
-    const usage = machineHours * shape[cores];
-    const plan = agents > 1 ? many : single;
-    // A paid plan's fee is also its usage credit, so a month costs the larger of the fee and the usage. A cap stops usage
-    // at the cap: the worst case is the larger of the fee and the cap, and the expected month never passes it.
-    const spent = capped ? Math.min(usage, cap) : usage;
-    return {
-      plan,
-      expected: Math.max(plan.fee, spent),
-      worst: capped ? Math.max(plan.fee, cap) : null,
-      stopped: capped && usage > cap,
-      rival: machineHours * shape.rival,
-    };
-  }, [agents, hours, shape, cores, single, many, cap, capped]);
+  const result = useMemo(
+    () => estimate({ agents, hours, shape, cores, cap: capped ? cap : null, single, many }),
+    [agents, hours, shape, cores, single, many, cap, capped],
+  );
+  const [beforeRival, afterRival] = rivalLine(result);
 
   return (
     <div className="est light" data-theme="light">
@@ -87,7 +77,7 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
         <p className="est-total"><b>{money(result.expected)}</b> a month</p>
         {result.worst !== null && <p className="est-worst">At most <b>{money(result.worst)}</b>, your cap.{result.stopped ? ' Your agents would reach it before the month ends.' : ''}</p>}
         <p>{agents > 1 ? `You need ${result.plan.name} to run more than one at a time.` : `${result.plan.name} is enough to run one at a time.`}</p>
-        <p><a href={rival.src} rel="noopener">{rival.name}</a> would charge {money(result.rival)} for the same.</p>
+        <p>{beforeRival}<a href={rival.src} rel="noopener">{rival.name}</a>{afterRival}</p>
       </div>
     </div>
   );
