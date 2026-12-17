@@ -55,7 +55,7 @@ function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLim
     title: 'Run Claude Code or Codex in the cloud with a spending cap',
     answer: [
       `One coding-agent run can last up to ${runLimit}. For longer work, give the agent one task at a time in the same session.`,
-      'A key budget covers compute and Tangle Router calls across sandboxes. To cap one sandbox, set `maxSpendUsd` when you create it.',
+      'A key budget covers compute and Tangle Router calls across all sandboxes using that key. To cap one sandbox, set `maxSpendUsd` when you create it.',
     ].join(' '),
     code: {
       lang: 'ts',
@@ -89,7 +89,7 @@ function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLim
           rows: [
             [STANDARD_LABEL, `${usd(f.standardHour)} an hour on shared cores, including disk`, src('pricing', PRICING)],
             ['CPU', `${f.cpu} per vCPU-hour`, src('live price list', PRICE_LIST)],
-            ['Memory', `${f.memory} per GB-hour`, src('live price list', PRICE_LIST)],
+            ['Memory', `${f.memory} per GiB-hour`, src('billing formula', 'https://sandbox.tangle.tools/docs/cost')],
             ['Disk', `${f.disk} per GB-hour`, src('live price list', PRICE_LIST)],
             ['Minimum', `${f.minimum} an hour per running sandbox, billed by the second`, src('pricing', PRICING)],
             ['Stopped sandbox', `${stoppedCompute} ${stoppedGpu}`, src('billing', PRICING + '#questions')],
@@ -126,7 +126,7 @@ function untrusted(f: TangleFacts): Guide {
     title: 'Run untrusted AI-generated code in a sandbox with a network policy',
     answer: [
       'Set `runtime: "firecracker"` to require a microVM with its own kernel and rule out the Docker fallback.',
-      'Install dependencies under a strict allowlist. Switch egress to blocked before running untrusted code.',
+      'Install reviewed dependencies under a strict allowlist. Switch egress to blocked before running untrusted code.',
     ].join(' '),
     code: {
       lang: 'ts',
@@ -204,12 +204,12 @@ function cheapest(f: TangleFacts): Guide {
     slug: GUIDE_SLUGS[2],
     title: 'How much does a batch of sandbox jobs cost?',
     answer: [
-      `Running 1,000 five-minute jobs costs ${thousand} on shared cores with ${STANDARD_LABEL} per job.`,
-      `The rate is ${usd(jobHour)} an hour, billed by the second. For parallel jobs, choose ${f.plans.pro.name} or ${f.plans.team.name}.`,
+      `Compute for 1,000 five-minute jobs comes to about ${thousand} on shared cores with ${STANDARD_LABEL} per job.`,
+      `The hourly rate is ${usd(jobHour)}, billed by the second. Model calls and any network overages are separate.`,
     ].join(' '),
     code: {
       lang: 'ts',
-      note: `Each job is its own sandbox, deleted when it ends, so you pay for its seconds only. Keep the number in flight at what your plan allows.`,
+      note: `Each job runs in its own sandbox. The example deletes it when the job ends. Keep the number in flight at what your plan allows.`,
       text: `import { Sandbox } from "@tangle-network/sandbox";
 
 const client = new Sandbox({
@@ -238,14 +238,14 @@ console.log(result.stdout);`,
       { h2: 'Rates, side by side' },
       {
         table: {
-          head: ['Provider', 'Per vCPU-hour', 'Per GB-hour of memory', 'Source'],
+          head: ['Provider', 'Per vCPU-hour', 'Memory', 'Source'],
           rows: [
-            ['Tangle', `${f.cpu}, by the second, never below ${f.minimum} an hour per sandbox`, f.memory, src('live price list', PRICE_LIST)],
+            ['Tangle', `${f.cpu}, by the second, never below ${f.minimum} an hour per sandbox`, `${f.memory} per GiB-hour`, src('live price list', PRICE_LIST)],
             ...SANDBOX_RIVALS.map((r) => [r.name, r.cells.cpu.v, r.cells.memory.v, src(new URL(r.cells.cpu.src!).host.replace(/^www\./, ''), r.cells.cpu.src)]),
           ],
         },
       },
-      { p: `Some providers quote GiB, and Modal prices a physical core, which it counts as 2 vCPU. Fly.io Sprites, Vercel Sandbox and Cloudflare Sandbox bill CPU only while it is busy, so for jobs that mostly wait on the network their bill can come out lower than the rate suggests. Checked ${CHECKED}.` },
+      { p: `Tangle divides \`memoryMB\` by 1,024 in its [billing formula](https://sandbox.tangle.tools/docs/cost). Modal prices a physical core, which it counts as 2 vCPU. Fly.io Sprites, Vercel Sandbox and Cloudflare Sandbox bill CPU only while it is busy, so for jobs that mostly wait on the network their bill can come out lower than the rate suggests. Checked ${CHECKED}.` },
       { h2: 'What a burst costs' },
       {
         table: {
@@ -253,7 +253,7 @@ console.log(result.stdout);`,
           rows: [
             [`Five minutes on ${STANDARD_LABEL}`, usd(jobHour / 12, 4), `${usd(jobHour)} an hour, including disk`],
             ['1,000 five-minute jobs', thousand, 'Total running time at the unrounded rate, before any model calls'],
-            [`1 vCPU, 1 GB memory, ${STANDARD.diskGB} GB disk`, `${usd(Math.max(smallest, f.rate.minChargeHourUsd))} an hour`,
+            [`1 vCPU, 1 GiB memory, ${STANDARD.diskGB} GB disk`, `${usd(Math.max(smallest, f.rate.minChargeHourUsd))} an hour`,
               `Billed at the higher of the resource rate (${usd(smallest)}) and the hourly minimum (${f.minimum})`],
           ],
         },
@@ -285,7 +285,7 @@ function perCustomer(f: TangleFacts): Guide {
     slug: GUIDE_SLUGS[3],
     title: 'One sandbox per customer, with a spend cap and a bill for each',
     answer: [
-      'Give each customer a named sandbox with `client.instances.ensure({ key: "customer:<id>" })` and a separate API key with a budget.',
+      'Give each customer a named sandbox with `client.instances.ensure({ key: "customer:42" })` and a separate API key with a budget.',
       'The next request can resume the same sandbox. Tangle bills your account. Use the ledger entries for each sandbox to invoice your customers.',
     ].join(' '),
     code: {
@@ -348,7 +348,7 @@ function router(f: TangleFacts): Guide {
   const columns = [{ name: 'Tangle Router', cells }, ...ROUTER_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
   return {
     slug: GUIDE_SLUGS[4],
-    title: 'An OpenAI-compatible router that reports each request’s cost',
+    title: 'Check the cost of a model call with Tangle Router',
     answer: [
       'Point your OpenAI client at `https://router.tangle.tools/v1` with a Tangle key. Read the exact dollar charge in `usage.cost` when available.',
       'Set a dollar budget on the key to refuse calls that would exceed it.',

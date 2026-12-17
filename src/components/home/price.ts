@@ -33,7 +33,7 @@ export function hourlyPrice(rate: Rates, cpu: number, memoryGB: number, diskGB: 
 
 /** The standard machine every price on the site is quoted for: 2 vCPU, 4 GB of memory, 2 GB of disk. */
 export const STANDARD = { cpu: 2, memoryGB: 4, diskGB: 2 } as const;
-export const STANDARD_LABEL = `${STANDARD.cpu} vCPU, ${STANDARD.memoryGB} GB memory, ${STANDARD.diskGB} GB disk`;
+export const STANDARD_LABEL = `${STANDARD.cpu} vCPU, ${STANDARD.memoryGB} GiB memory, ${STANDARD.diskGB} GB disk`;
 
 /** The standard machine's hourly price on shared cores, or on dedicated whole cores. */
 export function standardHour(rate: Rates, dedicated = false) {
