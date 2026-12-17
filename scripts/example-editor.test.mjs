@@ -376,6 +376,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
 
       await page.goto(base + '/?example=sandboxes/branch-into-two#quickstart-title', { waitUntil: 'commit' });
       await selectedFile('branch-into-two').waitFor();
+      // A bookmark opens idle under reduced motion. Play reveals the complete recording.
+      await editor.locator('.qs-main[data-state="idle"]').waitFor();
+      await editor.getByRole('button', { name: 'Play the recorded run', exact: true }).click();
       await editor.locator('.qs-main[data-state="ended"]').waitFor();
       check(new URL(page.url()).pathname === '/examples/' && (await editor.locator('.qs-code').textContent()).includes('parent.branch(2)') &&
         await output.locator('[data-timeline-step]').count() > 0, 'The branching bookmark opens the source and its recorded run', item);
