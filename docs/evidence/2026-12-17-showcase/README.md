@@ -128,3 +128,15 @@ Design:
   links the run page for the 16 Dec recordings.
 - /pricing: FAQ answers are plain sentences with links on the words; the cap section is the meter and one paragraph;
   the buyer table lost its caption; the estimator says what it would cost and what E2B would charge.
+
+## Billing table (17 Dec, from `billing-table.txt` and `billing-facts-1217.md`)
+
+- /pricing, "What am I billed for?": one table, `What you pay for | Price`. Machine rates come from
+  `/v1/pricing/sandboxes` (`pools.general`), volumes and custom images from the same card (`volumeStorage`, `imageStorage`,
+  `pullsFree`), data out from `/v1/pricing/egress` (per plan, through `src/data/billing.ts`). The build fails if a card
+  stops saying what the words say, and if a plan's egress feature in `plans.mjs` differs from the egress card.
+- Stopped machine and GPU rows use the wording the agent-container lead confirmed (checked against code, the rate card
+  and the ledger). No default retention is printed. GPU limits (2 on Pro, 16 on Team) and the GPU row are typed, not read
+  from a card: the sandbox rate card has no GPU fields.
+- Left off on purpose: snapshot storage (free today, not confirmed intended), any Team discount.
+- Not browser-verified from this box.

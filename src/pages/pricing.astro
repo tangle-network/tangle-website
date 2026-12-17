@@ -12,7 +12,8 @@ import Estimate from '../components/pricing/Estimate';
 import cap from '../components/home/runs/cap-receipt.json';
 import { STANDARD, hourText, hourlyPrice, rateCents, sandboxRates } from '../components/home/price';
 import { CHECKED, priceBars, rivalCell, rivalHourly, rivalSource } from '../data/price-chart';
-import { PLANS, RATE_CARD_URL, planPrice, shownFeatures } from '../data/plans.mjs';
+import { PLANS, planPrice, shownFeatures } from '../data/plans.mjs';
+import { EGRESS_CARD, SANDBOX_CARD, allowance, egressFeature, loadBilling, perGb } from '../data/billing';
 import { duration, fetchPlanLimits } from '../data/plan-limits.mjs';
 import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
 import { firstTopupSentence } from '../data/plans.mjs';
@@ -26,12 +27,6 @@ const bars = priceBars(rates);
 const standard = bars.find((bar) => bar.id === 'tangle')!;
 
 const usd = (n: number, digits = 4) => `$${n.toFixed(digits)}`;
-const rateRows = [
-  { what: 'CPU, shared', unit: 'per vCPU', hour: rates.cpuCoreHourUsd },
-  { what: 'CPU, dedicated', unit: 'per vCPU', hour: rates.dedicatedCpuCoreHourUsd },
-  { what: 'Memory', unit: 'per GB', hour: rates.memoryGBHourUsd },
-  { what: 'Disk', unit: 'per GB', hour: rates.diskGBHourUsd },
-];
 
 // The calculator's machines: the standard machine (the one every price on the site is quoted for) and three sizes
 // around it, each with the standard 2 GB of disk. Disk is a small part of an hour's price.
@@ -53,6 +48,22 @@ const paid = cap.outcomes['model:200'];
 const refused = cap.modelCalls - paid;
 if (cap.machinesStopped !== cap.machines || cap.overshootUsd !== 0 || cap.chargedUsd > cap.capUsd) throw new Error('pricing: the cap receipt does not support "the machines shut down" and a bill within the cap');
 const payGo = PLANS.find((p) => p.monthlyPriceCents === 0)?.name ?? 'Pay as you go';
+
+// The billing table's storage and egress rows are read from the live rate cards, not typed. Each plan's egress feature
+// (the identity service's wording, which check:plans pins) must also say what the egress card says, or the build stops.
+const billing = await loadBilling();
+const planNamed = (id: 'free' | 'pro' | 'enterprise') => PLANS.find((p) => p.id === id)!;
+for (const id of ['free', 'pro', 'enterprise'] as const) {
+  const want = egressFeature(billing.egress[id]);
+  if (!planNamed(id).features.includes(want)) throw new Error(`pricing: the egress card says "${want}" for ${id}, which plans.mjs does not carry`);
+}
+const egressRows = (['free', 'pro', 'enterprise'] as const).map((id) => {
+  const card = billing.egress[id];
+  return card.overage === 'refused'
+    ? `${planNamed(id).name}: ${allowance(card.includedBytes)} a month included, refused beyond it, never charged.`
+    : `${planNamed(id).name}: ${allowance(card.includedBytes)} included, then ${perGb(card.usdPerGb)}.`;
+});
+const perGbMonth = (usd: number) => `$${usd.toFixed(2)} per GB-month`;
 
 // The longest agent run is each plan's own served limit; one sentence when they agree.
 const runs = [...new Set(limits.map((l) => duration(l.maxAgentRunSeconds)))];
@@ -78,10 +89,10 @@ const checkRows: { label: string; tangle: string; rivals: [string, CheckRow][] }
 const faq: [string, string][] = [
   ['Who pays for the model?', 'A model call through Tangle Router draws from the same balance as your machines, and each call is its own charge. If the agent uses your own key or subscription, your provider bills you instead.'],
   ['Is there free credit?', freeCredit],
-  [`What happens past the ${payGo} plan’s egress?`, 'Traffic past 100 GiB in a month is refused, never charged. Pro and Team include 2 TB, then bill per GB.'],
+  [`What happens past the ${payGo} plan’s egress?`, `Traffic past ${allowance(billing.egress.free.includedBytes)} in a month is refused, never charged. ${planNamed('pro').name} and ${planNamed('enterprise').name} include ${allowance(billing.egress.pro.includedBytes)}, then bill per GB.`],
   ['How long can an agent run?', runAnswer],
   ['Can I see every charge?', 'Yes. Every charge is a line with its machine, its type and its amount.'],
-  ['What happens to a stopped sandbox?', 'It keeps its files. Unless you set deleteAfterStoppedSeconds, a stopped sandbox is <a href="/blog/ai-agent-sandbox/">kept at least 30 days</a> and may be removed after that. Set the field for a shorter life, and see <a href="https://docs.tangle.tools/sandbox/cost">how a stopped sandbox is billed</a>.'],
+  ['What happens to a stopped sandbox?', 'It costs nothing for vCPU, memory or disk, and its files are kept until you delete it or the auto-delete time you set (<code>deleteAfterStoppedSeconds</code>) passes. See <a href="https://docs.tangle.tools/sandbox/cost">how a stopped sandbox is billed</a>.'],
   ['Can I take my work and leave?', 'Yes. <a href="/terms-of-service/">What you build is yours.</a> <a href="https://docs.tangle.tools/sandbox/files">Copy your files out</a> at any time through the SDK or the terminal, and email hello@tangle.tools to <a href="/privacy-policy/#data-retention">close your account</a>.'],
   ['Can I run Claude Code or Codex on my own plan?', 'Yes. <a href="https://sandbox.tangle.tools/docs/cloud-agents/claude-code">Give the sandbox your plan’s token as a secret</a>, and the model calls go to that plan while Tangle bills only the machine. What a plan allows is set by <a href="https://www.anthropic.com/legal/consumer-terms">Anthropic’s</a> and <a href="https://openai.com/policies/terms-of-use">OpenAI’s</a> terms, not by Tangle, so read them first.'],
 ];
@@ -189,17 +200,26 @@ const productJsonLd = {
             <h2 id="questions-title" class="display">Questions.</h2>
           </div>
           <div class="faq">
-            <details>
-              <summary>How is a machine billed?</summary>
+            <details class="bill" open>
+              <summary>What am I billed for?</summary>
               <div class="answer">
-                <p>By the second while it runs: its vCPUs, memory and disk at the rates below, and never less than {rateCents(rates.minChargeHourUsd)} an hour.</p>
                 <table>
-                  <thead><tr><th scope="col">Resource</th><th scope="col">Per hour</th></tr></thead>
+                  <thead><tr><th scope="col">What you pay for</th><th scope="col">Price</th></tr></thead>
                   <tbody>
-                    {rateRows.map((row) => <tr><th scope="row">{row.what} <small>{row.unit}</small></th><td>{rateCents(row.hour)}</td></tr>)}
+                    <tr><th scope="row">Running machine: CPU (shared)</th><td>{rateCents(rates.cpuCoreHourUsd)} per vCPU-hour</td></tr>
+                    <tr><th scope="row">Running machine: CPU (dedicated)</th><td>{rateCents(rates.dedicatedCpuCoreHourUsd)} per vCPU-hour</td></tr>
+                    <tr><th scope="row">Running machine: memory</th><td>{rateCents(rates.memoryGBHourUsd)} per GB-hour</td></tr>
+                    <tr><th scope="row">Running machine: disk</th><td>{rateCents(rates.diskGBHourUsd)} per GB-hour</td></tr>
+                    <tr><th scope="row">Stopped machine</th><td>No charge for vCPU, memory or disk. Its files are kept until you delete it or the auto-delete time you set passes.</td></tr>
+                    <tr><th scope="row">Volumes</th><td>{perGbMonth(billing.volumes.usdPerGbMonth)}</td></tr>
+                    <tr><th scope="row">Custom images</th><td>{perGbMonth(billing.images.usdPerGbMonth)}; pulls are free</td></tr>
+                    <tr><th scope="row">GPUs ({planNamed('pro').name} and {planNamed('enterprise').name})</th><td>The GPU provider price, no markup, billed per second. A GPU keeps billing while its machine is stopped, until you detach it. {planNamed('pro').name} allows up to 2 GPUs per sandbox and {planNamed('enterprise').name} up to 16.</td></tr>
+                    <tr><th scope="row">Data out</th><td>{egressRows.join(' ')} Data in is free.</td></tr>
+                    <tr><th scope="row">Model calls</th><td>Free on your own Claude or ChatGPT plan. Through Tangle Router, at <a href="https://router.tangle.tools/pricing">Router prices</a>.</td></tr>
                   </tbody>
                 </table>
-                <p>Exact rates: <a href={RATE_CARD_URL}>the live rate card</a></p>
+                <p>Billed by the second, at least {rateCents(rates.minChargeHourUsd)} an hour per machine.</p>
+                <p>Exact rates: <a href={SANDBOX_CARD}>sandbox rate card</a> · <a href={EGRESS_CARD}>egress rate card</a></p>
                 <p><a href="https://docs.tangle.tools/sandbox/cost">How a machine’s cost is counted</a></p>
               </div>
             </details>
