@@ -42,16 +42,16 @@ function useMode() {
   return state;
 }
 
-/** A clock over a recording: play from where it is, pause, seek. A looping clock rests on the last frame, then restarts. */
-function usePlayback(endMs: number, loop: boolean) {
+/** A clock over a recording: play from where it is, pause, seek. A looping clock rests on the last frame, then restarts from `startMs`. */
+function usePlayback(startMs: number, endMs: number, loop: boolean) {
   const [t, setT] = useState(endMs); // the server, and reduced motion, draw the final frame
   const [playing, setPlaying] = useState(false);
   const at = useRef(endMs);
   const seek = useCallback((ms: number) => { at.current = ms; setT(ms); }, []);
   const play = useCallback(() => {
-    if (at.current >= endMs) seek(0);
+    if (at.current >= endMs) seek(startMs);
     setPlaying(true);
-  }, [endMs, seek]);
+  }, [startMs, endMs, seek]);
   const pause = useCallback(() => setPlaying(false), []);
   useEffect(() => {
     if (!playing) return;
@@ -67,14 +67,14 @@ function usePlayback(endMs: number, loop: boolean) {
           setPlaying(false);
           return;
         }
-        at.current = 0;
+        at.current = startMs;
       }
       setT(at.current);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, endMs, loop]);
+  }, [playing, startMs, endMs, loop]);
   return { t: Math.min(t, endMs), playing, play, pause, seek };
 }
 
@@ -193,7 +193,7 @@ function Pinned({ runs, runId, onPick }: { runs: ShowcaseRun[]; runId: string; o
         <div className="sc-frame">
           <div className="sc-bar"><Tabs runs={runs} runId={run.id} onPick={onPick} /></div>
           <div className="sc-body" role="tabpanel" id="sc-panel" aria-labelledby={`sc-tab-${run.id}`}>
-            <ReplayTerminal key={run.id} src={run.cast} positionMs={Math.max(ms, 400)} fitHeight minScale={MIN_SCALE}
+            <ReplayTerminal key={run.id} src={run.cast} positionMs={ms} fitHeight minScale={MIN_SCALE}
               title={`${run.name} terminal, recorded in ${run.proof.sandboxId}`} />
           </div>
           <Caption run={run} index={index} />
@@ -215,7 +215,7 @@ function Still({ runs, runId, onPick }: { runs: ShowcaseRun[]; runId: string; on
 }
 
 function StillFrame({ runs, run, onPick }: { runs: ShowcaseRun[]; run: ShowcaseRun; onPick: (id: string) => void }) {
-  const clock = usePlayback(run.endMs, false);
+  const clock = usePlayback(run.chapters[0].atMs, run.endMs, false);
   const index = chapterAt(run, clock.t);
   return (
     <div className="sc-frame">
@@ -229,7 +229,7 @@ function StillFrame({ runs, run, onPick }: { runs: ShowcaseRun[]; run: ShowcaseR
         <ReplayTerminal src={run.cast} positionMs={clock.t} fitHeight minScale={MIN_SCALE} title={`${run.name} terminal, recorded in ${run.proof.sandboxId}`} />
       </div>
       <Caption run={run} index={index} />
-      <Rail run={run} index={index} progress={run.endMs ? clock.t / run.endMs : 0} onGo={(i) => { clock.pause(); clock.seek(run.chapters[i].atMs); }} />
+      <Rail run={run} index={index} progress={clamp((clock.t - run.chapters[0].atMs) / (run.endMs - run.chapters[0].atMs))} onGo={(i) => { clock.pause(); clock.seek(run.chapters[i].atMs); }} />
       <Proof run={run} />
     </div>
   );
@@ -237,7 +237,7 @@ function StillFrame({ runs, run, onPick }: { runs: ShowcaseRun[]; run: ShowcaseR
 
 function Card({ run, reduced }: { run: ShowcaseRun; reduced: boolean }) {
   // With reduced motion a card plays once when asked, not in a loop.
-  const clock = usePlayback(run.endMs, !reduced);
+  const clock = usePlayback(run.chapters[0].atMs, run.endMs, !reduced);
   const card = useRef<HTMLElement>(null);
   const started = useRef(false);
   const { play, pause, seek } = clock;
@@ -248,12 +248,12 @@ function Card({ run, reduced }: { run: ShowcaseRun; reduced: boolean }) {
     if (!el || reduced) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) { pause(); return; }
-      if (!started.current) { started.current = true; seek(0); }
+      if (!started.current) { started.current = true; seek(run.chapters[0].atMs); }
       play();
     }, { threshold: 0.4 });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [reduced, play, pause, seek]);
+  }, [reduced, run, play, pause, seek]);
 
   const index = chapterAt(run, clock.t);
   const chapter = run.chapters[index];

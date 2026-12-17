@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import { dueAt, loadCast, type Cast } from './cast';
 
@@ -69,11 +69,25 @@ export default function TextReplay({ src, positionMs, title }: TextReplayProps) 
     model.write(chunk, () => setText(screenText(model)));
   }, [model, cast, positionMs]);
 
+  // The card is as tall as the words so far and never shrinks again, so it grows with the run instead of jumping.
+  const pre = useRef<HTMLPreElement>(null);
+  const [floor, setFloor] = useState(0);
+  useLayoutEffect(() => {
+    const height = pre.current?.offsetHeight ?? 0;
+    if (height) setFloor((current) => Math.max(current, Math.min(height, 320)));
+  }, [text]);
+
   return (
-    <div className="sc-text" role="img" aria-label={title} data-state={failed ? 'failed' : model ? 'ready' : 'loading'}>
+    <div
+      className="sc-text"
+      role="img"
+      aria-label={title}
+      data-state={failed ? 'failed' : model ? 'ready' : 'loading'}
+      style={floor ? { minHeight: floor + 16 } : undefined}
+    >
       {failed ? <p role="status">The recording could not load.</p>
         : !model ? <p role="status">Loading the recording</p>
-          : <pre aria-hidden="true">{text}</pre>}
+          : <pre ref={pre} aria-hidden="true">{text}</pre>}
     </div>
   );
 }

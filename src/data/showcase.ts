@@ -4,7 +4,8 @@ import grid from './recordings/agent-grid.json';
 //
 // A chapter is a real moment in the recording: `atMs` is milliseconds into the cast, and the chapter runs until the next
 // one starts (the last one until `endMs`). Scroll gives every chapter the same distance, so a run of any length drops in
-// by adding a ShowcaseRun with its cast and its chapters; nothing else changes. Two minutes or four hours, the page
+// by adding a ShowcaseRun with its cast and its chapters; nothing else changes. The first chapter starts where the agent's
+// screen first has content, so the replay never opens on an empty terminal; what was typed before it is already drawn. Two minutes or four hours, the page
 // reads the same data.
 //
 // The chapter times below were read off the casts (the first frame that shows each step): Claude Code and Codex from the
@@ -73,7 +74,6 @@ export const showcaseRuns: ShowcaseRun[] = [
     // claude-code-2: its screen has no stray prompt at the end (claude-code-1 draws a plugin dialog from 0:20).
     ...fromGrid('claude-code-2', 24_800),
     chapters: [
-      { atMs: 0, title: 'Start the run', note: 'One command gives Claude Code the task in a new sandbox.' },
       { atMs: 3_000, title: 'Claude Code opens', note: 'It starts inside the sandbox and takes the task.' },
       { atMs: 5_000, title: 'Reads the repository', note: 'It lists the files and reads the code and notes already there.' },
       { atMs: 19_900, title: 'Writes the code', note: 'It writes src/cron.js, runs npm test and reports that all 41 tests pass.' },
@@ -85,7 +85,6 @@ export const showcaseRuns: ShowcaseRun[] = [
     logo: '/images/harness/codex.png',
     ...fromGrid('codex-1', 46_100),
     chapters: [
-      { atMs: 0, title: 'Start the run', note: 'The same command, with Codex as the agent.' },
       { atMs: 3_000, title: 'Codex opens', note: 'It starts inside its own sandbox and takes the same task.' },
       { atMs: 12_000, title: 'Reads the spec and the tests', note: 'It lists the files, then reads the spec and the tests.' },
       { atMs: 44_000, title: 'Writes the code', note: 'It writes src/cron.js and npm test passes 41 of 41.' },
@@ -99,7 +98,6 @@ export const showcaseRuns: ShowcaseRun[] = [
     endMs: 23_000,
     proof: { sandboxId: 'sandbox-23d49c665a9e', date: day('2026-11-18T01:21:50Z'), agentVersion: 'OpenCode 1.19.6', cliVersion: '0.23.29' },
     chapters: [
-      { atMs: 0, title: 'Start the run', note: 'One command gives OpenCode the task in a new sandbox.' },
       { atMs: 13_000, title: 'OpenCode opens', note: 'It starts inside the sandbox and takes the task.' },
       { atMs: 18_000, title: 'Reads the repository', note: 'It lists the files, then reads README.md, package.json and src/index.js.' },
       { atMs: 20_000, title: 'Answers', note: 'It says what the repository does and that its test command is npm test.' },
@@ -113,8 +111,6 @@ export const showcaseRuns: ShowcaseRun[] = [
     endMs: 8_000,
     proof: { sandboxId: 'sandbox-0fc77bbecd11', date: day('2026-11-18T01:30:12Z'), agentVersion: 'Pi 1.5.2', cliVersion: '0.23.29' },
     chapters: [
-      { atMs: 0, title: 'Start the run', note: 'One command gives Pi the task in a new sandbox.' },
-      { atMs: 2_000, title: 'Pi starts', note: 'The session opens inside the sandbox.' },
       { atMs: 4_000, title: 'Reads the files', note: 'It reads the API, worker, CLI and shared source files.' },
       { atMs: 5_300, title: 'Answers', note: 'It says what the repository does and that its test command is npm test.' },
     ],
