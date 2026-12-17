@@ -316,10 +316,23 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await screen.filter({ hasText: /41\s+tests\s+pass/ }).waitFor();
     check(await agents.getByRole('button', { name: 'Claude Code', pressed: true }).isVisible(), 'Claude Code opens on its recorded result', item);
     await agents.getByRole('button', { name: 'Codex', exact: true }).click();
-    await agents.getByRole('button', { name: 'Playing', disabled: true }).waitFor();
+    const pause = agents.getByRole('button', { name: 'Pause', exact: true });
+    await pause.waitFor();
     await screen.filter({ hasText: /Codex/i }).waitFor();
     check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() &&
       (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
+
+    await pause.click();
+    await agents.getByRole('button', { name: 'Resume', exact: true }).click();
+    await pause.waitFor();
+    const setup = agents.getByRole('link', { name: 'Set up Codex' });
+    check(await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
+      'Sandbox setup follows the selected agent', item);
+    await agents.getByRole('button', { name: 'More agents' }).click();
+    await agents.getByRole('button', { name: 'OpenCode', exact: true }).click();
+    await screen.waitFor();
+    check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
+      'Switching from Codex to a shorter recording starts a fresh terminal', item);
 
     const sheet = page.locator('#quick-start');
     await page.locator('#start [data-open-start]').click();
