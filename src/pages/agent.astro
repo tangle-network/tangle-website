@@ -32,7 +32,9 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
       <section class="instructions" aria-label="Run a first command">
         <div class="controls">
           <div class="actions">
-            <Button id="copy-prompt" type="button" data-track="agent-copy-prompt">Copy prompt</Button>
+            <Button id="copy-prompt" type="button" data-track="agent-copy-prompt">
+              <span class="copy-label"><span>Copy prompt</span><span role="status" id="copy-state"></span></span>
+            </Button>
             <a class="review" href="#prompt-heading">Review prompt ↓</a>
             <details id="personalize">
               <summary>Add email <span>(optional)</span></summary>
@@ -40,7 +42,7 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
               <Input id="agent-email" type="email" autoComplete="email" placeholder="you@example.com" />
             </details>
           </div>
-          <p id="copy-state" role="status"></p>
+          <p id="prompt-help" role="status"></p>
         </div>
         <h2>What you approve</h2>
         <p>Check the confirmation code for a Sandbox-only key with a $1 lifetime budget. You can <a href="https://id.tangle.tools/app/keys">revoke the key</a> at any time.</p>
@@ -50,10 +52,10 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
           <summary>Did your agent ask you to add credit?</summary>
           <p>After you approve the key, <a href="https://id.tangle.tools/app/billing" target="_blank" rel="noopener" data-track="agent-billing">add credit in Billing<span aria-hidden="true">&nbsp;↗</span></a> on the same account. Then paste this reply into the same chat.</p>
           <p id="resume-message" tabindex="-1">Repeat step 3 with the approved key. Recheck its scope, lifetime budget and my balance. Stop if any check fails. If step 4 hasn’t started, complete it once.</p>
-          <div class="reply">
-            <Button type="button" id="copy-reply" aria-describedby="resume-message" variant="outline" data-track="agent-copy-reply">Copy reply</Button>
-            <span id="reply-state" role="status"></span>
-          </div>
+          <Button type="button" id="copy-reply" aria-describedby="resume-message" variant="outline" data-track="agent-copy-reply">
+            <span class="copy-label"><span>Copy reply</span><span role="status" id="reply-state"></span></span>
+          </Button>
+          <p id="reply-help" role="status"></p>
         </details>
         <h2>What runs</h2>
         <p>With enough credit, your agent runs this command, reports the output and deletes the sandbox.</p>
@@ -91,9 +93,17 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   const reply = document.getElementById('resume-message');
   const replyState = document.getElementById('reply-state');
   const personalize = document.querySelector<HTMLDetailsElement>('#personalize');
+  const hints = document.querySelectorAll<HTMLElement>('#prompt-help, #reply-help');
+  let clear: number;
+  function reset() {
+    window.clearTimeout(clear);
+    if (state) state.textContent = '';
+    if (replyState) replyState.textContent = '';
+    for (const hint of hints) hint.textContent = '';
+  }
   const render = () => {
     if (!pre) return;
-    if (state) state.textContent = '';
+    reset();
     const template = pre.dataset.template ?? '';
     const typed = personalize?.open ? email?.value.trim() : '';
     const prompt = typed ? template.replace(pre.dataset.request!, () => `Use my email ${typed}.`) : template;
@@ -104,25 +114,26 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   render();
   email?.addEventListener('input', render);
   personalize?.addEventListener('toggle', render);
-  async function copy(source: HTMLElement, feedback: HTMLElement, success: string) {
-    if (state) state.textContent = '';
-    if (replyState) replyState.textContent = '';
+  async function copy(source: HTMLElement, feedback: HTMLElement, helpId: string) {
+    reset();
     try {
       await navigator.clipboard.writeText(source.textContent ?? '');
-      feedback.textContent = success;
+      feedback.textContent = 'Copied';
+      clear = window.setTimeout(reset, 2200);
     } catch {
       source.focus();
       window.getSelection()?.selectAllChildren(source);
-      feedback.textContent = 'Copy the selected text and paste it into your agent.';
+      const hint = document.getElementById(helpId);
+      if (hint) hint.textContent = 'Copy the selected text and paste it into your agent.';
     }
   }
   button?.addEventListener('click', () => {
     if (personalize?.open && email && !email.reportValidity()) return;
     render();
-    if (pre && state) void copy(pre, state, 'Copied. Paste into Claude Code, Codex or Cursor.');
+    if (pre && state) void copy(pre, state, 'prompt-help');
   });
   document.getElementById('copy-reply')?.addEventListener('click', () => {
-    if (reply && replyState) void copy(reply, replyState, 'Copied. Paste into the same chat.');
+    if (reply && replyState) void copy(reply, replyState, 'reply-help');
   });
 </script>
 
@@ -140,13 +151,15 @@ const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pil
   .resume summary { font-weight: 600; }
   .instructions p { text-wrap: pretty; }
   .resume #resume-message { margin-top: .875rem; padding-left: .875rem; border-left: 2px solid var(--accent-text); color: var(--text-primary); }
-  .reply { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin-block: .625rem 1rem; }
-  .reply :global(button) { min-height: 2.75rem; }
-  #reply-state { font-size: var(--font-size-sm); color: var(--accent-text); }
+  .resume :global(button) { min-height: 2.75rem; margin-block: .75rem 1rem; }
+  /* Overlay the confirmation so neither button moves when the clipboard changes. */
+  .copy-label { display: grid; }
+  .copy-label > span { grid-area: 1 / 1; }
+  .copy-label:has([role="status"]:not(:empty)) > span:first-child { visibility: hidden; }
   #personalize[open] { flex-basis: 100%; }
   label { display: block; margin-bottom: 0.5rem; color: var(--text-secondary); }
   #personalize :global(input) { width: min(100%, 26rem); min-height: 2.75rem; padding-inline: 0.9rem; border: 1px solid var(--border-hover); border-radius: var(--radius-md); background: var(--bg-card); color: var(--text-primary); font: inherit; }
-  #copy-state:not(:empty) { margin-top: 0.625rem; color: var(--accent-text); }
+  #prompt-help:not(:empty), #reply-help:not(:empty) { margin-top: 0.625rem; color: var(--accent-text); }
   pre { padding: 1.25rem; margin: 0; border-top: 1px solid var(--border-default); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--font-size-sm)/1.6 var(--font-mono); }
   code { display: block; margin-top: 0.75rem; font: var(--font-size-sm)/1.5 var(--font-mono); overflow-wrap: anywhere; }
   .site-prose { margin-top: 2.5rem; padding-top: 0.5rem; border-top: 1px solid var(--border-default); }
