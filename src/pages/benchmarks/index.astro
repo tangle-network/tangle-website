@@ -44,11 +44,14 @@ const daily = ({ title, days }: (typeof trends)[number]) => {
   });
 };
 
+// Ten memory bars need 636 px and eight pass-rate bars 520 px (58 px a bar in @tangle-network/charts), more than two
+// side by side can have, so each takes a whole row.
+const ROW = 12;
 const memoryFigure = metricBars(memory.map((r) => ({
   id: r.label, label: r.label, value: r.p50,
   interval: { lower: r.p50_band[0], upper: r.p50_band[1], level: 0.95, method: 'binomial-ranks' as const },
   observations: { count: r.n, label: 'runs' }, facts: r.p95 ? [`p95: ${r.p95} MiB`] : [],
-})), { id: 'memory', measure: 'MiB', unit: '', domain: [0, niceMax(Math.max(...memory.map((r) => r.p50_band[1])))], formatValue: (v) => v.toFixed(0), identities: marks(memory), width: drawnWidth(6) });
+})), { id: 'memory', measure: 'MiB', unit: '', domain: [0, niceMax(Math.max(...memory.map((r) => r.p50_band[1])))], formatValue: (v) => v.toFixed(0), identities: marks(memory), width: drawnWidth(ROW) });
 
 // The memory bars come from the first-text arc: one prompt, answered by the Router's synthetic model, so the method sits beside them.
 const [fewestRuns, mostRuns] = [Math.min(...memory.map((r) => r.n)), Math.max(...memory.map((r) => r.n))];
@@ -69,7 +72,7 @@ const passedFigure = metricBars(passed.map((r) => ({
   id: r.label, label: r.label, value: r.rate, detail: `${r.passed}/${r.attempts}`,
   interval: { lower: r.lower, upper: r.upper, level: 0.95, method: 'wilson' as const },
   observations: { count: r.attempts, label: 'runs' },
-})), { id: 'passed', measure: 'Share of runs', unit: '', domain: [0, 1], formatValue: pct, width: drawnWidth(6) });
+})), { id: 'passed', measure: 'Share of runs', unit: '', domain: [0, 1], formatValue: pct, width: drawnWidth(ROW) });
 
 // A snapshot pulled before the feed published its own pass-rate window falls back to the page's sample window.
 const passedWindow = (snapshot as { passed_window?: { from: string; to: string; target: number; runtime?: string } }).passed_window ?? { from: window.from, to: window.to, target: 0.995, runtime };
@@ -99,8 +102,8 @@ const summary = `A new sandbox in ${time(first.p50)} at the median and ${time(fi
       {panels.slice(0, 6).map((p) => <Figure title={p.title} figure={range(p)} />)}
       {trends.map((t) => <Figure title={t.title} figure={daily(t)} />)}
       {panels.slice(6).map((p: Panel & { span?: number }) => <Figure title={p.title} span={p.span} figure={range(p)} />)}
-      <Figure title="Peak memory by coding agent" span={6} figure={memoryFigure} note={memoryNote} />
-      <Figure title="Runs that passed their checks" span={6} figure={passedFigure} note={passedNote} />
+      <Figure title="Peak memory by coding agent" span={ROW} figure={memoryFigure} note={memoryNote} />
+      <Figure title="Runs that passed their checks" span={ROW} figure={passedFigure} note={passedNote} />
     </div>
 
     <footer class="bench-method">

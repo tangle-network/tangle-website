@@ -105,10 +105,12 @@ const panels = [
   { title: 'Inside create', rows: steps(journey('sandbox_create'), [['Pick a host', 'host_select_ms'], ['Sign the token', 'mint_wait_ms'], ['Worker checks', 'worker_preflight_ms'], ['Host starts it', 'host_create_route_ms'], ['Orchestrator', 'orchestrator_ms'], ['Ready', 'provision_ms']]) },
   { title: 'First model call', rows: present([firstCall('Direct', 'direct'), firstCall('Exec', 'exec'), firstCall('Terminal', 'terminal'), firstCall('Startup script', 'startup')]) },
   { title: 'Snapshots and checkpoints', rows: present([row('Snapshot', journey('snapshot_fork'), 'snapshot_create_ms'), row('Fork a snapshot', journey('snapshot_fork'), 'provision_ms'), row('Checkpoint', journey('checkpoint_fork'), 'checkpoint_create_ms'), row('Fork a checkpoint', journey('checkpoint_fork'), 'provision_ms')]) },
-  { title: 'First command', span: 3, rows: steps(firstCommand, [['Create', 'create_ms'], ['Run it', 'first_exec_ms'], ['Both', 'create_to_first_command_ms']]) },
-  { title: 'Create by size', span: 3, rows: present(['nano', 'small', 'medium', 'large'].map(size)) },
-  { title: 'Branching', span: 3, rows: present([1, 4, 16].flatMap((k) => row(`${k} ${k === 1 ? 'child' : 'children'}`, fanout, `branch_n${k}_first_command_ms`))) },
-  { title: 'Many at once', span: 3, rows: [...bursts, ...(hundred ? [{ label: '100 at once', ...hundred, attempts: hundred.n, failed: 0 }] : [])] },
+  // Two per row: a panel is drawn at its cell's width, and the grid (src/data/benchmarks/grid.ts) refuses a cell too
+  // narrow for the charts library to draw into, which span 3 was.
+  { title: 'First command', span: 6, rows: steps(firstCommand, [['Create', 'create_ms'], ['Run it', 'first_exec_ms'], ['Both', 'create_to_first_command_ms']]) },
+  { title: 'Create by size', span: 6, rows: present(['nano', 'small', 'medium', 'large'].map(size)) },
+  { title: 'Branching', span: 6, rows: present([1, 4, 16].flatMap((k) => row(`${k} ${k === 1 ? 'child' : 'children'}`, fanout, `branch_n${k}_first_command_ms`))) },
+  { title: 'Many at once', span: 6, rows: [...bursts, ...(hundred ? [{ label: '100 at once', ...hundred, attempts: hundred.n, failed: 0 }] : [])] },
 ];
 
 const PASS_LABELS = { 'lifecycle-waterfall': 'Lifecycle', 'first-call': 'First model call', 'snapshot-fork': 'Snapshot forks', quality: 'Compute checks', 'first-text': 'First reply', 'branch-fanout': 'Branching', 'staging-benchmark': 'Full suite', 'create-matrix': 'Create matrix' };

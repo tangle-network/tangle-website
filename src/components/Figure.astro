@@ -16,11 +16,20 @@ if (isRefusal(figure)) throw new Error(`${label}: ${figure.refused}`);
 if (props.n !== undefined && !figure.sources?.some((s) => s.href === `#note-${props.n}`)) {
   throw new Error(`${label}: a post figure links its measurement note (#note-${props.n}) from its sources.`);
 }
+// A grid chart is drawn at its cell's width. Drawn wider, it spills out of its card (ten memory bars took 636 px of a
+// 576 px cell); drawn at the library's 720 px fallback, the browser shrinks its text to fit. Either stops the build.
+const span = props.span ?? 4;
+const drawn = drawnWidth(span);
+const panel = props.n === undefined ? renderFigure(figure, 1, { presentation: 'panel' }) : '';
+const panelWidth = Number(panel.match(/<div class="tgc-wide"><svg\b[^>]*?\swidth="(\d+)"/)?.[1]);
+if (props.n === undefined && panelWidth !== drawn) {
+  throw new Error(`${label}: drawn ${panelWidth || 'with no wide render'} px wide for its ${drawn} px cell (span ${span}); draw it with width: drawnWidth(${span}), or give it a span whose cell holds it.`);
+}
 ---
 {props.n === undefined ? (
-  <section class="chart" style={`--span:${props.span ?? 4};--drawn:${drawnWidth(props.span ?? 4)}px`}>
+  <section class:list={['chart', { 'chart-wide': span > 4 }]} style={`--span:${span};--drawn:${drawn}px`}>
     <h2>{props.title}</h2>
-    <Fragment set:html={renderFigure(figure, 1, { presentation: 'panel' })} />
+    <Fragment set:html={panel} />
     {props.note && <p class="chart-note">{props.note}</p>}
   </section>
 ) : (
