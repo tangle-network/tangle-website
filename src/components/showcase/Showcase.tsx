@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import ReplayTerminal from './ReplayTerminal';
+import TextReplay from './TextReplay';
 import { chapterAt, runAt, stamp, type ShowcaseRun } from '../../data/showcase';
 
 // The home page's agent showcase (home section 2). One recorded run per tab, each in chapters.
@@ -11,12 +12,15 @@ import { chapterAt, runAt, stamp, type ShowcaseRun } from '../../data/showcase';
 //   cards   narrower than 1160 px (phones included): one card per recorded run, no tabs. A card plays only while it is on
 //           screen, and with reduced motion it shows its final frame and a Play button.
 //
-// The terminal keeps 14 px text in pinned and still. A phone cannot fit 120 columns at a readable size, so a card draws the
-// whole screen smaller and carries the chapter's sentence under it in body text.
+// The terminal keeps 14 px text in pinned and still, shrinking only when the viewport is too short to hold the whole frame
+// (never below 12 px). A phone cannot fit 120 columns at a readable size, so a card shows what is on the agent's screen as
+// text in a narrow column (TextReplay), 13 px.
 
 type Mode = 'pinned' | 'still' | 'cards';
 
 const WIDE = '(min-width: 1160px)';
+/** The smallest the desktop terminal's text may get when the viewport is short, as a share of its 14 px. */
+const MIN_SCALE = 12 / 14;
 const STILL = '(prefers-reduced-motion: reduce)';
 /** How long a looping card rests on its last frame, in ms. */
 const HOLD = 3000;
@@ -76,7 +80,6 @@ function usePlayback(endMs: number, loop: boolean) {
 
 function Proof({ run }: { run: ShowcaseRun }) {
   const { proof } = run;
-  if (!proof) return null;
   // No run record is linked: none of this run's records is served publicly.
   return (
     <p className="sc-proof">
@@ -86,14 +89,6 @@ function Proof({ run }: { run: ShowcaseRun }) {
       <span>{proof.agentVersion}</span>
       {proof.cliVersion && <span>Tangle CLI {proof.cliVersion}</span>}
     </p>
-  );
-}
-
-function Empty({ run }: { run: ShowcaseRun }) {
-  return (
-    <div className="sc-empty">
-      <p>{run.empty ?? `There is no recording of ${run.name} yet.`}</p>
-    </div>
   );
 }
 
@@ -126,7 +121,6 @@ function Tabs({ runs, runId, onPick }: { runs: ShowcaseRun[]; runId: string; onP
 
 /** The chapter list: each button names a real time in the recording and moves there. */
 function Rail({ run, index, progress, onGo }: { run: ShowcaseRun; index: number; progress: number; onGo: (index: number) => void }) {
-  if (!run.chapters.length) return null;
   return (
     <nav className="sc-rail" aria-label={`${run.name} chapters`} style={{ '--k': run.chapters.length, '--p': progress } as CSSProperties}>
       <div className="sc-progress" aria-hidden="true"><i /></div>
@@ -146,7 +140,6 @@ function Rail({ run, index, progress, onGo }: { run: ShowcaseRun; index: number;
 
 function Caption({ run, index }: { run: ShowcaseRun; index: number }) {
   const chapter = run.chapters[index];
-  if (!chapter) return <p className="sc-cap" />;
   return (
     <p className="sc-cap" aria-live="off">
       <strong>{chapter.title}</strong>
@@ -200,9 +193,8 @@ function Pinned({ runs, runId, onPick }: { runs: ShowcaseRun[]; runId: string; o
         <div className="sc-frame">
           <div className="sc-bar"><Tabs runs={runs} runId={run.id} onPick={onPick} /></div>
           <div className="sc-body" role="tabpanel" id="sc-panel" aria-labelledby={`sc-tab-${run.id}`}>
-            {run.cast
-              ? <ReplayTerminal key={run.id} src={run.cast} positionMs={Math.max(ms, 400)} title={`${run.name} terminal, recorded in ${run.proof?.sandboxId ?? 'a sandbox'}`} />
-              : <Empty run={run} />}
+            <ReplayTerminal key={run.id} src={run.cast} positionMs={Math.max(ms, 400)} fitHeight minScale={MIN_SCALE}
+              title={`${run.name} terminal, recorded in ${run.proof.sandboxId}`} />
           </div>
           <Caption run={run} index={index} />
           <Rail run={run} index={index} progress={p} onGo={go} />
@@ -229,16 +221,12 @@ function StillFrame({ runs, run, onPick }: { runs: ShowcaseRun[]; run: ShowcaseR
     <div className="sc-frame">
       <div className="sc-bar">
         <Tabs runs={runs} runId={run.id} onPick={onPick} />
-        {run.cast && (
-          <button type="button" className="sc-play" onClick={clock.playing ? clock.pause : clock.play}>
-            {clock.playing ? 'Pause' : clock.t >= run.endMs ? 'Play' : 'Resume'}
-          </button>
-        )}
+        <button type="button" className="sc-play" onClick={clock.playing ? clock.pause : clock.play}>
+          {clock.playing ? 'Pause' : clock.t >= run.endMs ? 'Play' : 'Resume'}
+        </button>
       </div>
       <div className="sc-body" role="tabpanel" id="sc-panel" aria-labelledby={`sc-tab-${run.id}`}>
-        {run.cast
-          ? <ReplayTerminal src={run.cast} positionMs={clock.t} title={`${run.name} terminal, recorded in ${run.proof?.sandboxId ?? 'a sandbox'}`} />
-          : <Empty run={run} />}
+        <ReplayTerminal src={run.cast} positionMs={clock.t} fitHeight minScale={MIN_SCALE} title={`${run.name} terminal, recorded in ${run.proof.sandboxId}`} />
       </div>
       <Caption run={run} index={index} />
       <Rail run={run} index={index} progress={run.endMs ? clock.t / run.endMs : 0} onGo={(i) => { clock.pause(); clock.seek(run.chapters[i].atMs); }} />
@@ -279,12 +267,12 @@ function Card({ run, reduced }: { run: ShowcaseRun; reduced: boolean }) {
         </button>
       </header>
       <div className="sc-body">
-        <ReplayTerminal src={run.cast!} positionMs={clock.t} title={`${run.name} terminal, recorded in ${run.proof?.sandboxId ?? 'a sandbox'}`} />
+        <TextReplay src={run.cast} positionMs={clock.t} title={`${run.name} terminal, recorded in ${run.proof.sandboxId}`} />
       </div>
       <p className="sc-cap" aria-live="off">
-        <time>{stamp(chapter?.atMs ?? 0)}</time>
-        <strong>{chapter?.title}</strong>
-        <span>{chapter?.note}</span>
+        <time>{stamp(chapter.atMs)}</time>
+        <strong>{chapter.title}</strong>
+        <span>{chapter.note}</span>
       </p>
       <Proof run={run} />
     </article>
@@ -293,16 +281,14 @@ function Card({ run, reduced }: { run: ShowcaseRun; reduced: boolean }) {
 
 export default function Showcase({ runs }: { runs: ShowcaseRun[] }) {
   const { mode, reduced } = useMode();
-  // Tabs and cards read the same list. Cards show only the runs that have a recording.
   const [runId, setRunId] = useState(runs[0].id);
-  const recorded = useMemo(() => runs.filter((run) => run.cast), [runs]);
   return (
     <div className="sc" data-mode={mode}>
       {mode === 'pinned' && <Pinned runs={runs} runId={runId} onPick={setRunId} />}
       {mode === 'still' && <Still runs={runs} runId={runId} onPick={setRunId} />}
       {mode === 'cards' && (
         <div className="sc-cards">
-          {recorded.map((run) => <Card key={run.id} run={run} reduced={reduced} />)}
+          {runs.map((run) => <Card key={run.id} run={run} reduced={reduced} />)}
         </div>
       )}
     </div>
