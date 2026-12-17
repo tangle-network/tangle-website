@@ -13,7 +13,7 @@ const box = await client.create({
 try {
   const run = await box.prompt("`npm test` fails. Find the cause and fix it.");
   if (!run.success) throw new Error(run.error);
-
+  // run.costUsd is the model cost only. Compute is separate.
   // Check the result yourself.
   const tests = await box.exec("npm test");
   if (tests.exitCode !== 0) throw new Error("The tests still fail.");
