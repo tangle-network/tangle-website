@@ -1,18 +1,16 @@
 ---
-import { formatSpanDuration as time } from '@tangle-network/charts';
 import { Code } from 'astro:components';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import CompareHero from '../../components/CompareHero.astro';
 import CompareRates from '../../components/CompareRates.astro';
 import ComparePatch from '../../components/ComparePatch.astro';
 import CompareFacts from '../../components/CompareFacts.astro';
-import bench from '../../data/benchmarks/sandbox.json';
 import compare from '../../data/compare.json';
 import ts from '../../../scripts/examples-typecheck/compare/fix.mts?raw';
 import python from '../../../scripts/examples-typecheck/compare/fix.py?raw';
 import bash from '../../../scripts/examples-typecheck/compare/fix.sh?raw';
 import StartNow from '../../components/StartNow.astro';
-import { SANDBOX_SPEND_CAP, tangleFacts } from '../../data/facts';
+import { firstReplyTiming, SANDBOX_SPEND_CAP, tangleFacts } from '../../data/facts';
 import { tangleSandboxCells, tangleRouterCells } from '../../data/compare-table';
 import { ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../../data/rival-facts';
 import { guidePath, GUIDE_SLUGS } from '../../data/guides';
@@ -40,9 +38,6 @@ const name = rival?.name ?? `${rivals.slice(0, 3).map((r) => r.name).join(', ')}
 const title = page.alternativeSummary
   ? `${name} alternative for coding agents`
   : `Tangle vs ${name}: ${page.headline[0].toLowerCase()}${page.headline.slice(1).replace(/\.$/, '')}`;
-// The first reply of the agent the code starts, from create.
-const reply = page.code.agent ? bench.panels.find((p) => p.title === 'First reply, from create')?.rows.find((r) => r.label === page.code.agent) : undefined;
-if (page.code.agent && !reply) throw new Error(`compare: /benchmarks has no "First reply, from create" row "${page.code.agent}"`);
 const move = page.switch;
 const replay = '/examples/?example=sandboxes%2Ffix-a-test';
 const languages = { ts: 'TypeScript', bash: 'Bash', python: 'Python' };
@@ -117,7 +112,10 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
             ) : <p>{page.summary}</p>}
             <p><a href="/pricing/">Compute and model calls use your Tangle balance.</a></p>
             <p><a href={code.src}>{code.proof}.</a></p>
-            {reply && <p><a href="/benchmarks/">{code.agent}’s first reply</a> took {time(reply.p50)} at p50 and {reply.p95 === null ? 'n/a' : time(reply.p95)} at p95 from creation across {reply.n} runs.</p>}
+            {code.agent && (
+              <p>From sandbox creation to <a href="/benchmarks/">{code.agent}’s first reply</a>,
+                we measured {firstReplyTiming(code.agent)} ({facts.bench.window}).</p>
+            )}
           </div>
           <Code code={snippet} lang={code.lang} theme="github-dark" />
         </div>

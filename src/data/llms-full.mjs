@@ -14,6 +14,7 @@ import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, pl
 import { limitsLine } from './plan-limits.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
 import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
+import { recordDates, timing } from './benchmarks/timing.mjs';
 import { startNowMarkdown } from './start-now.mjs';
 
 export { RATE_CARD_URL };
@@ -36,8 +37,6 @@ export function demote(markdown) {
   }).join('\n');
 }
 
-const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
-
 /** The figures in llms.txt's "Evaluating Tangle" section, one bullet per fact. */
 export function factLines({ rates, benchmarks, limits }) {
   const plans = PLANS.map((plan) => {
@@ -45,15 +44,20 @@ export function factLines({ rates, benchmarks, limits }) {
     return `${plan.name} ${planPrice(plan)} a month${credit} (${shownFeatures(plan).map((f) => f.text).join('; ')})`;
   });
   const hour = (n) => `$${n.toFixed(4)}`;
-  const timing = benchmarks.headline.slice(0, 3).map((h) => `${h.label.toLowerCase()} ${seconds(h.p50)} median, ${seconds(h.p95)} p95`);
-  const { from, to, samples, runtime = 'docker' } = benchmarks.window;
+  const timings = benchmarks.headline.slice(0, 3).map((h) => `${h.label} had ${timing(h)}.`);
+  const { samples, runtime = 'docker' } = benchmarks.window;
   const regions = benchmarks.panels.find((p) => p.title === 'By region')?.rows.filter((r) => r.label.startsWith('Create, ')).map((r) => r.label.slice(8)) ?? [];
   if (!regions.length) throw new Error('llms: src/data/benchmarks/sandbox.json has no "By region" create rows');
   return [
     `- Plans: ${plans.join('. ')}. Plan list: https://tangle.tools/pricing/`,
     limitsLine(limits),
     `- Sandbox rates: ${hour(rates.cpuCoreHourUsd)} per vCPU-hour, ${hour(rates.memoryGBHourUsd)} per GB-hour of memory and ${hour(rates.diskGBHourUsd)} per GB-hour of disk, charged per second while a sandbox runs and never below $${rates.minChargeHourUsd.toFixed(2)} an hour.`,
-    `- Speed, measured against production over ${samples.toLocaleString('en-US')} runs on ${runtime === 'firecracker' ? 'Firecracker microVMs, the default runtime,' : 'Docker containers'} from ${from.slice(0, 10)} to ${to.slice(0, 10)}: ${timing.join('; ')}. Regions measured: ${regions.join(', ')}. Details: https://tangle.tools/benchmarks/`,
+    [
+      `- Production benchmarks (${recordDates(benchmarks.window)}).`,
+      `${samples.toLocaleString('en-US')} records on ${runtime === 'firecracker' ? 'Firecracker microVMs, the default runtime' : 'Docker containers'}.`,
+      ...timings,
+      `Regions measured include ${regions.join(' and ')}. See https://tangle.tools/benchmarks/`,
+    ].join(' '),
   ];
 }
 

@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems, typedSizeProblems } from './check-llms.mjs';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
-import { demote, renderLlms } from '../src/data/llms-full.mjs';
+import { demote, factLines, renderLlms } from '../src/data/llms-full.mjs';
+import { timing } from '../src/data/benchmarks/timing.mjs';
 
 const rates = { cpuCoreHourUsd: 0.01, memoryGBHourUsd: 0.007, diskGBHourUsd: 0.0007, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
 const limits = [
@@ -12,6 +13,23 @@ const limits = [
   { id: 'enterprise', name: 'Team', cpuCores: 12, memoryGB: 32, diskGB: 512, maxAgentRunSeconds: 21600, concurrent: -1 },
 ];
 const llms = renderLlms({ root: '.', rates, limits });
+
+test('benchmark copy distinguishes the maximum from p95 at the nearest-rank boundary', () => {
+  assert.match(timing({ n: 5, p50: 110, p95: null, max: 270 }), /maximum of 270ms across 5 runs/);
+  assert.match(timing({ n: 19, p50: 110, p95: 270 }), /maximum of 270ms across 19 runs/);
+  assert.match(timing({ n: 20, p50: 110, p95: 230, max: 270 }), /p95 of 230ms across 20 runs/);
+  assert.doesNotMatch(timing({ n: 4, p50: 110, p95: null }), /p95|maximum/);
+});
+
+test('the speed summary follows the benchmark records, independently of the pass-rate window', () => {
+  const benchmarks = JSON.parse(readFileSync('src/data/benchmarks/sandbox.json', 'utf8'));
+  benchmarks.window.from = '2026-01-10T06:00:00Z';
+  benchmarks.window.to = '2026-01-11T04:00:00Z';
+  benchmarks.headline[1] = { label: 'First command', n: 7, p50: 110, max: 380 };
+  const summary = factLines({ rates, limits, benchmarks }).find(line => line.includes('/benchmarks/'));
+  assert.match(summary, /2026-01-10 to 2026-01-11/);
+  assert.match(summary, /First command had a median of 110ms and a maximum of 380ms across 7 runs/);
+});
 
 test('the rendered llms.txt has the llmstxt.org shape and states the plans and rates', () => {
   assert.deepEqual(llmsFormatProblems(llms), []);

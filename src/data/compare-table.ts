@@ -32,7 +32,11 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     cap: { v: `${SANDBOX_SPEND_CAP} You can also budget a fleet.`, src: PRICING },
     regions: { v: f.bench.regions.join(' and '), src: BENCHMARKS },
     byoc: { v: 'Not available; on-premises hosting is planned', src: 'https://tangle.tools/llms.txt' },
-    bench: { v: `New sandbox ${f.bench.create.p50} at p50 and ${f.bench.create.p95} at p95; the full test suite passed ${f.bench.suite.rate} (${f.bench.window})`, src: BENCHMARKS },
+    bench: {
+      v: `Sandbox creation had ${f.bench.create} (${f.bench.window}). ` +
+        `The full suite passed ${f.bench.suite.rate} of runs (${f.bench.passWindow}).`,
+      src: BENCHMARKS,
+    },
   };
 }
 
