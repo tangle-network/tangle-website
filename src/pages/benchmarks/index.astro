@@ -10,16 +10,25 @@ import '@tangle-network/charts/figure.css';
 import '../../styles/bench.css';
 
 type Cells = Record<string, number>;
+// How many of `of` samples carry each label that keeps a CLEAN sample in the numbers (the pull script's LABELS): other
+// creates shared the region, the region's load was not read, the test client paused without taking a material share of
+// the timed call. Absent when none does.
+type Labels = { of: number; contended?: number; fleet_unread?: number; client_hold?: number };
 type Row = {
   label: string; n: number; p50: number; p50_band: number[] | null; p95: number | null; p95_band: number[] | null; p99?: number; max: number;
-  attempts: number; failed: number; cells?: Cells; logo?: string;
+  attempts: number; failed: number; cells?: Cells; logo?: string; labels?: Labels;
   // `busiest_run`: how many of the bursts the run that took the most took, from its first burst's start to its last one's end.
-  burst?: { size: number; ok: number; asked: number; p90_max: number; from: string; to: string; busiest_run?: { n: number; from: string; to: string } };
+  // `client_held`: the bursts left out because the test client itself stalled, its longest hold, and the highest p90
+  // within one burst with them counted.
+  burst?: {
+    size: number; ok: number; asked: number; p90_max: number; from: string; to: string; busiest_run?: { n: number; from: string; to: string };
+    client_held?: { n: number; hold_max_ms: number; p90_max: number };
+  };
 };
 // `unplaced`: startup-script runs whose record does not say where their timer started (see the pull script), not drawn.
-type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[]; unplaced?: number };
+type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[]; unplaced?: number; labels?: Labels };
 type Day = { day: string; n: number; p50: number; p95: number | null; max: number };
-type Trend = { title: string; lines: { label: string; days: Day[]; breaks: string[] }[] };
+type Trend = { title: string; lines: { label: string; days: Day[]; breaks: string[] }[]; labels?: Labels };
 type Snapshot = {
   // `hosts`: which hosts the number counts. `customer-placement` is the hosts a customer's create is placed on, with every
   // host's number in `all`; `all` (or absent, pulled before the feed named host groups) counts every host.
@@ -27,10 +36,10 @@ type Snapshot = {
     label: string; n: number; p50: number; p95: number | null; max: number; cells: Cells;
     hosts?: 'customer-placement' | 'all'; all?: { n: number; p50: number; p95: number | null; max: number } | null;
   }[];
-  panels: Panel[]; trends: Trend[]; memory: Row[]; memory_empty: { n: number; p50: number }; memory_runtime?: string; memory_window?: { first: string; to: string };
+  panels: Panel[]; trends: Trend[]; memory: Row[]; memory_labels?: Labels; memory_empty: { n: number; p50: number }; memory_runtime?: string; memory_window?: { first: string; to: string };
   passed: { label: string; rate: number; passed: number; attempts: number; lower: number; upper: number; target?: number }[];
   passed_window?: { from: string; first?: string; to: string; target: number; runtime?: string };
-  window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[]; host_groups?: Record<string, number> };
+  window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[]; host_groups?: Record<string, number>; labels?: Labels };
   // Each state's measurements split by the cause their tags name; a snapshot pulled before 18 Dec 2026 carries no causes.
   left_out: { measurements: number; reasons: { tag: string; why: string; n: number; causes?: { cause: string; why: string; n: number }[] }[] };
   client: { rtt: { cell: string; n: number; p50: number; max: number }[] };
@@ -52,6 +61,16 @@ const count = (n: number) => n.toLocaleString('en-US');
 const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 // The one cell a row or panel was measured in, or null when it ran in more than one.
 const onlyCell = (cells: Cells | undefined) => { const keys = Object.keys(cells ?? {}); return keys.length === 1 ? keys[0] : null; };
+// What a chart's labelled samples are, beside the chart: every one of them counts in its numbers.
+const labelLines = (l: Labels | undefined, what: string) => {
+  if (!l) return [];
+  const some = (k: number) => (k === l.of ? `All ${count(l.of)} ${what}` : `${count(k)} of the ${count(l.of)} ${what}`);
+  return [
+    ...(l.contended ? [`${some(l.contended)} ran while other creates, customers’ among them, shared the region; they count, since a customer’s create meets the same.`] : []),
+    ...(l.fleet_unread ? [`${some(l.fleet_unread)} came from test runs that did not read the region’s load; they count.`] : []),
+    ...(l.client_hold ? [`${some(l.client_hold)} saw the test client itself pause for 250 ms or more, but the pause covered less than 250 ms or a tenth of the timed call, or the run failed anyway; they count.`] : []),
+  ];
+};
 
 // Under 20 samples a nearest-rank p95 is the slowest sample, so the pull carries p95: null there and every row its max.
 // @tangle-network/charts draws a p95 column only, so a panel whose rows all lack a p95 draws each max in that column and
@@ -91,6 +110,9 @@ const range = ({ title, rows, span = 6 }: Panel) => {
         ...(r.p95 !== null ? [`max: ${time(r.max)}`] : allMax ? [] : [`max of ${r.n}: ${time(r.max)}`]),
         ...(r.burst ? [`Highest p90 within one burst: ${time(r.burst.p90_max)}`, `Ran their command: ${r.burst.ok} of ${r.burst.asked}`] : []),
         ...(r.failed ? [`Failed runs: ${r.failed} of ${r.attempts}`] : []),
+        ...(r.labels?.contended ? [`Other creates in the region: ${r.labels.contended} of ${r.labels.of}`] : []),
+        ...(r.labels?.fleet_unread ? [`Region load not read: ${r.labels.fleet_unread} of ${r.labels.of}`] : []),
+        ...(r.labels?.client_hold ? [`Test client paused, counted: ${r.labels.client_hold} of ${r.labels.of}`] : []),
       ],
     };
   }), { id: slug(title), measure: title, minN: 1, identities: marks(rows), width: drawnWidth(span) });
@@ -139,7 +161,14 @@ const note = (p: Panel) => {
     }
     if (p.rows.every((r) => r.p95 === null)) lines.push('The max drawn is the slowest burst’s median.');
     lines.push(`The highest p90 within one burst was ${list(bursts.map((b) => `${time(b.p90_max)} for ${b.size} at once`))}.`);
+    // Left out by the page's own rule (the test client's stall), and named with what counting them would print.
+    const held = burst.client_held;
+    if (held) {
+      lines.push(`Left out: ${held.n === 1 ? '1 burst' : `${held.n} bursts`} in which the test client itself stalled${held.hold_max_ms ? `, for up to ${time(held.hold_max_ms)}` : ''}.`);
+      lines.push(`With ${held.n === 1 ? 'it' : 'them'}, the highest p90 within one burst would be ${list(bursts.map((b) => `${time(b.client_held?.p90_max ?? b.p90_max)} for ${b.size} at once`))}.`);
+    }
   }
+  lines.push(...labelLines(p.labels, bursts.length ? 'bursts' : 'samples'));
   return lines.join(' ');
 };
 
@@ -172,13 +201,14 @@ const daily = ({ title, lines }: Trend) => {
     y: { label: 'Time', unit: '', scale: 'log', domain: [Math.min(...values) / 1.3, Math.max(...values) * 1.3] },
   });
 };
-const trendNote = ({ title, lines }: Trend) => {
+const trendNote = ({ title, lines, labels }: Trend) => {
   const days = lines.flatMap((l) => l.days.map((d) => d.day)).sort();
   return [
     `Each day with 5 or more samples on ${RUNTIMES[runtime]}, ${dayName.format(new Date(days[0]))} to ${dayName.format(new Date(days.at(-1)!))}. A gap with no samples breaks the line.`,
     'With fewer than 20 samples, the upper line shows the maximum.',
     ...(lines.length > 1 ? ['New sandbox measures the base image. The desktop image has its own line.'] : []),
     ...(title.startsWith('First reply') ? [`Every reply came from Tangle's synthetic model ${models}, which makes no model call.`] : []),
+    ...labelLines(labels, 'samples drawn'),
   ].join(' ');
 };
 
@@ -199,6 +229,7 @@ const memoryWindow = data.memory_window ?? { first: window.first, to: window.to 
 const period = dates.formatRange(new Date(memoryWindow.first), new Date(memoryWindow.to));
 const [fewestRuns, mostRuns] = [Math.min(...memory.map((r) => r.n)), Math.max(...memory.map((r) => r.n))];
 const memoryRuns = fewestRuns === mostRuns ? `${fewestRuns}` : `${fewestRuns} to ${mostRuns}`;
+const memoryLabels = labelLines(data.memory_labels, 'runs').join(' ');
 
 // Near the target a whole percent hides the gap (99.6% read as 100%), so the top point shows a tenth, rounded down, never up.
 const pct = (x: number) => (x >= 0.99 && x < 1 ? `${(Math.floor(x * 1000) / 10).toFixed(1)}%` : `${Math.round(x * 100)}%`);
@@ -242,17 +273,23 @@ const summary = `A new sandbox in ${time(first.p50)} at the median and ${tailWor
 const rtt = client.rtt.map((r) => `${r.p50} ms to ${r.cell} (${r.n === 1 ? '1 sample' : `median of ${r.n} samples`})`);
 // Each left-out state with the causes its measurements' own tags name (pull-sandbox-benchmarks.mjs CAUSES). A cause the
 // page has no words for prints the pull's own; a snapshot without causes prints the state alone, and so does a lone
-// `unread` cause, which only repeats its state.
-const why: Record<string, string> = { UNVERIFIED: 'whose release state the feed could not verify', DISTURBED: 'the feed marked disturbed' };
+// cause that only repeats its state (`repeats`). CLIENT_HELD: rows an older harness marked clean whose one failure was the
+// test client's own stall, left out by the rule the harness now applies (the pull script names them).
+const why: Record<string, string> = {
+  UNVERIFIED: 'whose release state the feed could not verify', DISTURBED: 'the feed marked disturbed',
+  CLIENT_HELD: 'the feed marked clean although the test client itself stalled',
+};
 const causeWhy: Record<string, string> = {
   release: 'during a release job', change: 'while a production service or host changed', guard: 'while our customer-impact monitor lagged',
   client: 'while the test client itself stalled', fleet: 'while other creates, customers’ among them, ran in the same region',
   unfinished: 'from test runs that stopped before the check', unread: 'whose release state could not be read',
+  unbracketed: 'without a release-state reading both before and after them', unwindowed: 'whose own start and end were not recorded',
 };
+const repeats = new Set(['unread', 'held']);
 const reasonText = (r: (typeof leftOut.reasons)[number]) => {
   const head = `${count(r.n)} ${why[r.tag] ?? `marked ${r.tag}`}`;
   const causes = r.causes ?? [];
-  return causes.length > 1 || (causes.length === 1 && causes[0].cause !== 'unread')
+  return causes.length > 1 || (causes.length === 1 && !repeats.has(causes[0].cause))
     ? `${head} (${list(causes.map((c) => `${count(c.n)} ${causeWhy[c.cause] ?? c.why}`))})`
     : head;
 };
@@ -282,6 +319,7 @@ const method = [
   hostsLine,
   `Times are measured at the test client, one machine in the United States, whose network round trip to a host is ${list(rtt)}; only the stages inside an agent turn are stamped in the sandbox.`,
   leftOutLine,
+  ...(window.labels ? [...labelLines(window.labels, 'measurements kept'), 'Each chart’s note gives its own count.'] : []),
   'Bands are 95% confidence intervals. Under 20 samples a p95 would be the slowest sample, so the page shows the max of those samples instead; p99 is shown from 100 samples.',
   'A run fails when any of its checks fails, and the times it recorded still count. First reply from create starts at the create call; with the sandbox running, it starts at the prompt.',
 ].join(' ');
@@ -345,7 +383,7 @@ const method = [
       <BenchmarkBars id="memory" title="Peak memory by coding agent" rows={memoryRows} total={memoryMax}>
         <p class="chart-note">
           From sandbox start to first reply, median of {memoryRuns} runs per agent, {period}.<br />
-          Measured on {RUNTIMES[memoryRuntime]}.{memoryRuntime !== runtime && ' Firecracker does not record peak memory yet.'}
+          Measured on {RUNTIMES[memoryRuntime]}.{memoryRuntime !== runtime && ' Firecracker does not record peak memory yet.'}{memoryLabels && ` ${memoryLabels}`}
         </p>
         <details class="method">
           <summary>How we measured</summary>

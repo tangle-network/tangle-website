@@ -3,22 +3,26 @@
 //
 // Every number comes from the feed's raw records over the last 7 days: production, on the runtime a customer's create gets
 // by default, not skipped, and marked CLEAN. The feed marks a record DISTURBED when something other than the product could
-// have moved it (a release job or a version change in production, a lagging customer guard, the test client's own stall,
-// other creates sharing the region) and UNVERIFIED when it could not read the release state; both are left out, and the
-// page prints how many of each and why, from each record's own tags. Failed attempts that recorded a time stay in. A new
-// chart is one entry in `panels`; the page draws whatever is here. The headline's new sandbox pools the By region create
-// rows.
+// have moved it (a release job or a version change in production, a lagging customer guard, the test client's own stall)
+// and UNVERIFIED when it could not verify the release state; both are left out, and the page prints how many of each and
+// why, from each record's own tags. Failed attempts that recorded a time stay in. A CLEAN record can carry labels that
+// keep it in the numbers (`LABELS`): other creates, customers' among them, shared the region; the region's load was not
+// read; the test client paused without taking a material share of the timed call. Each chart counts its labelled samples
+// and the page says how many. A new chart is one entry in `panels`; the page draws whatever is here. The headline's new
+// sandbox pools the By region create rows.
 //
 // Under 20 samples a nearest-rank p95 is the slowest sample, so a row or day carries `p95: null` there and the page prints
 // its `max`, which every row carries; `p99` is carried from 100 samples (the convention ComputeSDK's board uses).
 // SANDBOX_FACTS_FILE=<path> reads a downloaded copy of the feed instead of fetching it.
 // SANDBOX_WINDOW_END=<ISO time> ends the window at the newest record at or before that time instead of the newest record,
 // so a published snapshot can be pulled again from a later feed.
+// SANDBOX_OUT=<path> writes the snapshot there instead of over the committed one, which stays the previous pull.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const FACTS_URL = 'https://facts.tangle.tools/sandbox.json';
 const OUT = new URL('../src/data/benchmarks/sandbox.json', import.meta.url);
+const WRITE = process.env.SANDBOX_OUT || OUT;
 const WINDOW_MS = 7 * 864e5;
 // A create that names no runtime gets a Firecracker microVM first (agent-container #27540, 17 Dec 2026), so the page counts
 // Firecracker rows; until then it counted Docker rows.
@@ -65,23 +69,36 @@ const facts = Object.fromEntries(['published_at', 'rate_card', 'lanes'].map((nam
 // 2026, 277 of the 466 left-out Firecracker rows of 10-17 Dec were such copies, 266 of them of measurements kept CLEAN. A
 // measurement listed more than once counts by its final copy: a checkpoint copy stands only until a final one is listed,
 // and a DISTURBED verdict outranks UNVERIFIED.
+// A burst whose one failure is the test client's own event-loop or garbage-collector hold (`error_code: CLIENT_HELD`,
+// `error_phase: client`, set by agent-container tests/harness/scenarios/create-burst.ts only when no production check
+// failed first) timed the client. The harness marks such a row DISTURBED (tests/harness/src/benchmark-disturbance.ts,
+// `clientHeld`); an older harness marked it CLEAN (16 Dec 2026, 04:24-04:30Z, 3 Firecracker bursts). The page leaves those
+// out by the same rule and counts them apart as CLIENT_HELD, so the left-out line says the feed marked them clean.
 const seen = new Set();
 const startOf = (r) => r.tags?.find((t) => t.startsWith('sample.start:'))?.slice('sample.start:'.length) ?? r.timestamp;
+const endOf = (r) => r.tags?.find((t) => t.startsWith('sample.end:'))?.slice('sample.end:'.length) ?? r.timestamp;
 const measurement = (r) => createHash('sha1').update([r.run_id, r.scenario_id, r.iteration, startOf(r)].join('\u0000')).digest('hex');
 const CHECKPOINT = 'sample.reason:measurement incomplete; final rollout evidence pending';
-const finality = (tags) => (tags.includes(CHECKPOINT) ? 0 : 2) + (tags.includes('sample:DISTURBED') ? 1 : 0);
+const HELD = 'sample:CLIENT_HELD';
+const clientHeld = (r) => r.error_code === 'CLIENT_HELD' && r.error_phase === 'client';
+const finality = (tags) => (tags.includes(CHECKPOINT) ? 0 : 2) + (tags.includes('sample:DISTURBED') || tags.includes(HELD) ? 1 : 0);
 const leftOut = new Map();
 const both = [];
+const held = [];
 for (const run of members(field(members(field(top, 'daily_matrix')[1]), 'runs')[1])) {
   for (const r of value(run).records) {
     if (r.target !== 'production' || r.skipped || (end && r.timestamp > end)) continue;
-    if (r.tags?.includes('sample:CLEAN')) {
+    const marked = r.tags?.includes('sample:CLEAN');
+    if (marked && !clientHeld(r)) {
       const key = JSON.stringify(r);
       if (!seen.has(key)) { seen.add(key); both.push(r); }
     } else if (r.host_agent_runtime_backend === RUNTIME) {
-      const key = measurement(r), copy = { timestamp: r.timestamp, tags: r.tags?.filter((t) => t.startsWith('sample')) ?? [] };
+      const own = r.tags?.filter((t) => t.startsWith('sample')) ?? [];
+      const key = measurement(r), copy = { timestamp: r.timestamp, tags: marked ? [...own.filter((t) => t !== 'sample:CLEAN'), HELD] : own };
       const had = leftOut.get(key);
       if (!had || finality(copy.tags) > finality(had.tags)) leftOut.set(key, copy);
+      const whole = marked && JSON.stringify(r);
+      if (whole && !seen.has(whole)) { seen.add(whole); held.push(r); }
     }
   }
 }
@@ -95,7 +112,10 @@ const unclean = [...leftOut].filter(([key, r]) => !kept.has(key) && r.timestamp 
 // and dashboard/sample-settlement.ts). A DISTURBED measurement counts under the first cause its tags carry, in the order
 // the harness gives its reason: a release job's or a native observation's window (`sample.roll:`, the job's when there are
 // both), a lagging customer guard, the test client's own event loop or garbage-collector stall (`sample.client_stall:`, or
-// a burst's CLIENT_HELD reason), then the leg's fleet verdict (`sample.fleet:contended`), which settlement adds last.
+// a burst's CLIENT_HELD reason), then the leg's fleet verdict (`sample.fleet:contended`), which only a feed settled under
+// agent-container #27803's rule moved out of CLEAN; the harness puts it back on the feed's next merge. An UNVERIFIED
+// measurement names the harness's reason: a checkpoint copy whose run stopped before the check, a sample whose own start
+// and end were not recorded, one without a release-state reading both before and after it, or a reading that failed.
 const rollsOf = (tags) => tags.filter((t) => t.startsWith('sample.roll:')).map((t) => JSON.parse(t.slice('sample.roll:'.length)));
 const reasonOf = (tags, prefix) => tags.some((t) => t.startsWith(`sample.reason:${prefix}`));
 const CAUSES = {
@@ -109,10 +129,13 @@ const CAUSES = {
   ],
   UNVERIFIED: [
     ['unfinished', 'the test run stopped before its release state was checked', (tags) => tags.includes(CHECKPOINT)],
+    ['unwindowed', 'the sample’s own start and end were not recorded', (tags) => reasonOf(tags, 'sample execution window unavailable')],
+    ['unbracketed', 'no release-state reading was taken both before and after it', (tags) => reasonOf(tags, 'sample lacks bracketing native release observations')],
     ['unread', 'the release state could not be read', () => true],
   ],
+  CLIENT_HELD: [['held', 'the feed marked it CLEAN although the test client itself stalled', () => true]],
 };
-const SAMPLE_WHY = { 'sample:UNVERIFIED': 'release state not verified', 'sample:DISTURBED': 'disturbed while it ran' };
+const SAMPLE_WHY = { 'sample:UNVERIFIED': 'release state not verified', 'sample:DISTURBED': 'disturbed while it ran', [HELD]: 'the test client itself stalled' };
 const reasons = Object.entries(Object.groupBy(unclean, (r) => r.tags.find((t) => SAMPLE_WHY[t]) ?? r.tags.find((t) => t.startsWith('sample:')) ?? 'untagged'))
   .map(([tag, rows]) => {
     const state = tag.replace(/^sample:/, ''), causes = CAUSES[state] ?? [];
@@ -121,7 +144,7 @@ const reasons = Object.entries(Object.groupBy(unclean, (r) => r.tags.find((t) =>
     if (other.length) console.warn(`${other.length} ${state} measurements name no cause the page knows: ${[...new Set(other.flatMap((r) => r.tags.filter((t) => t.startsWith('sample.reason:')).map((t) => t.slice(14, 90))))].join(' | ')}`);
     return {
       tag: state, why: SAMPLE_WHY[tag] ?? 'not marked CLEAN', n: rows.length,
-      causes: [...causes, ['other', 'for a reason the page does not name']].filter(([cause]) => byCause[cause]).map(([cause, why]) => ({ cause, why, n: byCause[cause].length })),
+      causes: [...causes, ['other', 'for a reason the page does not name']].filter(([cause]) => byCause[cause]).map(([cause, why]) => ({ cause, why, n: byCause[cause].length })).sort((a, b) => b.n - a.n),
     };
   })
   .sort((a, b) => b.n - a.n);
@@ -143,9 +166,32 @@ const stats = (values) => {
   const n = sorted.length, p50 = quantile(sorted, 0.5), p95 = n >= 20 ? quantile(sorted, 0.95) : null;
   return { n, p50: p50.value, p50_band: p50.band, p95: p95?.value ?? null, p95_band: p95?.band ?? null, ...(n >= 100 ? { p99: quantile(sorted, 0.99).value } : {}), max: sorted.at(-1) };
 };
+// The labels a CLEAN sample carries and keeps its place in the numbers with (agent-container
+// tests/harness/src/dashboard/sample-settlement.ts and benchmark-disturbance.ts): its leg read other creates, customers'
+// among them, sharing the region (`sample.fleet:contended`, the customer case); its leg's fleet load was not read
+// (`sample.fleet:unverified`); the test client held 250 ms or more outside every timed call, under 250 ms or a tenth of
+// the call, or on a row that failed anyway (`sample.client_hold:`). A row, chart and the window count each; a count of 0
+// is left out, so a feed that carries no label prints none.
+const LABELS = [
+  ['contended', (tags) => tags.includes('sample.fleet:contended')],
+  ['fleet_unread', (tags) => tags.includes('sample.fleet:unverified')],
+  ['client_hold', (tags) => tags.some((t) => t.startsWith('sample.client_hold:'))],
+];
+const labelsOf = (records) => {
+  const counts = LABELS.map(([name, test]) => [name, records.filter((r) => test(r.tags ?? [])).length]).filter(([, n]) => n);
+  return counts.length ? { of: records.length, ...Object.fromEntries(counts) } : null;
+};
+const withLabels = (records) => { const labels = labelsOf(records); return labels ? { labels } : {}; };
+// The records behind each drawn row or trend line, so a chart counts its labelled samples once across its rows.
+const drawn = new WeakMap();
+const chartLabels = (parts) => withLabels([...new Set(parts.flatMap((p) => drawn.get(p) ?? []))]);
 const row = (label, records, field, extra = {}) => {
   const s = stats(records.map((r) => r[field]));
-  return s && { label, ...s, attempts: records.length, failed: records.filter((r) => !r.pass).length, cells: cellsOf(records, field), ...extra };
+  if (!s) return null;
+  const sampled = records.filter((r) => r[field] > 0);
+  const out = { label, ...s, attempts: records.length, failed: records.filter((r) => !r.pass).length, cells: cellsOf(records, field), ...extra, ...withLabels(sampled) };
+  drawn.set(out, sampled);
+  return out;
 };
 const present = (rows) => rows.filter(Boolean);
 const journey = (name, where = () => true) => recent.filter((r) => r.journey === name && where(r));
@@ -193,20 +239,45 @@ const startup = {
 const OUTSIDE_SANDBOX = 'Outside the sandbox';
 const size = (name) => row(name[0].toUpperCase() + name.slice(1), journey(`compute.size.${name}`), 'operation_ms');
 // Many at once counts every create-burst record in the window, one burst of each size per record: a burst's value is the
-// median, over its 10 or 25 creates, of the time to that sandbox's first command result, so n counts bursts. One run can
-// take its bursts back to back (on 16 Dec 2026, 10 of the window's 12 in 8 minutes), so `busiest_run` names how many came
-// from the run that took the most, and when, from its first burst's start to its last one's end.
-const endOf = (r) => r.tags?.find((t) => t.startsWith('sample.end:'))?.slice('sample.end:'.length) ?? r.timestamp;
+// median, over its 10 or 25 creates, of the time to that sandbox's first command result, so n counts bursts. Its span and
+// `busiest_run` run from a burst's start to its end (`sample.start:`, `sample.end:`). One run can take its bursts back to
+// back (on 16 Dec 2026, 10 of the window's 12 in 8 minutes), so `busiest_run` names how many came from the run that took
+// the most, and when. `client_held` names the bursts left out as CLIENT_HELD: how many, the longest hold their records
+// name, and the highest p90 within one burst with them counted, so the page can say what leaving them out changed.
 const burstRecords = journey('create_burst');
+const heldBursts = held.filter((r) => r.journey === 'create_burst' && r.timestamp >= from && r.timestamp <= to);
+// create-burst.ts writes the hold into the failed check ("loop max 3542 ms (p99 772), gc max 0 ms (total 0)"); a newer
+// record also carries it in client_loop_max_ms and client_gc_max_ms.
+const holdOf = (r) => Math.max(0, r.client_loop_max_ms ?? 0, r.client_gc_max_ms ?? 0, ...[...String(r.error ?? '').matchAll(/(?:loop|gc) max (\d+) ms/g)].map((m) => Number(m[1])));
 const bursts = [10, 25].flatMap((k) => {
   const r = row(`${k} at once`, burstRecords, `burst_n${k}_p50_ms`);
   if (!r) return [];
-  const measured = burstRecords.filter((b) => b[`burst_n${k}_p50_ms`] > 0), times = measured.map((b) => b.timestamp).sort();
-  const ok = measured.reduce((s, b) => s + (b[`burst_n${k}_ok`] ?? 0), 0), p90Max = Math.round(Math.max(...measured.map((b) => b[`burst_n${k}_p90_ms`] ?? 0)));
+  const sized = (b) => b[`burst_n${k}_p50_ms`] > 0, p90 = (b) => b[`burst_n${k}_p90_ms`] ?? 0;
+  const measured = burstRecords.filter(sized), dropped = heldBursts.filter(sized);
+  const ok = measured.reduce((s, b) => s + (b[`burst_n${k}_ok`] ?? 0), 0), p90Max = Math.round(Math.max(...measured.map(p90)));
   const busiest = Object.values(Object.groupBy(measured, (b) => b.run_id)).sort((a, b) => b.length - a.length)[0];
   const busiestRun = { n: busiest.length, from: busiest.map(startOf).sort()[0], to: busiest.map(endOf).sort().at(-1) };
-  return [{ ...r, burst: { size: k, ok, asked: k * measured.length, p90_max: p90Max, from: times[0], to: times.at(-1), busiest_run: busiestRun } }];
+  const clientHeldBursts = dropped.length
+    ? { client_held: { n: dropped.length, hold_max_ms: Math.max(...dropped.map(holdOf)), p90_max: Math.round(Math.max(...[...measured, ...dropped].map(p90))) } }
+    : {};
+  return [{ ...r, burst: { size: k, ok, asked: k * measured.length, p90_max: p90Max, from: measured.map(startOf).sort()[0], to: measured.map(endOf).sort().at(-1), busiest_run: busiestRun, ...clientHeldBursts } }];
 });
+// The feed's create-burst lane counts its newest run's bursts by the same fleet labels (agent-container
+// tests/harness/src/dashboard/facts.ts, `fleet_contended_runs` and `fleet_unverified_runs`, absent when 0). When that run
+// lies inside this window, the window's labelled bursts from it must number the same, or the page would label bursts by a
+// rule the feed no longer uses.
+const burstLane = facts.lanes?.['create-burst'];
+const laneRoot = burstLane?.run?.id;
+if (laneRoot && burstLane.run.started_at >= from && burstLane.run.recorded_at <= to) {
+  const fromLane = [...burstRecords, ...heldBursts].filter((b) => (b.full_scorecard_id?.replace(/-\d+$/, '') ?? b.run_id) === laneRoot || b.run_id === laneRoot);
+  for (const lane of (burstLane.burst ?? []).filter((b) => b.runtime_backend === RUNTIME)) {
+    const sized = fromLane.filter((b) => Number.isFinite(b[`burst_n${lane.size}_ok`]));
+    for (const [name, tag] of [['fleet_contended_runs', 'sample.fleet:contended'], ['fleet_unverified_runs', 'sample.fleet:unverified']]) {
+      const counted = sized.filter((b) => b.tags?.includes(tag)).length;
+      if (counted !== (lane[name] ?? 0)) throw new Error(`${FACTS_URL}: the create-burst lane's run ${laneRoot} has ${name} ${lane[name] ?? 0} for ${lane.size} at once, but its records here carry ${tag} on ${counted}`);
+    }
+  }
+}
 const hundred = stats(recent.map((r) => r.burst_matched_n100_p50_ms));
 // The create stages the feed records on these creates. A stage with under 3 nonzero samples is not drawn; the page names
 // it with how many creates recorded it.
@@ -245,7 +316,7 @@ const panels = [
   { title: 'Create by size', rows: present(['nano', 'small', 'medium', 'large'].map(size)) },
   { title: 'Branching', rows: present([1, 4, 16].flatMap((k) => row(`${k} ${k === 1 ? 'child' : 'children'}`, fanout, `branch_n${k}_first_command_ms`))) },
   { title: 'Many at once', rows: [...bursts, ...(hundred ? [{ label: '100 at once', ...hundred, attempts: hundred.n, failed: 0 }] : [])] },
-].filter((p) => p.rows.length);
+].filter((p) => p.rows.length).map((p) => ({ ...p, ...chartLabels(p.rows) }));
 
 // The client's network distance to each cell, from the same PING, so the method note can name it.
 const rtt = cells.flatMap((cell) => {
@@ -290,8 +361,11 @@ const line = (label, records, field) => {
   const byDay = Object.groupBy(records.filter((r) => r[field] > 0), (r) => r.timestamp.slice(0, 10));
   const points = days.flatMap((day) => { const s = stats((byDay[day] ?? []).map((r) => r[field])); return s && s.n >= DAY_MIN ? [{ day, n: s.n, p50: s.p50, p95: s.p95, max: s.max }] : []; });
   const breaks = points.slice(1).flatMap((p, i) => { const empty = calendar(points[i].day, p.day).find((day) => !byDay[day]); return empty ? [empty] : []; });
-  return { label, days: points, breaks };
+  const out = { label, days: points, breaks };
+  drawn.set(out, points.flatMap((p) => byDay[p.day]));
+  return out;
 };
+const trend = (title, lines) => ({ title, lines, ...chartLabels(lines) });
 const everyDay = (name, where = () => true) => clean.filter((r) => r.journey === name && where(r));
 
 const rateCard = facts.rate_card.find((r) => r.route === '/v1/pricing/sandboxes');
@@ -335,6 +409,7 @@ const memoryRuntime = recent.some((r) => r.peak_memory_mb > 0) ? RUNTIME : 'dock
 const memoryRows = both.filter((r) => r.host_agent_runtime_backend === memoryRuntime && r.timestamp >= from);
 const memoryRuns = memoryRows.filter((r) => r.journey === 'sandbox_run_stream' && r.benchmark_preset === 'first-text');
 const memory = byAgent(memoryRuns, 'peak_memory_mb');
+const memoryLabels = chartLabels(memory).labels;
 const memoryTimes = memoryRuns.filter((r) => r.peak_memory_mb > 0).map((r) => r.timestamp).sort();
 const emptyMemory = stats(memoryRows.filter((r) => r.scenario_id === `compute.parity.create.host-agent-${memoryRuntime === 'docker' ? 'dk' : 'fc'}`).map((r) => r.peak_memory_mb));
 const unmeasured = [...headlineRows.filter(([, r]) => !r).map(([label]) => label), ...(emptyMemory ? [] : ['Empty sandbox memory'])];
@@ -342,22 +417,23 @@ const previous = JSON.parse(readFileSync(OUT, 'utf8'));
 // Panel rows the last pull printed that this one leaves out for want of 3 samples, so a refresh says what the page lost.
 const dropped = previous.panels.flatMap((p) => p.rows.filter((r) => !panels.find((q) => q.title === p.title)?.rows.some((x) => x.label === r.label)).map((r) => `${p.title}: ${r.label}`));
 const latency = unmeasured.length
-  ? (({ window, left_out, client, reply_models, headline, panels, memory, memory_empty, memory_runtime, memory_window, trends }) => ({ window, left_out, client, reply_models, headline, panels, memory, memory_empty, memory_runtime, memory_window, trends }))(previous)
+  ? (({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window, trends }) => ({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window, trends }))(previous)
   : {
-      window: { from, first: recent.map((r) => r.timestamp).sort()[0], to, samples: recent.length, runs: suiteRuns, cells, runtime: RUNTIME, host_groups: hostGroups, ...(end ? { end } : {}) },
+      window: { from, first: recent.map((r) => r.timestamp).sort()[0], to, samples: recent.length, runs: suiteRuns, cells, runtime: RUNTIME, host_groups: hostGroups, ...(end ? { end } : {}), ...withLabels(recent) },
       left_out: { measurements: kept.size + unclean.length, reasons },
       client: { rtt },
       reply_models: replyModels,
       headline: headlineRows.map(([label, r]) => ({ label, n: r.n, p50: r.p50, p95: r.p95, max: r.max, cells: r.cells, hosts: r.hosts, all: r.all })),
       panels,
       memory,
+      ...(memoryLabels ? { memory_labels: memoryLabels } : {}),
       memory_empty: { n: emptyMemory.n, p50: emptyMemory.p50 },
       memory_runtime: memoryRuntime,
       memory_window: { first: memoryTimes[0], to: memoryTimes.at(-1) },
       trends: [
-        { title: 'New sandbox, daily', lines: [line('New sandbox', everyDay('sandbox_create'), 'provision_ms'), line('Desktop image', everyDay('lifecycle_waterfall', (r) => r.sandbox_profile === 'desktop'), 'create_ms')] },
-        { title: 'First reply, daily', lines: [line('First reply, all agents', everyDay('sandbox_run_stream', (r) => r.benchmark_preset === 'first-text'), 'create_to_first_text_ms')] },
-        { title: 'Fork a snapshot, daily', lines: [line('Fork a snapshot', everyDay('snapshot_fork'), 'provision_ms')] },
+        trend('New sandbox, daily', [line('New sandbox', everyDay('sandbox_create'), 'provision_ms'), line('Desktop image', everyDay('lifecycle_waterfall', (r) => r.sandbox_profile === 'desktop'), 'create_ms')]),
+        trend('First reply, daily', [line('First reply, all agents', everyDay('sandbox_run_stream', (r) => r.benchmark_preset === 'first-text'), 'create_to_first_text_ms')]),
+        trend('Fork a snapshot, daily', [line('Fork a snapshot', everyDay('snapshot_fork'), 'provision_ms')]),
       ],
     };
 
@@ -368,8 +444,8 @@ const out = {
   passed,
   passed_window: passedWindow,
 };
-writeFileSync(OUT, `${JSON.stringify(out, null, 1)}\n`);
-console.log(`wrote ${OUT.pathname}: pass rates ${passedWindow.from.slice(0, 10)} to ${passedWindow.to.slice(0, 10)} (${passed.map((r) => `${r.label} ${r.passed}/${r.attempts}`).join(', ')}), feed published ${facts.published_at}`);
+writeFileSync(WRITE, `${JSON.stringify(out, null, 1)}\n`);
+console.log(`wrote ${WRITE.pathname ?? WRITE}: pass rates ${passedWindow.from.slice(0, 10)} to ${passedWindow.to.slice(0, 10)} (${passed.map((r) => `${r.label} ${r.passed}/${r.attempts}`).join(', ')}), feed published ${facts.published_at}`);
 console.log(unmeasured.length
   ? `latency kept from ${latency.window.from.slice(0, 10)} to ${latency.window.to.slice(0, 10)}: fewer than 3 clean samples from ${from.slice(0, 10)} to ${to.slice(0, 10)} for ${unmeasured.join(', ')}`
-  : `latency: ${recent.length} clean ${RUNTIME} samples from ${suiteRuns} suite runs, ${latency.window.first} to ${to}${end ? ` (ended at SANDBOX_WINDOW_END ${end})` : ''}, ${panels.length} panels; left out ${unclean.length} of ${kept.size + unclean.length} (${reasons.map((r) => `${r.n} ${r.tag}: ${r.causes.map((c) => `${c.n} ${c.cause}`).join(', ')}`).join('; ')}); memory from ${memoryRuntime} rows${dropped.length ? `; fewer than 3 samples, left out: ${dropped.join(', ')}` : ''}`);
+  : `latency: ${recent.length} clean ${RUNTIME} samples from ${suiteRuns} suite runs, ${latency.window.first} to ${to}${end ? ` (ended at SANDBOX_WINDOW_END ${end})` : ''}, ${panels.length} panels; left out ${unclean.length} of ${kept.size + unclean.length} (${reasons.map((r) => `${r.n} ${r.tag}: ${r.causes.map((c) => `${c.n} ${c.cause}`).join(', ')}`).join('; ')}); labelled ${Object.entries(latency.window.labels ?? {}).filter(([k]) => k !== 'of').map(([k, n]) => `${n} ${k}`).join(', ') || 'none'}; memory from ${memoryRuntime} rows${dropped.length ? `; fewer than 3 samples, left out: ${dropped.join(', ')}` : ''}`);
