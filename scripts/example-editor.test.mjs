@@ -30,7 +30,7 @@ async function waitForDocument(url) {
   } while (Date.now() < deadline);
   throw new Error(`Expected ${expectedRevision ?? 'a ready document'} at ${url}, received ${observed}`);
 }
-await Promise.all([home, library, directExample].map(waitForDocument));
+await Promise.all([home, library, directExample, base + '/pricing/'].map(waitForDocument));
 // The browser's connection can still reach an edge serving the previous release after fetch saw the new one
 // (d298c09, 14 Dec: fetch matched, the page read 2a3c2fd). Reload until the browser sees it, within the same bound.
 // A retry reloads: both URLs end in a fragment, so going to the URL the page is already on is a same-document
@@ -288,29 +288,50 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         }
       }
     }
-    // The shorter homepage leads to the library without loading the editor or replay on first visit.
+    // Home shows a recorded terminal. The runnable editor lives at /examples/.
     await visit(page, home);
-    const sections = await page.locator('.world :is(.hero,#integrations,#quickstart,#pricing)').evaluateAll(nodes => nodes.map(node => node.id || 'hero'));
-    check(sections.join(',') === 'hero,integrations,quickstart,pricing', 'The app picker follows the hero', item);
-    check(await page.locator('.hero .acts a').count() === 1 && await page.locator('#pricing .acts a').count() === 1,
-      'One primary action at the opening and one after the plans', item);
-    check(await page.locator('#quickstart pre').count() === 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
-      'One homepage example with no additional editor or transcript', item);
-    // The Ralph loop is a recorded run's results (passes, tests, chart), not a second code example.
-    check(await page.locator('#ralph-loop').count() === 1 && await page.locator('#ralph-loop :is(.qs-editor,.ce-result)').count() === 0,
-      'The Ralph loop shows its recorded run without an editor', item);
-    check((await page.locator('#quickstart pre').innerText()).includes('parent.branch(2)'), 'Show the branching call', item);
+    const sections = await page.locator('.world > section, .world > .daylight > section')
+      .evaluateAll(nodes => nodes.map(node => node.id || (node.matches('.hero') && 'hero')));
+    check(sections.join(',') === 'hero,agents,use-cases,integrations,why,pricing,start', 'Home sections in reading order', item);
+    for (const section of ['.hero', '#start']) {
+      const signup = page.locator(section + ' .cta a');
+      const target = new URL(await signup.getAttribute('href'));
+      check(await signup.isVisible() && target.origin === 'https://sandbox.tangle.tools' && target.pathname === '/login' &&
+        target.searchParams.get('mode') === 'signup' && target.searchParams.get('returnTo') === '/dashboard/new',
+        'One signup link to a new sandbox in ' + section, item);
+    }
+    const login = page.locator('.hero [data-copy]');
+    check(await login.locator('code').innerText() === 'npx tangle-sandbox auth login', 'Show the sandbox login command', item);
+    if (engine === chromium) {
+      await login.click();
+      await login.getByText('Copied', { exact: true }).waitFor();
+      check(await page.evaluate(() => navigator.clipboard.readText()) === 'npx tangle-sandbox auth login', 'Copy the login command', item);
+    }
+
+    const agents = page.locator('#agents');
+    check(await agents.locator('.hs-stage').count() === 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
+      'One agent replay without an embedded example editor', item);
+    await agents.locator('.hs-stage').scrollIntoViewIfNeeded();
+    const screen = agents.locator('.hs-screen [data-state="ready"]');
+    await screen.filter({ hasText: /41\s+tests\s+pass/ }).waitFor();
+    check(await agents.getByRole('button', { name: 'Claude Code', pressed: true }).isVisible(), 'Claude Code opens on its recorded result', item);
+    await agents.getByRole('button', { name: 'Codex', exact: true }).click();
+    await agents.getByRole('button', { name: 'Playing', disabled: true }).waitFor();
+    await screen.filter({ hasText: /Codex/i }).waitFor();
+    check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() &&
+      (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
+
     const sheet = page.locator('#quick-start');
-    await page.locator('.hero [data-open-start]').click();
+    await page.locator('#start [data-open-start]').click();
     await sheet.waitFor();
     check(await sheet.locator('pre:visible').innerText().then(text => text.includes('saved note')), 'Start with a sandbox the user can resume', item);
     await sheet.locator('select').selectOption('router');
     check((await sheet.locator('pre:visible').innerText()).includes('Tangle Router'), 'A model request can replace the sandbox prompt', item);
     await sheet.getByRole('button', { name: 'Close quick start' }).click();
+    await sheet.waitFor({ state: 'hidden' });
     if (name === 'desktop' || name === 'phone') {
-      await page.locator('.project[data-project="feedback"]').click();
-      await page.locator('#project-prompt').click();
-      await sheet.waitFor();
+      await page.locator('#start [data-open-start]').click();
+      await sheet.locator('select').selectOption('feedback');
       const brief = await sheet.locator('pre:visible').innerText();
       check(brief.includes('Figma') && brief.includes('Linear') && !brief.includes('Tangle Router'), 'The project opens its own prompt', item);
       if (engine === chromium) {
@@ -320,24 +341,44 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         check(copy.includes('Figma') && copy.includes('Linear') && copy.includes('agent-setup.md?utm_source=assistant&utm_medium=home'), 'The copied project includes the setup link', item);
       }
       await page.keyboard.press('Escape');
-      await page.locator('#hub-clear').click();
-      await page.locator('[data-cta="branch-example"]').click();
+      await sheet.waitFor({ state: 'hidden' });
+
+      const hub = page.locator('#integrations');
+      for (const [id, apps] of [['release-notes-to-x', 'github,twitter'], ['open-prs-slack-digest', 'github,slack']]) {
+        const template = hub.locator(`[data-template="${id}"]`);
+        await template.click();
+        const lit = await hub.locator('[data-provider][data-lit]').evaluateAll(nodes => nodes.map(n => n.dataset.provider).sort());
+        check(await template.getAttribute('aria-pressed') === 'true' && lit.join(',') === apps, 'Highlight only the apps for ' + id, item);
+        check(await hub.locator('[data-panel]:visible').getAttribute('data-panel') === id &&
+          await hub.locator('[data-panel]:visible li').count() === 3, 'Show the selected workflow steps for ' + id, item);
+        check(await hub.locator('#tpl-go').getAttribute('href') === 'https://cloud.tangle.tools/workflows/new?template=' + id,
+          'Open the selected template in the editor for ' + id, item);
+      }
+
+      // The estimate moved to pricing. Exercise its controls after the visible island hydrates.
+      await page.locator('#pricing [data-cta="plans-pricing"]').click();
+      await page.waitForURL(url => url.origin === base && url.pathname === '/pricing/');
+      const estimate = page.locator('#estimate .est');
+      await estimate.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => !document.querySelector('#estimate astro-island')?.hasAttribute('ssr'));
+      const sliders = estimate.getByRole('slider');
+      await sliders.first().press('Home');
+      await sliders.last().press('Home');
+      check((await estimate.locator('label output').allTextContents()).join(',') === '1,1', 'One agent for one hour a day', item);
+      const rate = Number((await estimate.locator('.est-rate b').innerText()).slice(1));
+      const total = estimate.locator('.est-total b');
+      // The displayed hourly rate is rounded to four decimals and the total to cents.
+      check(rate > 0 && Math.abs(Number((await total.innerText()).slice(1)) - 30 * rate) < 0.01,
+        'One hour a day costs 30 hours at the displayed rate', item);
+      await estimate.getByLabel('Monthly cap, in dollars').fill('1');
+      check(await total.innerText() === '$1.00' && (await estimate.locator('.est-worst').innerText()).includes('$1.00'),
+        'The cap limits both the estimate and the maximum bill', item);
+
+      await page.goto(base + '/?example=sandboxes/branch-into-two#quickstart-title', { waitUntil: 'commit' });
       await selectedFile('branch-into-two').waitFor();
-      check(new URL(page.url()).pathname === '/examples/', 'The full example opens at its source', item);
-      await page.goBack();
-      await page.locator('.hub-pin[data-provider="github"]').click();
-      await page.locator('.hub-pin[data-provider="slack"]').click();
-      const target = new URL(await page.locator('.selection .setup').getAttribute('href'));
-      check(target.hostname === 'id.tangle.tools' && target.searchParams.get('connect') === 'github,slack', 'Send both apps to Hub', item);
-      await page.locator('.hub-pin[data-provider="slack"]').click();
-      check(await page.locator('#hub-chips button').count() === 1, 'Remove a single app from the map', item);
-      await page.locator('#hub-clear').click();
-      const estimate = page.locator('[data-compute-estimate]');
-      await estimate.getByLabel('Sandbox size').selectOption({ index: 0 });
-      await estimate.getByLabel('Runs', { exact: true }).fill('200');
-      await estimate.getByLabel('Minutes per run').fill('15');
-      const rate = Number(await estimate.locator('select').inputValue());
-      check(rate > 0 && (await estimate.locator('output').innerText()).trim() === '$' + (50 * rate).toFixed(2), '200 quarter-hour runs use 50 hours of the selected machine', item);
+      await editor.locator('.qs-main[data-state="ended"]').waitFor();
+      check(new URL(page.url()).pathname === '/examples/' && (await editor.locator('.qs-code').textContent()).includes('parent.branch(2)') &&
+        await output.locator('[data-timeline-step]').count() > 0, 'The branching bookmark opens the source and its recorded run', item);
     }
     if (name === 'desktop') {
       await page.goto(base + '/?example=sandboxes/ralph-loop&utm_source=qa-example#quickstart-title', { waitUntil: 'commit' });
