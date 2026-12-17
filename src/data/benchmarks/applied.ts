@@ -1,4 +1,4 @@
-// Every board on /benchmarks/applied, in one shape. See boards/README.md for how a board gets here.
+// Every board behind the blog's benchmark figures, in one shape. See boards/README.md for how a board gets here.
 import { verifyBoardRecord, type BoardRecord } from './board-record';
 
 export interface AppliedRow { id: string; model: string; harness: string; score: number; lower: number; upper: number; samples: string; detail?: string; cost?: number }
