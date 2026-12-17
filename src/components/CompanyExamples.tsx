@@ -120,14 +120,31 @@ export default function CompanyExamples({ subjects: shell, initial, src }: Props
     const key = initial.startsWith(id + '/') ? initial : `${id}/${next.ideas[0].id}`;
     void choose({ key, action: 'topic' });
   }
-  const [topic] = selection.split('/');
+  const [topic, file] = selection.split('/');
   const subject = subjects.find(item => item.id === topic) ?? subjects[0];
   return (
     <fieldset className="company-examples" data-example={selection} aria-label="Code examples" aria-busy={!ready || loading} disabled={!ready}>
       {/* The page above titles the editor (src/pages/examples/index.astro, #quickstart-title). */}
-      <div className="ce-links">
-        <a className="quickstart-link" href="/examples/apps/">Demo apps</a>
-        <a className="quickstart-link" href={`https://docs.tangle.tools/${guides[subject.id]}`} aria-label={`${subject.label} guide`}>Guide <span aria-hidden="true">↗</span></a>
+      <div className="ce-resources">
+        <div className="ce-links">
+          <a className="quickstart-link" href={`https://docs.tangle.tools/${guides[subject.id]}`} aria-label={`${subject.label} guide`}>{topic === 'sandboxes' ? 'SDK guide' : 'Guide'} <span aria-hidden="true">↗</span></a>
+          <a className="quickstart-link" href="/examples/apps/">Demo apps</a>
+        </div>
+        {topic === 'sandboxes' && (
+          <details className="ce-setup">
+            <summary>How to run <span aria-hidden="true">+</span></summary>
+            <ol>
+              <li>Copy the code below into <code>{file}.mts</code>.</li>
+              <li>In the same folder, install the TypeScript SDK and tsx.
+                <code className="ce-command">{subject.install} tsx</code>
+              </li>
+              <li>Set <code>TANGLE_API_KEY</code> in your terminal to a <a href="https://id.tangle.tools/app/keys/new?for=sandbox">Sandbox key</a>. Running the code uses <a href="/pricing/">prepaid credit</a>.</li>
+              <li>Run the file with Node.js and tsx.
+                <code className="ce-command">npx tsx {file}.mts</code>
+              </li>
+            </ol>
+          </details>
+        )}
       </div>
       <nav className="ce-topics" aria-label="Example topics">
         {subjects.map(item => <Button variant="ghost" size="sm" type="button" key={item.id} aria-pressed={item.id === subject.id} onClick={() => void chooseSubject(item.id)}>{item.label}</Button>)}
