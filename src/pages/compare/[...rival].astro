@@ -4,6 +4,9 @@ import { Code } from 'astro:components';
 import ProductLayout from '../../layouts/ProductLayout.astro';
 import bench from '../../data/benchmarks/sandbox.json';
 import compare from '../../data/compare.json';
+import ts from '../../../scripts/examples-typecheck/compare/fix.mts?raw';
+import python from '../../../scripts/examples-typecheck/compare/fix.py?raw';
+import bash from '../../../scripts/examples-typecheck/compare/fix.sh?raw';
 import CompareTable from '../../components/CompareTable.astro';
 import StartNow from '../../components/StartNow.astro';
 import { tangleFacts } from '../../data/facts';
@@ -18,7 +21,8 @@ interface Claim { text: string; src: string }
 interface Sell {
   headline: string;
   summary: string;
-  code: { lang: 'ts' | 'python' | 'bash'; text: string; proof: string; src: string; agent?: string };
+  code: { lang: 'ts' | 'python' | 'bash'; proof: string; src: string; agent?: string }
+    & ({ backend: string } | { text: string });
   reasons: Claim[];
   switch?: { lang: 'diff' | 'ts'; text: string; intro?: string; rest?: string; restSrc?: string; guide: { label: string; href: string } };
   rows: (keyof typeof compare.tangle)[];
@@ -39,6 +43,15 @@ const where = (src: string) => { const u = new URL(src); return `${u.host.replac
 const reply = page.code.agent ? bench.panels.find((p) => p.title === 'First reply, from create')?.rows.find((r) => r.label === page.code.agent) : undefined;
 if (page.code.agent && !reply) throw new Error(`compare: /benchmarks has no "First reply, from create" row "${page.code.agent}"`);
 const move = rival && page.switch;
+const { code } = page;
+const examples = {
+  ts: { source: ts, file: 'fix.mts', install: 'npm install @tangle-network/sandbox', run: 'node fix.mts' },
+  python: { source: python, file: 'fix.py', install: 'python -m pip install tangle-sandbox', run: 'python fix.py' },
+  bash: { source: bash, file: 'fix.sh', install: 'npm install -g @tangle-network/sandbox-cli', run: 'bash fix.sh' },
+};
+const example = examples[code.lang];
+const snippet = 'text' in code ? code.text
+  : example.source.replace('"claude-code"', JSON.stringify(code.backend)).trimEnd();
 // The dated fact table: Tangle's column from its own records, each rival's from its own pages.
 const facts = await tangleFacts();
 const tangleColumn = { name: 'Tangle', cells: tangleSandboxCells(facts) };
@@ -49,7 +62,25 @@ const routerColumns = [{ name: 'Tangle Router', cells: tangleRouterCells(facts) 
 <ProductLayout title={title} description={page.summary} crumb={rival && { href: '/compare/', label: 'Compare' }}>
   <a slot="action" class="cta" href={page.cta.href}>{page.cta.label}</a>
   <div slot="aside" class="proof">
-    <Code code={page.code.text} lang={page.code.lang} theme="github-dark" />
+    {'backend' in code ? (
+      <div class="demo">
+        <p>
+          <a href="/examples/?example=sandboxes%2Ffix-a-test">Replay a fix</a> or{' '}
+          <a download={example.file} href={`data:text/plain;charset=utf-8,${encodeURIComponent(snippet + '\n')}`}>download {example.file}</a>.
+          {' '}The script tests the patch on a clean checkout and saves it on your machine before deleting the sandbox.
+        </p>
+        <details>
+          <summary>Run it yourself</summary>
+          <p>
+            Start in a new folder{code.lang === 'ts' ? ' with Node 24' : code.lang === 'python' ? ' with a Python virtual environment' : ' with Node, Bash and jq'}.
+            {' '}Run <code>{example.install}</code> and set <a href="https://docs.tangle.tools/sandbox/quickstart">TANGLE_API_KEY</a> in your shell.
+            {' '}Run <code>{example.run}</code> and review the saved patch.
+            {' '}<a href="/pricing/">Compute and model calls use your Tangle balance.</a>
+          </p>
+        </details>
+      </div>
+    ) : null}
+    <Code code={snippet} lang={code.lang} theme="github-dark" />
     <p>{page.code.proof} (<a href={page.code.src}>{where(page.code.src)}</a>).{reply && <> {page.code.agent}'s first reply arrives {time(reply.p50)} after create at p50 and {reply.p95 === null ? 'n/a' : time(reply.p95)} at p95, over {reply.n} measured runs (<a href="/benchmarks/">tangle.tools/benchmarks</a>).</>}</p>
   </div>
   {facted ? (
@@ -106,6 +137,11 @@ const routerColumns = [{ name: 'Tangle Router', cells: tangleRouterCells(facts) 
 <style>
   /* The proof under the first screen's code. */
   .proof p { margin: 0.9rem 0 0; font-size: 0.95rem; }
+  .demo p { margin: 0; overflow-wrap: anywhere; }
+  .demo summary { cursor: pointer; color: var(--accent-text); }
+  .demo details { margin: 0.6rem 0 1rem; }
+  .demo details p { margin-top: 0.5rem; }
+  .demo + :global(pre) { max-height: min(28rem, 55vh); }
   /* Reasons in a row, each under a rule in the brand colour. */
   .reasons li { padding-top: 1rem; border-top: 2px solid var(--color-brand-cool, var(--border-hover)); font-size: 1.05rem; }
   .moves li { font-size: 1rem; }
