@@ -130,10 +130,12 @@ const daily = ({ title, lines }: Trend) => {
     ].sort((a, b) => a.x - b.x);
     return [
       { id: `${slug(label)}-p50`, label: `${name}p50`, colorIndex: i, points: points((d) => d.p50) },
-      { id: `${slug(label)}-tail`, label: `${name}p95, or max under 20 samples`, colorIndex: i, secondary: true, points: points((d) => d.p95 ?? d.max, (d) => (d.p95 !== null ? `p95 of ${d.n} samples` : `max of ${d.n} samples, too few for a p95`)) },
+      { id: `${slug(label)}-tail`, label: `${name}p95 or max`, colorIndex: i, secondary: true, points: points((d) => d.p95 ?? d.max, (d) => (d.p95 !== null ? `p95 of ${d.n} samples` : `max of ${d.n} samples, too few for a p95`)) },
     ];
   });
   return timeSeries(series, {
+    // The two-image chart needs a wrapping HTML key. Keep SVG labels for its tooltips and accessible table.
+    legend: lines.length === 1,
     id: slug(title), width: drawnWidth(12), dense: true, crosshair: true, formatY: time,
     formatX: (x) => dayName.format(new Date((start + x) * DAY)),
     x: { label: 'Day', domain: [0, last - start] },
@@ -144,7 +146,8 @@ const trendNote = ({ title, lines }: Trend) => {
   const days = lines.flatMap((l) => l.days.map((d) => d.day)).sort();
   return [
     `Each day with 5 or more samples on ${RUNTIMES[runtime]}, ${dayName.format(new Date(days[0]))} to ${dayName.format(new Date(days.at(-1)!))}. A gap with no samples breaks the line.`,
-    ...(lines.length > 1 ? ['New sandbox counts the same creates as the headline; the desktop image’s creates are drawn as their own line.'] : []),
+    'With fewer than 20 samples, the upper line shows the maximum.',
+    ...(lines.length > 1 ? ['New sandbox measures the base image. The desktop image has its own line.'] : []),
     ...(title.startsWith('First reply') ? [`Every reply came from Tangle's synthetic model ${models}, which makes no model call.`] : []),
   ].join(' ');
 };
@@ -220,7 +223,28 @@ const method = [
 
     <div class="bench-grid">
       {panels.slice(0, 6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
-      {trends.map((t) => <Figure title={t.title} span={12} figure={daily(t)} note={trendNote(t)} />)}
+      {trends.map((t) => (
+        <Figure title={t.title} span={12} figure={daily(t)} note={trendNote(t)}>
+          {t.lines.length > 1 && (
+            <div class="daily-key">
+              {t.lines.map(({ label }, i) => (
+                <div class={`tgc-checker-${i}`}>
+                  <span>{label}</span>
+                  {['p50', 'p95 or max'].map((stat, j) => (
+                    <span>
+                      <svg class:list={{ 'tgc-series-secondary': j === 1 }} width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
+                        <path class="tgc-series-line" d="M0 6h24" stroke-dasharray={i ? '4 3' : undefined} />
+                        {i ? <rect class="tgc-series-key" x="8" y="2" width="8" height="8" /> : <circle class="tgc-series-key" cx="12" cy="6" r="4" />}
+                      </svg>
+                      {stat}
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </Figure>
+      ))}
       {panels.slice(6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
       <BenchmarkBars id="memory" title="Peak memory by coding agent" rows={memoryRows} total={memoryMax}>
         <p class="chart-note">
@@ -248,6 +272,10 @@ const method = [
 </BaseLayout>
 
 <style>
+  .daily-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.25rem 2rem; font-size: var(--font-size-xs); }
+  .daily-key div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+  .daily-key span { display: flex; align-items: center; gap: 0.25rem; }
+  .daily-key span:first-child { min-width: 7.5em; }
   .method { margin-top: 0.375rem; color: var(--text-secondary); font-size: var(--font-size-sm); }
   .method summary { width: fit-content; color: var(--accent-text); cursor: pointer; }
   .method summary:hover { text-decoration: underline; }
