@@ -14,7 +14,12 @@ For a terminal, [install the Tangle CLI](https://tangle.tools/cli/) or read [tan
 If you are a person, paste this into Claude Code, Codex, Cursor or another coding agent, with your email in place of `<your email>`:
 
 ```text
-Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded, then tell me which of the setup file's four parts (sandboxes, inference, integrations, products) this project needs next. Never print, log or commit the API key.
+Help me try Tangle Sandbox. Follow https://sandbox.tangle.tools/agent-setup.md for the current setup commands.
+
+1. Before asking me to sign in, read https://sandbox.tangle.tools/v1/pricing/sandboxes and show me the estimated compute cost for five minutes on the default sandbox.
+2. Ask for my email (<your email>) and request a sandbox-only key with a lifetime budget of 1 USD. Show me the confirmation code and wait for my approval. Never print, log or commit the key.
+3. If my prepaid balance cannot cover the run, stop before creating anything and give me the add-credits link.
+4. Create one default sandbox with a five-minute lifetime. Save its ID, run `echo hello from tangle && uname -s` in that sandbox, and delete it by ID even if the command fails. Report the output, ID and deletion result.
 ```
 
 If you are the agent, follow steps 1 to 4 below.

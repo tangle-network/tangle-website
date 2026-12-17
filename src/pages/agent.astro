@@ -1,5 +1,5 @@
 ---
-// /agent/ (and /start/, which redirects here): the one-paragraph prompt a person pastes into a coding agent to get set up.
+// /agent/ (and /start/, which redirects here): the prompt a person pastes into a coding agent to get set up.
 // The prompt text lives in src/data/agent-prompt.mjs; llms.txt and agent-setup.md quote it, and check:llms keeps them equal.
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { AGENT_PROMPT, EMAIL_PLACEHOLDER } from '../data/agent-prompt.mjs';
@@ -11,38 +11,29 @@ import catalog from '../../public/.well-known/tangle-products.json';
 const productUrl = new Map(catalog.products.map((p) => [p.id, p.url]));
 const parts = catalog.pillars.map((pillar) => ({ name: pillar.name, summary: pillar.summary, url: productUrl.get(pillar.products[0]) }));
 
-const steps = [
-  'Your agent reads the setup skill at tangle.tools/agent-setup.md.',
-  'It asks Tangle for a key in your name, and Tangle emails you one approval link. You approve once.',
-  'If your account has no credit, it gives you the add-credits link, or you open the invitation credit link someone sent you.',
-  'It creates a sandbox, runs one command, deletes the sandbox and tells you what happened.',
-  'It tells you which of the four parts below your project needs next.',
-];
 ---
 
 <BaseLayout
-  title="Prompt for your agent"
-  description="One paragraph to paste into Claude Code, Codex or Cursor. Your agent signs you up for Tangle, you approve once, and it makes a first real call."
+  title="Try Tangle Sandbox with your coding agent"
+  description="Copy a prompt to estimate five minutes of compute and run a command in a sandbox with a $1-capped key."
 >
   <div class="agent-page site-wrap">
-    <PageTitle title="Prompt for your agent" summary="Paste this into Claude Code, Codex, Cursor or any coding agent. It signs you up with your email, you approve once, and it runs a first sandbox and reports back." />
+    <PageTitle title="Try Tangle Sandbox with your coding agent" summary="Paste the prompt into Claude Code, Codex or Cursor. Get a five-minute compute estimate before signing in, then approve a key capped at $1." />
     <div class="site-prose">
-    <label class="email" for="agent-email">Your email <span>(optional; fills in the prompt)</span></label>
-    <input id="agent-email" type="email" autocomplete="email" placeholder="you@example.com" />
-
-    <div class="prompt-box">
+    <section class="prompt-box" aria-labelledby="prompt-heading">
+      <div class="prompt-header">
+        <h2 id="prompt-heading">Prompt for your agent</h2>
+        <button type="button" id="copy-prompt">Copy prompt</button>
+      </div>
+      <span id="copy-state" role="status"></span>
       <pre id="agent-prompt" data-template={AGENT_PROMPT} data-placeholder={EMAIL_PLACEHOLDER}>{AGENT_PROMPT}</pre>
-      <button type="button" id="copy-prompt">Copy prompt</button>
-      <span id="copy-state" role="status" aria-live="polite"></span>
-    </div>
+      <label class="email" for="agent-email">Include your email in the prompt <span>(optional)</span></label>
+      <input id="agent-email" type="email" autocomplete="email" placeholder="you@example.com" />
+    </section>
 
     <p class="note">Prefer a terminal? <a href="/cli/" data-track="agent-cli">Install the Tangle CLI</a> or <a href="/cli.txt">read the command help</a>.</p>
 
-    <h2>What your agent does</h2>
-    <ol class="steps">
-      {steps.map((step) => <li>{step}</li>)}
-    </ol>
-    <p class="note">Signing up charges nothing. There is no free credit on a normal signup: paid calls draw on your prepaid balance. The key your agent gets is capped and you can revoke it at <a href="https://id.tangle.tools/app/keys">id.tangle.tools/app/keys</a>.</p>
+    <p class="note">Your agent uses the <a href="https://sandbox.tangle.tools/v1/pricing/sandboxes">live sandbox rates</a> for the estimate. Runs draw on your prepaid balance. You can <a href="https://id.tangle.tools/app/keys">revoke the key</a> at any time.</p>
 
     <h2>What your agent can set up</h2>
     <ol class="parts">
@@ -51,7 +42,8 @@ const steps = [
 
     <h2>For agents</h2>
     <ul class="links">
-      <li><a href="/agent-setup.md">agent-setup.md</a>: the setup skill this prompt points to</li>
+      <li><a href="https://sandbox.tangle.tools/agent-setup.md">Sandbox setup guide and current CLI commands</a></li>
+      <li><a href="/agent-setup.md">agent-setup.md</a>: the setup guide for all four products</li>
       <li><a href="/llms.txt">llms.txt</a> and <a href="/llms-full.txt">llms-full.txt</a>: the four parts with a first call for each, our open-source repos, and pricing</li>
     </ul>
     </div>
@@ -66,9 +58,10 @@ const steps = [
   const state = document.getElementById('copy-state');
   const render = () => {
     if (!pre) return;
+    if (state) state.textContent = '';
     const template = pre.dataset.template ?? '';
     const typed = email?.value.trim();
-    pre.textContent = typed ? template.replace(pre.dataset.placeholder ?? '', typed) : template;
+    pre.textContent = typed ? template.replace(pre.dataset.placeholder ?? '', () => typed) : template;
   };
   email?.addEventListener('input', render);
   button?.addEventListener('click', async () => {
@@ -80,16 +73,18 @@ const steps = [
 <style>
   .agent-page { padding-bottom: 6rem; color: var(--text-primary); }
   h2, p { margin: 0; }
-  .email { display: block; font-weight: 600; }
+  .prompt-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+  .prompt-header h2 { margin: 0; font-size: 1.15rem; }
+  .email { display: block; margin-top: 1.25rem; font-weight: 600; }
   .email span { color: var(--text-muted); font-weight: 400; }
   input { width: 100%; margin-top: .5rem; padding: .7rem .9rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-card); color: var(--text-primary); font: inherit; }
   .prompt-box { margin-top: 1rem; padding: 1.25rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-card); }
-  pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .95rem/1.6 ui-monospace, monospace; }
-  button { margin-top: 1rem; padding: .65rem 1.1rem; border: 0; border-radius: .5rem; background: hsl(var(--primary)); color: var(--text-primary); font-weight: 600; cursor: pointer; }
-  #copy-state { margin-left: .75rem; color: var(--text-muted); }
+  pre { margin: 1rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .95rem/1.6 ui-monospace, monospace; }
+  button { padding: .65rem 1.1rem; border: 0; border-radius: .5rem; background: var(--btn-primary-bg); color: var(--btn-primary-text); font-weight: 600; cursor: pointer; }
+  #copy-state { display: block; text-align: right; color: var(--text-muted); }
   h2 { margin-top: 3rem; font-size: 1.5rem; font-weight: 600; }
-  .steps, .parts, .links { margin: 1rem 0 0; padding-left: 1.25rem; line-height: 1.65; color: var(--text-secondary); }
-  .steps li + li, .parts li + li, .links li + li { margin-top: .4rem; }
+  .parts, .links { margin: 1rem 0 0; padding-left: 1.25rem; line-height: 1.65; color: var(--text-secondary); }
+  .parts li + li, .links li + li { margin-top: .4rem; }
   .note { margin-top: 1.25rem; color: var(--text-secondary); line-height: 1.65; }
   a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2rem; }
 </style>
