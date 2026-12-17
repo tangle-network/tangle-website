@@ -2,6 +2,8 @@
 
 > Tangle is an infrastructure company for AI agents, with a product lab and a research lab. An agent starts at https://tangle.tools/agent-setup.md: one owner approval gives it one scoped key, and each product's own setup skill takes it from install to a verified first call.
 
+Terminal users can [install the Tangle CLI](https://tangle.tools/cli/) on macOS or Linux with `curl -fsSL https://sandbox.tangle.tools/install.sh | sh`. Read [tangle --help](https://tangle.tools/cli.txt) before installing.
+
 Prompt for your agent. A person pastes this into Claude Code, Codex, Cursor or another coding agent, with their email in place of `<your email>` (also at https://tangle.tools/agent/ with a copy button):
 
 ```text
