@@ -4,7 +4,7 @@
 import { inlineText, mdCell } from './inline';
 import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { tangleFacts, usd, PRICE_LIST, type TangleFacts } from './facts';
-import { BLOCKED_STILL_REACHES, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
+import { AGENT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
 
@@ -162,14 +162,14 @@ try {
           head: ['', 'Default', 'On request', 'Source'],
           rows: [
             ['Isolation', 'A Firecracker microVM with its own kernel, falling back to a Docker container', 'Name the runtime (`runtime: "firecracker"` or `"docker"`) and it never falls back to the other', src('docs', RUNTIME_DOCS)],
-            ['Egress', 'A default allowlist: package registries, GitHub, GitLab, Bitbucket, container registries, model endpoints and public Tangle sites', '`open`, `strict` with your `allowDomains`, or `blocked`; changeable while the sandbox runs', src('docs', EGRESS_DOCS)],
+            ['Egress', AGENT_EGRESS, 'Choose `open`, `strict` with `allowDomains`, or `blocked`. You can change the policy while the sandbox runs.', src('docs', EGRESS_DOCS)],
             ['Secrets', 'None in the sandbox', 'A proxy secret: the sandbox sees a placeholder, and the proxy adds the value only on requests to the hosts you name', src('docs', EGRESS_DOCS)],
             ['Evidence', '`egress.denials()`, best effort', '`egress.activity()`: allowed and refused hosts, with `complete: true` when the record is whole', src('docs', EGRESS_DOCS)],
           ],
         },
       },
-      { h2: 'What blocked does not block' },
-      { p: `Blocked means no outbound internet. It is not an air gap: a blocked sandbox still reaches ${BLOCKED_STILL_REACHES}, and the Sandbox API. The ${src('egress docs', EGRESS_DOCS)} list every host each mode reaches. If the code must reach nothing at all, blocked is not enough today.` },
+      { h2: 'What blocked mode allows' },
+      { p: `${BLOCKED_EGRESS} See the ${src('egress guide', EGRESS_DOCS)} for the hosts each mode allows.` },
       { h2: 'Upload and run limits' },
       {
         list: [
@@ -186,7 +186,7 @@ try {
     ],
     faq: [
       { q: 'Is a Tangle sandbox a microVM by default?', a: 'Yes. Since 16 Dec 2026 a new sandbox is a Firecracker microVM with its own kernel, and Docker is the fallback. Name `runtime: "firecracker"` to rule out the fallback, or `runtime: "docker"` for a container.' },
-      { q: 'Can code in a blocked sandbox reach the internet?', a: `No outbound internet, but blocked is not an air gap: the sandbox still reaches ${BLOCKED_STILL_REACHES}, and the Sandbox API.` },
+      { q: 'Can code in a blocked sandbox reach the internet?', a: `No. ${BLOCKED_EGRESS} See the ${src('egress guide', EGRESS_DOCS)}.` },
       { q: 'Can the generated code read my API keys?', a: 'Not if you store them as proxy secrets: the sandbox gets a placeholder, and the proxy adds the real value only on HTTPS requests to the hosts you name.' },
       { q: 'How do I prove what the code reached?', a: '`box.egress.activity()` lists every allowed and refused host. An empty list with `complete: true` is evidence the sandbox reached nothing.' },
     ],

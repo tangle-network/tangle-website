@@ -13,7 +13,8 @@ export const RUNTIME_DOCS = 'https://sandbox.tangle.tools/docs/sdk/typescript';
 export const ROUTER_RECORD = 'https://tangle.tools/blog/openai-compatible-routers-for-agents/';
 
 // Exactly as the product states these facts today; see the egress docs for every host a blocked sandbox still reaches.
-export const BLOCKED_STILL_REACHES = 'Router inference billed to the owner and the owner’s connected Hub accounts';
+export const BLOCKED_EGRESS = 'By default, `blocked` denies all outbound traffic, including requests to Tangle. With `allowControlPlane: true`, a blocked sandbox can reach only Tangle’s control plane, including Router and Hub.';
+export const AGENT_EGRESS = 'Agent sandboxes default to a `strict` allowlist of developer hosts. Team sandboxes inherit the team’s policy unless you specify one.';
 
 export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
   const { plans } = f;
@@ -26,7 +27,7 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     concurrency: { v: `${plans.payGo.name}: ${plans.payGo.concurrency.replace(/ concurrent sandbox$/, '')} at a time; ${plans.pro.name} and ${plans.team.name}: more than one at a time`, src: PRICING },
     session: { v: 'You set it per sandbox (`maxLifetimeSeconds`, `idleTimeoutSeconds`); a stopped sandbox keeps its files and resumes', src: 'https://docs.tangle.tools/sandbox/cost' },
     isolation: { v: 'Firecracker microVM by default, with Docker as the fallback; name `runtime: "firecracker"` to rule the fallback out', src: RUNTIME_DOCS },
-    egress: { v: `A default allowlist: package registries, GitHub, GitLab, Bitbucket, container registries and model endpoints. Open, strict and blocked on request; blocked still reaches ${BLOCKED_STILL_REACHES}`, src: EGRESS_DOCS },
+    egress: { v: `${AGENT_EGRESS} ${BLOCKED_EGRESS}`, src: EGRESS_DOCS },
     cap: { v: `${SANDBOX_SPEND_CAP} You can also budget a fleet.`, src: PRICING },
     regions: { v: f.bench.regions.join(' and '), src: BENCHMARKS },
     byoc: { v: 'Not available; on-premises hosting is planned', src: 'https://tangle.tools/llms.txt' },
