@@ -2,9 +2,9 @@
 // cell padding. Charts are drawn at their cell's width there.
 const column = (1200 - 11 * 12) / 12;
 
-// @tangle-network/charts draws a panel at the width it is given only from 300 px (PANEL_MIN in its src/svg.ts). Below
-// that it draws at 720 px, and the browser shrinks the whole chart, text included, into the cell: span 3 (273 px)
-// printed 12 px labels at under 5 px. A span that narrow stops the build instead.
+// @tangle-network/charts draws a figure at the width it is given only from 300 px (MIN_WIDTH in its src/svg.ts); from
+// 4.0.63 it refuses a narrower width, where 4.0.28 drew at 720 px and the browser shrank the whole chart, text included,
+// into the cell (span 3, 273 px, printed 12 px labels at under 5 px). This check names the span before the library does.
 const PANEL_MIN = 300;
 export const drawnWidth = (span: number) => {
   const width = Math.floor(column * span + 12 * (span - 1) - 18);
