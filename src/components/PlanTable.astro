@@ -7,43 +7,80 @@
 // What every plan shares (the longest coding-agent run) is said once, in the paragraph above the cards, by PlanSection
 // through `agentRun`; a card holds only what differs. No vCPU, memory or disk is printed until a production create shows
 // the machine the plan table serves (board #11753), and a concurrency line says "at a time", never a number nobody published.
-import { PLANS, planPrice, shownFeatures } from '../data/plans.mjs';
+import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
+import { PLANS, formatUsdCents, planPrice, shownFeatures } from '../data/plans.mjs';
 import { SIGN_UP } from './home/price';
 
+const topup = formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100));
 const PLAN_PAGE = 'https://id.tangle.tools/app/plans';
 ---
 <ol class="plan-table" data-plan-table aria-label="Plans">
   {PLANS.map((plan) => {
     const paid = plan.monthlyPriceCents > 0;
     return (
-      <li class:list={['plan', { popular: plan.popular }]} data-plan={plan.id}>
-        <h3>{plan.name}</h3>
-        <p class="price"><span>{planPrice(plan)}</span>{paid && <small>a month</small>}</p>
-        <p class="included">{paid ? `${planPrice({ monthlyPriceCents: plan.creditsPerMonth })} of usage included each month` : 'Pay only for what you run'}</p>
+      <li class:list={['plan', { starter: !paid }]} data-plan={plan.id}>
+        <div class="terms">
+          <h3>{plan.name}</h3>
+          <p class="price"><span>{planPrice(plan)}</span><small>{paid ? 'a month' : 'No monthly fee'}</small></p>
+          <p class="included">
+            {paid
+              ? `${planPrice({ monthlyPriceCents: plan.creditsPerMonth })} of usage included each month`
+              : <>The first top-up starts at <strong>{topup}</strong>.</>}
+          </p>
+        </div>
         <ul>{shownFeatures(plan).map(({ feature, text }) => <li data-plan-feature={feature}>{text}</li>)}</ul>
-        <a class="btn" href={paid ? PLAN_PAGE : SIGN_UP} data-cta={`plan-${plan.id}`} data-track={`plan-${plan.id}`}>{paid ? `Choose ${plan.name}` : 'Create account'} <span aria-hidden="true">→</span></a>
+        <div class="action">
+          {!paid && (
+            <p>
+              Model calls through the Tangle Router are billed separately. An agent on your own Claude or Codex plan pays us nothing for the model.
+            </p>
+          )}
+          <a class="btn" href={paid ? PLAN_PAGE : SIGN_UP} data-cta={`plan-${plan.id}`} data-track={`plan-${plan.id}`}>
+            {paid ? `Choose ${plan.name}` : 'Create account'} <span aria-hidden="true">→</span>
+          </a>
+        </div>
       </li>
     );
   })}
 </ol>
 
 <style>
-  .plan-table { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; }
-  .plan {
-    display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 8px; min-width: 0; padding: 32px;
-    border: 1px solid var(--line); border-radius: 16px; background: white;
-    box-shadow: 0 2px 0 color-mix(in srgb, var(--iris-3) 6%, transparent);
+  .plan-table {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem;
+    margin: 0; padding: 0; list-style: none;
   }
-  .plan.popular { border-color: var(--btn-primary-bg); box-shadow: 0 0 0 1px var(--btn-primary-bg), 0 24px 56px -32px color-mix(in srgb, var(--btn-primary-bg) 60%, transparent); }
-  h3 { margin: 0; font: 600 20px/1.3 var(--sans); letter-spacing: -.02em; color: var(--paper); }
-  .price { display: flex; align-items: baseline; gap: 8px; margin: 0; }
-  .price span { font: 600 40px/1.1 var(--sans); letter-spacing: -.04em; color: var(--paper); }
-  .price small, .included { color: var(--soft); font-size: 16px; line-height: 1.5; }
-  .included { margin: 0 0 8px; }
-  ul { display: grid; align-content: start; gap: 8px; margin: 16px 0 24px; padding: 0; list-style: none; color: var(--paper); font-size: 16px; line-height: 1.5; }
-  li[data-plan-feature] { position: relative; padding-left: 24px; }
-  li[data-plan-feature]::before { content: ''; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 2px; background: var(--btn-primary-bg); }
-  .btn { justify-self: start; }
-  @media (max-width: 960px) { .plan-table { grid-template-columns: 1fr; } }
-  @media (max-width: 719px) { .plan { padding: 24px; } }
+  .plan {
+    display: grid; grid-template-rows: auto 1fr auto; gap: 1.5rem; min-width: 0;
+    padding: clamp(1.5rem, 3vw, 2.5rem); border-radius: 1rem; background: white; border: 1px solid var(--line);
+  }
+  .starter {
+    grid-column: 1 / -1; grid-template-columns: 1fr 1fr 1.1fr; grid-template-rows: auto;
+    gap: clamp(1.5rem, 3vw, 3rem); align-items: start;
+    border-color: color-mix(in srgb, var(--btn-primary-bg) 55%, transparent);
+  }
+  .terms, .action { display: grid; justify-items: start; gap: .5rem; }
+  .action { gap: 1.25rem; }
+  .action p { text-wrap: pretty; }
+  .starter .action { padding-left: clamp(1.5rem, 3vw, 3rem); border-left: 1px solid var(--line); }
+  h3 { margin: 0; font: 600 var(--font-size-xl)/1.3 var(--sans); letter-spacing: -.02em; color: var(--paper); }
+  p, small { margin: 0; color: var(--soft); font-size: var(--font-size-base); line-height: 1.5; }
+  strong { color: var(--paper); }
+  .price { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem; }
+  .price span { font: 600 2.5rem/1.1 var(--sans); letter-spacing: -.04em; color: var(--paper); }
+  ul { display: grid; align-content: start; gap: .5rem; margin: 0; padding: 0; list-style: none; color: var(--paper); }
+  li[data-plan-feature] { position: relative; padding-left: 1.25rem; }
+  li[data-plan-feature]::before {
+    content: ''; position: absolute; left: 0; top: .55em; width: .5rem; height: .5rem;
+    border-radius: .125rem; background: var(--btn-primary-bg);
+  }
+  @media (max-width: 960px) {
+    .starter { grid-template-columns: 1fr 1fr; }
+    .starter .action {
+      grid-column: 1 / -1; padding: 1.25rem 0 0; border-left: 0; border-top: 1px solid var(--line);
+      grid-template-columns: 1fr auto; align-items: center;
+    }
+  }
+  @media (max-width: 720px) {
+    .plan-table, .starter, .starter .action { grid-template-columns: 1fr; }
+  }
 </style>
