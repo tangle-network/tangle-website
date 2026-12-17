@@ -11,7 +11,7 @@ import Closer from '../components/home/Closer.astro';
 import FirstTopup from '../components/pricing/FirstTopup.astro';
 import Estimate from '../components/pricing/Estimate';
 import cap from '../components/home/runs/cap-receipt.json';
-import { STANDARD, hourText, hourlyPrice, rateCents, sandboxRates } from '../components/home/price';
+import { MODEL_BILLING, STANDARD, hourText, hourlyPrice, rateCents, sandboxRates } from '../components/home/price';
 import { CHECKED, priceBars, rivalCell, rivalHourly, rivalSource } from '../data/price-chart';
 import { PLANS, planPrice, shownFeatures } from '../data/plans.mjs';
 import { EGRESS_CARD, SANDBOX_CARD, allowance, egressFeature, loadBilling, perGb } from '../data/billing';
@@ -87,6 +87,10 @@ const checkRows: { label: string; tangle: string; rivals: [string, CheckRow][] }
   { label: 'Free credit', tangle: `None. Start with ${usd(FIRST_TOPUP_MIN_USD, 0)}.`, rivals: [['$100 once, on Hobby', 'credit'], ['$200 of compute', 'credit']] },
 ];
 
+const stoppedCompute = 'A stopped sandbox costs nothing for vCPU, memory or disk.';
+const stoppedGpu = 'A GPU keeps billing while the sandbox is stopped. Detach the GPU or delete the sandbox to end the charge.';
+const stoppedFiles = 'Files stay until you delete the sandbox, your auto-delete time passes, or 7 days after your balance hits zero, whichever comes first.';
+
 // Each answer is plain sentences; where it rests on a page, the link is on the words it backs. The strings are ours.
 const faq: [string, string][] = [
   ['Who pays for the model?', 'A model call through Tangle Router draws from the same balance as your machines, and each call is its own charge. If the agent uses your own key or subscription, your provider bills you instead.'],
@@ -94,7 +98,8 @@ const faq: [string, string][] = [
   [`What happens past the ${payGo} plan’s egress?`, `Traffic past ${allowance(billing.egress.free.includedBytes)} in a month is refused, never charged. ${planNamed('pro').name} and ${planNamed('enterprise').name} include ${allowance(billing.egress.pro.includedBytes)}, then bill per GB.`],
   ['How long can an agent run?', runAnswer],
   ['Can I see every charge?', 'Yes. Every charge is a line with its machine, its type and its amount.'],
-  ['What happens to a stopped sandbox?', 'It costs nothing for vCPU, memory or disk, and its files are kept until you delete it or the auto-delete time you set (<code>deleteAfterStoppedSeconds</code>) passes. See <a href="https://docs.tangle.tools/sandbox/cost">how a stopped sandbox is billed</a>.'],
+  ['What happens to a stopped sandbox?', `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}
+    See <a href="https://docs.tangle.tools/sandbox/cost">how a stopped sandbox is billed</a>.`],
   ['Can I take my work and leave?', 'Yes. <a href="/terms-of-service/">What you build is yours.</a> <a href="https://docs.tangle.tools/sandbox/files">Copy your files out</a> at any time through the SDK or the terminal, and email hello@tangle.tools to <a href="/privacy-policy/#data-retention">close your account</a>.'],
   ['Can I run Claude Code or Codex on my own plan?', 'Yes. <a href="https://sandbox.tangle.tools/docs/cloud-agents/claude-code">Give the sandbox your plan’s token as a secret</a>, and the model calls go to that plan while Tangle bills only the machine. What a plan allows is set by <a href="https://www.anthropic.com/legal/consumer-terms">Anthropic’s</a> and <a href="https://openai.com/policies/terms-of-use">OpenAI’s</a> terms, not by Tangle, so read them first.'],
 ];
@@ -142,14 +147,17 @@ const productJsonLd = {
         </div>
         <div class="pr-start">
           <p><FirstTopup /></p>
-          <p>Model calls through the Tangle Router are billed separately. An agent on your own Claude or Codex plan pays us nothing for the model.</p>
-          <a class="quiet" href="#estimate" data-track="pricing-estimate">Estimate your month <span aria-hidden="true">↓</span></a>
+          <p>{MODEL_BILLING}</p>
+          <div class="pr-links">
+            <a class="quiet" href="/agent/" data-cta="pricing-agent" data-track="pricing-agent">Set up your agent <span aria-hidden="true">→</span></a>
+            <a class="quiet" href="#estimate" data-track="pricing-estimate">Estimate your month <span aria-hidden="true">↓</span></a>
+          </div>
         </div>
       </div>
     </section>
 
     <div class="daylight">
-      <PlanSection title="Plans" link={false} />
+      <PlanSection title="Plans" onPricingPage />
 
       <section class="sect" id="compare" aria-labelledby="compare-title" data-cta-placement="price-chart">
         <div class="wrap">
@@ -219,12 +227,21 @@ const productJsonLd = {
                     <tr><th scope="row">Running machine: CPU (dedicated)</th><td>{rateCents(rates.dedicatedCpuCoreHourUsd)} per vCPU-hour</td></tr>
                     <tr><th scope="row">Running machine: memory</th><td>{rateCents(rates.memoryGBHourUsd)} per GB-hour</td></tr>
                     <tr><th scope="row">Running machine: disk</th><td>{rateCents(rates.diskGBHourUsd)} per GB-hour</td></tr>
-                    <tr><th scope="row">Stopped machine</th><td>No charge for vCPU, memory or disk. Its files are kept until you delete it or the auto-delete time you set passes.</td></tr>
+                    <tr><th scope="row">Stopped machine</th><td>{stoppedCompute} {stoppedFiles}</td></tr>
                     <tr><th scope="row">Volumes</th><td>{perGbMonth(billing.volumes.usdPerGbMonth)}</td></tr>
                     <tr><th scope="row">Custom images</th><td>{perGbMonth(billing.images.usdPerGbMonth)}; pulls are free</td></tr>
-                    <tr><th scope="row">GPUs ({planNamed('pro').name} and {planNamed('enterprise').name})</th><td>The GPU provider price, no markup, billed per second. A GPU keeps billing while its machine is stopped, until you detach it. {planNamed('pro').name} allows up to 2 GPUs per sandbox and {planNamed('enterprise').name} up to 16.</td></tr>
+                    <tr>
+                      <th scope="row">GPUs ({planNamed('pro').name} and {planNamed('enterprise').name})</th>
+                      <td>
+                        The GPU provider price, no markup, billed per second. {stoppedGpu}
+                        {planNamed('pro').name} allows up to 2 GPUs per sandbox and {planNamed('enterprise').name} up to 16.
+                      </td>
+                    </tr>
                     <tr><th scope="row">Data out</th><td>{egressRows.join(' ')} Data in is free.</td></tr>
-                    <tr><th scope="row">Model calls</th><td>Free on your own Claude or ChatGPT plan. Through Tangle Router, at <a href="https://router.tangle.tools/pricing">Router prices</a>.</td></tr>
+                    <tr>
+                      <th scope="row">Model calls</th>
+                      <td>{MODEL_BILLING} See <a href="https://router.tangle.tools/pricing">Router prices</a>.</td>
+                    </tr>
                   </tbody>
                 </table>
                 <p>Billed by the second, at least {rateCents(rates.minChargeHourUsd)} an hour per machine.</p>
