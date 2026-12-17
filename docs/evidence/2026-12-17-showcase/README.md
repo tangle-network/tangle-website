@@ -4,7 +4,11 @@ Branch `redesign/showcase-1216`. Draft; nothing here is approved to merge.
 
 ## Checks that ran
 
-- `pnpm verify` on 054eba0c39ef (after the lead's review fixes) through `beelink-gate auto`: pass, gate_id
+- `pnpm verify` on b1966ff707ad (second review's polish: each run opens at its first chapter with content, phone cards
+  sized to their text) through `beelink-gate auto`: pass, gate_id `sandbox-fdbd70e64daf90b95cc34ee4296cf2d7`, job
+  `job_hgyvtlh4c2ikiqbuq623uht3`, 131 s, $0.0062. Not browser-tested from this box; the 1440, 390 and reduced-motion
+  shots come from the Mac recipe.
+- Before that, `pnpm verify` on 054eba0c39ef (after the lead's review fixes) through `beelink-gate auto`: pass, gate_id
   `sandbox-c690acadb53ac25aebdffed6f42bcebe`, job `job_2ffknes6ppmedx5ziufdvivt`, 85 s, $0.0042.
 - Earlier: `pnpm verify` on 41ed6ece54ab through `beelink-gate auto` (Tangle Sandbox run, eu1): typecheck, examples, runs,
   build, plans, public and llms checks all pass. Receipt: gate_id `sandbox-dcb3833cefbed6baf65876f4dfbdfe8d`, job
