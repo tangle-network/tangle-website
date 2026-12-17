@@ -20,11 +20,16 @@ type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string
 type Day = { day: string; n: number; p50: number; p95: number | null; max: number };
 type Trend = { title: string; lines: { label: string; days: Day[]; breaks: string[] }[] };
 type Snapshot = {
-  headline: { label: string; n: number; p50: number; p95: number | null; max: number; cells: Cells }[];
+  // `hosts`: which hosts the number counts. `customer-placement` is the hosts a customer's create is placed on, with every
+  // host's number in `all`; `all` (or absent, pulled before the feed named host groups) counts every host.
+  headline: {
+    label: string; n: number; p50: number; p95: number | null; max: number; cells: Cells;
+    hosts?: 'customer-placement' | 'all'; all?: { n: number; p50: number; p95: number | null; max: number } | null;
+  }[];
   panels: Panel[]; trends: Trend[]; memory: Row[]; memory_empty: { n: number; p50: number }; memory_runtime?: string; memory_window?: { first: string; to: string };
   passed: { label: string; rate: number; passed: number; attempts: number; lower: number; upper: number; target?: number }[];
   passed_window?: { from: string; first?: string; to: string; target: number; runtime?: string };
-  window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[] };
+  window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[]; host_groups?: Record<string, number> };
   left_out: { measurements: number; reasons: { tag: string; why: string; n: number }[] };
   client: { rtt: { cell: string; n: number; p50: number; max: number }[] };
   reply_models: string[];
@@ -191,6 +196,9 @@ const passedNote = [
 const stamp = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 const runs = `${count(window.samples)} measurements from ${window.runs} test-suite runs against production, ${stamp(window.first)} to ${stamp(window.to)} UTC`;
 const tailLabel = (h: (typeof headline)[number]) => (h.p95 !== null ? `p95 ${time(h.p95)}` : `max of ${h.n}: ${time(h.max)}`);
+// Beside the tail: every host's median when the number counts customer-placement hosts, else that it counts every host.
+const hostsLabel = (h: (typeof headline)[number]) =>
+  h.hosts === 'customer-placement' && h.all ? `all hosts ${time(h.all.p50)}` : 'all hosts';
 const on = `on ${RUNTIMES[runtime]}${runtime === 'firecracker' ? ', the default runtime' : ''}`;
 const label = (h: (typeof headline)[number]) => { const cell = onlyCell(h.cells); return cell && window.cells.length > 1 ? `${h.label}, ${cell}` : h.label; };
 const [first, reply] = [headline[0], headline[2]];
@@ -204,8 +212,25 @@ const dropped = leftOut.reasons.reduce((s, r) => s + r.n, 0);
 const leftOutLine = dropped
   ? `Of ${count(leftOut.measurements)} ${RUNTIMES[runtime].replace(/s$/, '')} measurements in the same seven days, ${count(dropped)} are left out: ${list(leftOut.reasons.map((r) => (why[r.tag] ?? ((n: string) => `${n} marked ${r.tag}`))(count(r.n))))}.`
   : `No ${RUNTIMES[runtime].replace(/s$/, '')} measurement in the same seven days is left out.`;
+// Placement puts internal creates, this account's among them, on each runtime's slower CPU hosts first and a customer's
+// create on the rest (agent-container slowCpuHostIds), so the headline counts the rest when the records name them.
+const CUSTOMER_HOSTS = 'customer-placement';
+const groups = window.host_groups ?? {};
+const onCustomerHosts = headline.filter((h) => h.hosts === CUSTOMER_HOSTS).length;
+const hostsLine = [
+  'Placement puts this test account’s sandboxes on each runtime’s slower hosts first and a customer’s on the faster ones.',
+  onCustomerHosts === headline.length
+    ? 'Each number above counts the faster hosts, with all hosts beside it.'
+    : onCustomerHosts
+      ? `${onCustomerHosts} of the ${headline.length} numbers above count the faster hosts, with all hosts beside them; the rest, marked all hosts, have under 3 samples there yet.`
+      : 'The numbers above, marked all hosts, count every host: these measurements predate the record of which host ran them.',
+  ...(groups[CUSTOMER_HOSTS] || groups['slow-cpu']
+    ? [`Of ${count(window.samples)} measurements, ${count(groups[CUSTOMER_HOSTS] ?? 0)} ran on the faster hosts, ${count(groups['slow-cpu'] ?? 0)} on the slower ones and ${count(groups.unrecorded ?? 0)} before hosts were recorded.`]
+    : []),
+].join(' ');
 const method = [
   'One synthetic test account runs a fixed set of scenarios against production; these are not customer sandboxes.',
+  hostsLine,
   `Times are measured at the test client, one machine in the United States, whose network round trip to a host is ${list(rtt)}; only the stages inside an agent turn are stamped in the sandbox.`,
   leftOutLine,
   'Bands are 95% confidence intervals. Under 20 samples a p95 would be the slowest sample, so the page shows the max of those samples instead; p99 is shown from 100 samples.',
@@ -218,7 +243,7 @@ const method = [
     <BenchHead title="Sandbox benchmarks" status={`How fast a sandbox starts, runs a command and gets a coding agent's reply: ${runs}, ${on}.`} />
 
     <MetricStrip columns={6} className="bench-stats">
-      {headline.map((h) => <Metric label={label(h)} value={time(h.p50)} hint={tailLabel(h)} />)}
+      {headline.map((h) => <Metric label={label(h)} value={time(h.p50)} hint={`${tailLabel(h)} · ${hostsLabel(h)}`} />)}
     </MetricStrip>
 
     <div class="bench-grid">
