@@ -4,7 +4,7 @@ slug: ai-agent-sandbox
 summary: >-
   Choosing a hosted sandbox for coding agents, or leaving one that lost your files or started slowly? What Tangle's sandbox isolates, keeps, costs and fails at, with measured p50 and p95 start times.
 date: '2026-06-18'
-updated: '2026-11-18'
+updated: '2026-12-17'
 author: Drew Stone
 tags:
   - agents
@@ -19,7 +19,7 @@ import Figure from '../../components/Figure.astro'
 import FigureNotes from '../../components/FigureNotes.astro'
 import { failures, firstReply, lifecycle, sandboxFigures } from '../../data/blog/ai-agent-sandbox'
 
-We run Claude Code, Codex and OpenCode inside Tangle's hosted sandbox, and we measure it the way you would have to defend it to your team. A Tangle sandbox keeps an agent's files through stop and resume. It limits the network by policy, and it caps a fleet's machines and spend before anything boots. The catches are as concrete. The default boundary is a container, where E2B gives every session a Firecracker microVM and Modal uses gVisor; on Tangle, Firecracker is something you ask for. In our benchmark week, a new sandbox was ready in 1.5 s at the median and 12.4 s at p95, eight times the median. And 13% of create attempts failed. So ask for Firecracker when the code is hostile, size timeouts to p95, and retry every create.
+We run Claude Code, Codex and OpenCode inside Tangle's hosted sandbox, and we measure it the way you would have to defend it to your team. A Tangle sandbox keeps an agent's files through stop and resume. It limits the network by policy, and it caps a fleet's machines and spend before anything boots. The catches are as concrete. Since 16 Dec 2026 the default boundary is a Firecracker microVM, as on E2B (Modal uses gVisor), but Tangle can fall back to a container unless you name the runtime. In our benchmark week, a new sandbox was ready in 1.5 s at the median and 12.4 s at p95, eight times the median. And 13% of create attempts failed. So name Firecracker when the code is hostile, size timeouts to p95, and retry every create.
 
 ## A hosted sandbox moves the blast radius off your machine
 
@@ -33,12 +33,12 @@ The SDK helps with the credentials. Application secrets you inject can carry a l
 
 If you are weighing a local container library against a hosted sandbox, compare what surrounds the container. You want a disk that outlives your process, a network policy the platform enforces, caps on a fleet, and a machine that holds none of your secrets.
 
-## The default boundary is a container, so ask for Firecracker for untrusted code
+## The default boundary is a microVM, so name it for untrusted code
 
 The boundary on each:
 
-- **Tangle, default.** A container on the host kernel. Our recorded egress test's default box ran on the docker runtime.
-- **Tangle, on request.** A Firecracker microVM with its own kernel, chosen with `runtime: "firecracker"` at create. It never falls back to Docker. An account not placed on Firecracker gets a runtime-disabled error.
+- **Tangle, default.** A Firecracker microVM since 16 Dec 2026, with a Docker container on the host kernel as the fallback. (Our recorded egress test predates the switch and ran on Docker.)
+- **Tangle, named.** `runtime: "firecracker"` at create guarantees a microVM with its own kernel; it never falls back to Docker. An account not placed on Firecracker gets a runtime-disabled error.
 - **E2B.** A Firecracker microVM per session.
 - **Modal.** gVisor, according to third-party comparisons such as [LogRocket's](https://blog.logrocket.com/comparing-ai-agent-sandbox-platforms-e2b-modal-daytona-and-more/).
 
@@ -46,7 +46,7 @@ The SDK README also mentions Firecracker as an isolated image builder for contai
 
 We think the no-fallback rule is right, because a silent downgrade is the bug you would never notice. Check availability for your account before you build on it. Our one recorded Firecracker box is the egress test below; every other recorded example in this post used the default.
 
-Is a container enough? Anthropic's guidance on securing source code with LLMs draws the line where we would. Containers are fine for an agent reading code, but the target and its exploit code belong in a microVM or full VM with egress locked down.[^anthropic] So an agent editing your own repository can live in the default container. An agent running code from strangers gets Firecracker, where your account has it, and a blocked network: a microVM runs its own kernel, while a container shares the host's.
+Is a container enough? Anthropic's guidance on securing source code with LLMs draws the line where we would. Containers are fine for an agent reading code, but the target and its exploit code belong in a microVM or full VM with egress locked down.[^anthropic] So an agent editing your own repository is fine on the default. An agent running code from strangers gets a named Firecracker runtime and a blocked network: a microVM runs its own kernel, while a container shares the host's.
 
 ## Lock egress to an allowlist before the agent reads anything untrusted
 

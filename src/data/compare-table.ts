@@ -25,7 +25,7 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     credit: { v: NO_FREE_CREDIT.replace(/^No\./, 'None.'), src: PRICE_LIST },
     concurrency: { v: `${plans.payGo.name}: ${plans.payGo.concurrency.replace(/ concurrent sandbox$/, '')} at a time; ${plans.pro.name} and ${plans.team.name}: ${plans.pro.concurrency.replace(/ sandboxes$/, '').toLowerCase()}`, src: PRICING },
     session: { v: 'You set it per sandbox (`maxLifetimeSeconds`, `idleTimeoutSeconds`); a stopped sandbox keeps its files and resumes', src: 'https://docs.tangle.tools/sandbox/cost' },
-    isolation: { v: 'Docker container by default; Firecracker microVM on request (`runtime: "firecracker"`)', src: RUNTIME_DOCS },
+    isolation: { v: 'Firecracker microVM by default, with Docker as the fallback; name `runtime: "firecracker"` to rule the fallback out', src: RUNTIME_DOCS },
     egress: { v: `A default allowlist: package registries, GitHub, GitLab, Bitbucket, container registries and model endpoints. Open, strict and blocked on request; blocked still reaches ${BLOCKED_STILL_REACHES}`, src: EGRESS_DOCS },
     cap: { v: `Dollar budget per key or per fleet; a charge past it is refused, and a running sandbox stops when its next charge is refused. Production test, ${f.cap.when}: ${f.cap.cap} cap, ${f.cap.calls} model calls and ${f.cap.machines} sandboxes at once, ${f.cap.over} over, ${f.cap.stopped} of ${f.cap.machines} sandboxes stopped`, src: PRICING },
     regions: { v: f.bench.regions.join(' and '), src: BENCHMARKS },
