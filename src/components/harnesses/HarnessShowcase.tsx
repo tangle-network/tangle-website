@@ -112,14 +112,17 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
             {harness.launchHref ? `Set up ${harness.name}` : 'Try Tangle Sandbox'} <span aria-hidden="true">→</span>
           </a>
         </div>
+        {/* Each cast has its own terminal and write cursor. A cursor from a longer run may be past this one's last frame. */}
         {wide === null ? <div className="hs-screen" />
           : wide ? (
             <div className="hs-screen">
-              <ReplayTerminal src={recording.cast} positionMs={t} title={title} fontSize={14} maxGapMs={recording.maxGapMs} top={recording.top} rows={VIEW_ROWS} />
+              <ReplayTerminal key={recording.cast} src={recording.cast} positionMs={t} title={title}
+                fontSize={14} maxGapMs={recording.maxGapMs} top={recording.top} rows={VIEW_ROWS} />
             </div>
           ) : (
             <div className="hs-screen hs-screen-text">
-              <TextReplay src={recording.cast} positionMs={t} ended={t >= end} title={title} maxGapMs={recording.maxGapMs} top={recording.top} rows={VIEW_ROWS} />
+              <TextReplay key={recording.cast} src={recording.cast} positionMs={t} ended={t >= end} title={title}
+                maxGapMs={recording.maxGapMs} top={recording.top} rows={VIEW_ROWS} />
             </div>
           )}
         <p className="hs-proof">

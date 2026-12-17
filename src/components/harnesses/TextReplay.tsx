@@ -81,7 +81,7 @@ export default function TextReplay({ src, positionMs, ended, title, maxGapMs, to
   const [floor, setFloor] = useState(0);
   useLayoutEffect(() => {
     const viewport = pre.current?.parentElement;
-    if (viewport) viewport.scrollTop = ended ? 0 : viewport.scrollHeight;
+    if (viewport && ended !== undefined) viewport.scrollTop = ended ? 0 : viewport.scrollHeight;
     const height = pre.current?.offsetHeight ?? 0;
     if (height) setFloor((current) => Math.max(current, Math.min(height, 424)));
   }, [text, ended, floor]);
