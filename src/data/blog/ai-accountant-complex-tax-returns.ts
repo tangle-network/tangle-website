@@ -1,6 +1,6 @@
 // The figures in /blog/ai-accountant-complex-tax-returns.
 // Figure 1 is Column Tax's TaxCalcBench README, TY24 leaderboard, GPT-5.4 row, copied as published.
-// Figures 2 and 3 are our own TaxCalcBench run (the `tax` board in ../benchmarks/applied, run 19 Jul 2026):
+// Figures 2 and 3 are our own TaxCalcBench run (the `tax` board in ../benchmarks/applied.ts, run 19 Jul 2026):
 // line accuracy with Student-t 95% intervals, and model cost per return, for five harness and model pairs on 51 TY24 returns.
 import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
 import { boards, harnessLabel, type AppliedRow } from '../benchmarks/applied';
@@ -43,7 +43,7 @@ export const strictVsLine = provenance(metricBars([
 });
 
 const TAX = boards.find((board) => board.id === 'tax');
-if (!TAX) throw new Error('the tax board is missing from /benchmarks/applied');
+if (!TAX) throw new Error('the tax board is missing from src/data/benchmarks/applied');
 const RETURNS = { count: 51, label: 'returns' };
 const usd = (value: number) => `$${value < 0.1 ? value.toFixed(3) : value.toFixed(2)}`;
 const label = (row: AppliedRow) => `${harnessLabel(row)}, ${row.model}`;
