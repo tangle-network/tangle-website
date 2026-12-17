@@ -1,0 +1,68 @@
+---
+import run from '../data/runs/sandboxes/fix-a-test.json';
+
+interface Props { replay: string }
+const { replay } = Astro.props;
+
+// The downloadable patch, the visible lines and the test count all come from the same public run.
+const output = run.events.flatMap(({ kind, name, result }) =>
+  kind === 'call' && name === 'exec' && result?.exitCode === 0 && result.stdout ? [result.stdout] : []
+);
+const tests = output.find(s => /^# tests \d+/m.test(s));
+const total = tests?.match(/^# tests (\d+)/m)?.[1];
+const passed = tests?.match(/^# pass (\d+)/m)?.[1];
+const patch = output.find(s => s.startsWith('diff --git '));
+const changes = patch?.split(/^diff --git /m).slice(1).map(file => ({
+  name: file.match(/^\+\+\+ b\/(.+)$/m)?.[1],
+  lines: file.split('\n').filter(line => /^[+-](?![+-])/.test(line)),
+})).filter(file => file.name && file.lines.length > 0);
+const sample = changes?.sort((a, b) => a.lines.join('').length - b.lines.join('').length)[0];
+if (!sample || !patch || !passed || !total || run.run.exitCode !== 0) {
+  throw new Error('Review the recorded test result and patch before updating /compare/.');
+}
+---
+
+<section class="example" aria-labelledby="patch-heading">
+  <div>
+    <h2 id="patch-heading">Keep the patch.</h2>
+    <p>Claude Code repaired the <a href="https://github.com/tangle-network/sandbox-demo">demo repo</a> on Tangle. Download its changes and run the tests locally, even after the sandbox closes.</p>
+    <div class="links">
+      <a href={replay}>Watch the run <span aria-hidden="true">↗</span></a>
+      <a download="fix.patch" href={`data:text/plain;charset=utf-8,${encodeURIComponent(patch)}`}>Download fix.patch <span aria-hidden="true">↓</span></a>
+    </div>
+  </div>
+  <figure>
+    <figcaption>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/></svg>
+      {passed}/{total} tests passed
+    </figcaption>
+    <p>{sample.name}</p>
+    <pre><code>{sample.lines.map(line => <span class:list={{ added: line.startsWith('+') }}>{line}</span>)}</code></pre>
+  </figure>
+</section>
+
+<style>
+  .example { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: 2rem 4rem; padding: clamp(3rem,6vw,6rem) 0; }
+  h2 { color: var(--text-primary); font: 600 var(--font-size-hero)/1.12 var(--font-display); letter-spacing: -.05em; }
+  .example div > p { font-size: var(--font-size-xl); line-height: 1.5; letter-spacing: -.015em; color: var(--text-secondary); margin: 1.1rem 0; text-wrap: pretty; }
+  .example p a { color: var(--accent-text); text-underline-offset: .2em; text-decoration: underline; }
+  .links { display: flex; flex-wrap: wrap; gap: .25rem 1.4rem; }
+  .links a { display: inline-flex; align-items: center; gap: .4em; min-height: var(--control-height-lg); color: var(--accent-text); font-size: var(--font-size-lg); font-weight: 550; }
+  .links a:hover { text-decoration: underline; text-underline-offset: .2em; }
+  figure { border-radius: var(--radius-panel); border: 1px solid var(--border-default); background-color: var(--depth-2); padding: 1.5rem 0 1.35rem; }
+  figcaption { display: flex; align-items: center; gap: .7rem; font-size: var(--font-size-2xl); margin: 0 1.5rem; font-weight: 550; letter-spacing: -.025em; }
+  figcaption svg { color: var(--accent-text); }
+  figure p { font: 400 var(--font-size-base)/1.45 var(--font-mono); color: var(--text-secondary); margin: 1.2rem 1.5rem .75rem; overflow-wrap: anywhere; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 450 var(--font-size-base)/1.6 var(--font-mono); }
+  code span { display: block; padding: .25rem 1.5rem; background: var(--depth-3); color: var(--text-secondary); }
+  code .added { background: color-mix(in srgb, var(--btn-primary-bg) 24%, transparent); color: var(--text-primary); }
+  @media (max-width: 900px) {
+    .example { grid-template-columns: minmax(0,1fr); gap: 1.25rem; }
+    .example div > p { font-size: var(--font-size-lg); }
+    .links { gap: .25rem 1rem; }
+    .links a { font-size: var(--font-size-base); }
+    figcaption { font-size: var(--font-size-xl); }
+    figcaption, figure p { margin-inline: .9rem; }
+    code span { padding-inline: .9rem; }
+  }
+</style>
