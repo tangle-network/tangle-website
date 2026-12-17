@@ -4,7 +4,7 @@
 import { inlineText, mdCell } from './inline';
 import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { tangleFacts, usd, PRICE_LIST, type TangleFacts } from './facts';
-import { AGENT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
+import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
 
@@ -162,7 +162,7 @@ try {
           head: ['', 'Default', 'On request', 'Source'],
           rows: [
             ['Isolation', 'A Firecracker microVM with its own kernel, falling back to a Docker container', 'Name the runtime (`runtime: "firecracker"` or `"docker"`) and it never falls back to the other', src('docs', RUNTIME_DOCS)],
-            ['Egress', AGENT_EGRESS, 'Choose `open`, `strict` with `allowDomains`, or `blocked`. You can change the policy while the sandbox runs.', src('docs', EGRESS_DOCS)],
+            ['Egress', DEFAULT_EGRESS, 'Choose `open`, `strict` with `allowDomains`, or `blocked`. You can change the policy while the sandbox runs.', src('docs', EGRESS_DOCS)],
             ['Secrets', 'None in the sandbox', 'A proxy secret: the sandbox sees a placeholder, and the proxy adds the value only on requests to the hosts you name', src('docs', EGRESS_DOCS)],
             ['Evidence', '`egress.denials()`, best effort', '`egress.activity()`: allowed and refused hosts, with `complete: true` when the record is whole', src('docs', EGRESS_DOCS)],
           ],

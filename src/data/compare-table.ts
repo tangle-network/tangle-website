@@ -8,13 +8,13 @@ import { CHECKED, ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type San
 
 const PRICING = 'https://tangle.tools/pricing/';
 const BENCHMARKS = 'https://tangle.tools/benchmarks/';
-export const EGRESS_DOCS = 'https://docs.tangle.tools/sandbox/egress';
+export const EGRESS_DOCS = 'https://sandbox.tangle.tools/docs/egress';
 export const RUNTIME_DOCS = 'https://sandbox.tangle.tools/docs/sdk/typescript';
 export const ROUTER_RECORD = 'https://tangle.tools/blog/openai-compatible-routers-for-agents/';
 
-// Shared by the comparison and the untrusted-code guide. Only describe defaults for agent and team sandboxes here.
+// Shared by the comparison and the untrusted-code guide.
 export const BLOCKED_EGRESS = 'By default, `blocked` denies all outbound traffic, including requests to Tangle. With `allowControlPlane: true`, a blocked sandbox can reach only Tangle’s control plane, including Router and Hub.';
-export const AGENT_EGRESS = 'Agent sandboxes default to a `strict` allowlist of developer hosts. Team sandboxes inherit the team’s policy unless you specify one.';
+export const DEFAULT_EGRESS = 'Unless you or your team set a policy, a sandbox that runs only your code (`agent: false` or `bare: true`) gets `open` egress. A sandbox with an agent defaults to the platform’s `strict` allowlist.';
 
 export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
   const { plans } = f;
@@ -27,7 +27,7 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     concurrency: { v: `${plans.payGo.name}: ${plans.payGo.concurrency.replace(/ concurrent sandbox$/, '')} at a time; ${plans.pro.name} and ${plans.team.name}: more than one at a time`, src: PRICING },
     session: { v: 'You set it per sandbox (`maxLifetimeSeconds`, `idleTimeoutSeconds`); a stopped sandbox keeps its files and resumes', src: 'https://docs.tangle.tools/sandbox/cost' },
     isolation: { v: 'Firecracker microVM by default, with Docker as the fallback; name `runtime: "firecracker"` to rule the fallback out', src: RUNTIME_DOCS },
-    egress: { v: `${AGENT_EGRESS} ${BLOCKED_EGRESS}`, src: EGRESS_DOCS },
+    egress: { v: `${DEFAULT_EGRESS} ${BLOCKED_EGRESS}`, src: EGRESS_DOCS },
     cap: { v: `${SANDBOX_SPEND_CAP} You can also budget a fleet.`, src: PRICING },
     regions: { v: f.bench.regions.join(' and '), src: BENCHMARKS },
     byoc: { v: 'Not available; on-premises hosting is planned', src: 'https://tangle.tools/llms.txt' },

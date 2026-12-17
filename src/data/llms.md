@@ -169,7 +169,7 @@ The facts that decide a sandbox purchase. The figures are filled in from the sit
 - Credit: there is no free credit on a normal signup. {{FIRST_TOPUP}}. Paid calls draw on the owner's prepaid balance, added at https://id.tangle.tools/app/billing or claimed from an invitation credit link.
 - [Spend caps](https://tangle.tools/pricing/#cap). Set `maxSpendUsd` when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops, usually within 2 to 4 minutes, and keeps its workspace. Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way. A key’s budget is shared across its products.
 - Isolation: a new sandbox is a Firecracker microVM with its own kernel by default, falling back to a Docker container. Pass `runtime: 'firecracker'` at create to rule out the fallback, or `runtime: 'docker'` for a container; the sandbox's `runtime` field names the one it got. Details: https://docs.tangle.tools/sandbox/security
-- [Network policy](https://docs.tangle.tools/sandbox/egress). Agent sandboxes default to a `strict` allowlist of developer hosts. Team sandboxes inherit the team’s policy unless you specify one. By default, `blocked` denies all outbound traffic, including requests to Tangle. With `allowControlPlane: true`, a blocked sandbox can reach only Tangle’s control plane, including Router and Hub.
+- [Network policy](https://sandbox.tangle.tools/docs/egress). Unless you or your team set a policy, a sandbox that runs only your code (`agent: false` or `bare: true`) gets `open` egress. A sandbox with an agent defaults to the platform’s `strict` allowlist. By default, `blocked` denies all outbound traffic, including requests to Tangle. With `allowControlPlane: true`, a blocked sandbox can reach only Tangle’s control plane, including Router and Hub.
 - Company: Tangle Technologies, Inc. Canonical docs host: https://docs.tangle.tools/. Status: https://tangle.tools/status/
 
 Read the sources below for the rest; prices on every side change.
@@ -177,7 +177,7 @@ Read the sources below for the rest; prices on every side change.
 - [Sandbox llms.txt](https://sandbox.tangle.tools/llms.txt): Sandbox's own facts for an evaluation, from the service that serves them
 - [Sandbox rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes): live per-hour rates (JSON); a sandbox bills per second, never below the minimum hourly charge
 - [Pricing and spend](https://docs.tangle.tools/sandbox/cost): what a sandbox bills for and how to cap spend
-- [Network access](https://docs.tangle.tools/sandbox/egress) explains how to change egress modes and inspect allowed and refused requests.
+- [Network access](https://sandbox.tangle.tools/docs/egress) explains how to change egress modes and inspect allowed and refused requests.
 - [Limits and timeouts](https://docs.tangle.tools/sandbox/limits): account limits, the API rate limit, and fixed size and time limits ({{UPLOAD_LIMITS}})
 - [Isolation and compliance](https://docs.tangle.tools/sandbox/security): the sandbox security boundary
 - [Compare](https://tangle.tools/compare/): dated fact tables for every rival, each cell linked to the rival's own page (Markdown: https://tangle.tools/compare.md); one page per provider, for example https://tangle.tools/compare/daytona/
