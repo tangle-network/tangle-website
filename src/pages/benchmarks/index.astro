@@ -224,6 +224,12 @@ const hostsLabel = (h: (typeof headline)[number]) =>
   h.hosts === 'customer-placement' && h.all ? `all hosts median ${time(h.all.p50)}` : 'all hosts';
 const on = `on ${RUNTIMES[runtime]}${runtime === 'firecracker' ? ', the default runtime' : ''}`;
 const label = (h: (typeof headline)[number]) => { const cell = onlyCell(h.cells); return cell && window.cells.length > 1 ? `${h.label}, ${cell}` : h.label; };
+// Start with the measurements behind the first two medians. Lifecycle uses a separate set of creates.
+const opening = ['Inside create', 'First command'];
+const ordered = [
+  ...opening.flatMap(title => panels.filter(p => p.title === title)),
+  ...panels.filter(p => !opening.includes(p.title)),
+];
 const [first, reply] = [headline[0], headline[2]];
 const tailWords = (h: (typeof headline)[number]) => (h.p95 !== null ? `${time(h.p95)} at p95` : `a max of ${time(h.max)} over ${h.n} runs`);
 const summary = `A new sandbox in ${time(first.p50)} at the median and ${tailWords(first)}, and a coding agent's first reply in ${time(reply.p50)} at the median across ${reply.n} runs with a synthetic model, over ${runs}, ${on}.`;
@@ -278,14 +284,21 @@ const method = [
 
 <BaseLayout title="Sandbox benchmarks" description={summary}>
   <article class="bench site-wrap">
-    <BenchHead title="Sandbox benchmarks" status={`How fast a sandbox starts, runs a command and gets a coding agent's reply: ${runs}, ${on}.`} />
-
+    <BenchHead title="Sandbox benchmarks"
+      status={`The median time to start a sandbox was ${time(first.p50)} across ${count(first.n)} runs, including the network round trip.`}>
+      <p class="timers">First command and first reply each include startup. A synthetic model supplied the replies.</p>
+      <a class="try-agent" href="/agent/" data-cta="bench-agent" data-track="bench-agent">
+        Get a setup prompt for Claude Code or Codex <span aria-hidden="true">→</span>
+      </a>
+    </BenchHead>
     <MetricStrip columns={6} className="bench-stats">
       {headline.map((h) => <Metric label={label(h)} value={time(h.p50)} hint={`${tailLabel(h)} · ${hostsLabel(h)}`} />)}
     </MetricStrip>
 
+    <p class="window">{runs}, {on}.</p>
+
     <div class="bench-grid">
-      {panels.slice(0, 6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
+      {ordered.slice(0, 6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
       {trends.map((t) => (
         <Figure title={t.title} span={12} figure={daily(t)} note={trendNote(t)}>
           {t.lines.length > 1 && (
@@ -308,7 +321,7 @@ const method = [
           )}
         </Figure>
       ))}
-      {panels.slice(6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
+      {ordered.slice(6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
       <BenchmarkBars id="memory" title="Peak memory by coding agent" rows={memoryRows} total={memoryMax}>
         <p class="chart-note">
           From sandbox start to first reply, median of {memoryRuns} runs per agent, {period}.<br />
@@ -335,6 +348,10 @@ const method = [
 </BaseLayout>
 
 <style>
+  .bench .try-agent { font-size: var(--font-size-sm); font-weight: 600; text-wrap: balance; text-underline-offset: .22em; }
+  .bench .try-agent:hover { color: var(--text-primary); }
+  .window { margin: 1rem 0; color: var(--text-muted); font-size: var(--font-size-sm); text-wrap: pretty; }
+  .timers { font-size: var(--font-size-base); color: var(--text-secondary); max-width: 44rem; text-wrap: pretty; }
   .daily-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.25rem 2rem; font-size: var(--font-size-xs); }
   .daily-key div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
   .daily-key span { display: flex; align-items: center; gap: 0.25rem; }
