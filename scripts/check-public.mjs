@@ -167,15 +167,21 @@ export const CLAIMS = [
       const t = text(page.html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ''));
       const mismatches = [];
       let checked = 0;
-      data.headline.forEach((h, i) => {
-        const label = i === 2 ? 'First reply, fastest agent' : h.label;
-        const want = `${label} ${span(h.p50)} p95 ${span(h.p95)}`;
+      // Under 20 samples the page prints the max of n in place of a p95 (a nearest-rank p95 there is the slowest sample),
+      // and a row measured in one cell alone names it.
+      const cells = data.window.cells ?? [];
+      data.headline.forEach((h) => {
+        const only = Object.keys(h.cells ?? {});
+        const label = only.length === 1 && cells.length > 1 ? `${h.label}, ${only[0]}` : h.label;
+        const tail = h.p95 != null ? `p95 ${span(h.p95)}` : `max of ${h.n}: ${span(h.max)}`;
+        const want = `${label} ${span(h.p50)} ${tail}`;
         checked += 1;
-        if (!t.includes(want)) mismatches.push({ claim: `${label} headline`, expected: want, found: t.match(new RegExp(`${label} \\S+ p95 \\S+`))?.[0] ?? 'not printed' });
+        if (!t.includes(want)) mismatches.push({ claim: `${label} headline`, expected: want, found: t.match(new RegExp(`${label} \\S+ (?:p95|max of \\d+:) \\S+`))?.[0] ?? 'not printed' });
       });
-      const runs = `${data.window.samples.toLocaleString('en-US')} test runs against production, ${data.window.from.slice(0, 10)} to ${data.window.to.slice(0, 10)}`;
+      const stamp = (iso) => iso.slice(0, 16).replace('T', ' ');
+      const runs = `${data.window.samples.toLocaleString('en-US')} measurements from ${data.window.runs} test-suite runs against production, ${stamp(data.window.first)} to ${stamp(data.window.to)} UTC`;
       checked += 1;
-      if (!t.includes(runs)) mismatches.push({ claim: 'sample count and window', expected: runs, found: t.match(/[\d,]+ test runs against production, [\d-]+ to [\d-]+/)?.[0] ?? 'not printed' });
+      if (!t.includes(runs)) mismatches.push({ claim: 'sample count and window', expected: runs, found: t.match(/[\d,]+ measurements from \d+ test-suite runs against production, [\d: -]+ to [\d: -]+ UTC/)?.[0] ?? 'not printed' });
       return { checked, mismatches };
     },
   },
