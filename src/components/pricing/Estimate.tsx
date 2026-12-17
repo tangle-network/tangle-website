@@ -68,14 +68,21 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
           />
         </div>
         <div className="est-field">
-          <label htmlFor={ids.cap}>Monthly cap, in dollars</label>
+          <label htmlFor={ids.cap}>Monthly usage cap, in dollars</label>
           <Input id={ids.cap} type="number" inputMode="decimal" min={1} step={1} value={capText} onChange={(e) => setCapText(e.target.value)} placeholder="No cap" />
-          <p className="est-rate">Nothing past your cap is charged.</p>
+          <p className="est-rate">{result.plan.fee > 0 ? "The plan fee includes the same amount in usage credit." : "Leave blank for no limit."}</p>
         </div>
       </div>
       <div className="est-out" aria-live="polite">
         <p className="est-total"><b>{money(result.expected)}</b> a month</p>
-        {result.worst !== null && <p className="est-worst">At most <b>{money(result.worst)}</b>, your cap.{result.stopped ? ' Your agents would reach it before the month ends.' : ''}</p>}
+        {result.worst !== null && (
+          <p className="est-worst">
+            {cap < result.plan.fee
+              ? <>Your <b>{money(cap)}</b> usage cap is below the {money(result.plan.fee)} {result.plan.name} fee. The fee still applies.</>
+              : <>Monthly usage cap <b>{money(result.worst)}</b>.</>}
+            {result.stopped && ' Your agents would hit the cap before the month ends.'}
+          </p>
+        )}
         <p>{agents > 1 ? `You need ${result.plan.name} to run more than one at a time.` : `${result.plan.name} is enough to run one at a time.`}</p>
         <p>{beforeRival}<a href={rival.src} rel="noopener">{rival.name}</a>{afterRival}</p>
       </div>

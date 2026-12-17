@@ -368,6 +368,29 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
           'Open the selected template in the editor for ' + id, item);
       }
 
+      // The highlighted workflow is an example. Only manual choices go to Hub.
+      const pin = id => hub.locator('[data-provider="' + id + '"]');
+      const hubSetup = hub.locator('#hub-chosen .setup');
+      const selected = async () => new URL(await hubSetup.getAttribute('href')).searchParams.get('connect');
+      await pin('figma').click();
+      check(await selected() === 'figma' && await hub.locator('#tpl-go').isHidden(), 'Start with one chosen app', item);
+      await pin('slack').click();
+      check(await hubSetup.getAttribute('href') === 'https://id.tangle.tools/app/integrations?connect=figma%2Cslack',
+        'Set up just the two chosen apps in order', item);
+      await pin('figma').click();
+      check(await selected() === 'slack' && await pin('figma').getAttribute('aria-pressed') === 'false', 'Toggle a logo off', item);
+      await hub.locator('#browse-hub').click();
+      await hub.locator('#hub-search').fill('GitHub');
+      await hub.locator('#hub-list input[value="github"]').check();
+      const dialogLink = hub.locator('#hub-picker .setup');
+      check(await dialogLink.getAttribute('href') === await hubSetup.getAttribute('href') && await selected() === 'slack,github',
+        'Search adds to the same selection', item);
+      await page.keyboard.press('Escape');
+      await hub.locator('#hub-clear').click();
+      check(await hubSetup.isHidden() && await hubSetup.getAttribute('href') === null &&
+        await hub.locator('[data-panel]:visible').getAttribute('data-panel') === 'open-prs-slack-digest',
+        'Clearing removes the setup link and restores the last preview', item);
+
       // The estimate moved to pricing. Exercise its controls after the visible island hydrates.
       await page.locator('#pricing [data-cta="plans-pricing"]').click();
       await page.waitForURL(url => url.origin === base && url.pathname === '/pricing/');
@@ -383,9 +406,16 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       // The displayed hourly rate is rounded to four decimals and the total to cents.
       check(rate > 0 && Math.abs(Number((await total.innerText()).slice(1)) - 30 * rate) < 0.01,
         'One hour a day costs 30 hours at the displayed rate', item);
-      await estimate.getByLabel('Monthly cap, in dollars').fill('1');
+      await estimate.getByLabel('Monthly usage cap, in dollars').fill('1');
       check(await total.innerText() === '$1.00' && (await estimate.locator('.est-worst').innerText()).includes('$1.00'),
         'The cap limits both the estimate and the maximum bill', item);
+      await sliders.first().press('ArrowRight');
+      const fee = await total.innerText();
+      const breakdown = await estimate.locator('.est-worst').innerText();
+      check(Number(fee.slice(1)) > 1 && breakdown.includes('$1.00') && breakdown.includes(fee) && breakdown.includes('fee'),
+        'The paid plan fee stays separate from the smaller usage cap', item);
+      await estimate.getByLabel('Monthly usage cap, in dollars').fill('');
+      check(await estimate.locator('.est-worst').count() === 0, 'Clearing the cap removes the limit from the estimate', item);
 
       await page.goto(base + '/?example=sandboxes/branch-into-two#quickstart-title', { waitUntil: 'commit' });
       await selectedFile('branch-into-two').waitFor();
