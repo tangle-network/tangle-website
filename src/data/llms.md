@@ -4,10 +4,18 @@
 
 Terminal users can [install the Tangle CLI](https://tangle.tools/cli/) on macOS or Linux with `curl -fsSL https://sandbox.tangle.tools/install.sh | sh`. Read [tangle --help](https://tangle.tools/cli.txt) before installing.
 
-Prompt for your agent. A person pastes this into Claude Code, Codex, Cursor or another coding agent, with their email in place of `<your email>` (also at https://tangle.tools/agent/ with a copy button):
+Prompt for your agent. A person pastes this into Claude Code, Codex, Cursor or another coding agent (also at https://tangle.tools/agent/ with a copy button):
 
 ```text
-Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded, then tell me which of the setup file's four parts (sandboxes, inference, integrations, products) this project needs next. Never print, log or commit the API key.
+Help me try Tangle Sandbox. Use the commands in https://sandbox.tangle.tools/agent-setup.md.
+
+1. Before sign-in, estimate five minutes of compute on the default sandbox using https://sandbox.tangle.tools/v1/pricing/sandboxes.
+
+2. Ask for my email. Request a new key with --products sandbox --budget-usd 1. Show me the confirmation code and wait for my approval. Never print, log or commit the key.
+
+3. Verify the key is for Sandbox only with a lifetime budget of 1 USD. Stop if either differs. Check my prepaid balance. If it cannot cover the run, give me the add-credits link and stop.
+
+4. Create one default sandbox with maxLifetimeSeconds set to 300. Save its ID. Run `echo hello from tangle && uname -s` inside it. Always delete it by ID, even if the command fails. Report the output, ID and deletion result.
 ```
 
 Tangle's five infrastructure layers are sandbox, runtime, router, integrations, and observability (Intelligence).
@@ -27,7 +35,7 @@ Each section gives the package, a first call and the open-source repos. The libr
 ## Start here
 
 - [Agent setup skill](https://tangle.tools/agent-setup.md): signup script, one owner approval, one key, then the four steps below
-- [Prompt for your agent](https://tangle.tools/agent/): the paragraph above, with a copy button
+- [Prompt for your agent](https://tangle.tools/agent/): the prompt above, with a copy button
 - [Full text for models](https://tangle.tools/llms-full.txt): this file, the setup skill, the product catalog, plans and comparisons in one file, built from the site's sources
 - [Docs](https://docs.tangle.tools/): Sandbox, Router, connections, workflows and the account; the docs llms.txt is https://docs.tangle.tools/llms.txt and its setup skill is https://docs.tangle.tools/agent-setup.md
 - [Keys and billing](https://id.tangle.tools/): the owner's account on Tangle Platform; the key from the setup skill is listed under https://id.tangle.tools/app/keys and credit is added at https://id.tangle.tools/app/billing
