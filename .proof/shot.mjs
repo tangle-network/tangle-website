@@ -1,0 +1,22 @@
+// Screenshot /benchmarks/'s headline strip and method note, and save their text, at desktop and phone width.
+import { writeFileSync } from 'node:fs';
+import { chromium } from 'playwright';
+
+const [label, out] = process.argv.slice(2);
+const browser = await chromium.launch();
+for (const [name, width] of [['1440', 1440], ['390', 390]]) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } });
+  await page.goto('http://localhost:4321/benchmarks/', { waitUntil: 'networkidle' });
+  const strip = page.locator('.bench-stats').first();
+  await strip.screenshot({ path: `${out}/${label}-headline-${name}.png` });
+  if (name === '1440') {
+    writeFileSync(`${out}/${label}-headline.txt`, `${await strip.innerText()}\n`);
+    const method = page.locator('details.method, .method').last();
+    const text = await page.evaluate(() => [...document.querySelectorAll('p')].map((p) => p.innerText).filter((t) => /test account/.test(t)).join('\n\n'));
+    writeFileSync(`${out}/${label}-method.txt`, `${text}\n`);
+    await method.screenshot({ path: `${out}/${label}-method-${name}.png` }).catch(() => {});
+  }
+  await page.close();
+}
+await browser.close();
+console.log(`shot ${label}`);
