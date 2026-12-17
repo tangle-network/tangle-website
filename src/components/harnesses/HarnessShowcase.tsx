@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button } from '@tangle-network/ui/primitives';
 import ReplayTerminal from './ReplayTerminal';
 import TextReplay from './TextReplay';
 import { recordedOn, runTime, VIEW_ROWS, type Harness } from '../../data/harnesses';
@@ -66,20 +67,24 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
     return () => cancelAnimationFrame(frame);
   }, [playing, recording, end]);
 
+  const togglePlayback = () => {
+    if (at.current >= end) start(recording);
+    else setPlaying((active) => !active);
+  };
+
   // A logo plays its agent from the start; the one already chosen plays again.
   const pick = (next: Harness) => {
+    if (expanded && !featured.includes(next)) toggle.current?.focus();
+    setExpanded(false);
     setId(next.id);
     start(next.recording);
   };
 
   const title = `${harness.name} working in a Tangle sandbox, recorded ${recordedOn(recording.date)}`;
 
+  const duration = `Clip · ${runTime(recording)}${recording.note ? ' · ' + recording.note : ''}`;
   const choice = (h: Harness) => (
-    <button key={h.id} type="button" className="hs-logo" aria-pressed={h.id === harness.id} onClick={() => {
-      pick(h);
-      if (expanded && !featured.includes(h)) toggle.current?.focus();
-      setExpanded(false);
-    }}>
+    <button key={h.id} type="button" className="hs-logo" aria-pressed={h.id === harness.id} onClick={() => pick(h)}>
       <img src={h.logo} alt="" width="28" height="28" loading="lazy" />
       {h.name}
     </button>
@@ -90,19 +95,19 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
       <div className="hs-picker" role="group" aria-label="Coding agent">
         <div className="hs-tabs">
           {featured.map(choice)}
-          <button type="button" ref={toggle} className="hs-more" aria-expanded={expanded}
+          <button type="button" ref={toggle} className="hs-more" aria-label="More agents" aria-expanded={expanded}
             aria-controls="hs-options" onClick={() => setExpanded(!expanded)}>
             More <span aria-hidden="true" />
           </button>
         </div>
         <div className="hs-options" id="hs-options" hidden={!expanded}>{others.map(choice)}</div>
       </div>
-      <div className="hs-stage" data-playing={playing}>
+      <div className="hs-stage">
         <div className="hs-bar">
-          <button type="button" className="hs-play" onClick={() => start(recording)} disabled={playing}>
-            {playing ? 'Playing' : 'Replay'}
-          </button>
-          <span className="hs-duration">{runTime(recording)}{recording.note && ` · ${recording.note}`}</span>
+          <Button type="button" variant="ghost" className="hs-play" onClick={togglePlayback} data-playing={playing}>
+            {playing ? 'Pause' : t < end ? 'Resume' : 'Replay'}
+          </Button>
+          <span className="hs-duration">{duration}</span>
           <a className="btn" href={harness.launchHref ?? '/agent/'} data-track="agent-setup" data-cta="agent-setup">
             {harness.launchHref ? `Set up ${harness.name}` : 'Try Tangle Sandbox'} <span aria-hidden="true">→</span>
           </a>
@@ -114,12 +119,12 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
             </div>
           ) : (
             <div className="hs-screen hs-screen-text">
-              <TextReplay src={recording.cast} positionMs={t} title={title} maxGapMs={recording.maxGapMs} top={recording.top} rows={VIEW_ROWS} />
+              <TextReplay src={recording.cast} positionMs={t} ended={t >= end} title={title} maxGapMs={recording.maxGapMs} top={recording.top} rows={VIEW_ROWS} />
             </div>
           )}
         <p className="hs-proof">
           <span>{harness.name}</span>
-          <span className="hs-mobile-time">{runTime(recording)}{recording.note && ` · ${recording.note}`}</span>
+          <span className="hs-mobile-time">{duration}</span>
           {recording.run && <a href={recording.run}>Full run</a>}
         </p>
       </div>
