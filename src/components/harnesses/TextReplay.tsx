@@ -27,9 +27,11 @@ export type TextReplayProps = {
   src: string;
   positionMs: number;
   title: string;
+  /** Shorten any wait in the recording longer than this, in ms. */
+  maxGapMs?: number;
 };
 
-export default function TextReplay({ src, positionMs, title }: TextReplayProps) {
+export default function TextReplay({ src, positionMs, title, maxGapMs }: TextReplayProps) {
   const [cast, setCast] = useState<Cast | null>(null);
   const [model, setModel] = useState<Terminal | null>(null);
   const [text, setText] = useState('');
@@ -38,9 +40,9 @@ export default function TextReplay({ src, positionMs, title }: TextReplayProps) 
 
   useEffect(() => {
     let live = true;
-    loadCast(src).then((loaded) => { if (live) setCast(loaded); }, () => { if (live) setFailed(true); });
+    loadCast(src, maxGapMs).then((loaded) => { if (live) setCast(loaded); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [src]);
+  }, [src, maxGapMs]);
 
   useEffect(() => {
     if (!cast) return;
@@ -79,7 +81,7 @@ export default function TextReplay({ src, positionMs, title }: TextReplayProps) 
 
   return (
     <div
-      className="sc-text"
+      className="hs-text"
       role="img"
       aria-label={title}
       data-state={failed ? 'failed' : model ? 'ready' : 'loading'}

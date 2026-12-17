@@ -1,41 +1,48 @@
-# Showcase prototype (home steps 1 and 3 of r3's build order), evidence
+# Home and /pricing redesign (v2), evidence
 
-Branch `redesign/showcase-1216`. Draft; nothing here is approved to merge.
+Branch `redesign/showcase-1216`, PR #846. Draft; nothing here is approved to merge.
 
-## Checks that ran
+This replaces the step 1 showcase. The scroll-pinned showcase and its chapter rail are gone. The home page is seven
+sections and /pricing is rebuilt on the same components.
 
-- `pnpm verify` on b1966ff707ad (second review's polish: each run opens at its first chapter with content, phone cards
-  sized to their text) through `beelink-gate auto`: pass, gate_id `sandbox-fdbd70e64daf90b95cc34ee4296cf2d7`, job
-  `job_hgyvtlh4c2ikiqbuq623uht3`, 131 s, $0.0062. Not browser-tested from this box; the 1440, 390 and reduced-motion
-  shots come from the Mac recipe.
-- Before that, `pnpm verify` on 054eba0c39ef (after the lead's review fixes) through `beelink-gate auto`: pass, gate_id
-  `sandbox-c690acadb53ac25aebdffed6f42bcebe`, job `job_2ffknes6ppmedx5ziufdvivt`, 85 s, $0.0042.
-- Earlier: `pnpm verify` on 41ed6ece54ab through `beelink-gate auto` (Tangle Sandbox run, eu1): typecheck, examples, runs,
-  build, plans, public and llms checks all pass. Receipt: gate_id `sandbox-dcb3833cefbed6baf65876f4dfbdfe8d`, job
-  `job_6c3prquutmcevj5vckj4zrnq`, verdict pass, 109 s, $0.0051.
+## Checks
 
-## Not here yet
+- Recorded in the PR comment for each head sha. Not browser-tested from the box that built this; the 1440, 390 and
+  reduced-motion shots come from the Mac recipe.
+- `scripts/check-plans.mjs` now checks the rendered plan component (`PlanTable.astro`) on the home page and /pricing:
+  each plan's name, price, whole features and limit values against `plans.mjs` and the served plan limits. The old
+  matrix check is removed with the matrix.
 
-- The headless videos and stills at 1440, 390 and 1440 with reduced motion, and shoot.py's sideways-scroll and overlap
-  checks. The preview recipe (`/Users/drew/code/tangle-website-wt/_preview-recipe/`) is on the Mac and the lane that
-  built this runs on a box that cannot reach it and may not build. They are added here when the recipe has run.
+## Harness grid and terminal
 
-## The run record link
+- The grid lists every harness in `https://sandbox.tangle.tools/harnesses.json`: 16 today. The heading count is read
+  from that registry at build time.
+- One terminal autoplays when it first enters the viewport. It never reads scroll, wheel or touch events
+  (`pointer-events: none`). Clicking a logo plays that agent's recording. Reduced motion shows the last frame and a Play
+  button. Phones and screens under 1000 px get a 13 px text view.
+- Recordings are pinned in `public/recordings/agent-grid/` (16 Dec 2026 run: Claude Code, Codex, Kimi Code) and
+  `public/recordings/harnesses/` (18 Nov 2026 catalog captures: OpenCode, Pi, Hermes and the headless runs). The window
+  and speed for each are in `src/data/harnesses.ts`.
+- Codex and Kimi Code play at 2×. Headless runs have long silent waits shortened to 1.2 s. Both are said in the proof
+  line.
+- Amp, NanoClaw, Cursor and Grok have no recording; they show "No recording of X yet."
+- Hermes, Kimi Code and Codex windows were set from the cast timestamps and not checked frame by frame.
 
-No link is shown. `AgentRecord` (sandbox-ui `src/record/AgentRecord.tsx`) is a viewer for records a host passes in; it is
-not a served route. Of the 16 Dec run's five sandboxes, all were deleted afterwards (agent-grid.json `deleted`), and
-`sandbox.tangle.tools` answers 404 for `/records/<id>`, `/runs/<id>`, `/record`, `/records`, `/r` and `/share`
-(read on 16 Dec 2026). `/dashboard/records` answers 200 but is the signed-in dashboard, not a public record.
+## Other sections
 
-## Recordings used
+- Use cases: four cards, each with one artifact from the repo (agent-grid.json, fleet-12.json, the dusk screenshot,
+  a guide).
+- Template hand-off: the graph for each template is parsed at build time from the `do:` list of the recorded run
+  definitions in `public/runs/usecases/*.json`. The button goes to
+  `https://cloud.tangle.tools/workflows/new?template=<id>`.
+- Why Tangle: price bars use the live rate card and the rival prices in `rival-facts.ts`, dated 2026-12-15, each linked
+  to its source. Vercel is shown at 25% busy CPU. The rates need rechecking on ship day.
+- Zero-balance and no-auto-top-up claims were left out because nothing in the repo or docs states them.
 
-- Claude Code (`public/recordings/agent-grid/claude-code-2.cast`, sandbox-us1-241d99da21d6) and Codex (`codex-1.cast`,
-  sandbox-us1-184b6fa72cf4): the 16 Dec 2026 run. Claude Code is `-2` because `-1` draws a plugin prompt from 0:20; each
-  replay ends where the agent printed its result.
-- OpenCode (sandbox-23d49c665a9e, OpenCode 1.19.6) and Pi (sandbox-0fc77bbecd11, Pi 1.5.2): the captures in Sandbox's
-  harness catalog (`https://sandbox.tangle.tools/harnesses.json`, 18 Nov 2026, Tangle CLI 0.23.29), byte-identical to
-  `https://sandbox.tangle.tools/harness-casts/*.cast` and pinned in `public/recordings/showcase/`. They answer a shorter task
-  (read the repository, name the test command) and are not part of the 16 Dec run. They were in the tree at a70ccf7 and
-  were dropped later; the 16 Dec OpenCode terminal stayed blank (scripts/recordings/record-agent-grid.md).
-- Chapter times were read off the casts. The Tangle CLI version of the 16 Dec run was not recorded (agent-grid.json holds
-  the agents' versions only), so Claude Code and Codex show the agent version and no CLI version; OpenCode and Pi show both.
+## Pricing
+
+- One shared source: `plans.mjs`, `plan-limits.mjs`, `first-topup.mjs`, `home/price.ts` and `data/price-chart.ts`.
+- The estimate calculator is `pricing/Estimate.tsx` (brand Select, Slider and SegmentedControl). A month is 30 days;
+  the total is the larger of the plan fee and usage.
+- "Your bill can’t run away" uses `public/runs/` cap-receipt.json.
+- The questions are facts from docs.tangle.tools/sandbox/cost and the served limits.

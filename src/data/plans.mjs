@@ -82,22 +82,3 @@ export function formatUsdCents(cents) {
 export function planPrice(plan) {
   return formatUsdCents(plan.monthlyPriceCents);
 }
-
-/**
- * A plan feature reads "<figure> <what>[, <condition>]" ("2 TB egress per account each month, then $0.05/GB").
- * The home page's matrix prints the figure and the condition; its row label says the "what".
- * A feature that does not read that way is printed whole, so the page never claims more than the plan says.
- */
-const FIGURE = /^(Unlimited|\d+(?:\.\d+)?(?: (?:GiB|TB))?)\s+(.+)$/;
-export function featureParts(feature) {
-  const match = FIGURE.exec(feature);
-  if (!match) return { figure: feature, condition: '' };
-  const [, ...rest] = match[2].split(', ');
-  return { figure: match[1], condition: rest.join(', ') };
-}
-
-/** The visible text of a home-page matrix cell for this feature: its figure, then its condition when it has one. */
-export function featureCellText(feature) {
-  const { figure, condition } = featureParts(feature);
-  return condition ? `${figure} ${condition}` : figure;
-}

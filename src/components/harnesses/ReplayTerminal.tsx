@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import { dueAt, loadCast, type Cast } from './cast';
 
-// A recorded terminal drawn at a time the caller chooses. The showcase drives it from scroll, from a clock or from a
-// chapter button, so this component has no transport of its own.
+// A recorded terminal drawn at a time the caller chooses. The harness section drives it from a clock, and
+// this component has no transport of its own.
 //
 // Why not @tangle-network/ui/marketing's TerminalReplay (which AgentGrid uses): it draws at a fixed 13 px and only ever
-// scales down, and the showcase's rule is text never below 14 px at desktop. Brand needs a `fontSize` prop; once it has
+// scales down, and the harness terminal's rule is text never below 14 px at desktop. Brand needs a `fontSize` prop; once it has
 // one this file can go. It keeps TerminalReplay's DOM and class names (`mk mk-term`, `mk-term-screen`, `mk-term-host`) so
 // the xterm layout rules in @tangle-network/ui/styles/marketing.css apply unchanged.
 
@@ -22,9 +22,11 @@ export type ReplayTerminalProps = {
   /** Also fit the box's height, which the caller fixes. The text never shrinks below `minScale` of `fontSize` for it. */
   fitHeight?: boolean;
   minScale?: number;
+  /** Shorten any wait in the recording longer than this, in ms. */
+  maxGapMs?: number;
 };
 
-export default function ReplayTerminal({ src, positionMs, title, fontSize = 14, fitHeight = false, minScale = 0 }: ReplayTerminalProps) {
+export default function ReplayTerminal({ src, positionMs, title, fontSize = 14, fitHeight = false, minScale = 0, maxGapMs }: ReplayTerminalProps) {
   const [cast, setCast] = useState<Cast | null>(null);
   const [term, setTerm] = useState<Terminal | null>(null);
   const [failed, setFailed] = useState(false);
@@ -36,9 +38,9 @@ export default function ReplayTerminal({ src, positionMs, title, fontSize = 14, 
   useEffect(() => {
     let live = true;
     setFailed(false);
-    loadCast(src).then((loaded) => { if (live) setCast(loaded); }, () => { if (live) setFailed(true); });
+    loadCast(src, maxGapMs).then((loaded) => { if (live) setCast(loaded); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [src]);
+  }, [src, maxGapMs]);
 
   useEffect(() => {
     const element = host.current;
@@ -97,7 +99,7 @@ export default function ReplayTerminal({ src, positionMs, title, fontSize = 14, 
   }, [term, cast, positionMs]);
 
   return (
-    <div className="mk mk-term sc-term" role="img" aria-label={title} data-state={failed ? 'failed' : term ? 'ready' : 'loading'} data-position-ms={Math.round(positionMs)}>
+    <div className="mk mk-term hs-term" role="img" aria-label={title} data-state={failed ? 'failed' : term ? 'ready' : 'loading'} data-position-ms={Math.round(positionMs)}>
       <div className="mk-term-screen" ref={box} style={fitHeight ? undefined : { height: fit.height || undefined }}>
         {failed ? <p className="mk-term-note" role="status">The recording could not load.</p>
           : !term && <p className="mk-term-note" role="status">Loading the recording</p>}

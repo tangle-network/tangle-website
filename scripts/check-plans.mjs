@@ -1,13 +1,13 @@
 // Fails the deploy when the plans the website states differ from the plans
 // the identity service serves, or when the built pages do not render them:
-// /pricing prints every feature whole, and the homepage matrix prints each
-// feature's figure and condition in a cell that names the feature word for word.
+// the homepage and /pricing draw the plans with one component (src/components/PlanTable.astro), and each page must
+// print every plan's price and every feature whole, and the limits the services that enforce them serve.
 // It also fails when a built compare page, guide, llms.txt or llms-full.txt states a first top-up other than the one
 // the Sandbox rate card serves.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, RATE_CARD_URL, featureCellText, fetchFirstTopupMinUsd, formatUsdCents, planPrice } from '../src/data/plans.mjs';
-import { LIMITS_URL, LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
+import { PLANS, PLANS_URL, RATE_CARD_URL, fetchFirstTopupMinUsd, formatUsdCents, planPrice } from '../src/data/plans.mjs';
+import { LIMITS_URL, PLAN_TABLE_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
 export function comparePlans(served) {
   const problems = [];
@@ -49,63 +49,53 @@ export function featureCells(html) {
   return cells;
 }
 
-/** /pricing: each plan card says each of its features whole. */
-export function renderedPlanProblems(html) {
-  const text = visibleText(html);
-  const problems = [];
-  for (const plan of PLANS) {
-    if (!html.includes(`data-plan="${plan.id}"`)) problems.push(`the page has no plan card for ${plan.id}`);
-    if (!text.includes(planPrice(plan))) problems.push(`the page does not print ${plan.name}'s price ${planPrice(plan)}`);
-    for (const feature of plan.features) if (!text.includes(feature)) problems.push(`the page does not say: ${feature}`);
-  }
-  return problems;
-}
-
-/** /pricing: the plan-limits table has exactly one cell per row and plan, each printing what the served limits say. */
-export function renderedLimitProblems(html, limits) {
-  const problems = [];
-  const cells = new Map();
-  for (const m of html.matchAll(/<td\b[^>]*\sdata-limit="([^"]+)"[^>]*>([\s\S]*?)<\/td>/g)) {
-    if (cells.has(m[1])) problems.push(`the limits table has two cells for ${m[1]}`);
-    cells.set(m[1], visibleText(m[2]));
-  }
-  for (const [row, label, cell] of LIMIT_ROWS) {
-    for (const l of limits) {
-      const key = `${row}:${l.id}`;
-      const want = cell(l);
-      if (!cells.has(key)) problems.push(`the limits table has no "${label}" cell for ${l.name}`);
-      else if (cells.get(key) !== want) problems.push(`"${label}" for ${l.name} prints "${cells.get(key)}"; ${LIMITS_URL} and ${PLANS_URL} say "${want}"`);
-      cells.delete(key);
-    }
-  }
-  for (const key of cells.keys()) problems.push(`the limits table has a cell ${key} that no served limit backs`);
-  return problems;
-}
-
 /**
- * Homepage: each plan has its column and price, and each of its features has a cell whose
- * data-plan-feature is the feature word for word and whose visible text is exactly that feature's
- * figure and condition. A cell naming a feature no plan has, or printing anything else, fails.
+ * A page that draws the plans: each plan has its card and price, and each of its features appears whole in an element
+ * whose data-plan-feature is that feature word for word. An element naming a feature no plan states, or printing
+ * anything else, fails, and so does a feature the page does not say.
  */
-export function renderedMatrixProblems(html) {
+export function renderedPlanProblems(html) {
   const text = visibleText(html);
   const problems = [];
   const cells = featureCells(html);
   const expected = new Map();
   for (const plan of PLANS) {
-    if (!html.includes(`data-plan="${plan.id}"`)) problems.push(`the page has no plan column for ${plan.id}`);
+    if (!html.includes(`data-plan="${plan.id}"`)) problems.push(`the page has no plan card for ${plan.id}`);
     if (!text.includes(planPrice(plan))) problems.push(`the page does not print ${plan.name}'s price ${planPrice(plan)}`);
-    for (const feature of plan.features) expected.set(feature, (expected.get(feature) ?? 0) + 1);
+    for (const feature of plan.features) {
+      expected.set(feature, (expected.get(feature) ?? 0) + 1);
+      if (!text.includes(feature)) problems.push(`the page does not say: ${feature}`);
+    }
   }
   for (const [feature, count] of expected) {
     const found = cells.filter((cell) => cell.feature === feature).length;
-    if (found !== count) problems.push(`the page has ${found} cell(s) for "${feature}", the plans state it ${count} time(s)`);
+    if (found !== count) problems.push(`the page has ${found} element(s) for "${feature}", the plans state it ${count} time(s)`);
   }
   for (const cell of cells) {
-    if (!expected.has(cell.feature)) { problems.push(`a cell names "${cell.feature}", which no plan states`); continue; }
-    const want = featureCellText(cell.feature);
-    if (cell.text !== want) problems.push(`the cell for "${cell.feature}" prints "${cell.text}", not "${want}"`);
+    if (!expected.has(cell.feature)) { problems.push(`an element names "${cell.feature}", which no plan states`); continue; }
+    if (cell.text !== cell.feature) problems.push(`the element for "${cell.feature}" prints "${cell.text}"`);
   }
+  return problems;
+}
+
+/** The plan cards' limits: exactly one element per row and plan, each printing what the served limits say. */
+export function renderedLimitProblems(html, limits) {
+  const problems = [];
+  const cells = new Map();
+  for (const m of html.matchAll(/<(\w+)\b[^>]*\sdata-limit="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)) {
+    if (cells.has(m[2])) problems.push(`the plans have two cells for ${m[2]}`);
+    cells.set(m[2], visibleText(m[3]));
+  }
+  for (const [row, label, cell] of PLAN_TABLE_ROWS) {
+    for (const l of limits) {
+      const key = `${row}:${l.id}`;
+      const want = cell(l);
+      if (!cells.has(key)) problems.push(`the plans have no "${label}" cell for ${l.name}`);
+      else if (cells.get(key) !== want) problems.push(`"${label}" for ${l.name} prints "${cells.get(key)}"; ${LIMITS_URL} and ${PLANS_URL} say "${want}"`);
+      cells.delete(key);
+    }
+  }
+  for (const key of cells.keys()) problems.push(`the plans have a cell ${key} that no served limit backs`);
   return problems;
 }
 
@@ -158,12 +148,10 @@ async function main() {
   }
   const limits = await fetchPlanLimits();
   const [topup, files] = await Promise.all([fetchFirstTopupMinUsd(), topupFiles()]);
-  const pricingHtml = await readFile('dist/client/pricing/index.html', 'utf8');
+  const pages = [['homepage', await readFile('dist/client/index.html', 'utf8')], ['/pricing', await readFile('dist/client/pricing/index.html', 'utf8')]];
   const problems = [
     ...comparePlans(served),
-    ...renderedLimitProblems(pricingHtml, limits).map((p) => `/pricing limits: ${p}`),
-    ...renderedMatrixProblems(await readFile('dist/client/index.html', 'utf8')).map((p) => `homepage: ${p}`),
-    ...renderedPlanProblems(pricingHtml).map((p) => `/pricing: ${p}`),
+    ...pages.flatMap(([name, html]) => [...renderedPlanProblems(html), ...renderedLimitProblems(html, limits)].map((p) => `${name}: ${p}`)),
     ...firstTopupProblems(files, topup),
   ];
   if (problems.length) {

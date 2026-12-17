@@ -74,6 +74,13 @@ export const LIMIT_ROWS = [
 ];
 
 /**
+ * The rows the plan component prints under each plan (components/PlanTable.astro, on the home page and /pricing). Sandboxes
+ * running at once is not one of them: the plan's own feature line says it ("1 concurrent sandbox"), and a sandbox's
+ * lifetime is the same for every plan, so /pricing's questions say it once.
+ */
+export const PLAN_TABLE_ROWS = LIMIT_ROWS.filter(([row]) => row !== 'concurrent' && row !== 'lifetime');
+
+/**
  * The one sentence llms.txt and llms-full.txt print.
  * @param {PlanLimit[]} limits
  */
