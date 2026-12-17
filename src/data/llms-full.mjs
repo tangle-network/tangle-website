@@ -10,9 +10,10 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, planPrice, formatUsdCents } from './plans.mjs';
+import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, planPrice, formatUsdCents, shownFeatures } from './plans.mjs';
 import { limitsLine } from './plan-limits.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
+import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { startNowMarkdown } from './start-now.mjs';
 
 export { RATE_CARD_URL };
@@ -41,18 +42,18 @@ const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 export function factLines({ rates, benchmarks, limits }) {
   const plans = PLANS.map((plan) => {
     const credit = plan.creditsPerMonth ? ` including ${formatUsdCents(plan.creditsPerMonth)} of usage` : '';
-    return `${plan.name} ${planPrice(plan)} a month${credit} (${plan.features.join('; ')})`;
+    return `${plan.name} ${planPrice(plan)} a month${credit} (${shownFeatures(plan).map((f) => f.text).join('; ')})`;
   });
   const hour = (n) => `$${n.toFixed(4)}`;
   const timing = benchmarks.headline.slice(0, 3).map((h) => `${h.label.toLowerCase()} ${seconds(h.p50)} median, ${seconds(h.p95)} p95`);
-  const { from, to, samples } = benchmarks.window;
+  const { from, to, samples, runtime = 'docker' } = benchmarks.window;
   const regions = benchmarks.panels.find((p) => p.title === 'By region')?.rows.filter((r) => r.label.startsWith('Create, ')).map((r) => r.label.slice(8)) ?? [];
   if (!regions.length) throw new Error('llms: src/data/benchmarks/sandbox.json has no "By region" create rows');
   return [
     `- Plans: ${plans.join('. ')}. Plan list: https://tangle.tools/pricing/`,
     limitsLine(limits),
     `- Sandbox rates: ${hour(rates.cpuCoreHourUsd)} per vCPU-hour, ${hour(rates.memoryGBHourUsd)} per GB-hour of memory and ${hour(rates.diskGBHourUsd)} per GB-hour of disk, charged per second while a sandbox runs and never below $${rates.minChargeHourUsd.toFixed(2)} an hour.`,
-    `- Speed, measured against production over ${samples.toLocaleString('en-US')} runs from ${from.slice(0, 10)} to ${to.slice(0, 10)}: ${timing.join('; ')}. Regions measured: ${regions.join(', ')}. Details: https://tangle.tools/benchmarks/`,
+    `- Speed, measured against production over ${samples.toLocaleString('en-US')} runs on ${runtime === 'firecracker' ? 'Firecracker microVMs, the default runtime,' : 'Docker containers'} from ${from.slice(0, 10)} to ${to.slice(0, 10)}: ${timing.join('; ')}. Regions measured: ${regions.join(', ')}. Details: https://tangle.tools/benchmarks/`,
   ];
 }
 
@@ -161,7 +162,7 @@ function pricingSection(rates, limits) {
   for (const plan of PLANS) {
     out.push(`### ${plan.name} (id \`${plan.id}\`): ${planPrice(plan)} a month`, '');
     if (plan.creditsPerMonth) out.push(`- Includes ${formatUsdCents(plan.creditsPerMonth)} of usage credit each month`);
-    for (const feature of plan.features) out.push(`- ${feature}`);
+    for (const { text } of shownFeatures(plan)) out.push(`- ${text}`);
     out.push('');
   }
   out.push(
@@ -181,7 +182,7 @@ function pricingSection(rates, limits) {
     '',
     '### Model usage',
     '',
-    'Tangle Router charges each request per input and output token at the model\'s listed price, from the same prepaid balance. Prices: https://router.tangle.tools/pricing. Every response reports its price in the `x-tangle-price-input` and `x-tangle-price-output` headers, and the dollars it was charged as `usage.cost` in the response body, streamed or not, left out when the charge is estimated or unknown or the provider key is your own.',
+    `Tangle Router bills per input and output token. ${ROUTER_BILLING} ${PROVIDER_KEY} See https://router.tangle.tools/pricing.`,
     '',
     `There is no free credit on a normal signup. ${firstTopupSentence(rates.firstTopupMinUsd)}. Credit comes from the owner's billing page (https://id.tangle.tools/app/billing) or from an invitation credit link.`,
     '',

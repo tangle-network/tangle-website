@@ -26,6 +26,10 @@ const tile = (h: Entry): GridTile => {
   };
 };
 
+/** What a tile says about its tests: "All tests pass" when every one did, otherwise the plain fraction. */
+export const testsLine = (tests: { pass: number; total: number } | null, status?: string) =>
+  !tests ? (status ?? '') : tests.pass === tests.total ? 'All tests pass' : `${tests.pass} of ${tests.total} tests pass`;
+
 export const tiles = run.harnesses.map(tile);
 export const totalMs = Math.max(...tiles.map(t => t.endMs));
 const plans = [...new Set(run.harnesses.map(h => h.credential))];

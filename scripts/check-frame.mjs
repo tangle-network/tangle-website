@@ -4,9 +4,10 @@
 //
 //   node scripts/check-frame.mjs [base-url]          default http://127.0.0.1:4321 (astro preview)
 //
-// FRAME_WIDTHS (default 1440,1024,768,390), FRAME_ROUTES (comma-separated paths instead of the sitemap) and
+// FRAME_WIDTHS (default 1440,1280,1024,768,390), FRAME_ROUTES (comma-separated paths instead of the sitemap) and
 // FRAME_OUT (a directory for frame.json) narrow or keep a run. Playwright is owned by examples-typecheck, as for
 // example-editor.test.mjs; PLAYWRIGHT_MODULE and CHROME_PATH point a run at another install and browser.
+import { measureCharts, chartFailures } from './chart-frame.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -16,7 +17,7 @@ const { chromium } = process.env.PLAYWRIGHT_MODULE
   ? await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href)
   : createRequire(new URL('./examples-typecheck/package.json', import.meta.url))('playwright');
 const base = new URL(process.argv[2] ?? 'http://127.0.0.1:4321').origin;
-const widths = (process.env.FRAME_WIDTHS ?? '1440,1024,768,390').split(',').map(Number);
+const widths = (process.env.FRAME_WIDTHS ?? '1440,1280,1024,768,390').split(',').map(Number);
 const HEADING_TOLERANCE = 2;
 const HEADER_TOLERANCE = 1;
 
@@ -90,7 +91,7 @@ for (const width of widths) {
       if (!response?.ok()) return { route, width, error: `HTTP ${response?.status()}` };
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(300);
-      return { route, width, ...(await page.evaluate(measure)) };
+      return { route, width, ...(await page.evaluate(measure)), charts: await page.evaluate(measureCharts) };
     } catch (error) {
       if (attempt < 2) return visit(route, attempt + 1);
       return { route, width, error: String(error).split('\n')[0] };
@@ -120,6 +121,7 @@ for (const width of widths) {
       fail(`first ${page.heading.tag} "${page.heading.text}" starts at ${page.heading.left}, the logo at ${page.logoLeft}`);
     }
     if (page.overflow > 1) fail(`scrolls sideways by ${page.overflow} px`);
+    for (const message of chartFailures(page.charts)) fail(message);
     if (page.body !== home.body) fail(`body background ${page.body}, home's dark ground is ${home.body}`);
     else if (page.ground !== home.body) fail(`the first heading sits on ${page.ground}, home's dark ground is ${home.body}`);
   }

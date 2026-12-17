@@ -2,9 +2,9 @@
 title: 'AI Agent Sandbox: Isolation, Persistence and Measured Start Times for LLM Code'
 slug: ai-agent-sandbox
 summary: >-
-  Choosing a hosted sandbox for coding agents, or leaving one that lost your files or started slowly? What Tangle's sandbox isolates, keeps, costs and fails at, with measured p50 and p95 start times.
+  With one sandbox per customer, maxSpendUsd sets a dollar cap per sandbox and per customer, covering compute and model calls through Tangle Router.
 date: '2026-06-18'
-updated: '2026-11-18'
+updated: '2026-12-17'
 author: Drew Stone
 tags:
   - agents
@@ -19,7 +19,9 @@ import Figure from '../../components/Figure.astro'
 import FigureNotes from '../../components/FigureNotes.astro'
 import { failures, firstReply, lifecycle, sandboxFigures } from '../../data/blog/ai-agent-sandbox'
 
-We run Claude Code, Codex and OpenCode inside Tangle's hosted sandbox, and we measure it the way you would have to defend it to your team. A Tangle sandbox keeps an agent's files through stop and resume. It limits the network by policy, and it caps a fleet's machines and spend before anything boots. The catches are as concrete. The default boundary is a container, where E2B gives every session a Firecracker microVM and Modal uses gVisor; on Tangle, Firecracker is something you ask for. In our benchmark week, a new sandbox was ready in 1.5 s at the median and 12.4 s at p95, eight times the median. And 13% of create attempts failed. So ask for Firecracker when the code is hostile, size timeouts to p95, and retry every create.
+We run Claude Code, Codex and OpenCode inside Tangle's hosted sandbox. If you give each customer one sandbox, you can set a dollar cap per sandbox and per customer, covering compute and model calls. Use a Tangle API key and set `maxSpendUsd` in `client.create()`. The cap covers the sandbox's compute and Tangle Router calls over its lifetime. Calls billed directly by a model provider fall outside it.
+
+A Tangle sandbox keeps an agent's files through stop and resume. It limits the network by policy. Since 16 Dec 2026 the default boundary is a Firecracker microVM, as on E2B (Modal uses gVisor), but Tangle can fall back to a container unless you name the runtime. In our benchmark week, a new sandbox was ready in 1.5 s at the median and 12.4 s at p95, eight times the median. And 13% of create attempts failed. So name Firecracker when the code is hostile, size timeouts to p95, and retry every create.
 
 ## A hosted sandbox moves the blast radius off your machine
 
@@ -33,12 +35,12 @@ The SDK helps with the credentials. Application secrets you inject can carry a l
 
 If you are weighing a local container library against a hosted sandbox, compare what surrounds the container. You want a disk that outlives your process, a network policy the platform enforces, caps on a fleet, and a machine that holds none of your secrets.
 
-## The default boundary is a container, so ask for Firecracker for untrusted code
+## The default boundary is a microVM, so name it for untrusted code
 
 The boundary on each:
 
-- **Tangle, default.** A container on the host kernel. Our recorded egress test's default box ran on the docker runtime.
-- **Tangle, on request.** A Firecracker microVM with its own kernel, chosen with `runtime: "firecracker"` at create. It never falls back to Docker. An account not placed on Firecracker gets a runtime-disabled error.
+- **Tangle, default.** A Firecracker microVM since 16 Dec 2026, with a Docker container on the host kernel as the fallback. (Our recorded egress test predates the switch and ran on Docker.)
+- **Tangle, named.** `runtime: "firecracker"` at create guarantees a microVM with its own kernel; it never falls back to Docker. An account not placed on Firecracker gets a runtime-disabled error.
 - **E2B.** A Firecracker microVM per session.
 - **Modal.** gVisor, according to third-party comparisons such as [LogRocket's](https://blog.logrocket.com/comparing-ai-agent-sandbox-platforms-e2b-modal-daytona-and-more/).
 
@@ -46,14 +48,14 @@ The SDK README also mentions Firecracker as an isolated image builder for contai
 
 We think the no-fallback rule is right, because a silent downgrade is the bug you would never notice. Check availability for your account before you build on it. Our one recorded Firecracker box is the egress test below; every other recorded example in this post used the default.
 
-Is a container enough? Anthropic's guidance on securing source code with LLMs draws the line where we would. Containers are fine for an agent reading code, but the target and its exploit code belong in a microVM or full VM with egress locked down.[^anthropic] So an agent editing your own repository can live in the default container. An agent running code from strangers gets Firecracker, where your account has it, and a blocked network: a microVM runs its own kernel, while a container shares the host's.
+Is a container enough? Anthropic's guidance on securing source code with LLMs draws the line where we would. Containers are fine for an agent reading code, but the target and its exploit code belong in a microVM or full VM with egress locked down.[^anthropic] So an agent editing your own repository is fine on the default. An agent running code from strangers gets a named Firecracker runtime and a blocked network: a microVM runs its own kernel, while a container shares the host's.
 
 ## Lock egress to an allowlist before the agent reads anything untrusted
 
 Set the policy at create: `egressPolicy: { mode: "strict", allowDomains: [...] }` sets an allowlist of the domains you list, and `includeImplicitDomains: true` adds the platform's default allowlist to yours.
 
-- Mode `blocked` refused every request in our test below. The other modes are `open` and `strict`.
-- Omit the policy and the box inherits your team's policy, or the platform default outside a team.
+- By default, `blocked` denies all outbound traffic, including requests to Tangle. With `allowControlPlane: true`, a blocked sandbox can reach only Tangle’s control plane, including Router and Hub. See the [egress guide](https://sandbox.tangle.tools/docs/egress).
+- Unless you or your team set a policy, a sandbox that runs only your code (`agent: false` or `bare: true`) gets `open` egress. A sandbox with an agent defaults to the platform’s [`strict` allowlist](https://sandbox.tangle.tools/docs/egress).
 - To tighten a running box, the SDK typings document `box.egress.update()`. We have not run that call.
 
 <Example path="sandboxes/browser-task" />
@@ -98,12 +100,12 @@ If start time decides your choice, time your own image and task on each provider
 
 <Example path="runtime/time-a-cold-start" />
 
-## Files survive stop and resume, and a parked sandbox keeps them for 30 days
+## Files survive stop and resume, and a stopped sandbox keeps them until you delete it
 
 What happens to a stopped sandbox:
 
 - **Files.** `stop()` keeps the filesystem and `resume()` brings every file back. The run below shows it.
-- **Retention.** Without `deleteAfterStoppedSeconds`, the platform keeps a parked sandbox at least 30 days and may reclaim it after that. Set the field for a shorter life.
+- **Retention.** A stopped sandbox stays until you delete it or the `deleteAfterStoppedSeconds` you set passes. One exception: if your balance is at zero while it is stopped, the platform deletes it 7 days later.
 - **Secrets.** When the platform removes a stopped box's runtime, resume must supply your secret env values again. It throws `ResumeEnvRequiredError`, which names the missing keys.
 - **Cost.** A stopped sandbox accrues no compute charge. The SDK README says compute, which covers vCPU, memory, disk and the hourly minimum, accrues only while the sandbox runs ([rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes)).
 
@@ -143,12 +145,14 @@ We price compute per CPU core-hour, memory GB-hour and disk GB-hour, with a mini
 
 Model spend is billed separately. Each turn reports its token usage and its model cost. The test fix above cost $0.0145 in model spend, and most of its input tokens were cache reads. The browser task cost $0.02.
 
-## Cap machines and spend before the fleet boots
+## How to cap spending on a sandbox or a fleet
 
-Use the control that fits the job:
+Set `maxSpendUsd` when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops, usually within 2 to 4 minutes, and keeps its workspace. Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way.
 
-- **Fleet policy.** Hard caps on machines, concurrent creates, CPU, memory and spend, checked before the platform provisions anything. They sit under your account quotas, not in place of them.
-- **Fleet budget.** The platform refuses any charge past it, mid-turn included.
+For a [fleet](https://docs.tangle.tools/sandbox/agents-fleet#budgets), the SDK offers separate controls.
+
+- **Fleet policy.** Limit machines, concurrent creates, CPU and memory. The SDK checks `policy.maxSpendUsd` against the estimated cost before it creates a fleet.
+- **Fleet budget.** Set `budgetUsd` to cap compute and model calls billed through the fleet’s key. The platform refuses charges past that budget, even during a turn.
 - **`runBatch()`.** For one-off parallel tasks, it creates temporary sandboxes and removes them after the run.
 
 This is the policy from the SDK README's fleet example. We have not run it.

@@ -5,11 +5,16 @@
 
 export const CHECKED = '2026-12-15';
 
-export interface Cell { v: string; src?: string }
+export interface Cell { v: string; src?: string; hourly?: { amount: string; unit: string } }
+
+// One quoted price supplies both the glanceable pair and the full sourced table.
+function hourly(amount: string, unit: string, detail: string, src: string): Cell {
+  return { v: amount + detail, src, hourly: { amount, unit } };
+}
 
 export const SANDBOX_ROWS = [
   ['cpu', 'Rate per vCPU-hour'],
-  ['memory', 'Rate per GB-hour of memory'],
+  ['memory', 'Hourly memory rate'],
   ['plan', 'Plan fee'],
   ['credit', 'Free credit'],
   ['concurrency', 'Sandboxes at once'],
@@ -44,8 +49,8 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     slug: 'e2b',
     name: 'E2B',
     cells: {
-      cpu: { v: '$0.0504 ($0.000014 per vCPU-second)', src: 'https://e2b.dev/pricing' },
-      memory: { v: '$0.0162 per GiB-hour ($0.0000045 per GiB-second)', src: 'https://e2b.dev/pricing' },
+      cpu: hourly('$0.0504', 'Per vCPU, billed by the second', ' ($0.000014 per vCPU-second)', 'https://e2b.dev/pricing'),
+      memory: hourly('$0.0162', 'Per GiB of memory', ' per GiB-hour ($0.0000045 per GiB-second)', 'https://e2b.dev/pricing'),
       plan: { v: 'Hobby $0; Pro $150 a month; Enterprise from a $2,000 monthly commit', src: 'https://e2b.dev/pricing' },
       credit: { v: '$100 once, on Hobby', src: 'https://e2b.dev/pricing' },
       concurrency: { v: 'Hobby 10; Pro 100, up to 1,100 with add-ons', src: 'https://docs.e2b.dev/billing' },
@@ -58,7 +63,7 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
       bench: { v: 'About 80 ms to load a sandbox from a saved template snapshot', src: 'https://docs.e2b.dev/template/how-it-works' },
     },
     wins: [
-      'Every sandbox is a Firecracker microVM by default; on Tangle you ask for one.',
+      'Every sandbox runs in a Firecracker microVM. Tangle defaults to Firecracker with a Docker fallback.',
       '$100 of credit to try it and 10 sandboxes at once on the free plan; Tangle has no free credit and runs one sandbox at a time without a plan.',
       'Bring your own cloud on AWS, Google Cloud and Azure, and an open-source runtime you can host.',
       'Three regions, including APAC.',
@@ -68,8 +73,8 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     slug: 'modal',
     name: 'Modal',
     cells: {
-      cpu: { v: '$0.0710 per vCPU-hour: $0.00003942 per physical core-second, and Modal counts one core as 2 vCPU', src: 'https://modal.com/pricing' },
-      memory: { v: '$0.0240 per GiB-hour ($0.00000667 per GiB-second)', src: 'https://modal.com/pricing' },
+      cpu: hourly('$0.0710', 'Per vCPU equivalent, two per core', ' per vCPU-hour: $0.00003942 per physical core-second, and Modal counts one core as 2 vCPU', 'https://modal.com/pricing'),
+      memory: hourly('$0.0240', 'Per GiB of memory', ' per GiB-hour ($0.00000667 per GiB-second)', 'https://modal.com/pricing'),
       plan: { v: 'Starter $0; Team $250 a month; Enterprise custom', src: 'https://modal.com/pricing' },
       credit: { v: '$30 a month on Starter, $100 a month on Team', src: 'https://modal.com/pricing' },
       concurrency: { v: 'Starter 250, Team 10,000, Enterprise 100,000', src: 'https://modal.com/products/sandboxes' },
@@ -91,8 +96,8 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     slug: 'daytona',
     name: 'Daytona',
     cells: {
-      cpu: { v: '$0.0504, billed per second', src: 'https://www.daytona.io/pricing' },
-      memory: { v: '$0.0162 per GiB-hour', src: 'https://www.daytona.io/pricing' },
+      cpu: hourly('$0.0504', 'Per vCPU, billed by the second', ', billed per second', 'https://www.daytona.io/pricing'),
+      memory: hourly('$0.0162', 'Per GiB of memory', ' per GiB-hour', 'https://www.daytona.io/pricing'),
       plan: { v: 'No monthly fee; pay as you go', src: 'https://www.daytona.io/docs/en/billing' },
       credit: { v: '$200 of compute (whether once or monthly: not published)', src: 'https://www.daytona.io/pricing' },
       concurrency: { v: 'No sandbox count; each tier caps total vCPU, from 10 (Tier 1) to 500 (Tier 4)', src: 'https://www.daytona.io/docs/en/limits' },
@@ -114,8 +119,8 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     slug: 'northflank',
     name: 'Northflank',
     cells: {
-      cpu: { v: '$0.01667 on Northflank’s cloud', src: 'https://northflank.com/pricing' },
-      memory: { v: '$0.00833 per GB-hour', src: 'https://northflank.com/pricing' },
+      cpu: hourly('$0.01667', 'Per vCPU on Northflank Cloud', ' on Northflank’s cloud', 'https://northflank.com/pricing'),
+      memory: hourly('$0.00833', 'Per GB on Northflank Cloud', ' per GB-hour', 'https://northflank.com/pricing'),
       plan: { v: 'Free tier $0; pay as you go with no seat fees; Enterprise custom', src: 'https://northflank.com/pricing' },
       credit: { v: 'Up to $20 a month of resources on the free tier; a card is required', src: 'https://northflank.com/pricing' },
       concurrency: { v: 'No per-plan sandbox limit published; account quotas rise on request', src: 'https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas' },
@@ -137,8 +142,8 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     slug: 'fly',
     name: 'Fly.io Sprites',
     cells: {
-      cpu: { v: '$0.0385 per CPU-hour, billed on CPU actually used', src: 'https://fly.io/sprites/' },
-      memory: { v: '$0.021875 per GB-hour', src: 'https://fly.io/sprites/' },
+      cpu: hourly('$0.0385', 'Per CPU in active use', ' per CPU-hour, billed on CPU actually used', 'https://fly.io/sprites/'),
+      memory: hourly('$0.021875', 'Per GB of memory', ' per GB-hour', 'https://fly.io/sprites/'),
       plan: { v: 'Free and pay as you go $0; Team $250 a month', src: 'https://fly.io/sprites/' },
       credit: { v: '$1 once, for a new account', src: 'https://fly.io/sprites/' },
       concurrency: { v: '3 Sprites on Free, 100 on pay as you go, 2,500 on Team', src: 'https://fly.io/sprites/' },
@@ -151,7 +156,6 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
       bench: { v: 'Checkpoint in about 300 ms; a cold start typically under 1 second', src: 'https://fly.io/sprites/checkpoint-restore/' },
     },
     wins: [
-      'A Firecracker microVM by default.',
       'Long-lived machines that sleep when idle and checkpoint in about 300 ms.',
       'CPU billed only while it is used.',
     ],
@@ -160,8 +164,8 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     slug: 'vercel',
     name: 'Vercel Sandbox',
     cells: {
-      cpu: { v: '$0.128 per active-CPU hour in iad1; time waiting on I/O is not billed', src: 'https://vercel.com/docs/sandbox/pricing' },
-      memory: { v: '$0.0212 per GB-hour of memory provisioned', src: 'https://vercel.com/docs/sandbox/pricing' },
+      cpu: hourly('$0.128', 'Per active CPU in iad1', ' per active-CPU hour in iad1; time waiting on I/O is not billed', 'https://vercel.com/docs/sandbox/pricing'),
+      memory: hourly('$0.0212', 'Per GB of provisioned memory', ' per GB-hour of memory provisioned', 'https://vercel.com/docs/sandbox/pricing'),
       plan: { v: 'Hobby $0; Pro $20 a month; Enterprise custom', src: 'https://vercel.com/docs/plans/pro-plan' },
       credit: { v: 'Hobby: 5 CPU-hours and 420 GB-hours a month; Pro: $20 a month across Vercel', src: 'https://vercel.com/docs/sandbox/pricing' },
       concurrency: { v: 'Hobby 10, Pro 10,000, Enterprise 10,000', src: 'https://vercel.com/docs/sandbox/pricing' },
@@ -174,7 +178,6 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
       bench: { v: 'No figure; the docs say sandboxes “start in milliseconds”', src: 'https://vercel.com/docs/sandbox' },
     },
     wins: [
-      'A Firecracker microVM by default.',
       '19 regions.',
       '10,000 sandboxes at once on Pro, and idle CPU is not billed.',
     ],
@@ -183,8 +186,8 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     slug: 'cloudflare',
     name: 'Cloudflare Sandbox',
     cells: {
-      cpu: { v: '$0.072 per vCPU-hour of active CPU ($0.000020 per vCPU-second)', src: 'https://developers.cloudflare.com/containers/platform/pricing/' },
-      memory: { v: '$0.009 per GiB-hour provisioned ($0.0000025 per GiB-second)', src: 'https://developers.cloudflare.com/containers/platform/pricing/' },
+      cpu: hourly('$0.072', 'Per active vCPU above the plan allowance', ' per vCPU-hour of active CPU ($0.000020 per vCPU-second)', 'https://developers.cloudflare.com/containers/platform/pricing/'),
+      memory: hourly('$0.009', 'Per GiB above the plan allowance', ' per GiB-hour provisioned ($0.0000025 per GiB-second)', 'https://developers.cloudflare.com/containers/platform/pricing/'),
       plan: { v: 'Workers Paid, $5 a month', src: 'https://developers.cloudflare.com/containers/platform/pricing/' },
       credit: { v: 'Each month on Workers Paid: 375 vCPU-minutes, 25 GiB-hours of memory, 200 GB-hours of disk', src: 'https://developers.cloudflare.com/containers/platform/pricing/' },
       concurrency: { v: 'Per account: 15,000 vCPU and 60 TiB of memory at once, raised on request', src: 'https://developers.cloudflare.com/containers/platform/limits/' },
@@ -198,7 +201,7 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     },
     wins: [
       'Internet off by default, with a microVM per sandbox.',
-      'The lowest memory rate in this table, and idle CPU is not billed.',
+      'Idle CPU is not billed.',
       'Runs beside your Workers on Cloudflare’s network.',
     ],
   },

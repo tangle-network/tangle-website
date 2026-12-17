@@ -2,18 +2,20 @@
 // The rivals' columns are rival-facts.ts; a cell with a source links to the page it came from.
 import { inlineText, mdCell, where } from './inline';
 import type { TangleFacts } from './facts';
-import { PRICE_LIST } from './facts';
+import { PRICE_LIST, SANDBOX_SPEND_CAP } from './facts';
+import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
 import { CHECKED, ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type SandboxRow } from './rival-facts';
 
 const PRICING = 'https://tangle.tools/pricing/';
 const BENCHMARKS = 'https://tangle.tools/benchmarks/';
-export const EGRESS_DOCS = 'https://docs.tangle.tools/sandbox/egress';
+export const EGRESS_DOCS = 'https://sandbox.tangle.tools/docs/egress';
 export const RUNTIME_DOCS = 'https://sandbox.tangle.tools/docs/sdk/typescript';
 export const ROUTER_RECORD = 'https://tangle.tools/blog/openai-compatible-routers-for-agents/';
 
-// Exactly as the product states these facts today; see the egress docs for every host a blocked sandbox still reaches.
-export const BLOCKED_STILL_REACHES = 'Router inference (capped at $25 on the owner) and the owner’s connected Hub accounts';
+// Shared by the comparison and the untrusted-code guide.
+export const BLOCKED_EGRESS = 'By default, `blocked` denies all outbound traffic, including requests to Tangle. With `allowControlPlane: true`, a blocked sandbox can reach only Tangle’s control plane, including Router and Hub.';
+export const DEFAULT_EGRESS = 'Unless you or your team set a policy, a sandbox that runs only your code (`agent: false` or `bare: true`) gets `open` egress. A sandbox with an agent defaults to the platform’s `strict` allowlist.';
 
 export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
   const { plans } = f;
@@ -23,11 +25,11 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     plan: { v: `${plans.payGo.name} ${plans.payGo.price}; ${plans.pro.name} ${plans.pro.price} and ${plans.team.name} ${plans.team.price} a month, each including that much usage credit`, src: PRICING },
     // The amount is the rate card's firstTopupMinUsd, so the cell links there.
     credit: { v: NO_FREE_CREDIT.replace(/^No\./, 'None.'), src: PRICE_LIST },
-    concurrency: { v: `${plans.payGo.name}: ${plans.payGo.concurrency.replace(/ concurrent sandbox$/, '')} at a time; ${plans.pro.name} and ${plans.team.name}: ${plans.pro.concurrency.replace(/ sandboxes$/, '').toLowerCase()}`, src: PRICING },
+    concurrency: { v: `${plans.payGo.name}: ${plans.payGo.concurrency.replace(/ concurrent sandbox$/, '')} at a time; ${plans.pro.name} and ${plans.team.name}: more than one at a time`, src: PRICING },
     session: { v: 'You set it per sandbox (`maxLifetimeSeconds`, `idleTimeoutSeconds`); a stopped sandbox keeps its files and resumes', src: 'https://docs.tangle.tools/sandbox/cost' },
-    isolation: { v: 'Docker container by default; Firecracker microVM on request (`runtime: "firecracker"`)', src: RUNTIME_DOCS },
-    egress: { v: `A default allowlist: package registries, GitHub, GitLab, Bitbucket, container registries and model endpoints. Open, strict and blocked on request; blocked still reaches ${BLOCKED_STILL_REACHES}`, src: EGRESS_DOCS },
-    cap: { v: `Dollar budget per key or per fleet; a charge past it is refused, and a running sandbox stops when its next charge is refused. Production test, ${f.cap.when}: ${f.cap.cap} cap, ${f.cap.calls} model calls and ${f.cap.machines} sandboxes at once, ${f.cap.over} over, ${f.cap.stopped} of ${f.cap.machines} sandboxes stopped`, src: PRICING },
+    isolation: { v: 'Firecracker microVM by default, with Docker as the fallback; name `runtime: "firecracker"` to rule the fallback out', src: RUNTIME_DOCS },
+    egress: { v: `${DEFAULT_EGRESS} ${BLOCKED_EGRESS}`, src: EGRESS_DOCS },
+    cap: { v: `${SANDBOX_SPEND_CAP} You can also budget a fleet.`, src: PRICING },
     regions: { v: f.bench.regions.join(' and '), src: BENCHMARKS },
     byoc: { v: 'Not available; on-premises hosting is planned', src: 'https://tangle.tools/llms.txt' },
     bench: { v: `New sandbox ${f.bench.create.p50} at p50 and ${f.bench.create.p95} at p95; the full test suite passed ${f.bench.suite.rate} (${f.bench.window})`, src: BENCHMARKS },
@@ -37,10 +39,10 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
 export function tangleRouterCells(f: TangleFacts): Record<RouterRow, Cell> {
   const { plans } = f;
   return {
-    price: { v: 'Each model’s listed per-token price, public at router.tangle.tools/models', src: 'https://router.tangle.tools/models' },
+    price: { v: `${ROUTER_BILLING} ${PROVIDER_KEY}`, src: 'https://router.tangle.tools/docs/quickstart' },
     plan: { v: `None for the Router; calls draw on the Tangle balance (${plans.payGo.name} ${plans.payGo.price}, ${plans.pro.name} ${plans.pro.price}, ${plans.team.name} ${plans.team.price} a month)`, src: PRICING },
     credit: { v: 'None', src: 'https://router.tangle.tools/llms.txt' },
-    cost: { v: '`usage.cost` in every response whose charge is exact, streamed or not, also in the `X-Tangle-Cost-USD` header on a non-streamed answer; `x-tangle-price-input` and `x-tangle-price-output` on every response', src: ROUTER_RECORD },
+    cost: { v: '`usage.cost` in every response whose charge is exact, streamed or not, also in the `X-Tangle-Cost-USD` header on a non-streamed answer', src: ROUTER_RECORD },
     api: { v: 'Yes: `/v1/chat/completions`, plus `/v1/messages` (Anthropic) and `/v1/responses` (OpenAI Responses)', src: 'https://router.tangle.tools/openapi.json' },
     cap: { v: `Dollar budget per key; each call reserves its worst-case cost first, so calls sent together cannot overshoot; refused with 402 at the cap (${f.cap.over} over in the ${f.cap.when} test)`, src: PRICING },
     hosting: { v: 'Managed; on-premises hosting is planned, not available', src: 'https://tangle.tools/llms.txt' },

@@ -30,7 +30,7 @@ async function waitForDocument(url) {
   } while (Date.now() < deadline);
   throw new Error(`Expected ${expectedRevision ?? 'a ready document'} at ${url}, received ${observed}`);
 }
-await Promise.all([home, library, directExample].map(waitForDocument));
+await Promise.all([home, library, directExample, base + '/pricing/'].map(waitForDocument));
 // The browser's connection can still reach an edge serving the previous release after fetch saw the new one
 // (d298c09, 14 Dec: fetch matched, the page read 2a3c2fd). Reload until the browser sees it, within the same bound.
 // A retry reloads: both URLs end in a fragment, so going to the URL the page is already on is a same-document
@@ -288,29 +288,63 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         }
       }
     }
-    // The shorter homepage leads to the library without loading the editor or replay on first visit.
+    // Home shows a recorded terminal. The runnable editor lives at /examples/.
     await visit(page, home);
-    const sections = await page.locator('.world :is(.hero,#integrations,#quickstart,#pricing)').evaluateAll(nodes => nodes.map(node => node.id || 'hero'));
-    check(sections.join(',') === 'hero,integrations,quickstart,pricing', 'The app picker follows the hero', item);
-    check(await page.locator('.hero .acts a').count() === 1 && await page.locator('#pricing .acts a').count() === 1,
-      'One primary action at the opening and one after the plans', item);
-    check(await page.locator('#quickstart pre').count() === 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
-      'One homepage example with no additional editor or transcript', item);
-    // The Ralph loop is a recorded run's results (passes, tests, chart), not a second code example.
-    check(await page.locator('#ralph-loop').count() === 1 && await page.locator('#ralph-loop :is(.qs-editor,.ce-result)').count() === 0,
-      'The Ralph loop shows its recorded run without an editor', item);
-    check((await page.locator('#quickstart pre').innerText()).includes('parent.branch(2)'), 'Show the branching call', item);
+    const sections = await page.locator('.world > section, .world > .daylight > section')
+      .evaluateAll(nodes => nodes.map(node => node.id || (node.matches('.hero') && 'hero')));
+    check(sections.join(',') === 'hero,agents,use-cases,integrations,why,pricing,start', 'Home sections in reading order', item);
+    for (const section of ['.hero', '#start']) {
+      const signup = page.locator(section + ' .cta a');
+      const target = new URL(await signup.getAttribute('href'));
+      check(await signup.isVisible() && target.origin === 'https://sandbox.tangle.tools' && target.pathname === '/login' &&
+        target.searchParams.get('mode') === 'signup' && target.searchParams.get('returnTo') === '/dashboard/new',
+        'One signup link to a new sandbox in ' + section, item);
+    }
+    const login = page.locator('.hero [data-copy]');
+    check(await login.locator('code').innerText() === 'npx tangle-sandbox auth login', 'Show the sandbox login command', item);
+    if (engine === chromium) {
+      await login.click();
+      await login.getByText('Copied', { exact: true }).waitFor();
+      check(await page.evaluate(() => navigator.clipboard.readText()) === 'npx tangle-sandbox auth login', 'Copy the login command', item);
+    }
+
+    const agents = page.locator('#agents');
+    check(await agents.locator('.hs-stage').count() === 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
+      'One agent replay without an embedded example editor', item);
+    await agents.locator('.hs-stage').scrollIntoViewIfNeeded();
+    const screen = agents.locator('.hs-screen [data-state="ready"]');
+    await screen.filter({ hasText: /41\s+tests\s+pass/ }).waitFor();
+    check(await agents.getByRole('button', { name: 'Claude Code', pressed: true }).isVisible(), 'Claude Code opens on its recorded result', item);
+    await agents.getByRole('button', { name: 'Codex', exact: true }).click();
+    const pause = agents.getByRole('button', { name: 'Pause', exact: true });
+    await pause.waitFor();
+    await screen.filter({ hasText: /Codex/i }).waitFor();
+    check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() &&
+      (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
+
+    await pause.click();
+    await agents.getByRole('button', { name: 'Resume', exact: true }).click();
+    await pause.waitFor();
+    const setup = agents.getByRole('link', { name: 'Set up Codex' });
+    check(await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
+      'Sandbox setup follows the selected agent', item);
+    await agents.getByRole('button', { name: 'More agents' }).click();
+    await agents.getByRole('button', { name: 'OpenCode', exact: true }).click();
+    await screen.waitFor();
+    check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
+      'Switching from Codex to a shorter recording starts a fresh terminal', item);
+
     const sheet = page.locator('#quick-start');
-    await page.locator('.hero [data-open-start]').click();
+    await page.locator('#start [data-open-start]').click();
     await sheet.waitFor();
     check(await sheet.locator('pre:visible').innerText().then(text => text.includes('saved note')), 'Start with a sandbox the user can resume', item);
     await sheet.locator('select').selectOption('router');
     check((await sheet.locator('pre:visible').innerText()).includes('Tangle Router'), 'A model request can replace the sandbox prompt', item);
     await sheet.getByRole('button', { name: 'Close quick start' }).click();
+    await sheet.waitFor({ state: 'hidden' });
     if (name === 'desktop' || name === 'phone') {
-      await page.locator('.project[data-project="feedback"]').click();
-      await page.locator('#project-prompt').click();
-      await sheet.waitFor();
+      await page.locator('#start [data-open-start]').click();
+      await sheet.locator('select').selectOption('feedback');
       const brief = await sheet.locator('pre:visible').innerText();
       check(brief.includes('Figma') && brief.includes('Linear') && !brief.includes('Tangle Router'), 'The project opens its own prompt', item);
       if (engine === chromium) {
@@ -320,24 +354,97 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         check(copy.includes('Figma') && copy.includes('Linear') && copy.includes('agent-setup.md?utm_source=assistant&utm_medium=home'), 'The copied project includes the setup link', item);
       }
       await page.keyboard.press('Escape');
-      await page.locator('#hub-clear').click();
-      await page.locator('[data-cta="branch-example"]').click();
+      await sheet.waitFor({ state: 'hidden' });
+
+      const hub = page.locator('#integrations');
+      for (const [id, apps] of [['release-notes-to-x', 'github,twitter'], ['open-prs-slack-digest', 'github,slack']]) {
+        const template = hub.locator(`[data-template="${id}"]`);
+        await template.click();
+        const lit = await hub.locator('[data-provider][data-lit]').evaluateAll(nodes => nodes.map(n => n.dataset.provider).sort());
+        check(await template.getAttribute('aria-pressed') === 'true' && lit.join(',') === apps, 'Highlight only the apps for ' + id, item);
+        check(await hub.locator('[data-panel]:visible').getAttribute('data-panel') === id &&
+          await hub.locator('[data-panel]:visible li').count() === 3, 'Show the selected workflow steps for ' + id, item);
+        check(await hub.locator('#tpl-go').getAttribute('href') === 'https://cloud.tangle.tools/workflows/new?template=' + id,
+          'Open the selected template in the editor for ' + id, item);
+      }
+
+      // The highlighted workflow is an example. Only manual choices go to Hub.
+      const pin = id => hub.locator('[data-provider="' + id + '"]');
+      const hubSetup = hub.locator('#hub-chosen .setup');
+      const selected = async () => new URL(await hubSetup.getAttribute('href')).searchParams.get('connect');
+      await pin('figma').click();
+      check(await selected() === 'figma' && await hub.locator('#tpl-go').isHidden(), 'Start with one chosen app', item);
+      await pin('slack').click();
+      check(await hubSetup.getAttribute('href') === 'https://id.tangle.tools/app/integrations?connect=figma%2Cslack',
+        'Set up just the two chosen apps in order', item);
+      await pin('figma').click();
+      check(await selected() === 'slack' && await pin('figma').getAttribute('aria-pressed') === 'false', 'Toggle a logo off', item);
+      await hub.locator('#browse-hub').click();
+      await hub.locator('#hub-search').fill('GitHub');
+      await hub.locator('#hub-list input[value="github"]').check();
+      await hub.locator('#hub-filter').click();
+      const chosenApps = hub.locator('#hub-list label:visible');
+      check(await chosenApps.count() === 2, 'Selected shows only the chosen apps', item);
+      // Browsers can return colors as rgb() or color(srgb ...). Sample both as sRGB.
+      const contrast = await chosenApps.first().evaluate(row => {
+        const ctx = document.createElement('canvas').getContext('2d');
+        const luminance = color => {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const rgb = ctx.getImageData(0, 0, 1, 1).data;
+          return [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+            const c = rgb[i] / 255;
+            return sum + weight * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+          }, 0);
+        };
+        const style = getComputedStyle(row);
+        const a = luminance(style.color), b = luminance(style.backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      check(contrast >= 4.5, 'Selected app names remain legible', item);
+      const dialogLink = hub.locator('#hub-picker .setup');
+      check(await dialogLink.getAttribute('href') === await hubSetup.getAttribute('href') && await selected() === 'slack,github',
+        'Search adds to the same selection', item);
+      await page.keyboard.press('Escape');
+      await hub.locator('#hub-clear').click();
+      check(await hubSetup.isHidden() && await hubSetup.getAttribute('href') === null &&
+        await hub.locator('[data-panel]:visible').getAttribute('data-panel') === 'open-prs-slack-digest',
+        'Clearing removes the setup link and restores the last preview', item);
+
+      // The estimate moved to pricing. Exercise its controls after the visible island hydrates.
+      await page.locator('#pricing [data-cta="plans-pricing"]').click();
+      await page.waitForURL(url => url.origin === base && url.pathname === '/pricing/');
+      const estimate = page.locator('#estimate .est');
+      await estimate.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => !document.querySelector('#estimate astro-island')?.hasAttribute('ssr'));
+      const sliders = estimate.getByRole('slider');
+      await sliders.first().press('Home');
+      await sliders.last().press('Home');
+      check((await estimate.locator('label output').allTextContents()).join(',') === '1,1', 'One agent for one hour a day', item);
+      const rate = Number((await estimate.locator('.est-rate b').innerText()).slice(1));
+      const total = estimate.locator('.est-total b');
+      // The displayed hourly rate is rounded to four decimals and the total to cents.
+      check(rate > 0 && Math.abs(Number((await total.innerText()).slice(1)) - 30 * rate) < 0.01,
+        'One hour a day costs 30 hours at the displayed rate', item);
+      await estimate.getByLabel('Monthly usage cap, in dollars').fill('1');
+      check(await total.innerText() === '$1.00' && (await estimate.locator('.est-worst').innerText()).includes('$1.00'),
+        'The cap limits both the estimate and the maximum bill', item);
+      await sliders.first().press('ArrowRight');
+      const fee = await total.innerText();
+      const breakdown = await estimate.locator('.est-worst').innerText();
+      check(Number(fee.slice(1)) > 1 && breakdown.includes('$1.00') && breakdown.includes(fee) && breakdown.includes('fee'),
+        'The paid plan fee stays separate from the smaller usage cap', item);
+      await estimate.getByLabel('Monthly usage cap, in dollars').fill('');
+      check(await estimate.locator('.est-worst').count() === 0, 'Clearing the cap removes the limit from the estimate', item);
+
+      await page.goto(base + '/?example=sandboxes/branch-into-two#quickstart-title', { waitUntil: 'commit' });
       await selectedFile('branch-into-two').waitFor();
-      check(new URL(page.url()).pathname === '/examples/', 'The full example opens at its source', item);
-      await page.goBack();
-      await page.locator('.hub-pin[data-provider="github"]').click();
-      await page.locator('.hub-pin[data-provider="slack"]').click();
-      const target = new URL(await page.locator('.selection .setup').getAttribute('href'));
-      check(target.hostname === 'id.tangle.tools' && target.searchParams.get('connect') === 'github,slack', 'Send both apps to Hub', item);
-      await page.locator('.hub-pin[data-provider="slack"]').click();
-      check(await page.locator('#hub-chips button').count() === 1, 'Remove a single app from the map', item);
-      await page.locator('#hub-clear').click();
-      const estimate = page.locator('[data-compute-estimate]');
-      await estimate.getByLabel('Sandbox size').selectOption({ index: 0 });
-      await estimate.getByLabel('Runs', { exact: true }).fill('200');
-      await estimate.getByLabel('Minutes per run').fill('15');
-      const rate = Number(await estimate.locator('select').inputValue());
-      check(rate > 0 && (await estimate.locator('output').innerText()).trim() === '$' + (50 * rate).toFixed(2), '200 quarter-hour runs use 50 hours of the selected machine', item);
+      // A bookmark opens idle under reduced motion. Play reveals the complete recording.
+      await editor.locator('.qs-main[data-state="idle"]').waitFor();
+      await editor.getByRole('button', { name: 'Play the recorded run', exact: true }).click();
+      await editor.locator('.qs-main[data-state="ended"]').waitFor();
+      check(new URL(page.url()).pathname === '/examples/' && (await editor.locator('.qs-code').textContent()).includes('parent.branch(2)') &&
+        await output.locator('[data-timeline-step]').count() > 0, 'The branching bookmark opens the source and its recorded run', item);
     }
     if (name === 'desktop') {
       await page.goto(base + '/?example=sandboxes/ralph-loop&utm_source=qa-example#quickstart-title', { waitUntil: 'commit' });

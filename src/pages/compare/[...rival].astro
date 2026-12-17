@@ -1,30 +1,35 @@
 ---
 import { formatSpanDuration as time } from '@tangle-network/charts';
 import { Code } from 'astro:components';
-import ProductLayout from '../../layouts/ProductLayout.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import CompareHero from '../../components/CompareHero.astro';
+import CompareRates from '../../components/CompareRates.astro';
+import ComparePatch from '../../components/ComparePatch.astro';
+import CompareFacts from '../../components/CompareFacts.astro';
 import bench from '../../data/benchmarks/sandbox.json';
 import compare from '../../data/compare.json';
-import CompareTable from '../../components/CompareTable.astro';
+import ts from '../../../scripts/examples-typecheck/compare/fix.mts?raw';
+import python from '../../../scripts/examples-typecheck/compare/fix.py?raw';
+import bash from '../../../scripts/examples-typecheck/compare/fix.sh?raw';
 import StartNow from '../../components/StartNow.astro';
-import { tangleFacts } from '../../data/facts';
-import { tangleSandboxCells, tangleRouterCells, checkedLine } from '../../data/compare-table';
-import { CHECKED, ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../../data/rival-facts';
+import { SANDBOX_SPEND_CAP, tangleFacts } from '../../data/facts';
+import { tangleSandboxCells, tangleRouterCells } from '../../data/compare-table';
+import { ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../../data/rival-facts';
 import { guidePath, GUIDE_SLUGS } from '../../data/guides';
 
-// /compare/ sells Tangle against every rival at once, /compare/<slug>/ against one, as a product page: the buyer's gain
-// beside the code that shows it, reasons with our proof in a row, how to move, and what every sandbox includes.
-// Every link is ours, and every speed figure is a row of the record /benchmarks draws. compare.json holds the copy.
 interface Claim { text: string; src: string }
 interface Sell {
   headline: string;
   summary: string;
-  code: { lang: 'ts' | 'python' | 'bash'; text: string; proof: string; src: string; agent?: string };
+  alternativeSummary?: string;
+  code: { lang: 'ts' | 'python' | 'bash'; proof: string; src: string; agent?: string }
+    & ({ backend: string } | { text: string });
   reasons: Claim[];
   switch?: { lang: 'diff' | 'ts'; text: string; intro?: string; rest?: string; restSrc?: string; guide: { label: string; href: string } };
   rows: (keyof typeof compare.tangle)[];
   cta: { label: string; href: string };
 }
-const rivals = compare.rivals as { slug: string; name: string; sell: Sell }[];
+const rivals = compare.rivals as { slug: string; name: string; choice: { tangle: string; other: string; src: string; calls?: string[] }; sell: Sell }[];
 const { tangle } = compare;
 
 export const getStaticPaths = () => [undefined, ...compare.rivals.map((r) => r.slug)].map((rival) => ({ params: { rival } }));
@@ -32,112 +37,163 @@ export const getStaticPaths = () => [undefined, ...compare.rivals.map((r) => r.s
 const rival = rivals.find((r) => r.slug === Astro.params.rival);
 const page: Sell = rival?.sell ?? (compare.index as Sell);
 const name = rival?.name ?? `${rivals.slice(0, 3).map((r) => r.name).join(', ')} and ${rivals.length - 3} more`;
-// The title carries the search a buyer types ("Tangle vs <rival>") and the gain.
-const title = `Tangle vs ${name}: ${page.headline[0].toLowerCase()}${page.headline.slice(1).replace(/\.$/, '')}`;
-const where = (src: string) => { const u = new URL(src); return `${u.host.replace(/^www\./, '')}${u.pathname.replace(/\/$/, '')}${u.hash}`; };
+const title = page.alternativeSummary
+  ? `${name} alternative for coding agents`
+  : `Tangle vs ${name}: ${page.headline[0].toLowerCase()}${page.headline.slice(1).replace(/\.$/, '')}`;
 // The first reply of the agent the code starts, from create.
 const reply = page.code.agent ? bench.panels.find((p) => p.title === 'First reply, from create')?.rows.find((r) => r.label === page.code.agent) : undefined;
 if (page.code.agent && !reply) throw new Error(`compare: /benchmarks has no "First reply, from create" row "${page.code.agent}"`);
-const move = rival && page.switch;
+const move = page.switch;
+const replay = '/examples/?example=sandboxes%2Ffix-a-test';
+const languages = { ts: 'TypeScript', bash: 'Bash', python: 'Python' };
+const { code } = page;
+const examples = {
+  ts: { source: ts, file: 'fix.mts', install: 'npm install @tangle-network/sandbox', run: 'node fix.mts' },
+  python: { source: python, file: 'fix.py', install: 'python -m pip install tangle-sandbox', run: 'python fix.py' },
+  bash: { source: bash, file: 'fix.sh', install: 'npm install -g @tangle-network/sandbox-cli', run: 'bash fix.sh' },
+};
+const example = examples[code.lang];
+const snippet = 'text' in code ? code.text
+  : example.source.replace('"claude-code"', JSON.stringify(code.backend)).trimEnd();
 // The dated fact table: Tangle's column from its own records, each rival's from its own pages.
 const facts = await tangleFacts();
 const tangleColumn = { name: 'Tangle', cells: tangleSandboxCells(facts) };
 const facted = rival && SANDBOX_RIVALS.find((r) => r.slug === rival.slug);
-const routerColumns = [{ name: 'Tangle Router', cells: tangleRouterCells(facts) }, ...ROUTER_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
+const routerColumns = [{ name: 'Tangle Router', cells: tangleRouterCells(facts) }, ...ROUTER_RIVALS.map(({ name, cells, wins }) => ({ name, cells, wins }))];
+const calls = rival?.choice.calls;
+if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
+  throw new Error(`Review the command comparison for ${name} against the migration example`);
+}
 ---
 
-<ProductLayout title={title} description={page.summary} crumb={rival && { href: '/compare/', label: 'Compare' }}>
-  <a slot="action" class="cta" href={page.cta.href}>{page.cta.label}</a>
-  <div slot="aside" class="proof">
-    <Code code={page.code.text} lang={page.code.lang} theme="github-dark" />
-    <p>{page.code.proof} (<a href={page.code.src}>{where(page.code.src)}</a>).{reply && <> {page.code.agent}'s first reply arrives {time(reply.p50)} after create at p50 and {reply.p95 === null ? 'n/a' : time(reply.p95)} at p95, over {reply.n} measured runs (<a href="/benchmarks/">tangle.tools/benchmarks</a>).</>}</p>
-  </div>
-  {facted ? (
-    <section>
-      <h2>Tangle and {facted.name}, side by side</h2>
-      <CompareTable rows={SANDBOX_ROWS} columns={[tangleColumn, { name: facted.name, cells: facted.cells }]} caption={`Checked ${CHECKED}. Each cell links to the page it came from.`} />
-      <h3>Where {facted.name} is the better pick</h3>
-      <ul class="wins">{facted.wins.map((w) => <li>{w}</li>)}</ul>
-      <p class="checked">{checkedLine} <a href="/compare.md">All tables as Markdown</a>.</p>
-    </section>
-  ) : !rival && (
-    <section>
-      <h2>Every sandbox, side by side</h2>
-      <CompareTable rows={SANDBOX_ROWS} columns={[tangleColumn, ...SANDBOX_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))]} caption={`Checked ${CHECKED}. Scroll sideways for every provider; each cell links to the page it came from.`} />
-      <h3>Where each rival is the better pick</h3>
-      <dl class="wins-all">{SANDBOX_RIVALS.map((r) => <div><dt><a href={`/compare/${r.slug}/`}>{r.name}</a></dt><dd><ul class="wins">{r.wins.map((w) => <li>{w}</li>)}</ul></dd></div>)}</dl>
-      <h2 class="router-title">Model routers, side by side</h2>
-      <CompareTable rows={ROUTER_ROWS} columns={routerColumns} caption={`Checked ${CHECKED}. Each cell links to the page it came from.`} />
-      <dl class="wins-all">{ROUTER_RIVALS.map((r) => <div><dt>{r.name}</dt><dd><ul class="wins">{r.wins.map((w) => <li>{w}</li>)}</ul></dd></div>)}</dl>
-      <p class="checked">{checkedLine} <a href="/compare.md">All tables as Markdown</a>. Answers to the questions behind these tables: <a href={guidePath(GUIDE_SLUGS[0])}>long agent runs under a cap</a>, <a href={guidePath(GUIDE_SLUGS[1])}>untrusted code</a>, <a href={guidePath(GUIDE_SLUGS[2])}>price per vCPU-hour</a>, <a href={guidePath(GUIDE_SLUGS[3])}>one sandbox per customer</a> and <a href={guidePath(GUIDE_SLUGS[4])}>per-request router cost</a>.</p>
-    </section>
-  )}
-  <section>
-    <h2>What else you get</h2>
-    <ul class="product-row reasons">{page.reasons.map((c) => <li>{c.text} (<a href={c.src}>{where(c.src)}</a>)</li>)}</ul>
-  </section>
-  {rival && move ? (
-    <section>
-      <h2>Move your code from {rival.name}</h2>
-      <div class="move">
-        <Code code={move.text} lang={move.lang} theme="github-dark" />
-        <div>
-          {move.intro && <p>{move.intro}</p>}
-          {move.rest && move.restSrc && <p>{move.rest} (<a href={move.restSrc}>{where(move.restSrc)}</a>)</p>}
-          <p>For everything else, <a href={move.guide.href}>{move.guide.label}</a>.</p>
+<BaseLayout title={title} description={page.alternativeSummary ?? page.summary}>
+  <div class="comparison">
+    <div class="site-wrap product-body">
+      <CompareHero rival={rival} cta={page.cta} replay={replay} migration={page.alternativeSummary && move?.guide.href} />
+      {!rival && (
+        <nav id="providers" aria-label="Compare Tangle with a provider">
+          {rivals.map(r => (
+            <a href={`/compare/${r.slug}/`}>{r.name}<span aria-hidden="true">→</span></a>
+          ))}
+        </nav>
+      )}
+      {facted && <CompareRates facts={facts} rival={facted} />}
+      {rival && calls && (
+        <section class="calls">
+          <h2>Run a command</h2>
+          <p>Tangle <code>{calls[0]}</code></p>
+          <p>{rival.name} <code>{calls[1]}</code></p>
+        </section>
+      )}
+      {(!rival || facted) && (
+        <details class="more">
+          <summary>Compare plans, limits and isolation</summary>
+          <CompareFacts rows={SANDBOX_ROWS} columns={[tangleColumn, ...(facted ? [facted] : SANDBOX_RIVALS)]} />
+          <p class="reading">Read about <a href={guidePath(GUIDE_SLUGS[0])}>agent spending caps</a>, <a href={guidePath(GUIDE_SLUGS[1])}>untrusted code</a>, <a href={guidePath(GUIDE_SLUGS[2])}>CPU pricing</a> and <a href={guidePath(GUIDE_SLUGS[3])}>billing per customer</a>.</p>
+        </details>
+      )}
+      {!rival && (
+        <details class="more">
+          <summary>Compare model routers</summary>
+          <CompareFacts rows={ROUTER_ROWS} columns={routerColumns} />
+          <p class="reading"><a href={guidePath(GUIDE_SLUGS[4])}>See the cost of a model request →</a></p>
+        </details>
+      )}
+      <ComparePatch replay={replay} />
+      <details class="more" id="example">
+        <summary>{'backend' in code ? `Run it yourself in ${languages[code.lang]}` : 'Run a fleet in TypeScript'}</summary>
+        <div class="steps">
+          <div class="copy">
+            {'backend' in code ? (
+              <>
+                <p>Download the script for {code.agent}. It checks the patch on a clean checkout and saves it on your machine before deleting the sandbox.</p>
+                <a class="file" download={example.file} href={`data:text/plain;charset=utf-8,${encodeURIComponent(snippet + '\n')}`}>Download {example.file} <span aria-hidden="true">↓</span></a>
+                <ol>
+                  <li>Start in a new folder{code.lang === 'ts' ? ' with Node 24' : code.lang === 'python' ? ' with a Python virtual environment' : ' with Node, Bash and jq'}.</li>
+                  <li>Run <code>{example.install}</code> and set <a href="https://docs.tangle.tools/sandbox/quickstart">TANGLE_API_KEY</a> in your shell.</li>
+                  <li>Run <code>{example.run}</code> and review <code>fix.patch</code>.</li>
+                </ol>
+              </>
+            ) : <p>{page.summary}</p>}
+            <p><a href="/pricing/">Compute and model calls use your Tangle balance.</a></p>
+            <p><a href={code.src}>{code.proof}.</a></p>
+            {reply && <p><a href="/benchmarks/">{code.agent}’s first reply</a> took {time(reply.p50)} at p50 and {reply.p95 === null ? 'n/a' : time(reply.p95)} at p95 from creation across {reply.n} runs.</p>}
+          </div>
+          <Code code={snippet} lang={code.lang} theme="github-dark" />
         </div>
-      </div>
-    </section>
-  ) : (
-    <section>
-      <h2>Move your code</h2>
-      <ul class="product-row moves">{rivals.map((r) => <li><a href={`/compare/${r.slug}/`}>From {r.name}</a>: {r.sell.headline}</li>)}</ul>
-    </section>
-  )}
-  <section>
-    <h2>What every sandbox includes</h2>
-    <dl class="product-row includes">
-      {page.rows.map((id) => <div><dt>{tangle[id].label}</dt><dd>{tangle[id].text} (<a href={tangle[id].src}>{where(tangle[id].src)}</a>)</dd></div>)}
-    </dl>
-  </section>
-  <StartNow />
-</ProductLayout>
+      </details>
+      {move && rival && (
+        <details class="more" id="migration">
+          <summary>Move your code from {rival.name}</summary>
+          <div class="steps">
+            <div class="copy">
+              {move.intro && <p>{move.intro}</p>}
+              {move.rest && move.restSrc && <p><a href={move.restSrc}>{move.rest}</a></p>}
+              <p><a href={move.guide.href}>{move.guide.label[0].toUpperCase() + move.guide.label.slice(1)} →</a></p>
+            </div>
+            <Code code={move.text} lang={move.lang} theme="github-dark" />
+          </div>
+        </details>
+      )}
+      <details class="more">
+        <summary>What comes with a Tangle sandbox</summary>
+        <div class="features">
+          {rival && !facted && <p><a href="/pricing/#cap">Sandbox spend cap ↗</a>{SANDBOX_SPEND_CAP}</p>}
+          {page.reasons.map(c => <p><a href={c.src}>{c.text} ↗</a></p>)}
+          {page.rows.map(id => <p><a href={tangle[id].src}>{tangle[id].label} ↗</a>{tangle[id].text}</p>)}
+        </div>
+      </details>
+      <StartNow />
+    </div>
+  </div>
+</BaseLayout>
 
 <style>
-  /* The proof under the first screen's code. */
-  .proof p { margin: 0.9rem 0 0; font-size: 0.95rem; }
-  /* Reasons in a row, each under a rule in the brand colour. */
-  .reasons li { padding-top: 1rem; border-top: 2px solid var(--color-brand-cool, var(--border-hover)); font-size: 1.05rem; }
-  .moves li { font-size: 1rem; }
-  /* The diff takes the wide column; what to read next sits beside it. */
-  .move { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 2rem 3rem; align-items: start; }
-  .move > * { min-width: 0; }
-  .move p { margin: 0 0 1rem; font-size: 1.05rem; }
-  .wins { margin: 0 0 1rem; padding-left: 1.2rem; list-style: disc; }
-  .wins li + li { margin-top: 0.35rem; }
-  h3 { margin: 2rem 0 0.8rem; font-size: 1.2rem; font-weight: 600; }
-  .wins-all { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem 2rem; margin: 0; }
-  .wins-all dt { margin: 0 0 0.4rem; font-weight: 600; }
-  .wins-all dd { margin: 0; }
-  .router-title { margin-top: 3rem !important; }
-  .checked { margin-top: 1.5rem; font-size: 0.92rem; }
-  .includes div { padding-top: 0.9rem; border-top: 1px solid var(--border-default); }
-  .includes dt { margin: 0 0 0.35rem; color: var(--text-primary); font-weight: 600; }
-  .includes dd { margin: 0; color: var(--text-secondary); line-height: 1.55; }
-  @media (max-width: 1100px) {
-    .move { grid-template-columns: minmax(0, 1fr); }
+  .comparison { overflow: clip; background: var(--depth-1); color: var(--text-primary); }
+  .comparison :global(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 4px; }
+  .comparison :global([id]) { scroll-margin-top: calc(var(--site-header-height) + 1rem); }
+  nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0 2.5rem; padding-bottom: 2.5rem; }
+  nav a { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--border-default); font-size: var(--font-size-2xl); font-weight: 550; letter-spacing: -.035em; padding-block: 1.4rem; }
+  nav a:hover, nav span { color: var(--accent-text); }
+  h2 { font: 600 var(--font-size-3xl)/1.2 var(--font-display); letter-spacing: -.04em; }
+  .calls { display: grid; grid-template-columns: .8fr 1fr 1fr; gap: 2rem; align-items: center; border-block: 1px solid var(--border-default); padding-block: 2.25rem; }
+  .calls p { font-size: var(--font-size-xl); color: var(--text-secondary); }
+  .calls code { display: block; font-size: var(--font-size-2xl); margin-top: .5rem; color: var(--text-primary); letter-spacing: -.035em; overflow-wrap: anywhere; }
+  .calls p:first-of-type code { color: var(--accent-text); }
+  .more { border-bottom: 1px solid var(--border-default); }
+  .more:last-of-type { border-bottom: 0; }
+  .more:where(#example, nav + details) { border-top: 1px solid var(--border-default); }
+  summary { display: flex; gap: .75rem; align-items: center; justify-content: space-between; padding: 1.6rem 0; cursor: pointer; font-size: var(--font-size-xl); letter-spacing: -.02em; font-weight: 550; line-height: 1.35; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ''; flex: none; width: 1.1rem; height: 1.1rem; color: var(--accent-text); background: linear-gradient(currentColor 0 0) center / 100% 2px no-repeat, linear-gradient(currentColor 0 0) center / 2px 100% no-repeat; }
+  .more[open] > summary::after { background-size: 100% 2px, 0 0; }
+  .comparison :global(.start-now) { margin-top: 0; }
+  .comparison :global(.start-now h2) { font-size: var(--font-size-hero); letter-spacing: -.05em; }
+  .comparison :global(.start-now .try) { font-size: var(--font-size-xl); }
+  .comparison :global(.start-now button) { font-size: var(--font-size-base); min-height: var(--control-height-lg); }
+  summary:hover, .more[open] > summary { color: var(--accent-text); }
+  .more a { color: var(--accent-text); }
+  .more a:hover { text-underline-offset: .22em; text-decoration: underline; }
+  .steps, .features { display: grid; grid-template-columns: minmax(0,5fr) minmax(0,7fr); gap: 1.5rem 4rem; align-items: start; }
+  .features { grid-template-columns: repeat(auto-fit, minmax(min(18rem,100%),1fr)); }
+  .features a { display: block; font-weight: 550; margin-bottom: .35rem; }
+  .more > :not(summary) { color: var(--text-secondary); font-size: var(--font-size-lg); line-height: 1.55; padding-bottom: 2.5rem; overflow-wrap: anywhere; }
+  .reading { padding-top: 1.25rem; }
+  .copy .file { display: inline-flex; align-items: center; gap: .4em; min-height: var(--control-height-lg); font-weight: 600; }
+  .copy p, .copy ol { margin-bottom: .7rem; }
+  ol { padding: .5rem 0 .5rem 1.2rem; list-style-type: decimal; }
+  li + li { margin-top: .6rem; }
+  .copy code { font-size: var(--font-size-base); color: var(--text-primary); }
+  .steps :global(pre) { min-width: 0; max-height: min(36rem,70vh); overflow: auto; margin: 0; font-size: var(--font-size-base); line-height: 1.55; border-radius: var(--radius-lg); padding: 1.2rem; overscroll-behavior-x: contain; }
+  @media (max-width: 1000px) {
+    nav { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 1.75rem; }
+    .steps, .calls { grid-template-columns: minmax(0,1fr); gap: 1rem; }
+    .calls code { margin-top: .1rem; }
   }
-  /* The one call to action, in the site's primary button colours. */
-  a.cta {
-    display: inline-flex;
-    margin-top: 1.6rem;
-    padding: 0.75rem 1.3rem;
-    border-radius: 9px;
-    background: var(--btn-primary-bg);
-    border: 1px solid var(--btn-primary-hover);
-    color: var(--btn-primary-text) !important;
-    font-family: var(--font-sans);
-    font-weight: 600;
-    text-decoration: none !important;
+  @media (max-width: 600px) {
+    nav { gap: 0 1rem; }
+    nav a, summary { font-size: var(--font-size-lg); padding-block: 1.1rem; }
+    .calls code { font-size: var(--font-size-xl); }
+    .more > :not(summary) { font-size: var(--font-size-base); }
   }
 </style>

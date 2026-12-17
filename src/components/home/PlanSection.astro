@@ -1,0 +1,43 @@
+---
+// Home section 6. The plans are PlanTable, the same component /pricing renders, so there is one plan list, one price
+// for each plan and one look. Pricing explains model charges in the opening. Home explains them here.
+import { MODEL_BILLING } from './price';
+import PlanTable from '../PlanTable.astro';
+import { SHARED_LIMIT_ROWS, fetchPlanLimits } from '../../data/plan-limits.mjs';
+
+interface Props { title?: string; lead?: string; onPricingPage?: boolean }
+const {
+  title = 'Pay by the second.',
+  lead = 'Every plan runs on prepaid credit, and a paid plan’s monthly fee comes back to you as usage.',
+  onPricingPage = false,
+} = Astro.props;
+
+// What every plan shares is said once, in the paragraph above the cards. A shared row must agree across plans; if the
+// services ever serve different values it fails here, not on the page.
+const limits = await fetchPlanLimits();
+const [[row, label, cell]] = SHARED_LIMIT_ROWS;
+const values = [...new Set(limits.map(cell))];
+if (values.length !== 1) throw new Error(`PlanSection: "${label}" differs between plans (${values.join(', ')}); print it on each plan instead of once`);
+const [agentRun] = values;
+---
+<section class="sect" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
+  <div class="wrap">
+    <div class="sect-head">
+      <h2 id="pricing-title" class="display">{title}</h2>
+      <p class="lead">{lead} A coding agent can run for up to <b data-limit={row}>{agentRun}</b>.</p>
+      {!onPricingPage && <p class="lead">{MODEL_BILLING}</p>}
+    </div>
+    <PlanTable />
+    {!onPricingPage && (
+      <div class="more">
+        <a class="jump" href="/pricing/" data-cta="plans-pricing" data-track="plans-pricing">
+          See all prices <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    )}
+  </div>
+</section>
+
+<style>
+  .lead :global(b) { color: var(--paper); font-weight: 600; }
+</style>

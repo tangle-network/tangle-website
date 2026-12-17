@@ -34,37 +34,29 @@ const clock = (ms: number) => {
 const usd = (v: number) => `$${v.toFixed(v < 1 ? 3 : 2)}`;
 
 export default function AgentGrid({ tiles, totalMs, title }: Props) {
-  // About a minute for the whole run, then a pause on the finished wall, then again.
+  // About a minute for the whole run. Nothing plays by itself: the wall opens finished, and Replay plays the run once and
+  // holds the finished wall again.
   const speed = Math.max(1, Math.round(totalMs / 60_000));
-  const hold = 6_000 * speed;
   const root = useRef<HTMLDivElement>(null);
-  const [t, setT] = useState(totalMs); // the server and reduced motion draw the finished wall
+  const [t, setT] = useState(totalMs); // the server draws the finished wall
   const [playing, setPlaying] = useState(false);
   const [seen, setSeen] = useState(false);
 
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    // Reduced motion keeps the finished wall; otherwise the replay starts from 0:00 the first time it is in view.
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let started = false;
-    const observer = new IntersectionObserver(([entry]) => {
-      setSeen(entry.isIntersecting);
-      if (entry.isIntersecting && !still && !started) {
-        started = true;
-        setT(0);
-        setPlaying(true);
-      }
-    }, { threshold: .15 });
+    const observer = new IntersectionObserver(([entry]) => setSeen(entry.isIntersecting), { threshold: .15 });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
     if (!playing || !seen) return;
-    const id = window.setInterval(() => setT(v => (v + TICK * speed > totalMs + hold ? 0 : v + TICK * speed)), TICK);
+    const id = window.setInterval(() => setT(v => Math.min(totalMs, v + TICK * speed)), TICK);
     return () => window.clearInterval(id);
-  }, [playing, seen, speed, totalMs, hold]);
+  }, [playing, seen, speed, totalMs]);
+
+  useEffect(() => { if (playing && t >= totalMs) setPlaying(false); }, [playing, t, totalMs]);
 
   const now = Math.min(t, totalMs);
   const spent = tiles.reduce((sum, tile) => {
@@ -76,15 +68,15 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
   return (
     <div className="agrid" ref={root} data-state={playing ? 'playing' : 'paused'}>
       <div className="agrid-bar">
-        <span className="agrid-count">{tiles.length} agents · {tiles.length} sandboxes</span>
+        <span className="agrid-count">{tiles.length} agents</span>
         <span className="agrid-clock" role="timer" aria-label={`Run time ${clock(now)} of ${clock(totalMs)}`}>
           <span>{clock(now)}</span> / {clock(totalMs)}<em> · {speed > 1 ? `${speed}× speed` : 'real time'}</em>
         </span>
-        <span className="agrid-spent">{done === tiles.length ? 'all done' : `${done} of ${tiles.length} done`} · {usd(spent)}</span>
+        <span className="agrid-spent">{done === tiles.length ? 'Done' : `${done} done`} · {usd(spent)}</span>
         <button type="button" className="agrid-toggle" onClick={() => {
           if (!playing && t >= totalMs) setT(0);
           setPlaying(!playing);
-        }} aria-label={playing ? 'Pause the replay' : 'Play the replay'}>
+        }} aria-label={playing ? 'Pause the replay' : t >= totalMs ? 'Replay the run' : 'Play the replay'}>
           {playing ? 'Pause' : t >= totalMs ? 'Replay' : 'Play'}
         </button>
       </div>
@@ -99,10 +91,9 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
               <header>
                 <img src={tile.logo} alt="" width="20" height="20" loading="lazy" decoding="async" />
                 <strong>{tile.name}</strong>
-                <code title="Sandbox id">{tile.sandboxId}</code>
                 <span className="agrid-state">
                   {state === 'waiting' ? 'starting' : state === 'working' ? clock(at)
-                    : tile.tests ? <>{passed ? '✓ ' : ''}{tile.tests.pass}/{tile.tests.total}<span className="agrid-unit"> tests pass</span></>
+                    : tile.tests ? (passed ? '✓ All tests pass' : `${tile.tests.pass} of ${tile.tests.total} tests pass`)
                     : tile.status === 'timeout' ? 'time limit' : tile.status}
                 </span>
               </header>

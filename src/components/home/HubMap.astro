@@ -1,8 +1,9 @@
 ---
+// Selecting a template previews its steps. Selecting logos starts a separate Hub setup.
 import { Button, Input } from '@tangle-network/ui/primitives';
 import HubMark from './HubMark.astro';
-import { projects } from '../../data/home-projects';
 import { catalog, hub } from '../../data/hub';
+import { editorHref, templates } from '../../data/templates';
 
 const marks = [
   'figma', 'github', 'slack', 'google-drive', 'stripe',
@@ -29,17 +30,21 @@ const pins = marks.map((mark, i) => {
   if (!app) throw new Error('Unavailable connector on Hub map: ' + mark);
   return { ...positions[i], mark, ...app };
 });
-const projectApps = projects.map(project => ({ ...project, tools: project.apps.map(id => {
-  const app = pins.find(pin => pin.id === id);
-  if (!app) throw new Error('Project app missing from map: ' + id);
-  return app;
-}) }));
+const markFor = (id: string) => {
+  const pin = pins.find((p) => p.id === id);
+  if (!pin) throw new Error('Template app missing from the map: ' + id);
+  return pin;
+};
+const KIND = { trigger: 'Trigger', agent: 'Agent', script: 'Script', approval: 'Approval', delivery: 'Delivers' } as const;
+const picks = templates.map((template) => ({ ...template, tools: template.apps.map(markFor) }));
+const first = picks[0];
 ---
-<section id="integrations" aria-labelledby="hub-title" data-cta-placement="integrations">
-  <div class="hub-inner">
+<section class="sect" id="integrations" aria-labelledby="hub-title" data-cta-placement="integrations">
+  <div class="hub-inner" data-templates>
     <div class="hub-head">
       <h2 class="display" id="hub-title">Build on the apps your customers use.</h2>
-      <p class="lead">Your customers connect their own accounts. You choose what each agent can read and change.</p>
+      <p class="lead">Your customers connect their own accounts. You decide what each agent can read and change.</p>
+      <p class="logins">Logins are stored encrypted and used only for the actions you, or an app you authorized, ask for (<a href="/privacy-policy/#connected-services">privacy policy</a>).</p>
     </div>
     <div class="orbits" role="group" aria-label="Choose apps" aria-describedby="hub-keys">
       <span id="hub-keys" class="sr-only">Move between apps with the arrow keys. Press Space to select or remove an app.</span>
@@ -49,50 +54,64 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
           {[10, 23.5, 37.25, 49.8].map(radius => <circle cx="50" cy="50" r={radius} stroke-dasharray=".15 1.42" stroke-width=".23" />)}
         </g>
         <g class="rays">
-          {pins.map(({id,x,y}) => <line data-ray={id} x1="50" y1="50" x2={x} y2={y} />)}
+          {pins.map(({id,x,y}) => <line data-ray={id} class:list={{ on: first.apps.includes(id) }} x1="50" y1="50" x2={x} y2={y} />)}
         </g>
       </svg>
-      <div class="sun" aria-hidden="true">
+      <div class="sun">
         <img src="/images/webflow/Tnt Logo.png" loading="lazy" width="112" height="112" alt="" />
       </div>
       {pins.map((pin, i) => (
         <Button type="button" variant="ghost" aria-label={pin.name} aria-pressed="false"
-          tabIndex={i === 0 ? 0 : -1} className="hub-pin" data-provider={pin.id}
+          tabIndex={i === 0 ? 0 : -1} className="hub-pin" data-provider={pin.id} data-lit={first.apps.includes(pin.id) ? '' : undefined}
           data-edge={Number(pin.x) < 24 ? 'left' : Number(pin.x) > 76 ? 'right' : 'center'}
           style={{ left: pin.x + '%', top: pin.y + '%' }}>
           <HubMark name={pin.mark} />
         </Button>
       ))}
     </div>
-    <div class="projects" role="group" aria-label="Select apps by project">
-      {projectApps.map(({ id, name, tools }) => (
-        <Button variant="ghost" type="button" aria-pressed="false" className="project"
-          aria-label={name + ' with ' + tools.map(tool => tool.name).join(' and ')}
-          data-project={id} data-apps={tools.map(tool => tool.id).join(',')} data-cta={'project-' + id} data-track={'project-' + id}>
+    <div class="tpl-list" role="group" aria-label="Workflows and apps">
+      {picks.map((pick, i) => (
+        <Button variant="ghost" type="button" className="tpl-item" aria-pressed={i === 0 ? 'true' : 'false'} data-template={pick.id}
+          data-apps={pick.apps.join(',')} data-href={editorHref(pick.id)} data-cta={'template-' + pick.id} data-track={'template-' + pick.id}>
           <span class="logos" aria-hidden="true">
-            {tools.map(app => <span><HubMark name={app.mark} instance={id} /></span>)}
+            {pick.tools.map((app) => <span><HubMark name={app.mark} instance={'list-' + pick.id} /></span>)}
           </span>
-          <span>{name}</span>
+          <span>{pick.name}</span>
         </Button>
       ))}
+      <Button type="button" variant="ghost" aria-haspopup="dialog" aria-controls="hub-picker"
+        id="browse-hub" data-cta="hub-directory" data-track="hub-directory">
+        Browse all {catalog.length} apps
+      </Button>
+      <noscript><a href={hub}>Open Hub</a></noscript>
     </div>
-    <div class="selection">
-      <div class="choices" id="hub-chosen" hidden>
+    <div class="tpl-card" data-preview>
+      {picks.map((pick, i) => (
+        <ol class="flow" data-panel={pick.id} aria-label={pick.name + ': its steps'} hidden={i !== 0}>
+          {pick.steps.map((step, n) => (
+            <li class={'node ' + step.kind}>
+              <span class="kind">{KIND[step.kind]}</span>
+              <span class="name">{step.label}</span>
+              {step.app && <span class="app" role="img" aria-label={markFor(step.app).name}><HubMark name={markFor(step.app).mark} instance={'flow-' + pick.id + '-' + n} /></span>}
+            </li>
+          ))}
+        </ol>
+      ))}
+      <a class="btn tpl-go" id="tpl-go" href={editorHref(first.id)} data-cta="template-open" data-track="template-open">Open in the editor <span aria-hidden="true">→</span></a>
+    </div>
+    <aside class="tpl-card selection" id="hub-chosen" aria-label="Your apps" hidden>
+      <div class="choices">
         <div class="choices-top">
           <span id="hub-summary" role="status"></span>
-          <a id="project-prompt" href="/agent/" data-open-start="" aria-haspopup="dialog" aria-controls="quick-start" data-cta="project-prompt" data-track="project-prompt" hidden>Get the project prompt <span aria-hidden="true">→</span></a>
           <Button type="button" variant="ghost" id="hub-clear">Clear all</Button>
         </div>
         <div id="hub-chips" role="group" aria-label="Selected apps"></div>
       </div>
-      <div class="acts">
+      <div class="setup-row">
         <a class="btn setup" data-cta="hub-setup" data-track="hub-setup" hidden></a>
-        <Button type="button" variant="ghost" className="jump empty" aria-haspopup="dialog" aria-controls="hub-picker" id="browse-hub" data-cta="hub-directory" data-track="hub-directory">
-          Browse all {catalog.length} apps
-        </Button>
+        <span>Approve each connection in Hub.</span>
       </div>
-      <noscript><a href={hub}>Open Hub</a></noscript>
-    </div>
+    </aside>
   </div>
 
   <dialog id="hub-picker" aria-labelledby="hub-picker-title">
@@ -114,224 +133,39 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
   </dialog>
 </section>
 <script>
-  import { catalog, hub } from '../../data/hub';
-
-  const region = document.querySelector<HTMLElement>('#integrations')!;
-  const pins = [...region.querySelectorAll<HTMLButtonElement>('[data-provider]')];
-  const projectPrompt = region.querySelector<HTMLAnchorElement>('#project-prompt')!;
-  const shortcuts = [...region.querySelectorAll<HTMLButtonElement>('.project')].map(button => ({
-    button, ids: button.dataset.apps!.split(','),
-  }));
-  const rays = region.querySelectorAll<SVGLineElement>('[data-ray]');
-  const browse = region.querySelector<HTMLButtonElement>('#browse-hub')!;
-  const chosen = region.querySelector<HTMLElement>('#hub-chosen')!;
-  const summary = region.querySelector<HTMLElement>('#hub-summary')!;
-  const chips = region.querySelector<HTMLElement>('#hub-chips')!;
-  const links = region.querySelectorAll<HTMLAnchorElement>('.setup');
-  const dialog = region.querySelector<HTMLDialogElement>('#hub-picker')!;
-  const query = dialog.querySelector<HTMLInputElement>('#hub-search')!;
-  const list = dialog.querySelector<HTMLElement>('#hub-list')!;
-  const count = dialog.querySelector<HTMLElement>('#hub-count')!;
-  const filter = dialog.querySelector<HTMLButtonElement>('#hub-filter')!;
-  const names = new Map(catalog.map(({id, name}) => [id, name]));
-  const logos = new Map(catalog.map(({id, logo}) => [id, logo]));
-  const selected = new Set<string>();
-  let selectedOnly = false;
-
-  // The app's logo, or the first letter of its name. Next to the name it is decorative, so alt="".
-  function appLogo(id: string): HTMLElement {
-    const src = logos.get(id);
-    if (!src) {
-      const letter = document.createElement('span');
-      letter.className = 'app-logo letter';
-      letter.setAttribute('aria-hidden', 'true');
-      letter.textContent = (names.get(id)!.match(/[a-z0-9]/i)?.[0] ?? '?').toUpperCase();
-      return letter;
-    }
-    const img = document.createElement('img');
-    img.className = 'app-logo';
-    img.alt = '';
-    img.width = img.height = 32;
-    img.decoding = 'async';
-    img.loading = 'lazy'; // before src, so rows out of view fetch nothing
-    img.src = src;
-    img.addEventListener('error', () => {
-      logos.delete(id);
-      img.replaceWith(appLogo(id));
-    }, { once: true });
-    return img;
-  }
-
-  function render() {
-    const n = selected.size;
-    const label = n + (n === 1 ? ' app' : ' apps');
-    chosen.hidden = !n;
-    summary.textContent = label + ' selected';
-    filter.textContent = 'Selected (' + n + ')';
-    browse.classList.toggle('empty', !n);
-    const match = shortcuts.find(({ ids }) => ids.length === n && ids.every(id => selected.has(id)));
-    projectPrompt.hidden = !match;
-    projectPrompt.dataset.openStart = match?.button.dataset.project ?? '';
-    summary.classList.toggle('sr-only', !!match);
-    for (const { button, ids } of shortcuts) {
-      button.setAttribute('aria-pressed', String(ids.every(id => selected.has(id))));
-    }
-    for (const pin of pins) pin.setAttribute('aria-pressed', String(selected.has(pin.dataset.provider!)));
-    for (const ray of rays) ray.classList.toggle('on', selected.has(ray.dataset.ray!));
-    const url = new URL(hub);
-    url.searchParams.set('connect', [...selected].join(','));
-    for (const link of links) {
-      link.hidden = !n;
-      if (n) link.href = url.href;
-      else link.removeAttribute('href');
-      link.textContent = 'Set up ' + label;
-    }
-    chips.replaceChildren(...[...selected].map(id => {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.append(appLogo(id), names.get(id)!);
-      chip.setAttribute('aria-label', 'Remove ' + names.get(id));
-      chip.addEventListener('click', () => {
-        const index = [...selected].indexOf(id);
-        toggle(id);
-        const next = chips.children.item(Math.min(index, selected.size - 1));
-        (next instanceof HTMLButtonElement ? next : browse).focus({ preventScroll: true });
-      });
-      return chip;
-    }));
-  }
-
-  function filterRows() {
-    const term = query.value.trim().toLowerCase();
-    filter.setAttribute('aria-pressed', String(selectedOnly));
-    let total = 0;
-    for (const { row, input, search } of rows) {
-      input.checked = selected.has(input.value);
-      row.hidden = (selectedOnly && !input.checked) || !search.includes(term);
-      if (!row.hidden) total++;
-    }
-    count.textContent = total ? total + (total === 1 ? ' app' : ' apps') : 'No matches';
-  }
-
-  function toggle(id: string) {
-    if (selected.has(id)) selected.delete(id);
-    else selected.add(id);
-    save();
-    if (dialog.open) {
-      if (!selected.size) selectedOnly = false;
-      filterRows();
-    } else if (selected.has(id)) {
-      chips.scrollTop = chips.scrollHeight;
-    }
-  }
-
-  function save() {
-    render();
-    // Back from sign-in restores the choices for this page, even without the browser's page cache.
-    history.replaceState({ ...history.state, hubIds: [...selected] }, '');
-  }
-  function restore() {
-    selected.clear();
-    const ids = history.state?.hubIds;
-    if (Array.isArray(ids)) for (const id of ids) if (names.has(id)) selected.add(id);
-    render();
-    if (dialog.open) filterRows();
-  }
-  restore();
-  window.addEventListener('popstate', restore);
-  region.querySelector('#hub-clear')!.addEventListener('click', () => {
-    selected.clear();
-    save();
-    browse.focus({ preventScroll: true });
-  });
-  for (const { button, ids } of shortcuts) {
-    button.addEventListener('click', () => {
-      const remove = ids.every(id => selected.has(id));
-      for (const id of ids) {
-        if (remove) selected.delete(id);
-        else selected.add(id);
-      }
-      save();
-    });
-  }
-  pins.forEach((pin, i) => {
-    pin.addEventListener('click', () => toggle(pin.dataset.provider!));
-    pin.addEventListener('focus', () => {
-      for (const item of pins) item.tabIndex = item === pin ? 0 : -1;
-    });
-    pin.addEventListener('keydown', event => {
-      const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: pins.length - 1 }[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      pins[(next + pins.length) % pins.length].focus();
-    });
-  });
-
-  // Create the directory once, on demand. Keep each checkbox in place when its state changes.
-  const rows: { row: HTMLLabelElement; input: HTMLInputElement; search: string }[] = [];
-  browse.addEventListener('click', () => {
-    if (!rows.length) {
-      for (const { id, name } of catalog) {
-        const row = document.createElement('label');
-        const input = document.createElement('input');
-        input.type = 'checkbox';
-        input.value = id;
-        input.addEventListener('change', () => {
-          const wasFiltered = selectedOnly;
-          toggle(id);
-          if (wasFiltered && !input.checked) filter.focus({ preventScroll: true });
-        });
-        row.append(input, appLogo(id), name);
-        rows.push({ row, input, search: (name + ' ' + id).toLowerCase() });
-      }
-      list.append(...rows.map(({ row }) => row));
-    }
-    query.value = '';
-    selectedOnly = false;
-    filterRows();
-    dialog.showModal();
-    list.scrollTop = 0;
-    query.focus();
-  });
-  query.addEventListener('input', () => { filterRows(); list.scrollTop = 0; });
-  filter.addEventListener('click', () => {
-    selectedOnly = !selectedOnly;
-    query.value = '';
-    filterRows();
-    list.scrollTop = 0;
-  });
-  for (const id of ['close-picker', 'hub-done']) {
-    dialog.querySelector('#' + id)!.addEventListener('click', () => dialog.close());
-  }
+  import { wireHub } from './hub-picker';
+  const region = document.querySelector<HTMLElement>('#integrations');
+  if (region) wireHub(region);
 </script>
 <style>
-  #integrations {
-    border-top: 1px solid var(--line);
-    scroll-margin-top: 4rem;
-  }
+  #integrations { scroll-margin-top: 4rem; }
   #integrations :global([hidden]) { display: none; }
   .hub-inner {
     display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
-    grid-template-rows: auto auto 1fr; column-gap: 4%;
-    padding-block: clamp(2.5rem, 4vw, 4rem);
+    grid-template-rows: auto 1fr auto; column-gap: 8%; row-gap: 32px;
     width: min(var(--max), 100% - 2 * var(--edge)); margin-inline: auto;
   }
-  .hub-head { align-self: start; }
-  .projects { grid-area: 2 / 1; display: grid; margin-top: 1.25rem; }
-  .projects :global(.project) {
-    display: grid; grid-template-columns: auto minmax(0,1fr) 1.5rem; align-items: center;
-    gap: .875rem; text-align: left; min-height: 62px; height: auto; padding: .6rem 0;
-    font: 550 var(--font-size-base)/1.3 var(--sans); white-space: normal; color: var(--paper);
-    border-radius: 0; border: 0; border-bottom: 1px solid var(--line);
-    background: transparent; cursor: pointer;
+  .hub-head { grid-area: 1 / 1; align-self: start; }
+  .hub-head h2 { max-width: 17ch; }
+  .hub-head p { margin: 1.5rem 0 0; max-width: 35ch; }
+  .hub-head .logins { margin-top: 1rem; color: var(--soft); font-size: 16px; line-height: 1.5; max-width: 38ch; }
+
+  /* The template list: one row per template, the apps it uses beside its name. */
+  .tpl-list { grid-area: 2 / 1; display: grid; align-self: start; min-width: 0; }
+  .tpl-list :global(.tpl-item) {
+    box-sizing: border-box; height: auto; width: 100%; white-space: normal; border-radius: 0;
+    display: grid; grid-template-columns: auto minmax(0, 1fr) 1.5rem; align-items: center; gap: .875rem; min-height: 62px; padding: .6rem 0;
+    text-align: left; font: 550 var(--font-size-base)/1.3 var(--sans); color: var(--paper); cursor: pointer;
+    border: 0; border-bottom: 1px solid var(--line); background: transparent;
   }
-  .projects :global(.project:hover), .projects :global(.project[aria-pressed="true"]) { color: var(--lilac); }
-  .projects :global(.project::after) {
-    content: '+'; display: grid; place-items: center; font-size: 1.3rem; color: var(--iris-7);
-    width: 1.5rem; height: 1.5rem; line-height: 1; border-radius: 50%; background: var(--iris-12);
+  .tpl-list :global(.tpl-item:first-child) { border-top: 1px solid var(--line); }
+  .tpl-list :global(.tpl-item:hover), .tpl-list :global(.tpl-item[aria-pressed="true"]) { color: var(--lilac); }
+  .tpl-list :global(.tpl-item::after) {
+    content: ''; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--iris-12);
   }
-  .projects :global(.project[aria-pressed="true"]::after) {
-    content: '✓'; font-size: .9375rem; background: var(--lilac); color: white;
+  .tpl-list :global(.tpl-item[aria-pressed="true"]::after) {
+    content: '✓'; display: grid; place-items: center; font-size: var(--font-size-sm); line-height: 1;
+    background: var(--lilac); color: white;
   }
   .logos { display: flex; align-items: center; }
   .logos > span {
@@ -340,11 +174,10 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
   }
   .logos > span + span { margin-left: -.35rem; }
   .logos :global(svg) { width: 1.125rem; height: 1.125rem; }
-  #project-prompt { display: inline-flex; gap: .375rem; align-items: center; min-height: 44px; color: var(--lilac); text-decoration: underline; text-underline-offset: .2em; }
-  .hub-head h2 { max-width: 17ch; }
-  .hub-head p { margin: 1.25rem 0 0; max-width: 35ch; }
+
+  /* Preview rays and check marks have separate meanings. */
   .orbits {
-    position: relative; isolation: isolate; grid-column: 2; grid-row: 1 / 4; align-self: start;
+    position: relative; isolation: isolate; grid-column: 2; grid-row: 1 / 3; align-self: start;
     width: min(100%, 35rem); justify-self: center; aspect-ratio: 1; color: color-mix(in srgb, var(--iris-8) 36%, transparent); container-type: inline-size;
   }
   .orbits::before {
@@ -359,8 +192,6 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
     .rays line.on { stroke-dasharray: 48; animation: join .38s var(--ease); }
     @keyframes join { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
   }
-  .picker-help { margin: 0 1.25rem 1rem; font-size: var(--font-size-sm); color: var(--soft); }
-  .picker-help a { color: var(--iris-6); text-decoration: underline; text-underline-offset: .16rem; }
   .sun, .orbits :global(.hub-pin) {
     position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center;
     height: auto; aspect-ratio: 1; min-width: 0; min-height: 0;
@@ -375,10 +206,11 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
     padding: 0; width: 10%; border-radius: 31%; cursor: pointer; color: var(--iris-2); overflow: visible;
     background: white;
     border: 1px solid var(--line); box-shadow: 0 .35cqw 0 color-mix(in srgb, var(--iris-10) 45%, white), 0 .75cqw 1.5cqw color-mix(in srgb, var(--iris-3) 10%, transparent);
-    transition: transform var(--t1) var(--ease), box-shadow var(--t1);
+    transition: transform var(--t1) var(--ease), box-shadow var(--t1), opacity var(--t1);
   }
   .orbits :global(.hub-pin svg) { position: absolute; width: 56%; height: 56%; inset: 22%; }
-  .orbits :global(.hub-pin[aria-pressed="true"]) {
+  .orbits :global(.hub-pin[data-lit]) {
+    z-index: 1;
     background: white; border-color: white;
     box-shadow: 0 0 0 .58cqw var(--btn-primary-bg), 0 .8cqw 1cqw color-mix(in srgb, var(--iris-3) 43%, transparent);
   }
@@ -402,8 +234,65 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
     .orbits :global(.hub-pin:hover::after) { display: block; }
   }
   .orbits :global(.hub-pin:active) { transform: translate(-50%, -47%); }
-  .selection { grid-area: 3 / 1; padding-top: 1.25rem; min-width: 0; }
-  .choices { margin-bottom: .875rem; }
+  .orbits:has(:global([data-lit])) :global(.hub-pin:not([data-lit], :hover, :focus-visible)) { opacity: .64; }
+  .tpl-list :global(#browse-hub) {
+    justify-self: start; background: transparent; min-height: 44px; padding: 0; color: var(--lilac);
+    cursor: pointer; font: 550 var(--font-size-sm)/1.25 var(--sans); text-decoration: underline; text-underline-offset: .22em;
+  }
+
+  /* The picked template: its three steps with the apps' logos on them, and the one button. */
+  .tpl-card {
+    grid-area: 3 / 1 / 4 / 3; display: grid; justify-items: start; gap: 32px; min-width: 0; padding: 32px;
+    border: 1px solid var(--line); border-radius: 16px; background: white;
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--iris-3) 6%, transparent);
+  }
+  .flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 64px; width: 100%; margin: 0; padding: 0; list-style: none; }
+  .flow[hidden] { display: none; }
+  .node {
+    position: relative; display: grid; align-content: center; gap: 4px; min-height: 96px; padding: 16px 72px 16px 16px; min-width: 0;
+    border: 1px solid var(--line); border-radius: 12px; background: white; color: var(--paper);
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--iris-3) 8%, transparent);
+  }
+  .node.trigger { background: color-mix(in srgb, var(--iris-12) 40%, white); }
+  .node.approval { border-color: color-mix(in srgb, var(--amber-9, var(--surface-warning-text)) 70%, white); }
+  .node .kind { font: 600 12px/1.2 var(--sans); color: var(--lilac); letter-spacing: .02em; }
+  .node.approval .kind { color: color-mix(in srgb, var(--amber-11, var(--surface-warning-text)) 57%, var(--iris-2)); }
+  .node .name { font: 550 16px/1.3 var(--sans); text-wrap: balance; }
+  .node .app {
+    position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center;
+    border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink);
+  }
+  .node .app :global(svg) { width: 22px; height: 22px; }
+  .node + .node::before {
+    content: ''; position: absolute; left: -64px; top: 50%; width: 64px; border-top: 2px solid color-mix(in srgb, var(--iris-9) 55%, white);
+  }
+  .node + .node::after {
+    content: ''; position: absolute; left: -9px; top: calc(50% - 5px); border: 5px solid transparent; border-left: 8px solid color-mix(in srgb, var(--iris-9) 55%, white); border-right: 0;
+  }
+  @media (max-width: 880px) {
+    .hub-inner { display: flex; flex-direction: column; row-gap: 0; }
+    .hub-head { width: 100%; }
+    .hub-head h2 { max-width: 22ch; }
+    .hub-head p { margin-top: .75rem; }
+    .hub-head .logins { margin-top: .75rem; }
+    .orbits { max-width: 26rem; align-self: center; margin: 1rem 0 0; width: 100%; order: 3; }
+    .tpl-list { order: 2; width: 100%; margin-top: 1.5rem; }
+    .tpl-card { order: 4; width: 100%; margin-top: 1.5rem; padding: 24px; gap: 24px; box-sizing: border-box; }
+    .tpl-list :global(.tpl-item) { min-height: 54px; font-size: var(--font-size-sm); gap: .625rem; }
+    .logos > span { width: 1.8rem; height: 1.8rem; }
+    .logos :global(svg) { width: 1rem; height: 1rem; }
+    /* A vertical graph that fits the screen: the steps stack and the lines run down. */
+    .flow { grid-template-columns: 1fr; gap: 40px; }
+    .node { min-height: 80px; }
+    .node + .node::before { left: 24px; top: -40px; width: 0; height: 40px; border-top: 0; border-left: 2px solid color-mix(in srgb, var(--iris-9) 55%, white); }
+    .node + .node::after { left: 19px; top: -9px; border: 5px solid transparent; border-top: 8px solid color-mix(in srgb, var(--iris-9) 55%, white); border-bottom: 0; }
+  }
+  @media (max-width: 520px) {
+    .orbits :global(.hub-pin svg) { width: 63%; height: 63%; inset: 18.5%; }
+    .tpl-go { justify-self: stretch; justify-content: center; }
+  }
+  .selection .choices { min-width: 0; width: 100%; }
+  .selection .setup-row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; color: var(--soft); font-size: var(--font-size-sm); }
   .choices-top, .picker-controls, .picker-actions, .picker-status {
     display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap;
   }
@@ -426,15 +315,16 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
   }
   #hub-chips :global(button::after) { content: '×'; font-size: var(--font-size-lg); }
   #hub-chips :global(button:hover) { background: white; }
-  .selection :global(#browse-hub) { transition-property: box-shadow, transform; }
-  .selection :global(#browse-hub.empty) { background: var(--btn-primary-bg); color: white; }
-  .selection :global(#browse-hub.empty:hover) { background: var(--iris-7); }
+  .picker-help { margin: 0 1.25rem 1rem; font-size: var(--font-size-sm); color: var(--soft); }
+  .picker-help a { color: var(--lilac); text-decoration: underline; text-underline-offset: .16rem; }
   #integrations .setup::after { content: '→'; }
   :global(html:has(#hub-picker[open])) { overflow: hidden; }
   #hub-picker {
     --focus: var(--btn-primary-bg); width: min(calc(100% - 1.5rem), 35rem); height: min(calc(100dvh - 2rem), 40rem);
     max-height: 95dvh; margin: auto; padding: 0; border: none; border-radius: 1.125rem;
-    background: color-mix(in srgb, var(--iris-12) 34%, white); color: var(--well-raised); box-shadow: 0 1.5rem 6rem color-mix(in srgb, var(--iris-1) 50%, transparent);
+    color-scheme: light; color: var(--paper);
+    background: color-mix(in srgb, var(--btn-primary-bg) 4%, white);
+    box-shadow: 0 1.5rem 6rem color-mix(in srgb, var(--iris-1) 50%, transparent);
   }
   #hub-picker[open] { display: flex; flex-direction: column; }
   #hub-picker::backdrop { background: color-mix(in srgb, var(--iris-1) 70%, transparent); backdrop-filter: blur(.5rem); }
@@ -450,10 +340,10 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
     margin: 0 1.25rem; width: auto; padding: .75rem 1rem; min-height: 46px; color: inherit;
     font-size: var(--font-size-base); border: 1px solid color-mix(in srgb, var(--iris-7) 50%, var(--iris-12)); border-radius: .625rem; background: white;
   }
-  #hub-picker :global(#hub-search::placeholder) { color: var(--mauve-8); }
+  #hub-picker :global(#hub-search::placeholder) { color: var(--soft); opacity: 1; }
   #hub-picker :global(#hub-search:focus) { outline: 2px solid var(--focus); outline-offset: 2px; }
   .picker-status { font-size: var(--font-size-sm); padding: .75rem 1.25rem; }
-  #hub-picker :global(#hub-filter[aria-pressed="true"]) { color: white; background: var(--iris-6); }
+  #hub-picker :global(#hub-filter[aria-pressed="true"]) { color: white; background: var(--btn-primary-bg); }
   #hub-list { background: white; flex: 1; overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--iris-12); }
   #hub-list :global(label:not([hidden])) {
     padding: .625rem 1.25rem; display: flex; gap: .875rem; align-items: center;
@@ -469,27 +359,21 @@ const projectApps = projects.map(project => ({ ...project, tools: project.apps.m
     display: grid; place-items: center; background: var(--mauve-12); color: var(--mauve-8); font: 650 .875rem/1 var(--sans);
   }
   #hub-chips :global(.app-logo) { width: 1.5rem; height: 1.5rem; padding: 2px; margin-left: -.25rem; border-radius: .375rem; }
-  #hub-chips :global(.app-logo.letter) { font-size: .75rem; }
-  #hub-list :global(label:is(:hover,:focus-within)) { background: color-mix(in srgb, var(--iris-12) 34%, white); }
-  #hub-list :global(label:has(:checked)) { background: var(--iris-12); }
-  .picker-actions { padding: 1rem 1.25rem; }
-  @media (max-width: 880px) {
-    .hub-inner { display: flex; flex-direction: column; padding-block: 2rem; }
-    .hub-head p { margin-top: .75rem; }
-    .orbits { max-width: 26rem; align-self: center; margin-top: 1rem; }
-    .hub-head { width: 100%; }
-    .hub-head h2 { max-width: 22ch; }
-    .projects { margin-top: .875rem; }
-    .projects :global(.project) { min-height: 54px; font-size: var(--font-size-sm); gap: .625rem; }
-    .logos > span { width: 1.8rem; height: 1.8rem; }
-    .logos :global(svg) { width: 1rem; height: 1rem; }
-    .selection { padding-top: .875rem; }
-    .selection .acts { gap: .75rem; }
+  #hub-chips :global(.app-logo.letter) { font-size: var(--font-size-xs); }
+  #hub-list :global(label:is(:hover,:focus-within)) {
+    background: color-mix(in srgb, var(--btn-primary-bg) 5%, white);
   }
+  #hub-list :global(label:has(:checked)) {
+    color: var(--paper);
+    background: color-mix(in srgb, var(--btn-primary-bg) 12%, white);
+    box-shadow: inset .2rem 0 var(--btn-primary-bg);
+  }
+  .picker-actions { padding: 1rem 1.25rem; }
   @media (max-width: 520px) {
-    .orbits :global(.hub-pin svg) { width: 63%; height: 63%; inset: 18.5%; }
-    .selection .acts > :global(*) { flex: 1 0 auto; }
+    .selection .setup-row { gap: .75rem; width: 100%; }
+    .selection .setup { width: 100%; justify-content: center; }
     .picker-actions, .picker-controls, .picker-status { padding-inline: 1rem; }
+    #hub-picker .setup { padding-inline: .75rem; }
   }
   @media (max-height: 520px) {
     .picker-status, .picker-controls, .picker-actions { padding-block: .3rem; }

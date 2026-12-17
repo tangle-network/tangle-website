@@ -7,12 +7,22 @@ description: Set up Tangle for this agent end to end: one owner approval, one sc
 
 Tangle is an infrastructure company for AI agents. This hub skill gets your agent one key with one owner approval, then sets up four parts in order: sandboxes, inference, integrations and your own agent product. Where a part has its own setup skill, it sends you there for install, first call and verification.
 
+For a terminal, [install the Tangle CLI](https://tangle.tools/cli/) or read [tangle --help](https://tangle.tools/cli.txt) without installing. Setup through the API below works without the CLI.
+
 ## Prompt for your agent
 
-If you are a person, paste this into Claude Code, Codex, Cursor or another coding agent, with your email in place of `<your email>`:
+If you are a person, paste this into Claude Code, Codex, Cursor or another coding agent:
 
 ```text
-Set me up on Tangle. Fetch https://tangle.tools/agent-setup.md and follow it exactly. Sign me up with my email, <your email>, so Tangle emails me one approval link, tell me the confirmation code, and wait while I approve. If Tangle says my account has no credit, give me the add-credits link, or ask me to open my invitation credit link if I have one. Then make one real call with Tangle Sandbox: create a sandbox, run `echo hello from tangle && uname -s` in it, and delete it. Report the command's output, the sandbox id and whether the delete succeeded, then tell me which of the setup file's four parts (sandboxes, inference, integrations, products) this project needs next. Never print, log or commit the API key.
+Help me try Tangle Sandbox. Use the commands in https://sandbox.tangle.tools/agent-setup.md.
+
+1. Before sign-in, estimate five minutes of compute on the default sandbox using https://sandbox.tangle.tools/v1/pricing/sandboxes.
+
+2. Ask for my email. Request a new key with --products sandbox --budget-usd 1. Show me the confirmation code and wait for my approval. Never print, log or commit the key.
+
+3. Verify the key is for Sandbox only with a lifetime budget of 1 USD. Stop if either differs. Check my prepaid balance. If it cannot cover the run, give me the add-credits link and stop.
+
+4. Create one default sandbox with maxLifetimeSeconds set to 300. Save its ID. Run `echo hello from tangle && uname -s` inside it. Always delete it by ID, even if the command fails. Report the output, ID and deletion result.
 ```
 
 If you are the agent, follow steps 1 to 4 below.
@@ -166,7 +176,7 @@ The key from step 1 works for each part (the note under the table covers the Hub
 | Part | What it gives your agent | Install | Start with |
 | --- | --- | --- | --- |
 | 1. Sandboxes | Isolated Linux machines (Docker container or Firecracker microVM) with files, a terminal, snapshots and preview URLs, where agents run code and coding agents | `npm install @tangle-network/sandbox` | https://sandbox.tangle.tools/agent-setup.md |
-| 2. Inference | Tangle Router: one OpenAI-compatible endpoint (https://router.tangle.tools/v1) for language, embedding, image and speech models, with each request's cost in `usage.cost` | Any OpenAI client, or `npm install @tangle-network/tcloud` | https://router.tangle.tools/agent-setup.md |
+| 2. Inference | One OpenAI-compatible endpoint for [supported models](https://router.tangle.tools/models). Responses include the charge when available. Use https://router.tangle.tools/v1 for Tangle Router and read `usage.cost` when present. | Any OpenAI client, or `npm install @tangle-network/tcloud` | https://router.tangle.tools/agent-setup.md |
 | 3. Integrations | The Hub: accounts the owner connects once (GitHub, Gmail, Slack and others) and their actions, with allow, ask or deny rules; Workflows: runs started by a provider event, a schedule or a webhook | `npm install @tangle-network/hub-sdk` with `TANGLE_HUB_URL=https://id.tangle.tools`, or the `tangle hub` and `tangle workflows` commands from `@tangle-network/sandbox-cli` | https://docs.tangle.tools/sandbox/connections and https://docs.tangle.tools/sandbox/workflows |
 | 4. Products | Your own agent product: chat, tools and approvals (Agent App), agent work under a budget (Agent runtime), workspace UI (Sandbox UI), a paid API (Agent Gateway), and one sandbox and one capped key per customer so you can bill each | `npm install @tangle-network/agent-app @tangle-network/agent-runtime @tangle-network/sandbox` | https://github.com/tangle-network/agent-app and https://docs.tangle.tools/sandbox/instances |
 

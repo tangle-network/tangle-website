@@ -1,11 +1,17 @@
-// One page per question a buyer's agent searches for, each served at /guides/<slug>/ and as /guides/<slug>.md.
-// Every guide opens with the answer, gives numbers, one short code sample and an honest "when to choose someone else".
+// One page per question, each served at /guides/<slug>/ and as /guides/<slug>.md.
+// Every guide opens with the answer, gives numbers, one short code sample and a dated alternative.
 // Tangle numbers come from facts.ts and rival numbers from rival-facts.ts, so no figure is typed twice.
 import { inlineText, mdCell } from './inline';
 import { startNowMarkdown, startNowTag } from './start-now.mjs';
-import { tangleFacts, usd, PRICE_LIST, type TangleFacts } from './facts';
-import { BLOCKED_STILL_REACHES, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
+import { MODEL_BILLING, STANDARD, STANDARD_LABEL } from '../components/home/price';
+import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
+import { duration, fetchPlanLimits, LIMITS_URL } from './plan-limits.mjs';
+import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
+import { rivalCell } from './price-chart';
+import { tangleFacts, usd, PRICE_LIST, SANDBOX_CAP_BEHAVIOR, type TangleFacts } from './facts';
+import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
+import { PROVIDER_KEY } from './router-billing.mjs';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
 
 export type Block =
@@ -21,7 +27,7 @@ export interface Guide {
   title: string;
   /** The answer, first. Inline marks allowed. */
   answer: string;
-  code: { lang: 'ts' | 'bash'; text: string; note: string };
+  code: { lang: 'ts' | 'bash'; text: string; setup?: string[]; note: string };
   blocks: Block[];
   alternatives: string[];
   faq: { q: string; a: string }[];
@@ -35,87 +41,83 @@ export const GUIDE_SLUGS = [
   'openai-compatible-router-per-request-cost',
 ] as const;
 
+const CAP_DETAILS = `${SANDBOX_CAP_BEHAVIOR} A key budget and an empty paid balance stop running sandboxes the same way.`;
 const PRICING = '/pricing/';
 const BENCH = '/benchmarks/';
-const rival = (slug: string) => {
-  const r = SANDBOX_RIVALS.find((x) => x.slug === slug);
-  if (!r) throw new Error(`guides: no rival "${slug}"`);
-  return r;
-};
 const src = (label: string, url?: string) => (url ? `[${label}](${url})` : label);
 
-function longJobs(f: TangleFacts): Guide {
-  const eight = usd(f.twoByFour * 8, 2);
+function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLimits>>): Guide {
+  const times = limits.map((plan) => duration(plan.maxAgentRunSeconds));
+  const runLimit = new Set(times).size === 1
+    ? times[0]
+    : limits.map((plan, i) => `${times[i]} on ${plan.name}`).join(', ');
+  const sessions = 'https://docs.tangle.tools/sandbox/sessions';
   return {
     slug: GUIDE_SLUGS[0],
-    title: 'Run Claude Code or Codex in the cloud for hours, with a hard spend cap',
-    answer: `Create a Tangle sandbox with Claude Code or Codex already installed, give it a key with a dollar budget, and hand it the task. A 2 vCPU, 4 GB sandbox costs ${f.twoByFourHour} an hour, so an 8-hour run is ${eight} of compute before disk and model calls. When the key's budget is spent, Tangle refuses the next charge and the sandbox stops.`,
+    title: 'Run Claude Code or Codex in the cloud with a spending cap',
+    answer: [
+      `One coding-agent run can last up to ${runLimit}. For longer work, give the agent one task at a time in the same session.`,
+      'A key budget covers compute and Tangle Router calls across all sandboxes using that key. To cap one sandbox, set `maxSpendUsd` when you create it.',
+    ].join(' '),
     code: {
       lang: 'ts',
-      note: 'Create the key first with `tangle keys create overnight-agent --budget-usd 10`. `dispatchPrompt` returns once the run starts, and the run keeps going if your process exits.',
-      text: `import { Sandbox } from "@tangle-network/sandbox";
-
-// A key created with: tangle keys create overnight-agent --budget-usd 10
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({
-  backend: { type: "claude-code" }, // or "codex"
-  git: { url: "https://github.com/your-org/your-repo" },
-  maxLifetimeSeconds: 8 * 3600, // stop after 8 hours, busy or not
-  idleTimeoutSeconds: 900, // stop after 15 idle minutes
-});
-
-await box.dispatchPrompt("Upgrade to React 19 and make every test pass.", {
-  sessionId: "main",
-});
-const result = await box.session("main").result();
-console.log(result.success, result.response);`,
+      setup: [
+        'Sign in to the [CLI](https://docs.tangle.tools/sandbox/cli/account) with an API key. Create a key with a $10 budget for both runs.',
+        '`tangle keys create coding --product sandbox --budget-usd 10`',
+        'Set `TANGLE_API_KEY` to the new key.',
+      ],
+      note: 'Save the sandbox ID. The example stops the sandbox after the last step or on error so you can resume it later.',
+      text: continueSession.trim(),
     },
     blocks: [
-      { h2: 'What an 8-hour run costs' },
+      { h2: 'Continue a longer task' },
+      { p: [
+        'Ask the agent to save its plan in `PLAN.md`. Reuse the same `sessionId` so the next run has the files and conversation it needs to fix the tests.',
+        `Wait for one turn to finish before starting the next. See how to ${src('continue a conversation', sessions + '#continue-a-conversation')}.`,
+      ].join(' ') },
+      { p: [
+        `A ${src('coding-agent run', 'https://docs.tangle.tools/sandbox/limits#coding-agent-runs')} defaults to one hour.`,
+        `Set \`ttlMs\` to request more time, up to ${runLimit}. The sandbox has its own lifetime, set with \`maxLifetimeSeconds\`.`,
+        'A blocking `prompt()` waits up to one hour. With `dispatchPrompt()`, you can save the sandbox ID and execution ID and collect the result from another process.',
+      ].join(' ') },
+      { p: [
+        `To ${src('continue after a stop', sessions + '#continue-after-a-stop')}, call \`client.get(sandboxId)\` and check that the sandbox still exists.`,
+        'Call `box.resume()` and pass the same backend and `sessionId` with the next prompt.',
+        stoppedFiles,
+      ].join(' ') },
+      { h2: 'What an hour costs' },
       {
         table: {
           head: ['Item', 'Amount', 'Source'],
           rows: [
+            [STANDARD_LABEL, `${usd(f.standardHour)} an hour on shared cores, including disk`, src('pricing', PRICING)],
             ['CPU', `${f.cpu} per vCPU-hour`, src('live price list', PRICE_LIST)],
-            ['Memory', `${f.memory} per GB-hour`, src('live price list', PRICE_LIST)],
-            ['A 2 vCPU, 4 GB sandbox', `${f.twoByFourHour} an hour, ${eight} for 8 hours, before disk`, src('pricing', PRICING)],
-            ['Minimum', `${f.minimum} an hour per running sandbox; a stopped sandbox costs nothing`, src('pricing', PRICING)],
-            ['Model calls on Tangle Router', 'Each model’s listed per-token price, from the same balance', src('router.tangle.tools/models', 'https://router.tangle.tools/models')],
-            ['Model calls on your Claude or ChatGPT plan', 'Billed by that plan; Tangle bills only the compute', src('docs', 'https://sandbox.tangle.tools/docs/cloud-agents/claude-code')],
-            ['Plan', `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} is ${f.plans.pro.price} a month with that much credit and no sandbox limit`, src('pricing', PRICING)],
+            ['Memory', `${f.memory} per GiB-hour`, src('billing formula', 'https://sandbox.tangle.tools/docs/cost')],
+            ['Disk', `${f.disk} per GB-hour`, src('live price list', PRICE_LIST)],
+            ['Minimum', `${f.minimum} an hour per running sandbox, billed by the second`, src('pricing', PRICING)],
+            ['Stopped sandbox', `${stoppedCompute} ${stoppedGpu}`, src('billing', PRICING + '#questions')],
+            ['Model calls', MODEL_BILLING, src('Router prices', 'https://router.tangle.tools/pricing')],
           ],
         },
       },
-      { h2: 'What the cap does to running work' },
-      { p: `A key's budget covers the sandbox's compute and the agent's model calls on Tangle Router. Each model call reserves its worst-case cost before it starts, so calls that arrive together cannot overshoot, and a running sandbox stops when its own next charge is refused. In a production test on ${f.cap.when}, a key with a ${f.cap.cap} cap sent ${f.cap.calls} model calls and started ${f.cap.machines} sandboxes at once: it was charged ${f.cap.charged}, ${f.cap.over} past the cap, and ${f.cap.stopped} of ${f.cap.machines} sandboxes stopped (${src('pricing', PRICING)}).` },
-      { p: `For many agents at once, a fleet takes \`budgetUsd\` and mints its own key with that budget; a turn the budget refuses ends \`budget_exhausted\` and the fleet starts no more agents (${src('fleet docs', 'https://docs.tangle.tools/sandbox/agents-fleet')}).` },
+      { h2: 'What happens at the cap' },
+      { p: CAP_DETAILS },
+      { p: [
+        'A key budget covers all the sandboxes that use that key.',
+        `In a ${src('key budget test', PRICING + '#cap')} on ${f.cap.when}, ${f.cap.calls} model calls and ${f.cap.machines} machines shared a ${f.cap.cap} budget.`,
+        `The machines stopped and the final charge was ${f.cap.charged}.`,
+      ].join(' ') },
       { h2: 'How fast it starts' },
-      { p: `From create to Claude Code's first reply took ${f.bench.claude.p50} at p50 and ${f.bench.claude.p95} at p95 over ${f.bench.claude.n} runs; Codex took ${f.bench.codex.p50} and ${f.bench.codex.p95} (${src('benchmarks', BENCH)}, ${f.bench.window}).` },
-      { h2: 'Keeping a long run alive' },
-      {
-        list: [
-          '`maxLifetimeSeconds` stops the sandbox at a fixed time, busy or not; `idleTimeoutSeconds` stops it when nothing happens.',
-          '`dispatchPrompt` returns once the run is admitted; read the result later with `box.session(id).result()`, from any process.',
-          'A stopped sandbox keeps its files and sessions; `box.resume()` brings it back, so a long job can be several turns in one session.',
-          `Snapshots and forks let you save a known-good state and branch from it (${src('docs', 'https://docs.tangle.tools/sandbox/snapshots')}).`,
-        ],
-      },
+      { p: 'Tangle defaults to a Firecracker microVM with Docker as the fallback. Request `runtime: "firecracker"` to rule out the fallback.' },
+      { p: `From create to Claude Code's first reply took ${f.bench.claude.p50} at p50 and ${f.bench.claude.p95} at p95 over ${f.bench.claude.n} runs. Codex took ${f.bench.codex.p50} and ${f.bench.codex.p95} (${src('benchmarks', BENCH)}, ${f.bench.window}).` },
     ],
     alternatives: [
-      `You want every sandbox to be a microVM without asking: ${rival('e2b').name}, Vercel Sandbox and Fly.io Sprites default to Firecracker. On Tangle you set \`runtime: "firecracker"\`.`,
-      `You want to try it free: E2B gives $100 once and Modal $30 a month. Tangle has no free credit.`,
-      'You need GPUs inside the sandbox: Modal and Daytona offer GPU sandboxes.',
-      'You need the sandbox inside your own cloud account: E2B (Enterprise), Northflank and Daytona offer that. Tangle does not yet.',
+      `${src('E2B', rivalCell('e2b', 'isolation').src)} runs every sandbox on a Firecracker microVM.`,
     ],
     faq: [
-      { q: 'Does the spend cap stop a sandbox that is already running?', a: `Yes. Tangle refuses any charge past the key's budget, and a running sandbox stops when its next charge is refused. In the ${f.cap.when} production test, ${f.cap.stopped} of ${f.cap.machines} sandboxes stopped and ${f.cap.over} was charged past a ${f.cap.cap} cap.` },
-      { q: 'Does the budget cover model calls or only compute?', a: 'Both, when the agent’s model runs on Tangle Router. With your own Claude or ChatGPT subscription, model usage goes to that plan and the budget covers the compute.' },
-      { q: 'Can Claude Code use my Claude Pro or Max plan?', a: 'Yes. Store the token from `claude setup-token` as a Tangle secret and name it in `backend.model.cliAuth`; Tangle then bills only the sandbox.' },
-      { q: 'How long can a sandbox run?', a: 'As long as the `maxLifetimeSeconds` you set. A stopped sandbox keeps its files and resumes.' },
+      { q: 'How long can one agent run?', a: `Up to ${runLimit}. The sandbox lifetime is separate. See the ${src('plan limits', LIMITS_URL)}.` },
+      { q: 'Does a spend cap stop a running sandbox?', a: `Yes. ${SANDBOX_CAP_BEHAVIOR}` },
+      { q: 'Does my budget cover model calls?', a: 'Yes, for calls through Tangle Router. With your own key or subscription, the provider handles model billing.' },
       { q: 'Is there free credit?', a: `${NO_FREE_CREDIT}.` },
     ],
   };
@@ -124,10 +126,14 @@ console.log(result.success, result.response);`,
 function untrusted(f: TangleFacts): Guide {
   return {
     slug: GUIDE_SLUGS[1],
-    title: 'A sandbox for untrusted LLM-generated code: isolation and egress',
-    answer: 'Create the sandbox with `runtime: "firecracker"` so the code gets its own kernel, install what it needs under a strict allowlist, then switch egress to blocked before the code runs. Both are options you set: the default is a Docker container with a default allowlist.',
+    title: 'Run untrusted AI-generated code in a sandbox with a network policy',
+    answer: [
+      'Set `runtime: "firecracker"` to require a microVM with its own kernel and rule out the Docker fallback.',
+      'Install reviewed dependencies under a strict allowlist. Switch egress to blocked before running untrusted code.',
+    ].join(' '),
     code: {
       lang: 'ts',
+      setup: ['Pass your pinned requirements and hashes in `reviewedRequirements` and the Python source in `generatedCode`.'],
       note: '`egress.update` changes the policy on the running sandbox. `egress.activity` returns every host the sandbox reached, and says whether that record is complete.',
       text: `import { Sandbox } from "@tangle-network/sandbox";
 
@@ -142,11 +148,14 @@ const box = await client.create({
   maxLifetimeSeconds: 900,
 });
 try {
-  // generatedCode and generatedRequirements are what your model wrote.
+  // Use your own reviewed, pinned requirements with hashes.
+  await box.write("requirements.txt", reviewedRequirements);
+  const install = await box.exec(
+    "pip install --require-hashes --only-binary :all: -r requirements.txt"
+  );
+  if (install.exitCode !== 0) throw new Error("Install failed");
+  await box.egress.update({ mode: "blocked" });
   await box.write("main.py", generatedCode);
-  await box.write("requirements.txt", generatedRequirements);
-  await box.exec("pip install -r requirements.txt");
-  await box.egress.update({ mode: "blocked" }); // cut the network first
   const run = await box.exec("python3 main.py", { timeoutMs: 60_000 });
   console.log(run.exitCode, run.stdout);
   const reached = await box.egress.activity({ limit: 500 });
@@ -161,32 +170,30 @@ try {
         table: {
           head: ['', 'Default', 'On request', 'Source'],
           rows: [
-            ['Isolation', 'A Docker container on the host’s kernel', 'A Firecracker microVM with its own kernel: `runtime: "firecracker"`. A named runtime never falls back to the other', src('docs', RUNTIME_DOCS)],
-            ['Egress', 'A default allowlist: package registries, GitHub, GitLab, Bitbucket, container registries, model endpoints and public Tangle sites', '`open`, `strict` with your `allowDomains`, or `blocked`; changeable while the sandbox runs', src('docs', EGRESS_DOCS)],
+            ['Isolation', 'A Firecracker microVM with its own kernel, falling back to a Docker container', 'Name the runtime (`runtime: "firecracker"` or `"docker"`) and it never falls back to the other', src('docs', RUNTIME_DOCS)],
+            ['Egress', DEFAULT_EGRESS, 'Choose `open`, `strict` with `allowDomains`, or `blocked`. You can change the policy while the sandbox runs.', src('docs', EGRESS_DOCS)],
             ['Secrets', 'None in the sandbox', 'A proxy secret: the sandbox sees a placeholder, and the proxy adds the value only on requests to the hosts you name', src('docs', EGRESS_DOCS)],
             ['Evidence', '`egress.denials()`, best effort', '`egress.activity()`: allowed and refused hosts, with `complete: true` when the record is whole', src('docs', EGRESS_DOCS)],
           ],
         },
       },
-      { h2: 'What blocked does not block' },
-      { p: `Blocked means no outbound internet. It is not an air gap: a blocked sandbox still reaches ${BLOCKED_STILL_REACHES}, and the Sandbox API. The ${src('egress docs', EGRESS_DOCS)} list every host each mode reaches. If the code must reach nothing at all, blocked is not enough today.` },
+      { h2: 'What blocked mode allows' },
+      { p: `${BLOCKED_EGRESS} See the ${src('egress guide', EGRESS_DOCS)} for the hosts each mode allows.` },
       { h2: 'Upload and run limits' },
       {
         list: [
           '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts, and resumes an interrupted upload. Uploads travel inbound, so they work under every egress mode.',
           '`maxLifetimeSeconds` ends the sandbox at a fixed time, and `exec` takes a `timeoutMs`, so runaway code stops on your schedule.',
-          `Every sandbox bills at ${f.cpu} per vCPU-hour and ${f.memory} per GB-hour, by the second (${src('live price list', PRICE_LIST)}).`,
+          `On shared cores, ${STANDARD_LABEL} costs ${usd(f.standardHour)} an hour, billed by the second (${src('live price list', PRICE_LIST)}).`,
         ],
       },
     ],
     alternatives: [
-      'You want a microVM for every sandbox without setting an option: E2B, Vercel Sandbox, Fly.io Sprites and Cloudflare Sandbox default to one, and Northflank uses one for CPU sandboxes.',
-      'You want the internet off unless you turn it on: Cloudflare Sandbox starts with `enableInternet: false`.',
-      'You must keep generated code inside your own cloud account: E2B (Enterprise), Northflank and Daytona run there. Tangle does not yet.',
+      `${src('Cloudflare Sandbox', rivalCell('cloudflare', 'egress').src)} starts with internet access off. On Tangle, set the policy to \`blocked\` for that behavior.`,
     ],
     faq: [
-      { q: 'Is a Tangle sandbox a microVM by default?', a: 'No. The default is a Docker container on the host’s kernel. Ask for a Firecracker microVM with `runtime: "firecracker"`; a named runtime never falls back to Docker.' },
-      { q: 'Can code in a blocked sandbox reach the internet?', a: `No outbound internet, but blocked is not an air gap: the sandbox still reaches ${BLOCKED_STILL_REACHES}, and the Sandbox API.` },
+      { q: 'Is a Tangle sandbox a microVM by default?', a: 'Yes. Since 16 Dec 2026 a new sandbox is a Firecracker microVM with its own kernel, and Docker is the fallback. Name `runtime: "firecracker"` to rule out the fallback, or `runtime: "docker"` for a container.' },
+      { q: 'Can code in a blocked sandbox reach the internet?', a: `No. ${BLOCKED_EGRESS} See the ${src('egress guide', EGRESS_DOCS)}.` },
       { q: 'Can the generated code read my API keys?', a: 'Not if you store them as proxy secrets: the sandbox gets a placeholder, and the proxy adds the real value only on HTTPS requests to the hosts you name.' },
       { q: 'How do I prove what the code reached?', a: '`box.egress.activity()` lists every allowed and refused host. An empty list with `complete: true` is evidence the sandbox reached nothing.' },
     ],
@@ -194,17 +201,19 @@ try {
 }
 
 function cheapest(f: TangleFacts): Guide {
-  const jobHour = f.twoByFour;
+  const jobHour = f.standardHour;
   const thousand = usd((jobHour * 1000 * 5) / 60, 2);
-  const smallest = f.rate.cpuCoreHourUsd + f.rate.memoryGBHourUsd;
-  const order = [...SANDBOX_RIVALS];
+  const smallest = f.rate.cpuCoreHourUsd + f.rate.memoryGBHourUsd + STANDARD.diskGB * f.rate.diskGBHourUsd;
   return {
     slug: GUIDE_SLUGS[2],
-    title: 'The cheapest agent sandbox per vCPU-hour, for burst batch jobs',
-    answer: `Tangle lists ${f.cpu} per vCPU-hour and ${f.memory} per GB-hour, billed by the second: the lowest vCPU rate among the eight sandbox providers we compared on ${CHECKED}. A thousand 5-minute jobs on 2 vCPU and 4 GB cost ${thousand} of compute. Running them in parallel needs the ${f.plans.pro.name} plan (${f.plans.pro.price} a month, all of it usage credit).`,
+    title: 'How much does a batch of sandbox jobs cost?',
+    answer: [
+      `Compute for 1,000 five-minute jobs comes to about ${thousand} on shared cores with ${STANDARD_LABEL} per job.`,
+      `The hourly rate is ${usd(jobHour)}, billed by the second. Model calls and any network overages are separate.`,
+    ].join(' '),
     code: {
       lang: 'ts',
-      note: `Each job is its own sandbox, deleted when it ends, so you pay for its seconds only. Keep the number in flight at what your plan allows.`,
+      note: `Each job runs in its own sandbox. The example deletes it when the job ends. Keep the number in flight at what your plan allows.`,
       text: `import { Sandbox } from "@tangle-network/sandbox";
 
 const client = new Sandbox({
@@ -214,7 +223,7 @@ const client = new Sandbox({
 
 async function runJob(id: number) {
   const box = await client.create({
-    resources: { cpuCores: 2, memoryMB: 4096, diskGB: 10 },
+    resources: { cpuCores: ${STANDARD.cpu}, memoryMB: ${STANDARD.memoryGB * 1024}, diskGB: ${STANDARD.diskGB} },
     maxLifetimeSeconds: 600,
   });
   try {
@@ -225,55 +234,51 @@ async function runJob(id: number) {
   }
 }
 
-// 1,000 jobs, 50 in flight at a time.
-for (let start = 0; start < 1000; start += 50) {
-  const batch = Array.from({ length: 50 }, (_, i) => runJob(start + i));
-  await Promise.allSettled(batch);
-}`,
+// Start with one job. Limit parallel jobs to what your plan allows.
+const result = await runJob(0);
+console.log(result.stdout);`,
     },
     blocks: [
       { h2: 'Rates, side by side' },
       {
         table: {
-          head: ['Provider', 'Per vCPU-hour', 'Per GB-hour of memory', 'Source'],
+          head: ['Provider', 'Per vCPU-hour', 'Memory', 'Source'],
           rows: [
-            ['Tangle', `${f.cpu}, by the second, never below ${f.minimum} an hour per sandbox`, f.memory, src('live price list', PRICE_LIST)],
-            ...order.map((r) => [r.name, r.cells.cpu.v, r.cells.memory.v, src(new URL(r.cells.cpu.src!).host.replace(/^www\./, ''), r.cells.cpu.src)]),
+            ['Tangle', `${f.cpu}, by the second, never below ${f.minimum} an hour per sandbox`, `${f.memory} per GiB-hour`, src('live price list', PRICE_LIST)],
+            ...SANDBOX_RIVALS.map((r) => [r.name, r.cells.cpu.v, r.cells.memory.v, src(new URL(r.cells.cpu.src!).host.replace(/^www\./, ''), r.cells.cpu.src)]),
           ],
         },
       },
-      { p: `Units differ: some providers quote GiB, and Modal prices a physical core, which it counts as 2 vCPU. Fly.io Sprites, Vercel Sandbox and Cloudflare Sandbox bill CPU only while it is busy, so for jobs that mostly wait on the network their bill can come out lower than the rate suggests. Checked ${CHECKED}.` },
+      { p: `Tangle divides \`memoryMB\` by 1,024 in its [billing formula](https://sandbox.tangle.tools/docs/cost). Modal prices a physical core, which it counts as 2 vCPU. Fly.io Sprites, Vercel Sandbox and Cloudflare Sandbox bill CPU only while it is busy, so for jobs that mostly wait on the network their bill can come out lower than the rate suggests. Checked ${CHECKED}.` },
       { h2: 'What a burst costs' },
       {
         table: {
-          head: ['Job', 'Compute', 'How'],
+          head: ['Job', 'Machine cost', 'Calculation'],
           rows: [
-            ['One 5-minute job, 2 vCPU and 4 GB', usd(jobHour / 12, 4), `${f.twoByFourHour} an hour × 5 minutes`],
-            ['1,000 of them', thousand, 'Billed by the second; nothing after delete'],
-            ['A 1 vCPU, 1 GB sandbox', `${f.minimum} an hour`, `Its rate (${usd(smallest)}) is under the ${f.minimum} floor, so the floor applies; the floor is a minimum rate, not a minimum billed time`],
+            [`Five minutes on ${STANDARD_LABEL}`, usd(jobHour / 12, 4), `${usd(jobHour)} an hour, including disk`],
+            ['1,000 five-minute jobs', thousand, 'Total running time at the unrounded rate, before any model calls'],
+            [`1 vCPU, 1 GiB memory, ${STANDARD.diskGB} GB disk`, `${usd(Math.max(smallest, f.rate.minChargeHourUsd))} an hour`,
+              `Billed at the higher of the resource rate (${usd(smallest)}) and the hourly minimum (${f.minimum})`],
           ],
         },
       },
       { h2: 'Limits to plan around' },
       {
         list: [
-          `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} and ${f.plans.team.name} have no sandbox limit (${src('pricing', PRICING)}).`,
-          `Our create test passed ${f.bench.createRate.passed} of ${f.bench.createRate.attempts} times (${f.bench.createRate.rate}) in the last benchmark window, so retry a failed create (${src('benchmarks', BENCH)}).`,
+          `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time (${src('pricing', PRICING)}).`,
+          `Sandbox creation succeeded in ${f.bench.createRate.rate} of our ${src('benchmark runs', BENCH)} (${f.bench.window}).`,
           '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts.',
           `A new sandbox is ready in ${f.bench.create.p50} at p50 and ${f.bench.create.p95} at p95 (${src('benchmarks', BENCH)}).`,
         ],
       },
     ],
     alternatives: [
-      'Your jobs need GPUs: Modal and Daytona run GPU sandboxes; on Tangle a GPU is a separate lease.',
-      'You need thousands at once on day one: Modal allows 250 at once free and 10,000 on Team; Vercel Sandbox allows 10,000 on Pro.',
-      'Your jobs mostly wait on I/O: active-CPU billing on Vercel Sandbox, Cloudflare Sandbox or Fly.io Sprites may cost less than any list rate.',
-      'You want free credit for a trial: Modal gives $30 a month, Northflank up to $20 a month, Daytona $200 and E2B $100.',
+      `If jobs spend most of their time waiting, compare ${src('Cloudflare', rivalCell('cloudflare', 'cpu').src)}. It bills only active CPU time, with memory and disk billed as provisioned.`,
     ],
     faq: [
       { q: 'Is the hourly minimum a minimum billed time?', a: `No. It is a floor on the hourly rate: a sandbox bills by the second at the larger of its resource rate and ${f.minimum} an hour.` },
-      { q: 'Does a stopped sandbox cost anything?', a: 'No. A stopped sandbox accrues no compute or disk charge until it runs again.' },
-      { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.name}: ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')}. ${f.plans.pro.name} and ${f.plans.team.name}: no sandbox limit.` },
+      { q: 'Does a stopped sandbox cost anything?', a: `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}` },
+      { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.name}: ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')}. ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time.` },
       { q: 'How big a file can I upload?', a: 'Up to 2 GiB per file, sent in 1 MiB parts.' },
     ],
   };
@@ -283,7 +288,10 @@ function perCustomer(f: TangleFacts): Guide {
   return {
     slug: GUIDE_SLUGS[3],
     title: 'One sandbox per customer, with a spend cap and a bill for each',
-    answer: 'Give each customer one named sandbox with `client.instances.ensure({ key: "customer:<id>" })`: it creates the sandbox the first time and resumes it after. Give each customer its own key with a dollar budget, so one customer cannot spend past its cap, and read each sandbox’s charges from the ledger to bill them. Tangle bills you; you bill your customers.',
+    answer: [
+      'Give each customer a named sandbox with `client.instances.ensure({ key: "customer:42" })` and a separate API key with a budget.',
+      'The next request can resume the same sandbox. Tangle bills your account. Use the ledger entries for each sandbox to invoice your customers.',
+    ].join(' '),
     code: {
       lang: 'ts',
       note: 'Create one budgeted key per customer, for example `tangle keys create customer-42 --budget-usd 20`, and keep it in your own store.',
@@ -310,32 +318,31 @@ export async function reply(customerId: string, key: string, text: string, messa
           head: ['Piece', 'What it does', 'Source'],
           rows: [
             ['`instances.ensure`', 'One sandbox per key you choose: creates it, resumes it when stopped, replaces it when deleted; concurrent callers get the same sandbox', src('docs', 'https://docs.tangle.tools/sandbox/instances')],
-            ['A key per customer', '`--budget-usd` caps everything that key spends, compute and model calls; a running sandbox stops when its next charge is refused', src('pricing', PRICING)],
+            ['A key per customer', '`--budget-usd` caps the key’s compute and Tangle Router calls together', src('pricing', PRICING + '#cap')],
             ['The ledger', 'Every charge is a line with its sandbox, its type and its amount', src('pricing', PRICING)],
-            ['Rates', `${f.cpu} per vCPU-hour, ${f.memory} per GB-hour, ${f.minimum} an hour minimum per running sandbox, nothing while stopped`, src('live price list', PRICE_LIST)],
+            ['Shared cores', `${usd(f.standardHour)} an hour for ${STANDARD_LABEL}, billed by the second`, src('live price list', PRICE_LIST)],
           ],
         },
       },
+      { h2: 'What happens at the cap' },
+      { p: CAP_DETAILS },
       { h2: 'What you build yourself' },
       {
         list: [
           'Invoicing your customers: Tangle does not send them bills. You read the ledger lines per sandbox and charge them in your own billing.',
           '`client.usage()` gives today’s totals for your account; per-customer totals come from the ledger, grouped by sandbox.',
-          `Concurrency: ${f.plans.payGo.name} runs one sandbox at a time, so more than one customer needs ${f.plans.pro.name} (${f.plans.pro.price} a month, all of it usage credit) or ${f.plans.team.name}.`,
+          `${f.plans.pro.name} and ${f.plans.team.name} support more than one sandbox at a time. ${f.plans.payGo.name} runs one at a time.`,
         ],
       },
     ],
     alternatives: [
-      'Each customer’s machine must live in your own cloud account: Northflank and E2B (Enterprise) offer that.',
-      'Your customers are spread worldwide and need a nearby region: Vercel Sandbox lists 19 regions and Northflank 17. Tangle runs in eu1 and us1.',
-      'You want long-lived machines that sleep between visits and checkpoint fast: Fly.io Sprites is built around that.',
-      'You only need per-customer budgets on model calls, self-hosted: LiteLLM sets budgets per key, user and team.',
+      `For sandboxes in your own cloud account, ${src('E2B Enterprise', rivalCell('e2b', 'byoc').src)} supports AWS, Google Cloud and Azure.`,
     ],
     faq: [
       { q: 'How do I get one sandbox per customer without storing sandbox ids?', a: '`client.instances.ensure({ key })` returns the same sandbox for the same key: it creates the first one, resumes a stopped one and replaces a deleted one. The platform records which sandbox serves each key.' },
-      { q: 'Can one customer run up another customer’s bill?', a: 'Not if each customer has its own budgeted key: a charge past that key’s budget is refused, and its running sandbox stops.' },
+      { q: 'How do I keep customer budgets separate?', a: 'Create a dedicated key for each customer and set its budget. Use that key for all of that customer’s sandboxes.' },
       { q: 'Does Tangle invoice my customers?', a: 'No. Tangle bills your account. Each charge is a ledger line with its sandbox, so you can bill each customer from their sandbox’s lines.' },
-      { q: 'What does an idle customer cost?', a: 'Nothing while their sandbox is stopped. Set `idleTimeoutSeconds` and it stops itself; the next `ensure` resumes it with its files.' },
+      { q: 'What does a stopped sandbox cost?', a: `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}` },
     ],
   };
 }
@@ -345,11 +352,14 @@ function router(f: TangleFacts): Guide {
   const columns = [{ name: 'Tangle Router', cells }, ...ROUTER_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
   return {
     slug: GUIDE_SLUGS[4],
-    title: 'An OpenAI-compatible router that reports each request’s cost',
-    answer: 'Point any OpenAI client at `https://router.tangle.tools/v1` with a Tangle key. Every answer with an exact charge carries the dollars it cost as `usage.cost`, the field OpenRouter uses, streamed or not, and a dollar budget on the key refuses calls past it.',
+    title: 'Check the cost of a model call with Tangle Router',
+    answer: [
+      'Point your OpenAI client at `https://router.tangle.tools/v1` with a Tangle key. Read the exact dollar charge in `usage.cost` when available.',
+      'Set a dollar budget on the key to refuse calls that would exceed it.',
+    ].join(' '),
     code: {
       lang: 'ts',
-      note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, and on a refused call. A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
+      note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, and on a refused call. ' + PROVIDER_KEY + ' A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
       text: `import OpenAI from "openai";
 
 const client = new OpenAI({
@@ -372,30 +382,30 @@ console.log("charged USD", response.usage.cost);`,
     },
     blocks: [
       { h2: 'What the cost looks like' },
-      { p: `In our published test of the Router, a non-streamed \`deepseek/deepseek-v4.1-flash\` call of 38 input tokens and 62 output tokens returned \`usage.cost: 0.000135778\`, which is 38 × \`x-tangle-price-input\` plus 62 × \`x-tangle-price-output\` and the same amount as its \`x-tangle-cost-usd\` header. A streamed call's last usage chunk carried \`usage.cost\` the same way (${src('the test', ROUTER_RECORD)}).` },
+      { p: `In our published test of the Router, a non-streamed \`deepseek/deepseek-v4.1-flash\` call of 38 input tokens and 62 output tokens returned \`usage.cost: 0.000135778\`, the rounded sum of 38 × \`x-tangle-price-input\` and 62 × \`x-tangle-price-output\`. Its \`x-tangle-cost-usd\` header matched. A streamed call's last usage chunk carried \`usage.cost\` the same way (${src('the test', ROUTER_RECORD)}).` },
       { h2: 'Tangle Router, OpenRouter and LiteLLM' },
       { md: tableMarkdown(ROUTER_ROWS, columns), html: 'router-table' },
       { p: checkedLine },
     ],
     alternatives: [
-      'You want the largest catalog, free models, or zero-retention routing on every plan: OpenRouter.',
-      'You want the router inside your own network with your own provider keys and no per-request charge: LiteLLM is open source and self-hosted.',
-      'You need EU in-region routing: OpenRouter offers it on Business and Enterprise.',
+      `If you need a gateway inside your network, you can ${src('host LiteLLM yourself', 'https://docs.litellm.ai/docs/data_security')}.`,
     ],
     faq: [
       { q: 'How do I see what one request cost?', a: 'Read `usage.cost` in the response: in the body of a non-streamed answer, or in the last usage chunk of a stream. It is there on chat completions, the Responses API and Messages alike, and is omitted, never 0, when any amount is estimated or unknown. A non-streamed answer also sends the same amount in the `X-Tangle-Cost-USD` header.' },
       { q: 'Is it OpenAI-compatible?', a: 'Yes: `/v1/chat/completions`, with `/v1/messages` for Anthropic clients and `/v1/responses` for the OpenAI Responses API.' },
       { q: 'Can I cap spend per key?', a: `Yes. A key's dollar budget refuses calls past it with 402, and each call reserves its worst-case cost first, so calls sent together cannot overshoot. In the ${f.cap.when} production test, ${f.cap.over} was charged past a ${f.cap.cap} cap.` },
-      { q: 'Is there free credit?', a: 'No. Calls draw on your prepaid Tangle balance at each model’s listed price.' },
+      { q: 'Is there free credit?', a: 'No. Paid calls draw on your prepaid Tangle balance.' },
     ],
   };
 }
 
-const builders = [longJobs, untrusted, cheapest, perCustomer, router];
+let guides: Promise<Guide[]> | undefined;
 
-export async function loadGuides(): Promise<Guide[]> {
-  const f = await tangleFacts();
-  return builders.map((b) => b(f));
+export function loadGuides(): Promise<Guide[]> {
+  guides ??= Promise.all([tangleFacts(), fetchPlanLimits()]).then(([f, limits]) => [
+    longJobs(f, limits), untrusted(f), cheapest(f), perCustomer(f), router(f),
+  ]);
+  return guides;
 }
 
 export async function loadGuide(slug: string): Promise<Guide> {
@@ -409,7 +419,9 @@ export const guideMdPath = (slug: string) => `/guides/${slug}.md`;
 
 /** The guide as Markdown, for agents that fetch the .md copy. Same copy as the page, block for block. */
 export function guideMarkdown(g: Guide): string {
-  const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)} · Checked ${CHECKED}`, '', `\`\`\`${g.code.lang}`, g.code.text, '```', '', g.code.note, ''];
+  const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)} · Rival sources checked ${CHECKED}`, ''];
+  for (const step of g.code.setup ?? []) out.push(step, '');
+  out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '', g.code.note, '');
   for (const b of g.blocks) {
     if ('h2' in b) out.push(`## ${b.h2}`, '');
     else if ('p' in b) out.push(b.p, '');
@@ -417,7 +429,7 @@ export function guideMarkdown(g: Guide): string {
     else if ('table' in b) out.push(`| ${b.table.head.map(mdCell).join(' | ')} |`, `|${b.table.head.map(() => '---').join('|')}|`, ...b.table.rows.map((r) => `| ${r.map(mdCell).join(' | ')} |`), '');
     else out.push(b.md, '');
   }
-  out.push('## When to choose someone else', '', ...g.alternatives.map((a) => `- ${a}`), '', 'Rival figures: [tangle.tools/compare](https://tangle.tools/compare/), each linked to the rival’s own page.', '');
+  out.push(`## Alternatives as of ${CHECKED}`, '', ...g.alternatives.map((a) => `- ${a}`), '', '[Compare providers](https://tangle.tools/compare/)', '');
   out.push('## Questions', '');
   for (const { q, a } of g.faq) out.push(`### ${q}`, '', a, '');
   out.push(startNowMarkdown(startNowTag(guideMdPath(g.slug))));
