@@ -125,7 +125,7 @@ function untrusted(f: TangleFacts): Guide {
   return {
     slug: GUIDE_SLUGS[1],
     title: 'A sandbox for untrusted LLM-generated code: isolation and egress',
-    answer: 'Create the sandbox with `runtime: "firecracker"` so the code gets its own kernel, install what it needs under a strict allowlist, then switch egress to blocked before the code runs. Firecracker is already the default; naming it guarantees the sandbox never lands in a Docker container instead. Egress starts on a default allowlist.',
+    answer: 'Create the sandbox with `runtime: "firecracker"` so the code gets its own kernel, install what it needs under a strict allowlist, then switch egress to blocked before the code runs. Firecracker is already the default; naming it guarantees the sandbox never lands in a Docker container instead.',
     code: {
       lang: 'ts',
       note: '`egress.update` changes the policy on the running sandbox. `egress.activity` returns every host the sandbox reached, and says whether that record is complete.',

@@ -12,7 +12,7 @@ export const EGRESS_DOCS = 'https://docs.tangle.tools/sandbox/egress';
 export const RUNTIME_DOCS = 'https://sandbox.tangle.tools/docs/sdk/typescript';
 export const ROUTER_RECORD = 'https://tangle.tools/blog/openai-compatible-routers-for-agents/';
 
-// Exactly as the product states these facts today; see the egress docs for every host a blocked sandbox still reaches.
+// Shared by the comparison and the untrusted-code guide. Only describe defaults for agent and team sandboxes here.
 export const BLOCKED_EGRESS = 'By default, `blocked` denies all outbound traffic, including requests to Tangle. With `allowControlPlane: true`, a blocked sandbox can reach only Tangle’s control plane, including Router and Hub.';
 export const AGENT_EGRESS = 'Agent sandboxes default to a `strict` allowlist of developer hosts. Team sandboxes inherit the team’s policy unless you specify one.';
 
