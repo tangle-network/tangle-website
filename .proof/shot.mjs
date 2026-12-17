@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(`${process.env.PW_DIR}/`)('playwright');
 
 const [label, out] = process.argv.slice(2);
-const browser = await chromium.launch();
+// The run image's Chromium (shot.sh finds it on PATH); Playwright's own headless shell is not in the box.
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 for (const [name, width] of [['1440', 1440], ['390', 390]]) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   await page.goto('http://localhost:4321/benchmarks/', { waitUntil: 'networkidle' });
