@@ -6,8 +6,8 @@
 // have moved it (a release job or a version change in production, a lagging customer guard, the test client's own stall)
 // and UNVERIFIED when it could not verify the release state; both are left out, and the page prints how many of each and
 // why, from each record's own tags. Failed attempts that recorded a time stay in. A CLEAN record can carry labels that
-// keep it in the numbers (`LABELS`): other creates, customers' among them, shared the region; the region's load was not
-// read; the test client paused without taking a material share of the timed call. Each chart counts its labelled samples
+// keep it in the numbers (`LABELS`): other creates shared the region; the region's load was not read; the test client
+// paused without taking a material share of the timed call. Each chart counts its labelled samples
 // and the page says how many. A new chart is one entry in `panels`; the page draws whatever is here. The headline's new
 // sandbox pools the By region create rows.
 //
@@ -125,7 +125,7 @@ const CAUSES = {
     ['change', 'taken while a production service or host changed', (tags) => rollsOf(tags).length > 0],
     ['guard', 'taken while the customer-impact monitor lagged', (tags) => reasonOf(tags, 'customer guard sampler lagged')],
     ['client', 'taken while the test client itself stalled', (tags) => tags.some((t) => t.startsWith('sample.client_stall:')) || reasonOf(tags, 'benchmark client held')],
-    ['fleet', 'taken while other creates, customers’ among them, ran in the same region', (tags) => tags.includes('sample.fleet:contended')],
+    ['fleet', 'taken while other creates ran in the same region', (tags) => tags.includes('sample.fleet:contended')],
   ],
   UNVERIFIED: [
     ['unfinished', 'the test run stopped before its release state was checked', (tags) => tags.includes(CHECKPOINT)],
@@ -167,8 +167,9 @@ const stats = (values) => {
   return { n, p50: p50.value, p50_band: p50.band, p95: p95?.value ?? null, p95_band: p95?.band ?? null, ...(n >= 100 ? { p99: quantile(sorted, 0.99).value } : {}), max: sorted.at(-1) };
 };
 // The labels a CLEAN sample carries and keeps its place in the numbers with (agent-container
-// tests/harness/src/dashboard/sample-settlement.ts and benchmark-disturbance.ts): its leg read other creates, customers'
-// among them, sharing the region (`sample.fleet:contended`, the customer case); its leg's fleet load was not read
+// tests/harness/src/dashboard/sample-settlement.ts and benchmark-disturbance.ts): its leg read more other creates in
+// flight in the region than the quiet bound (`sample.fleet:contended`); the gauge counts every create the cell runs
+// (customers', ready-lease refills, sibling benchmark legs) and attributes none of them; its leg's fleet load was not read
 // (`sample.fleet:unverified`); the test client held 250 ms or more outside every timed call, under 250 ms or a tenth of
 // the call, or on a row that failed anyway (`sample.client_hold:`). A row, chart and the window count each; a count of 0
 // is left out, so a feed that carries no label prints none.
