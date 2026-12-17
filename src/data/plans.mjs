@@ -37,6 +37,19 @@ export const PLANS = [
 ];
 
 /**
+ * Features the identity service serves that the website does not print yet. `pnpm check:plans` still checks them against
+ * the catalog, so the list cannot drift, but no page or llms file shows them:
+ * - "Unlimited sandboxes": the website names no concurrency for Pro and Team until a number is published. Pay as you go
+ *   keeps "1 concurrent sandbox".
+ * Sandbox hardware per plan (vCPU, memory, disk) is not printed anywhere either, until a production create shows the
+ * machine the plan table serves (board #11753).
+ */
+export const HELD_BACK_FEATURES = new Set(['Unlimited sandboxes']);
+
+/** The plan's features as the website prints them. */
+export const shownFeatures = (plan) => plan.features.filter((feature) => !HELD_BACK_FEATURES.has(feature));
+
+/**
  * New accounts start with no credit: the first sandbox create is refused (HTTP 402) until the owner adds prepaid credit.
  * The smallest first top-up a new account is offered is never typed here. Tangle Sandbox's public rate card serves it as
  * `firstTopupMinUsd` (agent-container products/sandbox/api/src/routes/pricing.ts). Platform's top-up route accepts less,

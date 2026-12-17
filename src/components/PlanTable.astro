@@ -3,28 +3,35 @@
 // a limit or a feature changes in one place. Everything on it is read, not typed: plans from src/data/plans.mjs (checked
 // against the identity service before every deploy), limits from the services that enforce them (src/data/plan-limits.mjs,
 // checked the same way). `pnpm check:plans` fails the deploy when the built home page or /pricing prints anything else.
-import { PLANS, planPrice } from '../data/plans.mjs';
-import { PLAN_TABLE_ROWS, fetchPlanLimits } from '../data/plan-limits.mjs';
+//
+// What every plan shares is said once, above the cards (the longest coding-agent run); a card holds only what differs. No
+// vCPU, memory or disk is printed until a production create shows the machine the plan table serves (board #11753), and the
+// features in HELD_BACK_FEATURES (an "Unlimited sandboxes" line) are not printed until a concurrency number is published.
+import { PLANS, planPrice, shownFeatures } from '../data/plans.mjs';
+import { SHARED_LIMIT_ROWS, fetchPlanLimits } from '../data/plan-limits.mjs';
 import { SIGN_UP } from './home/price';
 
 const limits = await fetchPlanLimits();
 const PLAN_PAGE = 'https://id.tangle.tools/app/plans';
+// A shared row must agree across plans; if the services ever serve different values it fails here, not on the page.
+const shared = SHARED_LIMIT_ROWS.map(([row, label, cell]) => {
+  const values = [...new Set(limits.map(cell))];
+  if (values.length !== 1) throw new Error(`PlanTable: "${label}" differs between plans (${values.join(', ')}); print it on each plan instead of once`);
+  return { row, label, value: values[0] };
+});
 ---
+{shared.map(({ row, value }) => (
+  row === 'agent-run' && <p class="all-plans">Every plan runs a coding agent for up to <b data-limit={row}>{value}</b>.</p>
+))}
 <ol class="plan-table" data-plan-table aria-label="Plans">
   {PLANS.map((plan) => {
-    const limit = limits.find((l) => l.id === plan.id)!;
     const paid = plan.monthlyPriceCents > 0;
     return (
       <li class:list={['plan', { popular: plan.popular }]} data-plan={plan.id}>
         <h3>{plan.name}</h3>
         <p class="price"><span>{planPrice(plan)}</span>{paid && <small>a month</small>}</p>
         <p class="included">{paid ? `${planPrice({ monthlyPriceCents: plan.creditsPerMonth })} of usage included each month` : 'Pay only for what you run'}</p>
-        <dl class="limits">
-          {PLAN_TABLE_ROWS.map(([row, label, cell]) => (
-            <div><dt>{label}</dt><dd data-limit={`${row}:${plan.id}`}>{cell(limit)}</dd></div>
-          ))}
-        </dl>
-        <ul>{plan.features.map((feature) => <li data-plan-feature={feature}>{feature}</li>)}</ul>
+        <ul>{shownFeatures(plan).map((feature) => <li data-plan-feature={feature}>{feature}</li>)}</ul>
         <a class="btn" href={paid ? PLAN_PAGE : SIGN_UP} data-cta={`plan-${plan.id}`} data-track={`plan-${plan.id}`}>{paid ? `Choose ${plan.name}` : 'Create account'} <span aria-hidden="true">→</span></a>
       </li>
     );
@@ -34,7 +41,7 @@ const PLAN_PAGE = 'https://id.tangle.tools/app/plans';
 <style>
   .plan-table { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; }
   .plan {
-    display: grid; grid-template-rows: auto auto auto auto 1fr auto; gap: 8px; min-width: 0; padding: 32px;
+    display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 8px; min-width: 0; padding: 32px;
     border: 1px solid var(--line); border-radius: 16px; background: white;
     box-shadow: 0 2px 0 color-mix(in srgb, var(--iris-3) 6%, transparent);
   }
@@ -43,11 +50,9 @@ const PLAN_PAGE = 'https://id.tangle.tools/app/plans';
   .price { display: flex; align-items: baseline; gap: 8px; margin: 0; }
   .price span { font: 600 40px/1.1 var(--sans); letter-spacing: -.04em; color: var(--paper); }
   .price small, .included { color: var(--soft); font-size: 16px; line-height: 1.5; }
-  .included { margin: 0 0 16px; }
-  .limits { display: grid; margin: 0; border-top: 1px solid var(--line); }
-  .limits div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 16px; line-height: 1.4; }
-  .limits dt { color: var(--soft); }
-  .limits dd { margin: 0; color: var(--paper); font-weight: 550; text-align: right; }
+  .included { margin: 0 0 8px; }
+  .all-plans { margin: 0 0 24px; color: var(--soft); font-size: 16px; line-height: 1.5; }
+  .all-plans b { color: var(--paper); font-weight: 600; }
   ul { display: grid; align-content: start; gap: 8px; margin: 16px 0 24px; padding: 0; list-style: none; color: var(--paper); font-size: 16px; line-height: 1.5; }
   li[data-plan-feature] { position: relative; padding-left: 24px; }
   li[data-plan-feature]::before { content: ''; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 2px; background: var(--btn-primary-bg); }

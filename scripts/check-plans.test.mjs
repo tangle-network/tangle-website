@@ -1,17 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { featureCells, firstTopupProblems, renderedLimitProblems, renderedPlanProblems } from './check-plans.mjs';
-import { PLAN_TABLE_ROWS, planLimits } from '../src/data/plan-limits.mjs';
-import { PLANS, planPrice } from '../src/data/plans.mjs';
+import { SHARED_LIMIT_ROWS, planLimits } from '../src/data/plan-limits.mjs';
+import { HELD_BACK_FEATURES, PLANS, planPrice, shownFeatures } from '../src/data/plans.mjs';
 
 // The plans the way PlanTable renders them: a card per plan with its price, then each feature whole.
 function page(text = (feature) => feature) {
-  return `<ol>${PLANS.map((plan) => `<li data-plan="${plan.id}"><h3>${plan.name}</h3><p>${planPrice(plan)}</p><ul>${plan.features.map((feature) => `<li data-astro-cid-x data-plan-feature="${feature}">${text(feature)}</li>`).join('')}</ul></li>`).join('')}</ol>`;
+  return `<ol>${PLANS.map((plan) => `<li data-plan="${plan.id}"><h3>${plan.name}</h3><p>${planPrice(plan)}</p><ul>${shownFeatures(plan).map((feature) => `<li data-astro-cid-x data-plan-feature="${feature}">${text(feature)}</li>`).join('')}</ul></li>`).join('')}</ol>`;
 }
 
 test('the rendered plans pass', () => {
   assert.deepEqual(renderedPlanProblems(page()), []);
-  assert.equal(featureCells(page()).length, PLANS.reduce((n, plan) => n + plan.features.length, 0));
+  assert.equal(featureCells(page()).length, PLANS.reduce((n, plan) => n + shownFeatures(plan).length, 0));
 });
 
 test('a feature printed differently from the plan fails', () => {
@@ -36,7 +36,14 @@ test('a page that leaves a plan out fails', () => {
   assert.equal(renderedPlanProblems(page().replace('data-plan="pro"', 'data-x="pro"')).some((p) => p.includes('no plan card for pro')), true);
 });
 
-test('the plans must print exactly what the served limits say', () => {
+test('a held-back feature or the word "unlimited" on the page fails', () => {
+  const held = [...HELD_BACK_FEATURES][0];
+  assert.equal(PLANS.some((plan) => plan.features.includes(held)), true);
+  assert.equal(renderedPlanProblems(page().replace('</ol>', `<p>${held}</p></ol>`)).some((p) => p.includes('held back')), true);
+  assert.equal(renderedPlanProblems(page().replace('</ol>', '<p>Run unlimited agents</p></ol>')).some((p) => p.includes('unlimited')), true);
+});
+
+test('the shared limits print once and must match what the served limits say', () => {
   const sandbox = { plans: {
     free: { cpuCores: 2, memoryGB: 2, diskGB: 50, maxSnapshots: 3, maxAgentRunSeconds: 21600 },
     pro: { cpuCores: 8, memoryGB: 16, diskGB: 256, maxSnapshots: 10, maxAgentRunSeconds: 21600 },
@@ -44,11 +51,15 @@ test('the plans must print exactly what the served limits say', () => {
   } };
   const platform = { data: [{ id: 'free', limits: { concurrent: 1 } }, { id: 'pro', limits: { concurrent: -1 } }, { id: 'enterprise', limits: { concurrent: -1 } }] };
   const limits = planLimits(sandbox, platform);
-  const table = (edit = (t) => t) => edit(PLAN_TABLE_ROWS.map(([row, , cell]) => limits.map((l) => `<dd data-limit="${row}:${l.id}">${cell(l)}</dd>`).join('')).join('\n'));
-  assert.deepEqual(renderedLimitProblems(table(), limits), []);
-  assert.equal(table().includes('>6 hours<'), true);
-  assert.equal(renderedLimitProblems(table((t) => t.replace('>256 GiB<', '>100 GiB<')), limits).length, 1);
-  assert.equal(renderedLimitProblems(table((t) => t.replace(/<dd[^>]*data-limit="vcpu:pro"[^>]*>8<\/dd>/, '')), limits).length, 1);
+  const shown = (edit = (t) => t) => edit(SHARED_LIMIT_ROWS.map(([row, , cell]) => `<b data-limit="${row}">${cell(limits[0])}</b>`).join('\n'));
+  assert.deepEqual(renderedLimitProblems(shown(), limits), []);
+  assert.equal(shown().includes('>6 hours<'), true);
+  assert.equal(renderedLimitProblems(shown((t) => t.replace('>6 hours<', '>24 hours<')), limits).length, 1);
+  assert.equal(renderedLimitProblems('', limits).length, 1);
+  assert.equal(renderedLimitProblems(`${shown()}<b data-limit="agent-run">6 hours</b>`, limits).length, 1);
+  assert.equal(renderedLimitProblems(`${shown()}<b data-limit="vcpu">2</b>`, limits).length, 1);
+  const differing = limits.map((l, i) => (i === 0 ? { ...l, maxAgentRunSeconds: 3600 } : l));
+  assert.equal(renderedLimitProblems(shown(), differing).length, 1);
   assert.throws(() => planLimits({ plans: {} }, platform));
 });
 

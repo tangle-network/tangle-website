@@ -10,11 +10,12 @@ import PriceBars from '../components/home/PriceBars.astro';
 import Closer from '../components/home/Closer.astro';
 import Estimate from '../components/pricing/Estimate';
 import cap from '../components/home/runs/cap-receipt.json';
-import { hourText, hourlyPrice, sandboxRates } from '../components/home/price';
-import { priceBars, rivalHourly, rivalSource } from '../data/price-chart';
-import { PLANS, planPrice } from '../data/plans.mjs';
+import { STANDARD, hourText, hourlyPrice, sandboxRates } from '../components/home/price';
+import { CHECKED, priceBars, rivalCell, rivalHourly, rivalSource } from '../data/price-chart';
+import { PLANS, planPrice, shownFeatures } from '../data/plans.mjs';
 import { duration, fetchPlanLimits } from '../data/plan-limits.mjs';
-import { NO_FREE_CREDIT } from '../data/first-topup.mjs';
+import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
+import { firstTopupSentence } from '../data/plans.mjs';
 import { ORGANIZATION } from '../data/organization.mjs';
 import '../components/world/world.css';
 import '../components/pricing/pricing.css';
@@ -33,16 +34,19 @@ const rateRows = [
   { what: 'Disk', unit: 'per GB', hour: rates.diskGBHourUsd },
 ];
 
-// The calculator's machines are the sizes `tangle sandbox shapes` lists.
-const shapes = [[1, 2, 10], [2, 4, 20], [4, 8, 50], [8, 16, 100]].map(([cpu, memory, disk]) => ({
-  id: `${cpu}-${memory}-${disk}`,
-  label: `${cpu} vCPU, ${memory} GB memory, ${disk} GB disk`,
-  shared: hourlyPrice(rates, cpu, memory, disk),
-  dedicated: hourlyPrice(rates, cpu, memory, disk, true),
+// The calculator's machines: the standard machine (the one every price on the site is quoted for) and three sizes
+// around it, each with the standard 2 GB of disk. Disk is a small part of an hour's price.
+const shapes = [[1, 2], [STANDARD.cpu, STANDARD.memoryGB], [4, 8], [8, 16]].map(([cpu, memory]) => ({
+  id: `${cpu}-${memory}`,
+  label: `${cpu} vCPU, ${memory} GB memory, ${STANDARD.diskGB} GB disk`,
+  shared: hourlyPrice(rates, cpu, memory, STANDARD.diskGB),
+  dedicated: hourlyPrice(rates, cpu, memory, STANDARD.diskGB, true),
   rival: rivalHourly('e2b', cpu, memory),
 }));
-const [single, many] = [PLANS[0], PLANS.find((plan) => plan.features[0].startsWith('Unlimited'))!];
-const facts = (plan: (typeof PLANS)[number]) => ({ name: plan.name, fee: plan.monthlyPriceCents / 100, concurrency: plan.features[0] });
+// More than one agent at once needs a paid plan; the calculator names the cheapest.
+const single = PLANS.find((plan) => plan.monthlyPriceCents === 0)!;
+const many = PLANS.filter((plan) => plan.monthlyPriceCents > 0).sort((a, b) => a.monthlyPriceCents - b.monthlyPriceCents)[0];
+const facts = (plan: (typeof PLANS)[number]) => ({ name: plan.name, fee: plan.monthlyPriceCents / 100 });
 
 // The cap test, as the receipt records it.
 const paid = cap.outcomes['model:200'];
@@ -56,10 +60,24 @@ const runAnswer = runs.length === 1
   ? `A coding-agent run stops after ${runs[0]} on every plan. A sandbox itself lives as long as the maxLifetimeSeconds you set.`
   : `A coding-agent run stops after ${limits.map((l) => `${duration(l.maxAgentRunSeconds)} on ${l.name}`).join(', ')}. A sandbox itself lives as long as the maxLifetimeSeconds you set.`;
 
+// "Is there free credit?" is answered with the closer's line: what the first top-up buys of the standard machine on
+// shared cores, to the nearest ten hours (the same sum Closer.astro prints).
+const topupHours = Math.round(FIRST_TOPUP_MIN_USD / standard.hourly / 10) * 10;
+const freeCredit = `No free credit, but ${usd(FIRST_TOPUP_MIN_USD, 0)} is about ${topupHours} hours of the standard machine on shared cores. ${firstTopupSentence(FIRST_TOPUP_MIN_USD)}.`;
+
+// The rows a buyer checks, the ones Tangle loses included, each rival cell linked to the page it was read from.
+const checkDay = new Date(`${CHECKED}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+type CheckRow = 'session' | 'concurrency' | 'credit';
+const checkRivals = [{ name: 'E2B', slug: 'e2b' }, { name: 'Daytona', slug: 'daytona' }];
+const checkRows: { label: string; tangle: string; rivals: [string, CheckRow][] }[] = [
+  { label: 'Longest run', tangle: `${runs[0]} for a coding agent`, rivals: [['24 hours on Pro, 1 hour on Hobby', 'session'], ['No cap published', 'session']] },
+  { label: 'Sandboxes at once', tangle: `${single.name}: 1. Pro and Team: not published yet`, rivals: [['100 on Pro, 10 on Hobby', 'concurrency'], ['Capped by vCPU, from 10 to 500', 'concurrency']] },
+  { label: 'Free credit', tangle: `None. First top-up from ${usd(FIRST_TOPUP_MIN_USD, 0)}`, rivals: [['$100 once, on Hobby', 'credit'], ['$200 of compute', 'credit']] },
+];
+
 const faq: [string, string][] = [
-  ['What does a stopped machine cost?', 'Nothing. A stopped sandbox bills no compute or disk. It keeps its disk until you delete it, or until deleteAfterStoppedSeconds passes, which is 30 days by default.'],
   ['Who pays for the model?', 'A call through Tangle Router draws from the same balance as your machines and shows as its own ledger line. If the agent uses your own key or subscription, your provider bills you instead.'],
-  ['Is there free credit?', NO_FREE_CREDIT],
+  ['Is there free credit?', freeCredit],
   [`What happens past the ${payGo} plan’s egress?`, 'Traffic past 100 GiB in a month is refused, never charged. Pro and Team include 2 TB, then bill per GB.'],
   ['How long can an agent run?', runAnswer],
   ['Can I see every charge?', 'Yes. Every charge is a ledger line with its machine, its type and its amount.'],
@@ -80,7 +98,7 @@ const productJsonLd = {
       name: plan.name,
       price: (plan.monthlyPriceCents / 100).toFixed(2),
       priceCurrency: 'USD',
-      description: `${planPrice(plan)} a month. ${plan.features.join('. ')}.`,
+      description: `${planPrice(plan)} a month. ${shownFeatures(plan).join('. ')}.`,
       url: 'https://tangle.tools/pricing/',
     })),
     {
@@ -116,6 +134,19 @@ const productJsonLd = {
             <h2 id="compare-title" class="display">What an hour costs.</h2>
           </div>
           <PriceBars bars={bars} label="Price of an hour of the standard machine" />
+          <table class="checks">
+            <caption>Where a buyer checks, including where we lose. Rivals read from their own pages on {checkDay}.</caption>
+            <thead><tr><th scope="col"><span class="sr-only">Row</span></th><th scope="col">Tangle</th>{checkRivals.map((rival) => <th scope="col">{rival.name}</th>)}</tr></thead>
+            <tbody>
+              {checkRows.map((row) => (
+                <tr>
+                  <th scope="row">{row.label}</th>
+                  <td>{row.tangle}</td>
+                  {row.rivals.map(([text, cell], i) => <td><a href={rivalCell(checkRivals[i].slug, cell).src} rel="noopener">{text}</a></td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
           <div class="more">
             <a class="jump" href="/compare/e2b/" data-cta="compare-e2b" data-track="compare-e2b">Compare with E2B <span aria-hidden="true">→</span></a>
             <a class="jump" href="/compare/daytona/" data-cta="compare-daytona" data-track="compare-daytona">Compare with Daytona <span aria-hidden="true">→</span></a>

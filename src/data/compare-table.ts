@@ -23,7 +23,7 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     plan: { v: `${plans.payGo.name} ${plans.payGo.price}; ${plans.pro.name} ${plans.pro.price} and ${plans.team.name} ${plans.team.price} a month, each including that much usage credit`, src: PRICING },
     // The amount is the rate card's firstTopupMinUsd, so the cell links there.
     credit: { v: NO_FREE_CREDIT.replace(/^No\./, 'None.'), src: PRICE_LIST },
-    concurrency: { v: `${plans.payGo.name}: ${plans.payGo.concurrency.replace(/ concurrent sandbox$/, '')} at a time; ${plans.pro.name} and ${plans.team.name}: ${plans.pro.concurrency.replace(/ sandboxes$/, '').toLowerCase()}`, src: PRICING },
+    concurrency: { v: `${plans.payGo.name}: ${plans.payGo.concurrency.replace(/ concurrent sandbox$/, '')} at a time; ${plans.pro.name} and ${plans.team.name}: not published yet`, src: PRICING },
     session: { v: 'You set it per sandbox (`maxLifetimeSeconds`, `idleTimeoutSeconds`); a stopped sandbox keeps its files and resumes', src: 'https://docs.tangle.tools/sandbox/cost' },
     isolation: { v: 'Docker container by default; Firecracker microVM on request (`runtime: "firecracker"`)', src: RUNTIME_DOCS },
     egress: { v: `A default allowlist: package registries, GitHub, GitLab, Bitbucket, container registries and model endpoints. Open, strict and blocked on request; blocked still reaches ${BLOCKED_STILL_REACHES}`, src: EGRESS_DOCS },

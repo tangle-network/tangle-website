@@ -10,10 +10,10 @@ import { dueAt, loadCast, type Cast } from './cast';
 // A row that is only drawing: borders, rules, block characters, spinners.
 const DECORATION = /^[\s\-=_|─━│┃┌┐└┘├┤┬┴┼╭╮╰╯╹▀▄█▌▐▖▗▘▝▛▜▙▟⬝⠁-⣿]*$/;
 
-function screenText(term: Terminal) {
+function screenText(term: Terminal, top: number, rows: number) {
   const buffer = term.buffer.active;
   const lines: string[] = [];
-  for (let row = 0; row < term.rows; row++) {
+  for (let row = top; row < Math.min(term.rows, top + rows); row++) {
     const text = (buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? '').replace(/\s+$/, '');
     if (DECORATION.test(text)) { if (lines.at(-1) !== '') lines.push(''); continue; }
     lines.push(text.replace(/^\s{2,}/, (space) => space.slice(0, 2)));
@@ -29,9 +29,12 @@ export type TextReplayProps = {
   title: string;
   /** Shorten any wait in the recording longer than this, in ms. */
   maxGapMs?: number;
+  /** The first screen row shown, and how many rows from it: the same crop the wide view draws. */
+  top?: number;
+  rows?: number;
 };
 
-export default function TextReplay({ src, positionMs, title, maxGapMs }: TextReplayProps) {
+export default function TextReplay({ src, positionMs, title, maxGapMs, top = 0, rows = 32 }: TextReplayProps) {
   const [cast, setCast] = useState<Cast | null>(null);
   const [model, setModel] = useState<Terminal | null>(null);
   const [text, setText] = useState('');
@@ -68,15 +71,15 @@ export default function TextReplay({ src, positionMs, title, maxGapMs }: TextRep
     const chunk = cast.out.slice(written.current, due).map((event) => event.text).join('');
     written.current = due;
     if (!chunk) { setText(''); return; }
-    model.write(chunk, () => setText(screenText(model)));
-  }, [model, cast, positionMs]);
+    model.write(chunk, () => setText(screenText(model, top, rows)));
+  }, [model, cast, positionMs, top, rows]);
 
   // The card is as tall as the words so far and never shrinks again, so it grows with the run instead of jumping.
   const pre = useRef<HTMLPreElement>(null);
   const [floor, setFloor] = useState(0);
   useLayoutEffect(() => {
     const height = pre.current?.offsetHeight ?? 0;
-    if (height) setFloor((current) => Math.max(current, Math.min(height, 320)));
+    if (height) setFloor((current) => Math.max(current, Math.min(height, 424)));
   }, [text]);
 
   return (

@@ -26,6 +26,13 @@ export function rivalHourly(slug: string, cpu: number, memoryGB: number, active 
   return cpu * figure(slug, 'cpu').value * active + memoryGB * figure(slug, 'memory').value;
 }
 
+/** A rival's recorded cell for a row (its own words, and the page they came from), for the tables that quote it. */
+export function rivalCell(slug: string, row: keyof NonNullable<(typeof SANDBOX_RIVALS)[number]>['cells']) {
+  const cell = SANDBOX_RIVALS.find((r) => r.slug === slug)?.cells[row];
+  if (!cell?.src) throw new Error(`price-chart: rival-facts has no sourced "${row}" cell for "${slug}"`);
+  return { v: cell.v, src: cell.src };
+}
+
 /** The page a rival's price was read from, and its name. */
 export function rivalSource(slug: string) {
   const { name, src } = figure(slug, 'cpu');
@@ -57,6 +64,6 @@ export function priceBars(rates: Rates): Bar[] {
     rivalBar('e2b'),
     rivalBar('daytona'),
     rivalBar('modal'),
-    rivalBar('vercel', 'Vercel Sandbox', VERCEL_ACTIVE, `Vercel bills a vCPU only while it is busy; shown at ${VERCEL_ACTIVE * 100}% busy.`),
+    rivalBar('vercel', 'Vercel Sandbox', VERCEL_ACTIVE, `Vercel at ${VERCEL_ACTIVE * 100}% busy CPU.`),
   ].sort((a, b) => a.hourly - b.hourly);
 }

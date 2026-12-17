@@ -10,7 +10,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, planPrice, formatUsdCents } from './plans.mjs';
+import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, planPrice, formatUsdCents, shownFeatures } from './plans.mjs';
 import { limitsLine } from './plan-limits.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
 import { startNowMarkdown } from './start-now.mjs';
@@ -41,7 +41,7 @@ const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 export function factLines({ rates, benchmarks, limits }) {
   const plans = PLANS.map((plan) => {
     const credit = plan.creditsPerMonth ? ` including ${formatUsdCents(plan.creditsPerMonth)} of usage` : '';
-    return `${plan.name} ${planPrice(plan)} a month${credit} (${plan.features.join('; ')})`;
+    return `${plan.name} ${planPrice(plan)} a month${credit} (${shownFeatures(plan).join('; ')})`;
   });
   const hour = (n) => `$${n.toFixed(4)}`;
   const timing = benchmarks.headline.slice(0, 3).map((h) => `${h.label.toLowerCase()} ${seconds(h.p50)} median, ${seconds(h.p95)} p95`);
@@ -161,7 +161,7 @@ function pricingSection(rates, limits) {
   for (const plan of PLANS) {
     out.push(`### ${plan.name} (id \`${plan.id}\`): ${planPrice(plan)} a month`, '');
     if (plan.creditsPerMonth) out.push(`- Includes ${formatUsdCents(plan.creditsPerMonth)} of usage credit each month`);
-    for (const feature of plan.features) out.push(`- ${feature}`);
+    for (const feature of shownFeatures(plan)) out.push(`- ${feature}`);
     out.push('');
   }
   out.push(

@@ -1,26 +1,41 @@
-// The workflow templates the home page's integrations section offers, and the graph of each.
+// The workflow templates the home page's integrations frame offers: three steps each, and the apps they use.
 //
 // A template's id is the one the platform opens in its editor (cloud.tangle.tools/workflows/new?template=<id>); the ids
-// and the recorded runs come from public/usecases.json. The graph is read from the workflow definition of that template's
-// recorded run (public/runs/usecases/<run>.json), so a step on the page is a step the run really had.
+// and the recorded runs come from public/usecases.json. A step the page draws from a recorded run is checked against the
+// workflow definition of that run (public/runs/usecases/<run>.json), so it is a step the run really had.
 import { readFileSync } from 'node:fs';
 
 export const EDITOR = 'https://cloud.tangle.tools/workflows/new';
 export const editorHref = (id: string) => `${EDITOR}?template=${encodeURIComponent(id)}`;
 
 type Kind = 'trigger' | 'agent' | 'script' | 'approval';
-export type Node = { id: string; label: string; kind: Kind; needs: string[]; column: number; row: number };
-export type Template = { id: string; name: string; run: string; nodes: Node[]; columns: number; rows: number };
+/** One of a template's three steps, as the integrations frame draws it: what it is, what it does, and the app it uses. */
+export type Step = { kind: Kind | 'delivery'; label: string; app?: string };
+export type Template = { id: string; name: string; run: string; apps: string[]; steps: [Step, Step, Step] };
 
-/** What each template shows: the run record it is drawn from, and plain names for its steps and trigger. */
-const sources: { id: string; run: string; trigger: string; steps?: Record<string, string> }[] = [
-  { id: 'engineering-audit', run: 'engineering-audit', trigger: 'Run on demand', steps: { synthesize: 'Write the ranked report' } },
-  { id: 'release-notes-to-x', run: 'release-notes-to-x', trigger: 'A release ships', steps: { release: 'Get the release notes', draft: 'Draft the post', approve: 'Approve or discard' } },
-  { id: 'gtm-on-release', run: 'gtm-agent-from-workflow', trigger: 'A release ships', steps: { release: 'Get the release notes', gtm: 'GTM agent writes the launch angle' } },
-  { id: 'open-prs-slack-digest', run: 'open-prs-slack-morning', trigger: 'Weekdays at 08:00 UTC', steps: { prs: 'List open pull requests' } },
+/**
+ * What each template shows: the run record it is drawn from, and its three steps in plain words. A step that names a
+ * recorded step (`recorded`) must exist in that run's workflow definition, with the kind written here; the delivery
+ * step of the Slack digest is the one the recording says needs a Slack connection, so it has no record. `app` is a Hub
+ * connector id, so the integrations map can light the apps a template uses.
+ */
+const sources: { id: string; run: string; steps: [Step & { recorded?: string }, Step & { recorded?: string }, Step & { recorded?: string }] }[] = [
+  { id: 'open-prs-slack-digest', run: 'open-prs-slack-morning', steps: [
+    { kind: 'trigger', label: 'Every weekday at 08:00 UTC' },
+    { kind: 'script', label: 'List the open pull requests', app: 'github', recorded: 'prs' },
+    { kind: 'delivery', label: 'Post the digest to Slack', app: 'slack' },
+  ] },
+  { id: 'release-notes-to-x', run: 'release-notes-to-x', steps: [
+    { kind: 'script', label: 'Get the release notes', app: 'github', recorded: 'release' },
+    { kind: 'agent', label: 'Draft the post for X', app: 'twitter', recorded: 'draft' },
+    { kind: 'approval', label: 'Approve it or discard it', recorded: 'approve' },
+  ] },
+  { id: 'engineering-audit', run: 'engineering-audit', steps: [
+    { kind: 'agent', label: 'Five auditors read the repository', app: 'github', recorded: 'audit-architecture' },
+    { kind: 'agent', label: 'Five verifiers check each finding', recorded: 'verify-architecture' },
+    { kind: 'agent', label: 'Write the ranked report', recorded: 'synthesize' },
+  ] },
 ];
-
-const sentence = (id: string) => { const text = id.replace(/-/g, ' '); return text[0].toUpperCase() + text.slice(1); };
 
 /** The steps of a workflow definition: each step's id, its kind and what it waits for. */
 export function parseSteps(definition: string) {
@@ -50,32 +65,17 @@ export function parseSteps(definition: string) {
   return steps;
 }
 
-function build({ id, run, trigger, steps: names = {} }: (typeof sources)[number]): Template {
+function build({ id, run, steps }: (typeof sources)[number]): Template {
   const record = JSON.parse(readFileSync(`public/runs/usecases/${run}.json`, 'utf8')) as { title: string; definition: string };
-  const steps = parseSteps(record.definition);
-  const ids = new Set(steps.map((s) => s.id));
-  for (const step of steps) for (const need of step.needs) if (!ids.has(need)) throw new Error(`templates: step "${step.id}" of ${run} needs "${need}", which it does not have`);
-  // A step sits one column right of the furthest step it waits for; one that waits for nothing follows the trigger.
-  const column = new Map<string, number>();
-  const place = (stepId: string): number => {
-    const known = column.get(stepId);
-    if (known !== undefined) return known;
-    const step = steps.find((s) => s.id === stepId)!;
-    const at = 1 + Math.max(0, ...step.needs.map(place));
-    column.set(stepId, at);
-    return at;
-  };
-  steps.forEach((step) => place(step.id));
-  const rows = new Map<number, number>();
-  const nodes: Node[] = [{ id: 'trigger', label: trigger, kind: 'trigger', needs: [], column: 0, row: 0 }];
+  const recorded = parseSteps(record.definition);
   for (const step of steps) {
-    const c = column.get(step.id)!;
-    const row = rows.get(c) ?? 0;
-    rows.set(c, row + 1);
-    nodes.push({ id: step.id, label: names[step.id] ?? sentence(step.id), kind: step.kind, needs: step.needs.length ? step.needs : ['trigger'], column: c, row });
+    if (!step.recorded) continue;
+    const found = recorded.find((r) => r.id === step.recorded);
+    if (!found) throw new Error(`templates: "${step.label}" names the step "${step.recorded}", which the recorded run ${run} does not have`);
+    if (found.kind !== step.kind) throw new Error(`templates: "${step.label}" is a ${step.kind} step, and the recorded run ${run} has it as ${found.kind}`);
   }
-  const columns = 1 + Math.max(...column.values());
-  return { id, name: record.title, run, nodes, columns, rows: Math.max(...rows.values()) };
+  const apps = [...new Set(steps.flatMap((step) => (step.app ? [step.app] : [])))];
+  return { id, name: record.title, run, apps, steps: steps.map(({ kind, label, app }) => ({ kind, label, app })) as Template['steps'] };
 }
 
 export const templates: Template[] = sources.map(build);

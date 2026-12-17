@@ -24,13 +24,16 @@ export type ReplayTerminalProps = {
   minScale?: number;
   /** Shorten any wait in the recording longer than this, in ms. */
   maxGapMs?: number;
+  /** The first screen row drawn, and how many rows from it. The rest of the recording's screen is cropped away. */
+  top?: number;
+  rows?: number;
 };
 
-export default function ReplayTerminal({ src, positionMs, title, fontSize = 14, fitHeight = false, minScale = 0, maxGapMs }: ReplayTerminalProps) {
+export default function ReplayTerminal({ src, positionMs, title, fontSize = 14, fitHeight = false, minScale = 0, maxGapMs, top = 0, rows }: ReplayTerminalProps) {
   const [cast, setCast] = useState<Cast | null>(null);
   const [term, setTerm] = useState<Terminal | null>(null);
   const [failed, setFailed] = useState(false);
-  const [fit, setFit] = useState({ scale: 1, height: 0, x: 0 });
+  const [fit, setFit] = useState({ scale: 1, height: 0, x: 0, y: 0 });
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const written = useRef(0);
@@ -63,6 +66,7 @@ export default function ReplayTerminal({ src, positionMs, title, fontSize = 14, 
   }, [cast, fontSize]);
 
   // The recording keeps its columns and rows. A box too narrow, or (with fitHeight) too short, draws it smaller, centred.
+  // `top` and `rows` crop the screen to the rows worth showing: the box is that tall and the screen is shifted up behind it.
   useLayoutEffect(() => {
     const outer = box.current;
     const drawn = host.current?.querySelector<HTMLElement>('.xterm-screen');
@@ -71,19 +75,22 @@ export default function ReplayTerminal({ src, positionMs, title, fontSize = 14, 
       if (!drawn.offsetWidth || !drawn.offsetHeight) return;
       const byHeight = fitHeight && outer.clientHeight ? outer.clientHeight / drawn.offsetHeight : Infinity;
       const scale = Math.max(minScale, Math.min(1, outer.clientWidth / drawn.offsetWidth, byHeight));
+      const cell = drawn.offsetHeight / term.rows;
+      const shown = Math.min(rows ?? term.rows, term.rows - top);
       const next = {
         scale,
-        height: fitHeight ? 0 : drawn.offsetHeight * scale,
+        height: fitHeight ? 0 : shown * cell * scale,
         x: Math.max(0, (outer.clientWidth - drawn.offsetWidth * scale) / 2),
+        y: -top * cell * scale,
       };
-      setFit((previous) => (previous.scale === next.scale && previous.height === next.height && previous.x === next.x ? previous : next));
+      setFit((previous) => (previous.scale === next.scale && previous.height === next.height && previous.x === next.x && previous.y === next.y ? previous : next));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(outer);
     observer.observe(drawn);
     return () => observer.disconnect();
-  }, [term, fitHeight, minScale]);
+  }, [term, fitHeight, minScale, top, rows]);
 
   // Playing forward writes the frames due since the last draw; going back redraws from the first frame to the target.
   useEffect(() => {
@@ -103,7 +110,7 @@ export default function ReplayTerminal({ src, positionMs, title, fontSize = 14, 
       <div className="mk-term-screen" ref={box} style={fitHeight ? undefined : { height: fit.height || undefined }}>
         {failed ? <p className="mk-term-note" role="status">The recording could not load.</p>
           : !term && <p className="mk-term-note" role="status">Loading the recording</p>}
-        <div ref={host} className="mk-term-host" style={{ transform: `translateX(${fit.x}px) scale(${fit.scale})` }} aria-hidden="true" />
+        <div ref={host} className="mk-term-host" style={{ transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.scale})` }} aria-hidden="true" />
       </div>
     </div>
   );

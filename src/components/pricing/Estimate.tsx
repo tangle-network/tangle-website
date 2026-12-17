@@ -3,19 +3,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Segmente
 
 // The estimate on /pricing: how many agents run at once, for how many hours a day, on which machine. Every rate arrives
 // as a prop, read at build time from the live rate card (and, for E2B, from the page rival-facts.ts records), so nothing
-// here is a price of its own. The month is 30 days.
+// here is a price of its own. The month is 30 days. The controls are the brand components in their light theme, inside
+// the light card. The answer is one number, the plan it lands on, and one line on E2B.
 
 export type Shape = { id: string; label: string; shared: number; dedicated: number; rival: number };
-export type PlanFacts = { name: string; fee: number; concurrency: string };
+export type PlanFacts = { name: string; fee: number };
 type Props = {
   shapes: Shape[];
-  /** The plan that runs one sandbox at a time, and the cheapest plan that runs more. */
+  /** The plan that runs one sandbox at a time, and the cheapest paid plan, which runs more. */
   single: PlanFacts;
   many: PlanFacts;
   rival: { name: string; src: string };
 };
 
 const DAYS = 30;
+const rate = (n: number) => `$${n.toFixed(4)}`;
 const money = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n < 100 ? 2 : 0 }).format(n);
 
 export default function Estimate({ shapes, single, many, rival }: Props) {
@@ -31,11 +33,11 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
     const usage = machineHours * shape[cores];
     const plan = agents > 1 ? many : single;
     // A paid plan's fee is also its usage credit, so a month costs the larger of the two.
-    return { usage, plan, total: Math.max(plan.fee, usage), rival: machineHours * shape.rival };
+    return { plan, total: Math.max(plan.fee, usage), rival: machineHours * shape.rival };
   }, [agents, hours, shape, cores, single, many]);
 
   return (
-    <div className="est">
+    <div className="est light" data-theme="light">
       <div className="est-inputs">
         <div className="est-field">
           <label id={ids.agents}>Agents at once <output>{agents}</output></label>
@@ -49,8 +51,9 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
           <label id={ids.shape}>Machine</label>
           <Select value={shapeId} onValueChange={setShapeId}>
             <SelectTrigger size="lg" aria-labelledby={ids.shape}><SelectValue /></SelectTrigger>
-            <SelectContent>{shapes.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}</SelectContent>
+            <SelectContent className="light" data-theme="light">{shapes.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}</SelectContent>
           </Select>
+          <p className="est-rate">Billed at <b>{rate(shape[cores])}</b> an hour, by the second.</p>
         </div>
         <div className="est-field">
           <label id={ids.cores}>Cores</label>
@@ -64,8 +67,8 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
       </div>
       <div className="est-out" aria-live="polite">
         <p className="est-total"><b>{money(result.total)}</b> a month</p>
-        <p>{result.plan.name} plan, {result.plan.concurrency.toLowerCase()}. {result.plan.fee > 0 ? `${money(result.plan.fee)} a month, which also counts as usage credit. ` : ''}Usage comes to {money(result.usage)}.</p>
-        <p>The same machines at <a href={rival.src} rel="noopener">{rival.name}</a>'s published rates come to {money(result.rival)} in usage, before any plan fee.</p>
+        <p>On the {result.plan.name} plan.</p>
+        <p><a href={rival.src} rel="noopener">{rival.name}</a>'s rates come to {money(result.rival)} for the same machines.</p>
       </div>
     </div>
   );

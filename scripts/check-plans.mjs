@@ -1,13 +1,15 @@
 // Fails the deploy when the plans the website states differ from the plans
 // the identity service serves, or when the built pages do not render them:
 // the homepage and /pricing draw the plans with one component (src/components/PlanTable.astro), and each page must
-// print every plan's price and every feature whole, and the limits the services that enforce them serve.
+// print every plan's price and every feature whole, and the limits the services that enforce them serve. A feature in
+// HELD_BACK_FEATURES (src/data/plans.mjs) is checked against the catalog but must not be printed, and neither may the word
+// "unlimited" or a machine size.
 // It also fails when a built compare page, guide, llms.txt or llms-full.txt states a first top-up other than the one
 // the Sandbox rate card serves.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, RATE_CARD_URL, fetchFirstTopupMinUsd, formatUsdCents, planPrice } from '../src/data/plans.mjs';
-import { LIMITS_URL, PLAN_TABLE_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
+import { HELD_BACK_FEATURES, PLANS, PLANS_URL, RATE_CARD_URL, fetchFirstTopupMinUsd, formatUsdCents, planPrice, shownFeatures } from '../src/data/plans.mjs';
+import { LIMITS_URL, SHARED_LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
 export function comparePlans(served) {
   const problems = [];
@@ -50,9 +52,10 @@ export function featureCells(html) {
 }
 
 /**
- * A page that draws the plans: each plan has its card and price, and each of its features appears whole in an element
- * whose data-plan-feature is that feature word for word. An element naming a feature no plan states, or printing
- * anything else, fails, and so does a feature the page does not say.
+ * A page that draws the plans: each plan has its card and price, and each feature the site prints appears whole in an
+ * element whose data-plan-feature is that feature word for word. An element naming a feature no plan states, or printing
+ * anything else, fails, and so does a feature the page does not say. A held-back feature, or the word "unlimited", on the
+ * page fails.
  */
 export function renderedPlanProblems(html) {
   const text = visibleText(html);
@@ -62,11 +65,13 @@ export function renderedPlanProblems(html) {
   for (const plan of PLANS) {
     if (!html.includes(`data-plan="${plan.id}"`)) problems.push(`the page has no plan card for ${plan.id}`);
     if (!text.includes(planPrice(plan))) problems.push(`the page does not print ${plan.name}'s price ${planPrice(plan)}`);
-    for (const feature of plan.features) {
+    for (const feature of shownFeatures(plan)) {
       expected.set(feature, (expected.get(feature) ?? 0) + 1);
       if (!text.includes(feature)) problems.push(`the page does not say: ${feature}`);
     }
   }
+  for (const feature of HELD_BACK_FEATURES) if (text.includes(feature)) problems.push(`the page prints "${feature}", which is held back until its number is published`);
+  if (/\bunlimited\b/i.test(text)) problems.push('the page says "unlimited"');
   for (const [feature, count] of expected) {
     const found = cells.filter((cell) => cell.feature === feature).length;
     if (found !== count) problems.push(`the page has ${found} element(s) for "${feature}", the plans state it ${count} time(s)`);
@@ -78,7 +83,7 @@ export function renderedPlanProblems(html) {
   return problems;
 }
 
-/** The plan cards' limits: exactly one element per row and plan, each printing what the served limits say. */
+/** The limits printed once above the plans: exactly one element per row, printing what every plan's served limit says. */
 export function renderedLimitProblems(html, limits) {
   const problems = [];
   const cells = new Map();
@@ -86,16 +91,15 @@ export function renderedLimitProblems(html, limits) {
     if (cells.has(m[2])) problems.push(`the plans have two cells for ${m[2]}`);
     cells.set(m[2], visibleText(m[3]));
   }
-  for (const [row, label, cell] of PLAN_TABLE_ROWS) {
-    for (const l of limits) {
-      const key = `${row}:${l.id}`;
-      const want = cell(l);
-      if (!cells.has(key)) problems.push(`the plans have no "${label}" cell for ${l.name}`);
-      else if (cells.get(key) !== want) problems.push(`"${label}" for ${l.name} prints "${cells.get(key)}"; ${LIMITS_URL} and ${PLANS_URL} say "${want}"`);
-      cells.delete(key);
-    }
+  for (const [row, label, cell] of SHARED_LIMIT_ROWS) {
+    const wants = new Set(limits.map(cell));
+    if (wants.size !== 1) { cells.delete(row); problems.push(`"${label}" differs between plans (${[...wants].join(', ')}); the page prints it once`); continue; }
+    const [want] = wants;
+    if (!cells.has(row)) problems.push(`the plans have no "${label}" cell`);
+    else if (cells.get(row) !== want) problems.push(`"${label}" prints "${cells.get(row)}"; ${LIMITS_URL} says "${want}"`);
+    cells.delete(row);
   }
-  for (const key of cells.keys()) problems.push(`the plans have a cell ${key} that no served limit backs`);
+  for (const key of cells.keys()) problems.push(`the page has a limit cell ${key} that no shared row backs`);
   return problems;
 }
 
