@@ -1,6 +1,9 @@
 // Screenshot /benchmarks/'s headline strip and method note, and save their text, at desktop and phone width.
 import { writeFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
+
+// Playwright sits beside the repo (shot.sh), and an ES module ignores NODE_PATH.
+const { chromium } = createRequire(`${process.env.PW_DIR}/`)('playwright');
 
 const [label, out] = process.argv.slice(2);
 const browser = await chromium.launch();

@@ -20,7 +20,7 @@ shoot() {
   pnpm preview --port 4321 >"$out/preview-$label.log" 2>&1 &
   local pid=$!
   for _ in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:4321/benchmarks/ && break; sleep 1; done
-  NODE_PATH="$pw/node_modules" node "$here/shot.mjs" "$label" "$out" || echo "== screenshot $label failed"
+  PW_DIR="$pw" node "$here/shot.mjs" "$label" "$out" || echo "== screenshot $label failed"
   kill "$pid" 2>/dev/null; pkill -f 'astro preview' 2>/dev/null; sleep 1
 }
 shoot after
