@@ -24,13 +24,22 @@ def load(source):
     return header, [(t, data) for t, kind, data in events if kind == 'o']
 
 
+class Screen(pyte.Screen):
+    # pyte passes `private` to a few queries it does not answer; there is no terminal to reply to here.
+    def report_device_status(self, *args, **kwargs):
+        pass
+
+
 def screen_at(header, events, until):
-    screen = pyte.Screen(header.get('width', 120), header.get('height', 32))
+    screen = Screen(header.get('width', 120), header.get('height', 32))
     stream = pyte.Stream(screen)
     for t, data in events:
         if t > until:
             break
-        stream.feed(data)
+        try:
+            stream.feed(data)
+        except TypeError:
+            pass  # a control sequence pyte does not implement; the rest of the event is dropped
     return [row.rstrip() for row in screen.display]
 
 
