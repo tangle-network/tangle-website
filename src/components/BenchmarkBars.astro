@@ -1,0 +1,93 @@
+---
+import { Meter } from '@tangle-network/charts/react';
+
+interface Props {
+  id: string;
+  title: string;
+  total: number;
+  rows: {
+    label: string;
+    logo?: string;
+    count?: string;
+    value: number;
+    text: string;
+    lower: number;
+    upper: number;
+    detail: string;
+  }[];
+}
+
+const { id, title, total, rows } = Astro.props;
+const position = (n: number) => `${100 * n / total}%`;
+---
+
+<section id={`fig-${id}`} class="chart bars" style="--span:6" aria-labelledby={`${id}-title`}>
+  <h2 id={`${id}-title`}>{title}</h2>
+  <ol role="list">
+    {rows.map(({ label, logo, count, value, text, lower, upper, detail }) => (
+      <li title={detail} aria-description={detail}>
+        <span class="label">{logo && <img src={logo} width="20" height="20" alt="" />}{label}</span>
+        <div class="plot" style={`--lower:${position(lower)};--upper:${position(upper)}`}>
+          <Meter used={value} total={total} text={text} tone="var(--chart-accent)" />
+          <span class="interval" aria-hidden="true"></span>
+        </div>
+        {count && <span class="count">{count}</span>}
+      </li>
+    ))}
+  </ol>
+  <slot />
+</section>
+
+<style>
+  .bars { container-type: inline-size; }
+  ol {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    min-height: 2rem;
+  }
+  li:has(.count) { min-height: 2.375rem; }
+  .label { display: flex; align-items: center; gap: 0.5rem; padding-right: 0.75rem; }
+  img { flex: none; object-fit: contain; border-radius: 0.3rem; background: var(--bg-root); }
+  .count { text-align: right; color: var(--text-secondary); padding-left: 0.5rem; }
+  /* Reserve the widest value beyond the shared scale. Each readout follows its own upper whisker. */
+  .plot { position: relative; margin-right: 5.25rem; }
+  .plot:has(+ .count) { margin-right: 3.5rem; }
+  .plot :global(.ov-meter-track) { display: block; height: 0.75rem; }
+  .plot :global([data-segment]) { position: absolute; inset: 0; }
+  .plot :global(.ov-meter-text) {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--upper) + 0.5rem);
+    transform: translateY(-50%);
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .interval {
+    position: absolute;
+    inset: 20% calc(100% - var(--upper)) 20% var(--lower);
+    border-inline: 1px solid var(--chart-ink);
+  }
+  .interval::before {
+    content: '';
+    position: absolute;
+    inset: 50% 0 auto;
+    border-top: 1px solid var(--chart-ink);
+  }
+  @container (width < 25rem) {
+    ol { font-size: var(--font-size-xs); }
+    .label { gap: 0.375rem; padding-right: 0.5rem; }
+    .plot { margin-right: 4.5rem; }
+    .plot:has(+ .count) { margin-right: 3rem; }
+  }
+</style>
