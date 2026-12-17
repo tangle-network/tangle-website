@@ -20,11 +20,16 @@ type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string
 type Day = { day: string; n: number; p50: number; p95: number | null; max: number };
 type Trend = { title: string; lines: { label: string; days: Day[]; breaks: string[] }[] };
 type Snapshot = {
-  headline: { label: string; n: number; p50: number; p95: number | null; max: number; cells: Cells }[];
+  // `hosts`: which hosts the number counts. `customer-placement` is the hosts a customer's create is placed on, with every
+  // host's number in `all`; `all` (or absent, pulled before the feed named host groups) counts every host.
+  headline: {
+    label: string; n: number; p50: number; p95: number | null; max: number; cells: Cells;
+    hosts?: 'customer-placement' | 'all'; all?: { n: number; p50: number; p95: number | null; max: number } | null;
+  }[];
   panels: Panel[]; trends: Trend[]; memory: Row[]; memory_empty: { n: number; p50: number }; memory_runtime?: string; memory_window?: { first: string; to: string };
   passed: { label: string; rate: number; passed: number; attempts: number; lower: number; upper: number; target?: number }[];
   passed_window?: { from: string; first?: string; to: string; target: number; runtime?: string };
-  window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[] };
+  window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[]; host_groups?: Record<string, number> };
   left_out: { measurements: number; reasons: { tag: string; why: string; n: number }[] };
   client: { rtt: { cell: string; n: number; p50: number; max: number }[] };
   reply_models: string[];
@@ -191,12 +196,14 @@ const passedNote = [
 const stamp = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 const runs = `${count(window.samples)} measurements from ${window.runs} test-suite runs against production, ${stamp(window.first)} to ${stamp(window.to)} UTC`;
 const tailLabel = (h: (typeof headline)[number]) => (h.p95 !== null ? `p95 ${time(h.p95)}` : `max of ${h.n}: ${time(h.max)}`);
+// Beside the tail: every host's median when the number counts customer-placement hosts, else that it counts every host.
+const hostsLabel = (h: (typeof headline)[number]) =>
+  h.hosts === 'customer-placement' && h.all ? `all hosts median ${time(h.all.p50)}` : 'all hosts';
 const on = `on ${RUNTIMES[runtime]}${runtime === 'firecracker' ? ', the default runtime' : ''}`;
 const label = (h: (typeof headline)[number]) => { const cell = onlyCell(h.cells); return cell && window.cells.length > 1 ? `${h.label}, ${cell}` : h.label; };
 const [first, reply] = [headline[0], headline[2]];
-const agents = panels.find((p) => p.title === 'First reply, from create')?.rows.length ?? 0;
 const tailWords = (h: (typeof headline)[number]) => (h.p95 !== null ? `${time(h.p95)} at p95` : `a max of ${time(h.max)} over ${h.n} runs`);
-const summary = `A new sandbox in ${time(first.p50)} at the median and ${tailWords(first)}, and a coding agent's first reply in ${time(reply.p50)} at the median of ${agents} agents' runs, over ${runs}, ${on}.`;
+const summary = `A new sandbox in ${time(first.p50)} at the median and ${tailWords(first)}, and a coding agent's first reply in ${time(reply.p50)} at the median across ${reply.n} runs with a synthetic model, over ${runs}, ${on}.`;
 
 const rtt = client.rtt.map((r) => `${r.p50} ms to ${r.cell} (${r.n === 1 ? '1 sample' : `median of ${r.n} samples`})`);
 const why: Record<string, (n: string) => string> = { UNVERIFIED: (n) => `${n} whose release state the feed could not verify`, DISTURBED: (n) => `${n} taken while a release landed` };
@@ -204,8 +211,26 @@ const dropped = leftOut.reasons.reduce((s, r) => s + r.n, 0);
 const leftOutLine = dropped
   ? `Of ${count(leftOut.measurements)} ${RUNTIMES[runtime].replace(/s$/, '')} measurements in the same seven days, ${count(dropped)} are left out: ${list(leftOut.reasons.map((r) => (why[r.tag] ?? ((n: string) => `${n} marked ${r.tag}`))(count(r.n))))}.`
   : `No ${RUNTIMES[runtime].replace(/s$/, '')} measurement in the same seven days is left out.`;
+// Placement puts internal creates, this account's among them, on each runtime's slower CPU hosts first and a customer's
+// create on the rest (agent-container slowCpuHostIds), so the headline counts the rest when the records name them.
+const CUSTOMER_HOSTS = 'customer-placement';
+const groups = window.host_groups ?? {};
+const customerCount = groups[CUSTOMER_HOSTS] ?? 0;
+const slowCount = groups['slow-cpu'] ?? 0;
+const hostsLine = [
+  'The scheduler tries slower CPUs first for this test account. Customer sandboxes run on a different group of hosts.',
+  ...(customerCount || slowCount ? [
+    'Each headline uses timings from hosts that serve customers when at least three are available, with the median across all hosts alongside.',
+    'With fewer than three, the headline includes all hosts. The charts always include all hosts.',
+    `We recorded ${count(customerCount)} measurements on hosts that serve customers and ${count(slowCount)} on slower hosts.`,
+    ...(groups.unrecorded ? [`We lack host information for ${count(groups.unrecorded)} measurements.`] : []),
+  ] : [
+    `The host group was not recorded for these ${count(window.samples)} measurements, so the headlines and charts include all hosts.`,
+  ]),
+].join(' ');
 const method = [
   'One synthetic test account runs a fixed set of scenarios against production; these are not customer sandboxes.',
+  hostsLine,
   `Times are measured at the test client, one machine in the United States, whose network round trip to a host is ${list(rtt)}; only the stages inside an agent turn are stamped in the sandbox.`,
   leftOutLine,
   'Bands are 95% confidence intervals. Under 20 samples a p95 would be the slowest sample, so the page shows the max of those samples instead; p99 is shown from 100 samples.',
@@ -218,7 +243,7 @@ const method = [
     <BenchHead title="Sandbox benchmarks" status={`How fast a sandbox starts, runs a command and gets a coding agent's reply: ${runs}, ${on}.`} />
 
     <MetricStrip columns={6} className="bench-stats">
-      {headline.map((h) => <Metric label={label(h)} value={time(h.p50)} hint={tailLabel(h)} />)}
+      {headline.map((h) => <Metric label={label(h)} value={time(h.p50)} hint={`${tailLabel(h)} · ${hostsLabel(h)}`} />)}
     </MetricStrip>
 
     <div class="bench-grid">

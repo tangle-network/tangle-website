@@ -174,7 +174,13 @@ export const CLAIMS = [
         const only = Object.keys(h.cells ?? {});
         const label = only.length === 1 && cells.length > 1 ? `${h.label}, ${only[0]}` : h.label;
         const tail = h.p95 != null ? `p95 ${span(h.p95)}` : `max of ${h.n}: ${span(h.max)}`;
-        const want = `${label} ${span(h.p50)} ${tail}`;
+        const grouped = h.hosts === 'customer-placement';
+        if (grouped && (h.n < 3 || !h.all || h.all.n < h.n || !Number.isFinite(h.all.p50))) {
+          mismatches.push({ claim: `${label} host group`, expected: '3 or more customer-host samples and an all-host median', found: h });
+          return;
+        }
+        const hosts = grouped ? `all hosts median ${span(h.all.p50)}` : 'all hosts';
+        const want = `${label} ${span(h.p50)} ${tail} · ${hosts}`;
         checked += 1;
         if (!t.includes(want)) mismatches.push({ claim: `${label} headline`, expected: want, found: t.match(new RegExp(`${label} \\S+ (?:p95|max of \\d+:) \\S+`))?.[0] ?? 'not printed' });
       });

@@ -227,7 +227,6 @@ const line = (label, records, field) => {
 };
 const everyDay = (name, where = () => true) => clean.filter((r) => r.journey === name && where(r));
 
-const find = (title, label) => panels.find((p) => p.title === title).rows.find((r) => r.label === label);
 const rateCard = facts.rate_card.find((r) => r.route === '/v1/pricing/sandboxes');
 if (rateCard?.status !== 200) throw new Error('facts feed carries no sandbox rate card');
 
@@ -237,7 +236,30 @@ if (rateCard?.status !== 200) throw new Error('facts feed carries no sandbox rat
 // command, 1 sample in 7 days) had kept the pass rates 13 days old.
 // The first reply pools every agent's runs: the fastest of 13 agents' medians, each of 5 runs, is the luckiest draw, not a
 // typical reply. Every reply came from the synthetic model, so no model latency is in it.
-const headlineRows = [['New sandbox', row('New sandbox', created, 'provision_ms')], ['First command', find('First command', 'Both')], ['First reply, all agents', row('First reply, all agents', firstText, 'create_to_first_text_ms')], ['Resume', find('Lifecycle, base image', 'Resume')], ['Fork a snapshot', find('Snapshots and checkpoints', 'Fork a snapshot')], ['16 branches', find('Branching', '16 children')]];
+// Placement sends internal creates, this test account's among them, to each runtime's slow CPU group first and customer
+// creates to the rest (agent-container slowCpuHostIds; 17 Dec 2026, us1: us1-ovh-05 took 62 of 259 internal creates and 0
+// of 53 customer creates). The feed names each record's host group from agent-container #27886, so a headline number counts
+// the records on the hosts a customer's create is placed on, with every host's number beside it. Until a row has 3 such
+// samples it prints every host's number, marked `hosts: 'all'`.
+const CUSTOMER_HOSTS = 'customer-placement';
+const headlineRow = (label, records, field) => {
+  const all = row(label, records, field);
+  const customer = row(label, records.filter((r) => r.host_group === CUSTOMER_HOSTS), field);
+  if (!all) return null;
+  return customer
+    ? { ...customer, hosts: CUSTOMER_HOSTS, all: { n: all.n, p50: all.p50, p95: all.p95, max: all.max } }
+    : { ...all, hosts: 'all', all: null };
+};
+const headlineRows = [
+  ['New sandbox', headlineRow('New sandbox', created, 'provision_ms')],
+  ['First command', headlineRow('First command', firstCommand, 'create_to_first_command_ms')],
+  ['First reply, all agents', headlineRow('First reply, all agents', firstText, 'create_to_first_text_ms')],
+  ['Resume', headlineRow('Resume', lifecycle('plain'), 'resume_ms')],
+  ['Fork a snapshot', headlineRow('Fork a snapshot', journey('snapshot_fork'), 'provision_ms')],
+  ['16 branches', headlineRow('16 branches', fanout, 'branch_n16_first_command_ms')],
+];
+// How many of the window's records ran on each host group; `unrecorded` were published before the feed named it.
+const hostGroups = Object.fromEntries(Object.entries(Object.groupBy(recent, (r) => r.host_group ?? 'unrecorded')).map(([group, rows]) => [group, rows.length]));
 const replyModels = [...new Set(firstText.map((r) => r.model).filter(Boolean))].sort();
 // Peak memory, by agent and for a sandbox created with no agent (agent: false, the floor every agent bar sits on). Firecracker
 // rows record no peak_memory_mb (17 Dec 2026: compute.parity.create.host-agent-fc carries none), so until they do, the memory
@@ -255,11 +277,11 @@ const dropped = previous.panels.flatMap((p) => p.rows.filter((r) => !panels.find
 const latency = unmeasured.length
   ? (({ window, left_out, client, reply_models, headline, panels, memory, memory_empty, memory_runtime, memory_window, trends }) => ({ window, left_out, client, reply_models, headline, panels, memory, memory_empty, memory_runtime, memory_window, trends }))(previous)
   : {
-      window: { from, first: recent.map((r) => r.timestamp).sort()[0], to, samples: recent.length, runs: suiteRuns, cells, runtime: RUNTIME, ...(end ? { end } : {}) },
+      window: { from, first: recent.map((r) => r.timestamp).sort()[0], to, samples: recent.length, runs: suiteRuns, cells, runtime: RUNTIME, host_groups: hostGroups, ...(end ? { end } : {}) },
       left_out: { measurements: kept.size + unclean.length, reasons },
       client: { rtt },
       reply_models: replyModels,
-      headline: headlineRows.map(([label, r]) => ({ label, n: r.n, p50: r.p50, p95: r.p95, max: r.max, cells: r.cells })),
+      headline: headlineRows.map(([label, r]) => ({ label, n: r.n, p50: r.p50, p95: r.p95, max: r.max, cells: r.cells, hosts: r.hosts, all: r.all })),
       panels,
       memory,
       memory_empty: { n: emptyMemory.n, p50: emptyMemory.p50 },
