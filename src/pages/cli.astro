@@ -34,9 +34,12 @@ const topics = Object.entries(help).map(([topic, body]) => ({
       <p>Explore the commands before signing in. Running a sandbox or calling a paid model uses <a href="/pricing/">prepaid credit</a>.</p>
       <div class="terminal">
         <div class="bar">
-          <select id="cli-topic" aria-label="Choose a command">
-            {topics.map(({ id, command }) => <option value={id}>{command}</option>)}
-          </select>
+          <details id="cli-topic">
+            <summary title="Choose a command"><code>{topics[0].command}</code></summary>
+            <nav aria-label="Command help">
+              {topics.map(({ id, command }) => <a href={'#' + id}>{command}</a>)}
+            </nav>
+          </details>
           <Button type="button" variant="ghost" data-cli-copy="cli-topic"><span aria-live="polite">Copy command</span></Button>
         </div>
         {topics.map(({ id, command, body }, i) => (
@@ -54,7 +57,9 @@ const topics = Object.entries(help).map(([topic, body]) => ({
 </BaseLayout>
 
 <script>
-  const topic = document.querySelector<HTMLSelectElement>('#cli-topic')!;
+  const topic = document.querySelector<HTMLDetailsElement>('#cli-topic')!;
+  const summary = topic.querySelector('summary')!;
+  const label = summary.querySelector('code')!;
   const status = document.querySelector<HTMLElement>('#cli-status')!;
   const panels = [...document.querySelectorAll<HTMLPreElement>('pre[data-help]')];
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('button[data-cli-copy]')];
@@ -64,21 +69,31 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     status.textContent = '';
     for (const button of buttons) button.querySelector('span')!.textContent = 'Copy command';
   }
-  function show() {
+  function fromLocation() {
+    const id = location.hash.slice(1);
+    const selected = panels.find(p => p.dataset.help === id) ?? panels[0];
     reset();
-    for (const panel of panels) {
-      panel.hidden = panel.dataset.help !== topic.value;
-      if (!panel.hidden) panel.scrollTop = 0;
+    for (const panel of panels) panel.hidden = panel !== selected;
+    selected.scrollTop = 0;
+    label.textContent = selected.getAttribute('aria-label');
+    for (const link of topic.querySelectorAll('a')) {
+      if (link.hash === '#' + selected.dataset.help) link.setAttribute('aria-current', 'true');
+      else link.removeAttribute('aria-current');
     }
   }
-  function fromLocation() {
-    const name = location.hash.slice(1);
-    if (panels.some(p => p.dataset.help === name)) topic.value = name;
-    show();
-  }
-  topic.addEventListener('change', () => {
-    show();
-    history.replaceState(history.state, '', '#' + topic.value);
+  topic.addEventListener('click', event => {
+    if (!(event.target instanceof Element) || !event.target.closest('a')) return;
+    topic.open = false;
+    summary.focus({ preventScroll: true });
+  });
+  topic.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && topic.open) {
+      topic.open = false;
+      summary.focus();
+    }
+  });
+  document.addEventListener('click', event => {
+    if (event.target instanceof Node && !topic.contains(event.target)) topic.open = false;
   });
   fromLocation();
   window.addEventListener('hashchange', fromLocation);
@@ -88,7 +103,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
       const current = revision;
       const command = button.dataset.cliCopy === 'install'
         ? document.getElementById('install')!.textContent!
-        : topic.selectedOptions[0].text;
+        : label.textContent!;
       try {
         await navigator.clipboard.writeText(command);
         if (current !== revision) return;
@@ -116,24 +131,29 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   .cli section { max-width: 58rem; }
   .install, .bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
   .install { padding: 1rem 1.25rem; background: var(--bg-card); border: 1px solid var(--border-hover); border-radius: 1rem; }
-  .cli code, .bar select { font-family: var(--font-mono); }
+  .cli code, .bar summary { font-family: var(--font-mono); }
   .cli code { overflow-wrap: anywhere; }
-  .cli p { margin: 1rem 0 0; max-width: 44rem; color: var(--text-secondary); line-height: 1.6; }
+  .cli section > p { margin: 1rem 0 0; max-width: 44rem; color: var(--text-secondary); line-height: 1.6; }
   .cli a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2em; }
   .cli :global(button) { min-width: 9.5rem; min-height: 44px; cursor: pointer; }
   .reference { margin-top: clamp(2.5rem, 5vw, 4rem); }
   .cli h2 { margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.2; letter-spacing: -.025em; font-weight: 600; }
   .terminal { margin-top: 1.25rem; background: var(--bg-card); border-radius: 1rem; overflow: hidden; border: 1px solid var(--border-hover); }
   .bar { padding: .75rem 1.25rem; border-bottom: 1px solid var(--border-hover); }
-  .bar select { max-width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-root); color: var(--text-primary); cursor: pointer; }
-  .terminal pre { margin: 0; padding: 1.25rem; overflow: auto; max-height: min(60vh, 31rem); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: .875rem; }
+  .bar { position: relative; }
+  .bar details { min-width: 0; max-width: 100%; }
+  .bar nav { display: grid; position: absolute; z-index: 1; top: 100%; left: .75rem; right: .75rem; max-width: 25rem; max-height: 17rem; overflow: auto; background: var(--bg-root); border: 1px solid var(--border-hover); border-radius: .75rem; box-shadow: 0 .75rem 2.5rem color-mix(in srgb, var(--text-primary) 13%, transparent); }
+  .bar a { display: flex; align-items: center; min-height: 44px; padding: .5rem 1rem; color: var(--text-primary); font-family: var(--font-mono); text-decoration: none; }
+  .bar a:hover, .bar a[aria-current], .bar a:focus-visible { color: var(--accent-text); background: var(--bg-card); text-decoration: underline; }
+  .bar summary { max-width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-root); color: var(--text-primary); cursor: pointer; }
+  .terminal pre { margin: 0; padding: 1.25rem; overflow: auto; height: clamp(19rem, 55vh, 31rem); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: .875rem; }
   .terminal pre:focus-visible { outline-offset: -4px; }
   .cli .source { display: flex; flex-wrap: wrap; gap: .625rem 1.5rem; align-items: center; }
   #cli-status { flex-basis: 100%; }
   #cli-status:empty { display: none; }
   @media (max-width: 44rem) {
     .install, .bar { padding: 1rem; }
-    .bar select, .cli :global(button) { width: 100%; }
+    .bar details, .bar summary, .cli :global(button) { width: 100%; }
     .terminal pre { padding: 1rem; font-size: .8125rem; }
   }
 </style>
