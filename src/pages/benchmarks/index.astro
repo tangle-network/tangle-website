@@ -98,7 +98,7 @@ const note = (p: Panel) => {
   const cells = [...new Set(p.rows.flatMap((r) => Object.keys(r.cells ?? {})))];
   if (cells.length === 1 && window.cells.length > 1) lines.push(`Measured in ${cells[0]} only.`);
   const thin = p.rows.filter((r) => r.p95 === null);
-  if (thin.length && thin.length < p.rows.length) lines.push(`Under 20 samples, so no p95: ${list(thin.map((r) => `${r.label}, max of ${r.n} ${time(r.max)}`))}.`);
+  if (thin.length && thin.length < p.rows.length) lines.push(`Under 20 samples, so no p95: ${list(thin.map((r) => `${r.label} (max of ${r.n}: ${time(r.max)})`))}.`);
   if (p.thin?.length) lines.push(`Not drawn, under 10 samples: ${list(p.thin.map((r) => `${r.label} (${r.n}, median ${time(r.p50)})`))}.`);
   if (p.unsplit?.length) {
     lines.push(`Not split out of Ready: ${list(p.unsplit.map((s) => `${s.label} (${s.recorded ? `recorded on ${s.recorded}` : s.zero ? `recorded as 0 ms on ${s.zero}` : 'recorded on none'} of ${s.of} creates)`))}.`);
@@ -140,9 +140,13 @@ const daily = ({ title, lines }: Trend) => {
     y: { label: 'Time', unit: '', scale: 'log', domain: [Math.min(...values) / 1.3, Math.max(...values) * 1.3] },
   });
 };
-const trendNote = ({ lines }: Trend) => {
+const trendNote = ({ title, lines }: Trend) => {
   const days = lines.flatMap((l) => l.days.map((d) => d.day)).sort();
-  return `Each day with 5 or more samples on ${RUNTIMES[runtime]}, ${dayName.format(new Date(days[0]))} to ${dayName.format(new Date(days.at(-1)!))}. A gap with no samples breaks the line.${lines.length > 1 ? ' New sandbox counts the same creates as the headline; the desktop image’s creates are drawn as their own line.' : ''}`;
+  return [
+    `Each day with 5 or more samples on ${RUNTIMES[runtime]}, ${dayName.format(new Date(days[0]))} to ${dayName.format(new Date(days.at(-1)!))}. A gap with no samples breaks the line.`,
+    ...(lines.length > 1 ? ['New sandbox counts the same creates as the headline; the desktop image’s creates are drawn as their own line.'] : []),
+    ...(title.startsWith('First reply') ? [`Every reply came from Tangle's synthetic model ${models}, which makes no model call.`] : []),
+  ].join(' ');
 };
 
 // The two harnesses without marks in the snapshot have local assets. ACP runs Hermes with Copilot CLI.
@@ -197,6 +201,13 @@ const dropped = leftOut.reasons.reduce((s, r) => s + r.n, 0);
 const leftOutLine = dropped
   ? `Of ${count(leftOut.measurements)} ${RUNTIMES[runtime].replace(/s$/, '')} measurements in the same seven days, ${count(dropped)} are left out: ${list(leftOut.reasons.map((r) => (why[r.tag] ?? ((n: string) => `${n} marked ${r.tag}`))(count(r.n))))}.`
   : `No ${RUNTIMES[runtime].replace(/s$/, '')} measurement in the same seven days is left out.`;
+const method = [
+  'One synthetic test account runs a fixed set of scenarios against production; these are not customer sandboxes.',
+  `Times are measured at the test client, one machine in the United States, whose network round trip to a host is ${list(rtt)}; only the stages inside an agent turn are stamped in the sandbox.`,
+  leftOutLine,
+  'Bands are 95% confidence intervals. Under 20 samples a p95 would be the slowest sample, so the page shows the max of those samples instead; p99 is shown from 100 samples.',
+  'A run fails when any of its checks fails, and the times it recorded still count. First reply from create starts at the create call; with the sandbox running, it starts at the prompt.',
+].join(' ');
 ---
 
 <BaseLayout title="Sandbox benchmarks" description={summary}>
@@ -231,12 +242,7 @@ const leftOutLine = dropped
     </div>
 
     <footer class="bench-method">
-      <p>From the <a href={source}>production facts feed</a>. One synthetic test account runs a fixed set of scenarios against production; these are not customer sandboxes.
-        Times are measured at the test client, one machine in the United States, whose network round trip to a host is {list(rtt)}; only the stages inside an agent turn are stamped in the sandbox.
-        {leftOutLine}
-        Bands are 95% confidence intervals. Under 20 samples a p95 would be the slowest sample, so the page shows the max of those samples instead; p99 is shown from 100 samples.
-        A run fails when any of its checks fails, and the times it recorded still count. First reply from create starts at the create call; with the sandbox running, it starts at the prompt.
-        Every first reply came from Tangle’s synthetic model {data.reply_models.map((m, i) => <>{i ? ', ' : ''}<code>{m}</code></>)}, which makes no model call. <a href="https://github.com/PrimeIntellect-ai/prime-agent">Prime Agent</a> is Prime Intellect's coding agent.</p>
+      <p>From the <a href={source}>production facts feed</a>. {method} Every first reply came from Tangle’s synthetic model <code>{models}</code>, which makes no model call. <a href="https://github.com/PrimeIntellect-ai/prime-agent">Prime Agent</a> is Prime Intellect's coding agent.</p>
     </footer>
   </article>
 </BaseLayout>

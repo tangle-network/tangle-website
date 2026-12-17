@@ -127,7 +127,8 @@ const created = journey('sandbox_create');
 // A region row needs 10 samples; under that one slow sample decides the comparison. A thinner row is not drawn, and the
 // page names it with its count and median.
 const REGION_MIN = 10;
-const regionRows = [['Create', 'sandbox_create', 'provision_ms'], ['First command', 'create_first_command', 'create_to_first_command_ms'], ['Fork', 'snapshot_fork', 'provision_ms'], ['First reply', 'sandbox_run_stream', 'create_to_first_text_ms']]
+const REGION = [['Create', 'sandbox_create', 'provision_ms'], ['First command', 'create_first_command', 'create_to_first_command_ms'], ['Fork', 'snapshot_fork', 'provision_ms'], ['First reply', 'sandbox_run_stream', 'create_to_first_text_ms']];
+const regionRows = REGION
   .flatMap(([label, name, field]) => cells.map((cell) => row(`${label}, ${cell}`, journey(name, (r) => r.cell === cell), field))).filter(Boolean);
 const firstCall = (label, path) => row(label, journey('first_call', (r) => r.scenario_id?.startsWith(`first-call.${path}.`)), 'first_call_ms');
 const size = (name) => row(name[0].toUpperCase() + name.slice(1), journey(`compute.size.${name}`), 'operation_ms');
@@ -138,13 +139,15 @@ const bursts = [10, 25].flatMap((k) => {
   const r = row(`${k} at once`, burstRecords, `burst_n${k}_p50_ms`);
   if (!r) return [];
   const measured = burstRecords.filter((b) => b[`burst_n${k}_p50_ms`] > 0), times = measured.map((b) => b.timestamp).sort();
-  return [{ ...r, burst: { size: k, ok: measured.reduce((s, b) => s + (b[`burst_n${k}_ok`] ?? 0), 0), asked: k * measured.length, p90_max: Math.round(Math.max(...measured.map((b) => b[`burst_n${k}_p90_ms`] ?? 0))), from: times[0], to: times.at(-1) } }];
+  const ok = measured.reduce((s, b) => s + (b[`burst_n${k}_ok`] ?? 0), 0), p90Max = Math.round(Math.max(...measured.map((b) => b[`burst_n${k}_p90_ms`] ?? 0)));
+  return [{ ...r, burst: { size: k, ok, asked: k * measured.length, p90_max: p90Max, from: times[0], to: times.at(-1) } }];
 });
 const hundred = stats(recent.map((r) => r.burst_matched_n100_p50_ms));
 // The create stages the feed records on these creates. A stage with under 3 nonzero samples is not drawn; the page names
 // it with how many creates recorded it.
 const CREATE_STAGES = [['Pick a host', 'host_select_ms'], ['Sign the token', 'mint_wait_ms'], ['Worker checks', 'worker_preflight_ms'], ['Host starts it', 'host_create_route_ms'], ['Orchestrator', 'orchestrator_ms']];
-const unsplit = CREATE_STAGES.filter(([label, field]) => !row(label, created, field)).map(([label, field]) => ({ label, recorded: created.filter((r) => r[field] > 0).length, zero: created.filter((r) => r[field] === 0).length, of: created.length }));
+const unsplit = CREATE_STAGES.filter(([label, field]) => !row(label, created, field))
+  .map(([label, field]) => ({ label, recorded: created.filter((r) => r[field] > 0).length, zero: created.filter((r) => r[field] === 0).length, of: created.length }));
 
 const firstReplies = byAgent(firstText, 'create_to_first_text_ms');
 const panels = [
@@ -157,7 +160,12 @@ const panels = [
   { title: 'First reply, sandbox running', rows: byAgent(replies, 'first_token_ms') },
   // In the order a turn happens. The sandbox stamps the turn_* phases on one clock; first_token_ms is the client's own clock,
   // and first_text_transit_ms the difference between the two first-text times.
-  { title: 'Inside an agent turn', rows: steps(replies, [['Open the stream', 'sse_connect_ms'], ['Start the run', 'turn_agent_run_start_ms'], ['Spawn the agent', 'turn_harness_spawn_ms'], ['Agent ready', 'turn_harness_ready_ms'], ['First model request', 'turn_first_model_request_ms'], ['First model byte', 'turn_first_upstream_byte_ms'], ['First text, in the sandbox', 'turn_first_text_ms'], ['First text, at your client', 'first_token_ms'], ['Sandbox to client', 'first_text_transit_ms'], ['Task complete', 'task_complete_ms']]) },
+  { title: 'Inside an agent turn', rows: steps(replies, [
+    ['Open the stream', 'sse_connect_ms'], ['Start the run', 'turn_agent_run_start_ms'], ['Spawn the agent', 'turn_harness_spawn_ms'],
+    ['Agent ready', 'turn_harness_ready_ms'], ['First model request', 'turn_first_model_request_ms'], ['First model byte', 'turn_first_upstream_byte_ms'],
+    ['First text, in the sandbox', 'turn_first_text_ms'], ['First text, at your client', 'first_token_ms'], ['Sandbox to client', 'first_text_transit_ms'],
+    ['Task complete', 'task_complete_ms'],
+  ]) },
   { title: 'Inside create', rows: steps(created, [...CREATE_STAGES, ['Ready', 'provision_ms']]), unsplit },
   // agent-container tests/harness/scenarios/first-call.ts: each path's first authenticated Router call, GET /v1/key with
   // the sandbox's own key; no model runs. Direct, Exec and Terminal are timed from a running sandbox; the startup script
