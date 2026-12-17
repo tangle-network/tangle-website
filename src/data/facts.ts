@@ -2,7 +2,7 @@
 // trusts: the live Sandbox price list (read at build time, as /pricing reads it), the plans the identity service
 // publishes (plans.mjs, checked before every deploy), the record /benchmarks draws, and the production cap test /pricing
 // shows. A guide or table prints these values and never types a Tangle number of its own.
-import { formatSpanDuration as span } from '@tangle-network/charts';
+import { recordDates, timing } from './benchmarks/timing.mjs';
 import bench from './benchmarks/sandbox.json';
 import cap from '../components/home/runs/cap-receipt.json';
 import fleet from '../components/home/runs/fleet-12.json';
@@ -25,15 +25,11 @@ const plan = (id: string) => {
   if (!p) throw new Error(`facts: plans.mjs has no plan "${id}"`);
   return p;
 };
-type Tailed = { p50: number; p95: number | null; max: number; n: number };
-const row = (title: string, label: string) => {
-  const r = (bench.panels as unknown as { title: string; rows: (Tailed & { label: string })[] }[]).find((p) => p.title === title)?.rows.find((x) => x.label === label);
-  if (!r || r.p50 == null || r.max == null) throw new Error(`facts: /benchmarks has no "${title}" row "${label}"`);
-  return r;
-};
-// The slow end as /benchmarks prints it: under 20 samples a nearest-rank p95 is the slowest sample, so it is the max.
-const tail = (r: Tailed) => (r.p95 != null ? `${span(r.p95)} at p95` : `a max of ${span(r.max)}`);
-const stamp = (iso: string) => iso.slice(0, 10);
+export function firstReplyTiming(agent: string) {
+  const row = bench.panels.find((p) => p.title === 'First reply, from create')?.rows.find((r) => r.label === agent);
+  if (!row || row.p50 == null) throw new Error(`facts: /benchmarks has no first reply from creation for ${agent}`);
+  return timing(row);
+}
 const passed = (label: string) => {
   const r = bench.passed.find((p) => p.label === label);
   if (!r) throw new Error(`facts: /benchmarks has no pass rate "${label}"`);
@@ -46,8 +42,8 @@ export async function tangleFacts() {
   const created = bench.headline.find((h) => h.label === 'New sandbox');
   if (!created) throw new Error('facts: /benchmarks headline has no "New sandbox"');
   const suite = passed('Full suite'), createMatrix = passed('Create matrix');
-  // The cells the window's runs measured; the By region chart leaves out a cell's row under 10 samples, not the cell.
-  const regions = bench.window.cells ?? [];
+  // A cell may have too few samples for the regional plot and still contribute to the headline.
+  const regions = bench.window.cells;
   if (!regions.length) throw new Error('facts: /benchmarks window names no cells');
   const model = fleet.rows.reduce((s, r) => s + r.modelUsd, 0);
   const machine = fleet.rows.reduce((s, r) => s + r.machineUsd, 0);
@@ -65,12 +61,10 @@ export async function tangleFacts() {
       team: { name: team.name, price: planPrice(team), concurrency: team.features[0], credit: planPrice({ monthlyPriceCents: team.creditsPerMonth }) },
     },
     bench: {
-      // The first and last measurement, not the seven-day window they were drawn from.
-      window: `${stamp(bench.window.first)} to ${stamp(bench.window.to)}`,
-      samples: bench.window.samples.toLocaleString('en-US'),
-      create: { p50: span(created.p50), tail: tail(created) },
-      claude: (() => { const r = row('First reply, from create', 'Claude Code'); return { p50: span(r.p50), tail: tail(r), n: r.n }; })(),
-      codex: (() => { const r = row('First reply, from create', 'Codex'); return { p50: span(r.p50), tail: tail(r), n: r.n }; })(),
+      window: recordDates(bench.window),
+      passWindow: recordDates(bench.passed_window),
+      create: timing(created),
+      replyModels: bench.reply_models.join(' and '),
       suite: { rate: pct(suite), passed: suite.passed.toLocaleString('en-US'), attempts: suite.attempts.toLocaleString('en-US') },
       createRate: { rate: `${(createMatrix.rate * 100).toFixed(1)}%`, passed: createMatrix.passed.toLocaleString('en-US'), attempts: createMatrix.attempts.toLocaleString('en-US') },
       regions,
