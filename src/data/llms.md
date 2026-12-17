@@ -188,9 +188,9 @@ Read the sources below for the rest; prices on every side change.
 
 Each answer has a plain Markdown copy (.md) with the same numbers, code and sources.
 
-- [Run Claude Code or Codex in the cloud for hours, with a hard spend cap](https://tangle.tools/guides/claude-code-codex-cloud-spend-cap/): Markdown copy https://tangle.tools/guides/claude-code-codex-cloud-spend-cap.md
+- [Run Claude Code or Codex in the cloud with a spending cap](https://tangle.tools/guides/claude-code-codex-cloud-spend-cap/): Markdown copy https://tangle.tools/guides/claude-code-codex-cloud-spend-cap.md
 - [A sandbox for untrusted LLM-generated code, isolation and egress](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/): Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
-- [The cheapest agent sandbox per vCPU-hour, for burst batch jobs](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md
+- [How much does a batch of sandbox jobs cost?](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md
 - [One sandbox per customer, with a spend cap and a bill for each](https://tangle.tools/guides/sandbox-per-customer-billing/): Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md
 - [An OpenAI-compatible router that reports each request's cost](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md
 
