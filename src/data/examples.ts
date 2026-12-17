@@ -70,7 +70,7 @@ const grid: [string, string, string, [string, string, string?][]][] = [
   ['evals', 'Evals', `${SANDBOX} @tangle-network/agent-eval`, [
     ['score-a-trace', 'Score an answer'],
     ['grade-replies', 'Grade support replies'],
-    ['compare-models', 'Compare two models'],
+    ['compare-models', 'Test a model on three bugs'],
     ['compare-harnesses', 'Compare coding agents'],
     ['regression-gate', 'Gate a prompt change'],
     ['what-did-it-do', 'Ask what the agent did'],

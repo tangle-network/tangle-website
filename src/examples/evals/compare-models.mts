@@ -6,7 +6,7 @@ const client = new Sandbox({
   baseUrl: "https://sandbox.tangle.tools",
 });
 
-// Same cases, same harness, same judge. The surface is the model the recorder key allows.
+// Each bug gets a fresh sandbox with its own copy of the repository.
 const evalKit = defineAgentEval<Scenario & { task: string }, number>({
   scenarios: [
     { id: "cli-flag", kind: "fix", task: "The test tagged cli-flag fails." },
