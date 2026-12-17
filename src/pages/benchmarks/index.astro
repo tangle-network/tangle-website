@@ -14,9 +14,11 @@ type Cells = Record<string, number>;
 type Row = {
   label: string; n: number; p50: number; p50_band: number[] | null; p95: number | null; p95_band: number[] | null; p99?: number; max: number;
   attempts: number; failed: number; cells?: Cells; logo?: string;
-  burst?: { size: number; ok: number; asked: number; p90_max: number; from: string; to: string };
+  // `busiest_run`: how many of the bursts the run that took the most took, from its first burst's start to its last one's end.
+  burst?: { size: number; ok: number; asked: number; p90_max: number; from: string; to: string; busiest_run?: { n: number; from: string; to: string } };
 };
-type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[] };
+// `unplaced`: startup-script runs whose record does not say where their timer started (see the pull script), not drawn.
+type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[]; unplaced?: number };
 type Day = { day: string; n: number; p50: number; p95: number | null; max: number };
 type Trend = { title: string; lines: { label: string; days: Day[]; breaks: string[] }[] };
 type Snapshot = {
@@ -30,7 +32,8 @@ type Snapshot = {
   passed: { label: string; rate: number; passed: number; attempts: number; lower: number; upper: number; target?: number }[];
   passed_window?: { from: string; first?: string; to: string; target: number; runtime?: string };
   window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[]; host_groups?: Record<string, number> };
-  left_out: { measurements: number; reasons: { tag: string; why: string; n: number }[] };
+  // Each state's measurements split by the cause their tags name; a snapshot pulled before 18 Dec 2026 carries no causes.
+  left_out: { measurements: number; reasons: { tag: string; why: string; n: number; causes?: { cause: string; why: string; n: number }[] }[] };
   client: { rtt: { cell: string; n: number; p50: number; max: number }[] };
   reply_models: string[];
   source: string;
@@ -87,7 +90,7 @@ const range = ({ title, rows, span = 6 }: Panel) => {
       facts: [
         ...(r.p99 ? [`p99: ${time(r.p99)}`] : []),
         ...(r.p95 !== null ? [`max: ${time(r.max)}`] : allMax ? [] : [`max of ${r.n}: ${time(r.max)}`]),
-        ...(r.burst ? [`Slowest burst p90: ${time(r.burst.p90_max)}`, `Ran their command: ${r.burst.ok} of ${r.burst.asked}`] : []),
+        ...(r.burst ? [`Highest p90 within one burst: ${time(r.burst.p90_max)}`, `Ran their command: ${r.burst.ok} of ${r.burst.asked}`] : []),
         ...(r.failed ? [`Failed runs: ${r.failed} of ${r.attempts}`] : []),
       ],
     };
@@ -96,6 +99,8 @@ const range = ({ title, rows, span = 6 }: Panel) => {
 };
 
 const utc = (iso: string) => `${iso.slice(8, 10).replace(/^0/, '')} ${new Date(iso).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} ${iso.slice(11, 16)}Z`;
+// first_text_transit_ms: the client's wait no sandbox phase times (the pull script names the row).
+const OUTSIDE_SANDBOX = 'Outside the sandbox';
 const models = list(data.reply_models);
 // What a reader needs beside each chart to read it right, from the snapshot.
 const note = (p: Panel) => {
@@ -110,11 +115,29 @@ const note = (p: Panel) => {
     lines.push('Ready is the time the test client waited, so it includes the round trip to the host.');
   }
   if (p.title.startsWith('First reply')) lines.push(`Every reply came from Tangle's synthetic model ${models}, which makes no model call.${p.title.endsWith('running') ? ' Timed from the prompt to the first text at the test client.' : ''}`);
-  if (p.title === 'Inside an agent turn') lines.push('In the order a turn happens. Sandbox to client is the gap between the first text in the sandbox and at the client, a duration rather than a point in the turn.');
-  if (p.title.startsWith('First authenticated Router call')) lines.push('No model runs. Direct, Exec and Terminal are timed from a running sandbox; the startup script from before the test sweeps its own stale scripts and registers this one, through the create, to the script’s result.');
+  if (p.title === 'Inside an agent turn') {
+    lines.push('In the order a turn happens.');
+    if (p.rows.some((r) => r.label === OUTSIDE_SANDBOX)) lines.push('Outside the sandbox is the part of the client’s wait the sandbox does not time: the prompt’s way in through the API, orchestrator and host, and the first text’s way back out. It is a duration rather than a point in the turn.');
+  }
+  if (p.title.startsWith('First authenticated Router call')) {
+    lines.push('No model runs. Direct, Exec and Terminal are timed from a running sandbox.');
+    if (p.rows.some((r) => r.label === 'Startup script, from registration')) lines.push('Startup script, from registration is timed from before the test sweeps its own stale scripts and registers this one, through the create, to the script’s result.');
+    if (p.rows.some((r) => r.label === 'Startup script, from create')) lines.push('Startup script, from create is timed from the create request to the script’s result; registering the script, done once rather than per create, is not in it.');
+    if (p.unplaced) lines.push(`Not drawn: ${p.unplaced} startup-script ${p.unplaced === 1 ? 'run whose record does' : 'runs whose records do'} not say where the timer started.`);
+  }
   if (p.title === 'First command') lines.push('The round trip is a ping on the command’s own connection: the test client’s network distance to the host.');
-  const burst = p.rows.find((r) => r.burst)?.burst;
-  if (burst) lines.push(`Each sample is one burst: the median time from its creates to each sandbox’s first command. ${p.rows[0].n} bursts of each size, ${utc(burst.from)} to ${utc(burst.to)}.`);
+  const bursts = p.rows.filter((r) => r.burst).map((r) => r.burst!);
+  if (bursts.length) {
+    const [burst] = bursts, run = burst.busiest_run;
+    lines.push(`Each sample is one burst: the median time from its creates to each sandbox’s first command. ${p.rows[0].n} bursts of each size, ${utc(burst.from)} to ${utc(burst.to)}.`);
+    if (run && run.n > 1) {
+      const minutes = Math.max(1, Math.round((Date.parse(run.to) - Date.parse(run.from)) / 6e4));
+      const until = run.to.slice(0, 10) === run.from.slice(0, 10) ? `${run.to.slice(11, 16)}Z` : utc(run.to);
+      lines.push(`${run.n === p.rows[0].n ? 'All' : run.n} of them ran back to back in one ${minutes}-minute run, ${utc(run.from)} to ${until}.`);
+    }
+    if (p.rows.every((r) => r.p95 === null)) lines.push('The max drawn is the slowest burst’s median.');
+    lines.push(`The highest p90 within one burst was ${list(bursts.map((b) => `${time(b.p90_max)} for ${b.size} at once`))}.`);
+  }
   return lines.join(' ');
 };
 
@@ -166,7 +189,7 @@ const memoryRows = [...memory].sort((a, b) => a.p50 - b.p50).map((r) => ({
   label: r.label, logo: r.logo ?? extraLogos[r.label],
   value: r.p50, text: `${r.p50.toLocaleString('en-US')} MiB`,
   lower: r.p50_band![0], upper: r.p50_band![1],
-  detail: `${r.n} runs · 95% interval ${r.p50_band!.join('–')} MiB · ${r.p95 !== null ? `p95 ${r.p95} MiB` : `max of ${r.n} ${r.max} MiB`}`,
+  detail: `${r.n} runs · 95% interval ${r.p50_band!.join('–')} MiB · ${r.p95 !== null ? `p95 ${r.p95} MiB` : `max of ${r.n}: ${r.max} MiB`}`,
 }));
 const memoryMax = Math.max(...memoryRows.map((r) => r.upper));
 const dates = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -206,10 +229,25 @@ const tailWords = (h: (typeof headline)[number]) => (h.p95 !== null ? `${time(h.
 const summary = `A new sandbox in ${time(first.p50)} at the median and ${tailWords(first)}, and a coding agent's first reply in ${time(reply.p50)} at the median across ${reply.n} runs with a synthetic model, over ${runs}, ${on}.`;
 
 const rtt = client.rtt.map((r) => `${r.p50} ms to ${r.cell} (${r.n === 1 ? '1 sample' : `median of ${r.n} samples`})`);
-const why: Record<string, (n: string) => string> = { UNVERIFIED: (n) => `${n} whose release state the feed could not verify`, DISTURBED: (n) => `${n} taken while a release landed` };
+// Each left-out state with the causes its measurements' own tags name (pull-sandbox-benchmarks.mjs CAUSES). A cause the
+// page has no words for prints the pull's own; a snapshot without causes prints the state alone, and so does a lone
+// `unread` cause, which only repeats its state.
+const why: Record<string, string> = { UNVERIFIED: 'whose release state the feed could not verify', DISTURBED: 'the feed marked disturbed' };
+const causeWhy: Record<string, string> = {
+  release: 'during a release job', change: 'while a production service or host changed', guard: 'while our customer-impact monitor lagged',
+  client: 'while the test client itself stalled', fleet: 'while other creates, customers’ among them, ran in the same region',
+  unfinished: 'from test runs that stopped before the check', unread: 'whose release state could not be read',
+};
+const reasonText = (r: (typeof leftOut.reasons)[number]) => {
+  const head = `${count(r.n)} ${why[r.tag] ?? `marked ${r.tag}`}`;
+  const causes = r.causes ?? [];
+  return causes.length > 1 || (causes.length === 1 && causes[0].cause !== 'unread')
+    ? `${head} (${list(causes.map((c) => `${count(c.n)} ${causeWhy[c.cause] ?? c.why}`))})`
+    : head;
+};
 const dropped = leftOut.reasons.reduce((s, r) => s + r.n, 0);
 const leftOutLine = dropped
-  ? `Of ${count(leftOut.measurements)} ${RUNTIMES[runtime].replace(/s$/, '')} measurements in the same seven days, ${count(dropped)} are left out: ${list(leftOut.reasons.map((r) => (why[r.tag] ?? ((n: string) => `${n} marked ${r.tag}`))(count(r.n))))}.`
+  ? `Of ${count(leftOut.measurements)} ${RUNTIMES[runtime].replace(/s$/, '')} measurements in the same seven days, ${count(dropped)} are left out: ${list(leftOut.reasons.map(reasonText))}.`
   : `No ${RUNTIMES[runtime].replace(/s$/, '')} measurement in the same seven days is left out.`;
 // Placement puts internal creates, this account's among them, on each runtime's slower CPU hosts first and a customer's
 // create on the rest (agent-container slowCpuHostIds), so the headline counts the rest when the records name them.
