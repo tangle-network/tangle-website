@@ -78,7 +78,7 @@ Success prints `hello from tangle`, `Linux`, `sandbox sandbox-<id>` and `sandbox
 
 ## Inference
 
-Tangle Router: one OpenAI-compatible endpoint, https://router.tangle.tools/v1, across model providers, on the same key and balance. Each response reports the dollars it was charged as `usage.cost`, streamed or not, and its per-token price in the `x-tangle-price-input` and `x-tangle-price-output` headers. Any OpenAI client works; `@tangle-network/tcloud` is the SDK and `tcloud` CLI.
+Tangle Router: one OpenAI-compatible endpoint, https://router.tangle.tools/v1, across model providers, on the same key and balance. Read the billed rates in the `X-Tangle-Price-Input` and `X-Tangle-Price-Output` headers. The response reports the exact dollar charge in `usage.cost`, including on streams. The field is omitted for estimated or unknown charges, refused calls and calls with your own provider key. Use an OpenAI client or `@tangle-network/tcloud` for the SDK and `tcloud` CLI.
 
 ```bash
 export TANGLE_API_KEY="$(cat .tangle/api-key)"
@@ -188,11 +188,11 @@ Read the sources below for the rest; prices on every side change.
 
 Each answer has a plain Markdown copy (.md) with the same numbers, code and sources.
 
-- [Run Claude Code or Codex in the cloud for hours, with a hard spend cap](https://tangle.tools/guides/claude-code-codex-cloud-spend-cap/): Markdown copy https://tangle.tools/guides/claude-code-codex-cloud-spend-cap.md
-- [A sandbox for untrusted LLM-generated code, isolation and egress](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/): Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
-- [The cheapest agent sandbox per vCPU-hour, for burst batch jobs](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md
+- [Run Claude Code or Codex in the cloud with a spending cap](https://tangle.tools/guides/claude-code-codex-cloud-spend-cap/): Markdown copy https://tangle.tools/guides/claude-code-codex-cloud-spend-cap.md
+- [Run untrusted AI-generated code in a sandbox with a network policy](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/): Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
+- [How much does a batch of sandbox jobs cost?](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md
 - [One sandbox per customer, with a spend cap and a bill for each](https://tangle.tools/guides/sandbox-per-customer-billing/): Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md
-- [An OpenAI-compatible router that reports each request's cost](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md
+- [Check the cost of a model call with Tangle Router](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md
 
 ## Account, pricing and status
 

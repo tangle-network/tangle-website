@@ -6,22 +6,14 @@ import { formatSpanDuration as span } from '@tangle-network/charts';
 import bench from './benchmarks/sandbox.json';
 import cap from '../components/home/runs/cap-receipt.json';
 import fleet from '../components/home/runs/fleet-12.json';
+import { sandboxRates, standardHour } from '../components/home/price';
 import { PLANS, planPrice } from './plans.mjs';
 
 // The same explanation accompanies the cap on pricing and in every sandbox comparison.
-export const SANDBOX_SPEND_CAP = 'Set maxSpendUsd when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops, usually within 2 to 4 minutes, and keeps its workspace. Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way.';
+export const SANDBOX_CAP_BEHAVIOR = 'Set maxSpendUsd when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops, usually within 2 to 4 minutes, and keeps its workspace.';
+export const SANDBOX_SPEND_CAP = `${SANDBOX_CAP_BEHAVIOR} Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way.`;
 
 export const PRICE_LIST = 'https://sandbox.tangle.tools/v1/pricing/sandboxes';
-
-interface Pool { cpuCoreHourUsd: number; memoryGBHourUsd: number; diskGBHourUsd: number; minChargeHourUsd: number }
-let pool: Promise<Pool> | undefined;
-function generalPool() {
-  pool ??= fetch(PRICE_LIST).then(async (res) => {
-    if (!res.ok) throw new Error(`Sandbox pricing returned ${res.status}`);
-    return (await res.json()).pools.general as Pool;
-  });
-  return pool;
-}
 
 export const usd = (n: number, digits = 4) => `$${n.toFixed(digits)}`;
 /** A sub-cent hourly rate in dollars to three significant digits, with no padded zeros: 0.0104454 is "$0.0104", 0.00070 is "$0.0007". */
@@ -45,8 +37,7 @@ const passed = (label: string) => {
 };
 
 export async function tangleFacts() {
-  const rate = await generalPool();
-  const twoByFour = 2 * rate.cpuCoreHourUsd + 4 * rate.memoryGBHourUsd;
+  const rate = await sandboxRates();
   const payGo = plan('free'), pro = plan('pro'), team = plan('enterprise');
   const created = bench.headline.find((h) => h.label === 'New sandbox');
   if (!created) throw new Error('facts: /benchmarks headline has no "New sandbox"');
@@ -62,8 +53,7 @@ export async function tangleFacts() {
     memory: rateUsd(rate.memoryGBHourUsd),
     disk: rateUsd(rate.diskGBHourUsd),
     minimum: usd(rate.minChargeHourUsd, 2),
-    twoByFourHour: usd(twoByFour),
-    twoByFour,
+    standardHour: standardHour(rate),
     plans: {
       payGo: { name: payGo.name, price: planPrice(payGo), concurrency: payGo.features[0] },
       pro: { name: pro.name, price: planPrice(pro), concurrency: pro.features[0], credit: planPrice({ monthlyPriceCents: pro.creditsPerMonth }) },

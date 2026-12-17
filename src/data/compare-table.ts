@@ -3,6 +3,7 @@
 import { inlineText, mdCell, where } from './inline';
 import type { TangleFacts } from './facts';
 import { PRICE_LIST, SANDBOX_SPEND_CAP } from './facts';
+import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
 import { CHECKED, ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type SandboxRow } from './rival-facts';
 
@@ -38,10 +39,10 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
 export function tangleRouterCells(f: TangleFacts): Record<RouterRow, Cell> {
   const { plans } = f;
   return {
-    price: { v: 'Each model’s listed per-token price, public at router.tangle.tools/models', src: 'https://router.tangle.tools/models' },
+    price: { v: `${ROUTER_BILLING} ${PROVIDER_KEY}`, src: 'https://router.tangle.tools/docs/quickstart' },
     plan: { v: `None for the Router; calls draw on the Tangle balance (${plans.payGo.name} ${plans.payGo.price}, ${plans.pro.name} ${plans.pro.price}, ${plans.team.name} ${plans.team.price} a month)`, src: PRICING },
     credit: { v: 'None', src: 'https://router.tangle.tools/llms.txt' },
-    cost: { v: '`usage.cost` in every response whose charge is exact, streamed or not, also in the `X-Tangle-Cost-USD` header on a non-streamed answer; `x-tangle-price-input` and `x-tangle-price-output` on every response', src: ROUTER_RECORD },
+    cost: { v: '`usage.cost` in every response whose charge is exact, streamed or not, also in the `X-Tangle-Cost-USD` header on a non-streamed answer', src: ROUTER_RECORD },
     api: { v: 'Yes: `/v1/chat/completions`, plus `/v1/messages` (Anthropic) and `/v1/responses` (OpenAI Responses)', src: 'https://router.tangle.tools/openapi.json' },
     cap: { v: `Dollar budget per key; each call reserves its worst-case cost first, so calls sent together cannot overshoot; refused with 402 at the cap (${f.cap.over} over in the ${f.cap.when} test)`, src: PRICING },
     hosting: { v: 'Managed; on-premises hosting is planned, not available', src: 'https://tangle.tools/llms.txt' },
