@@ -54,14 +54,15 @@ const records = [
   ...[2000, 2100, 2200].map((ms) => record('snapshot_fork', { provision_ms: ms })),
   ...[3000, 3100, 3200].map((ms) => record('branch_fanout', { branch_n16_first_command_ms: ms })),
   ...[60, 61, 62].map((mb) => ({ ...record('compute_parity', { peak_memory_mb: mb }), scenario_id: 'compute.parity.create.host-agent-fc' })),
-  // Many at once: two contended bursts, one quiet, and one an older harness marked CLEAN whose one failure was the client.
+  // Many at once: two contended bursts, one quiet, and between them one an older harness marked CLEAN whose one failure
+  // was the client (the window ends at the newest CLEAN record, so a held burst after it would fall outside).
   burst(1000, { tags: CONTENDED }),
-  burst(1100, { tags: CONTENDED }),
-  burst(1200),
   burst(5000, {
     pass: false, error_code: 'CLIENT_HELD', error_phase: 'client',
     error: 'assertions failed: client never held (expected the benchmark client\'s event loop and garbage collector held under 250 ms, actual loop max 1296 ms (p99 527), gc max 6 ms (total 6)); client never held (expected …, actual loop max 8724 ms (p99 69), gc max 2 ms (total 2))',
   }),
+  burst(1100, { tags: CONTENDED }),
+  burst(1200),
 ];
 const burstRun = { id: 'full-20261216100000000-abcd', started_at: '2026-12-16T09:00:00.000Z', recorded_at: '2026-12-16T10:01:00.000Z' };
 const feed = (laneBurst) => ({
