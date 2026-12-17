@@ -2,10 +2,12 @@
 // https://facts.tangle.tools/sandbox.json (agent-container tools/sandbox-facts).
 //
 // Every number comes from the feed's raw records over the last 7 days: production, on the runtime a customer's create gets
-// by default, not skipped, and marked CLEAN. The feed marks a record DISTURBED when a release landed while it ran and
-// UNVERIFIED when it could not read the release state; both are left out, and the page prints how many of each. Failed
-// attempts that recorded a time stay in. A new chart is one entry in `panels`; the page draws whatever is here. The
-// headline's new sandbox pools the By region create rows.
+// by default, not skipped, and marked CLEAN. The feed marks a record DISTURBED when something other than the product could
+// have moved it (a release job or a version change in production, a lagging customer guard, the test client's own stall,
+// other creates sharing the region) and UNVERIFIED when it could not read the release state; both are left out, and the
+// page prints how many of each and why, from each record's own tags. Failed attempts that recorded a time stay in. A new
+// chart is one entry in `panels`; the page draws whatever is here. The headline's new sandbox pools the By region create
+// rows.
 //
 // Under 20 samples a nearest-rank p95 is the slowest sample, so a row or day carries `p95: null` there and the page prints
 // its `max`, which every row carries; `p99` is carried from 100 samples (the convention ComputeSDK's board uses).
@@ -55,11 +57,19 @@ const facts = Object.fromEntries(['published_at', 'rate_card', 'lanes'].map((nam
 
 // The feed can list one artifact's records under two runs (the workflow's run and the lane's own upload), so a record
 // identical in every field counts once. Docker rows are kept apart for peak memory alone (see `memory` below).
-// The records left out on this runtime are kept as one measurement each (run, scenario, iteration and time), so the page
-// can say how many it left out: on 17 Dec 2026, 107 measurements were listed twice, CLEAN in one upload and UNVERIFIED in
-// the other, and count once, as kept.
+// The records left out on this runtime are kept as one measurement each, so the page can say how many it left out. A
+// measurement is one execution of one scenario: its run, scenario, iteration and execution start (`sample.start:`), the
+// identity the harness settles samples by (agent-container tests/harness/src/dashboard/sample-settlement.ts). A leg that
+// reports while it runs lists each finished sample again as a checkpoint copy ("measurement incomplete; final rollout
+// evidence pending") with its own, later timestamp, so the record's timestamp would count one measurement twice: on 17 Dec
+// 2026, 277 of the 466 left-out Firecracker rows of 10-17 Dec were such copies, 266 of them of measurements kept CLEAN. A
+// measurement listed more than once counts by its final copy: a checkpoint copy stands only until a final one is listed,
+// and a DISTURBED verdict outranks UNVERIFIED.
 const seen = new Set();
-const measurement = (r) => createHash('sha1').update([r.run_id, r.scenario_id, r.iteration, r.timestamp].join('\u0000')).digest('hex');
+const startOf = (r) => r.tags?.find((t) => t.startsWith('sample.start:'))?.slice('sample.start:'.length) ?? r.timestamp;
+const measurement = (r) => createHash('sha1').update([r.run_id, r.scenario_id, r.iteration, startOf(r)].join('\u0000')).digest('hex');
+const CHECKPOINT = 'sample.reason:measurement incomplete; final rollout evidence pending';
+const finality = (tags) => (tags.includes(CHECKPOINT) ? 0 : 2) + (tags.includes('sample:DISTURBED') ? 1 : 0);
 const leftOut = new Map();
 const both = [];
 for (const run of members(field(members(field(top, 'daily_matrix')[1]), 'runs')[1])) {
@@ -69,7 +79,9 @@ for (const run of members(field(members(field(top, 'daily_matrix')[1]), 'runs')[
       const key = JSON.stringify(r);
       if (!seen.has(key)) { seen.add(key); both.push(r); }
     } else if (r.host_agent_runtime_backend === RUNTIME) {
-      leftOut.set(measurement(r), { timestamp: r.timestamp, tags: r.tags?.filter((t) => t.startsWith('sample:')) ?? [] });
+      const key = measurement(r), copy = { timestamp: r.timestamp, tags: r.tags?.filter((t) => t.startsWith('sample')) ?? [] };
+      const had = leftOut.get(key);
+      if (!had || finality(copy.tags) > finality(had.tags)) leftOut.set(key, copy);
     }
   }
 }
@@ -79,9 +91,39 @@ const from = new Date(Date.parse(to) - WINDOW_MS).toISOString();
 const recent = clean.filter((r) => r.timestamp >= from);
 const kept = new Set(recent.map(measurement));
 const unclean = [...leftOut].filter(([key, r]) => !kept.has(key) && r.timestamp >= from && r.timestamp <= to).map(([, r]) => r);
-const SAMPLE_WHY = { 'sample:UNVERIFIED': 'release state not verified', 'sample:DISTURBED': 'taken while a release landed' };
-const reasons = Object.entries(Object.groupBy(unclean, (r) => r.tags.find((t) => SAMPLE_WHY[t]) ?? r.tags[0] ?? 'untagged'))
-  .map(([tag, rows]) => ({ tag: tag.replace(/^sample:/, ''), why: SAMPLE_WHY[tag] ?? 'not marked CLEAN', n: rows.length }))
+// Why each left-out measurement was left out, from its own tags (agent-container tests/harness/src/benchmark-disturbance.ts
+// and dashboard/sample-settlement.ts). A DISTURBED measurement counts under the first cause its tags carry, in the order
+// the harness gives its reason: a release job's or a native observation's window (`sample.roll:`, the job's when there are
+// both), a lagging customer guard, the test client's own event loop or garbage-collector stall (`sample.client_stall:`, or
+// a burst's CLIENT_HELD reason), then the leg's fleet verdict (`sample.fleet:contended`), which settlement adds last.
+const rollsOf = (tags) => tags.filter((t) => t.startsWith('sample.roll:')).map((t) => JSON.parse(t.slice('sample.roll:'.length)));
+const reasonOf = (tags, prefix) => tags.some((t) => t.startsWith(`sample.reason:${prefix}`));
+const CAUSES = {
+  DISTURBED: [
+    // A roll without a source predates native observations: it is a deploy or release workflow's job.
+    ['release', 'taken while a release job ran', (tags) => rollsOf(tags).some((roll) => roll.source === 'release-job' || !roll.source)],
+    ['change', 'taken while a production service or host changed', (tags) => rollsOf(tags).length > 0],
+    ['guard', 'taken while the customer-impact monitor lagged', (tags) => reasonOf(tags, 'customer guard sampler lagged')],
+    ['client', 'taken while the test client itself stalled', (tags) => tags.some((t) => t.startsWith('sample.client_stall:')) || reasonOf(tags, 'benchmark client held')],
+    ['fleet', 'taken while other creates, customers’ among them, ran in the same region', (tags) => tags.includes('sample.fleet:contended')],
+  ],
+  UNVERIFIED: [
+    ['unfinished', 'the test run stopped before its release state was checked', (tags) => tags.includes(CHECKPOINT)],
+    ['unread', 'the release state could not be read', () => true],
+  ],
+};
+const SAMPLE_WHY = { 'sample:UNVERIFIED': 'release state not verified', 'sample:DISTURBED': 'disturbed while it ran' };
+const reasons = Object.entries(Object.groupBy(unclean, (r) => r.tags.find((t) => SAMPLE_WHY[t]) ?? r.tags.find((t) => t.startsWith('sample:')) ?? 'untagged'))
+  .map(([tag, rows]) => {
+    const state = tag.replace(/^sample:/, ''), causes = CAUSES[state] ?? [];
+    const byCause = Object.groupBy(rows, (r) => causes.find(([, , test]) => test(r.tags))?.[0] ?? 'other');
+    const other = byCause.other ?? [];
+    if (other.length) console.warn(`${other.length} ${state} measurements name no cause the page knows: ${[...new Set(other.flatMap((r) => r.tags.filter((t) => t.startsWith('sample.reason:')).map((t) => t.slice(14, 90))))].join(' | ')}`);
+    return {
+      tag: state, why: SAMPLE_WHY[tag] ?? 'not marked CLEAN', n: rows.length,
+      causes: [...causes, ['other', 'for a reason the page does not name']].filter(([cause]) => byCause[cause]).map(([cause, why]) => ({ cause, why, n: byCause[cause].length })),
+    };
+  })
   .sort((a, b) => b.n - a.n);
 // A full suite run's records share its root id (`full-<time>-<hex>`) and add `-<attempt>`.
 const suiteRuns = new Set(recent.map((r) => r.full_scorecard_id?.replace(/-\d+$/, '') ?? r.run_id)).size;
@@ -130,17 +172,38 @@ const REGION_MIN = 10;
 const REGION = [['Create', 'sandbox_create', 'provision_ms'], ['First command', 'create_first_command', 'create_to_first_command_ms'], ['Fork', 'snapshot_fork', 'provision_ms'], ['First reply', 'sandbox_run_stream', 'create_to_first_text_ms']];
 const regionRows = REGION
   .flatMap(([label, name, field]) => cells.map((cell) => row(`${label}, ${cell}`, journey(name, (r) => r.cell === cell), field))).filter(Boolean);
-const firstCall = (label, path) => row(label, journey('first_call', (r) => r.scenario_id?.startsWith(`first-call.${path}.`)), 'first_call_ms');
+const firstCall = (label, path, where = () => true) => row(label, journey('first_call', (r) => r.scenario_id?.startsWith(`first-call.${path}.`) && where(r)), 'first_call_ms');
+// The startup-script path was timed from before the test swept its stale scripts and registered this one, through the
+// create, to the script's result, until agent-container 2f493abb (committed 17 Dec 2026 12:20:08Z, merged in #27803 at
+// 12:27:14Z). From then it is timed from the create POST, and the record files registration apart:
+// startup_script_register_ms and startup_script_ready_ms. A script that wrote no result files neither column, so a row
+// without them is placed by time: before that commit it was timed from registration; after it the page cannot tell where
+// its timer started, and counts it as `unplaced` in the note.
+const STARTUP_FROM_CREATE = '2026-12-17T12:20:08.000Z';
+const fromCreate = (r) => r.startup_script_register_ms > 0 || r.startup_script_ready_ms > 0;
+const startup = {
+  rows: present([
+    firstCall('Startup script, from registration', 'startup', (r) => !fromCreate(r) && r.timestamp < STARTUP_FROM_CREATE),
+    firstCall('Startup script, from create', 'startup', fromCreate),
+  ]),
+  unplaced: journey('first_call', (r) => r.scenario_id?.startsWith('first-call.startup.') && !fromCreate(r) && r.timestamp >= STARTUP_FROM_CREATE).length,
+};
+const OUTSIDE_SANDBOX = 'Outside the sandbox (prompt in, text out)';
 const size = (name) => row(name[0].toUpperCase() + name.slice(1), journey(`compute.size.${name}`), 'operation_ms');
 // Many at once counts every create-burst record in the window, one burst of each size per record: a burst's value is the
-// median, over its 10 or 25 creates, of the time to that sandbox's first command result, so n counts bursts.
+// median, over its 10 or 25 creates, of the time to that sandbox's first command result, so n counts bursts. One run can
+// take its bursts back to back (on 16 Dec 2026, 10 of the window's 12 in 8 minutes), so `busiest_run` names how many came
+// from the run that took the most, and when, from its first burst's start to its last one's end.
+const endOf = (r) => r.tags?.find((t) => t.startsWith('sample.end:'))?.slice('sample.end:'.length) ?? r.timestamp;
 const burstRecords = journey('create_burst');
 const bursts = [10, 25].flatMap((k) => {
   const r = row(`${k} at once`, burstRecords, `burst_n${k}_p50_ms`);
   if (!r) return [];
   const measured = burstRecords.filter((b) => b[`burst_n${k}_p50_ms`] > 0), times = measured.map((b) => b.timestamp).sort();
   const ok = measured.reduce((s, b) => s + (b[`burst_n${k}_ok`] ?? 0), 0), p90Max = Math.round(Math.max(...measured.map((b) => b[`burst_n${k}_p90_ms`] ?? 0)));
-  return [{ ...r, burst: { size: k, ok, asked: k * measured.length, p90_max: p90Max, from: times[0], to: times.at(-1) } }];
+  const busiest = Object.values(Object.groupBy(measured, (b) => b.run_id)).sort((a, b) => b.length - a.length)[0];
+  const busiestRun = { n: busiest.length, from: busiest.map(startOf).sort()[0], to: busiest.map(endOf).sort().at(-1) };
+  return [{ ...r, burst: { size: k, ok, asked: k * measured.length, p90_max: p90Max, from: times[0], to: times.at(-1), busiest_run: busiestRun } }];
 });
 const hundred = stats(recent.map((r) => r.burst_matched_n100_p50_ms));
 // The create stages the feed records on these creates. A stage with under 3 nonzero samples is not drawn; the page names
@@ -158,19 +221,21 @@ const panels = [
   // first_token_ms is the client's first text, counted from the prompt: the sandbox's own first-text stamp plus the
   // transit to the client (agent-container tests/harness/src/first-text-phases.ts).
   { title: 'First reply, sandbox running', rows: byAgent(replies, 'first_token_ms') },
-  // In the order a turn happens. The sandbox stamps the turn_* phases on one clock; first_token_ms is the client's own clock,
-  // and first_text_transit_ms the difference between the two first-text times.
+  // In the order a turn happens. The sandbox stamps the turn_* phases on one clock, from the moment it receives the turn;
+  // first_token_ms is the client's own clock, from sending the prompt. first_text_transit_ms is their difference
+  // (agent-container tests/harness/src/first-text-phases.ts): the client's wait no sandbox phase holds, the prompt's way in
+  // through the API, orchestrator and host plus the first text's way back out.
   { title: 'Inside an agent turn', rows: steps(replies, [
     ['Open the stream', 'sse_connect_ms'], ['Start the run', 'turn_agent_run_start_ms'], ['Spawn the agent', 'turn_harness_spawn_ms'],
     ['Agent ready', 'turn_harness_ready_ms'], ['First model request', 'turn_first_model_request_ms'], ['First model byte', 'turn_first_upstream_byte_ms'],
-    ['First text, in the sandbox', 'turn_first_text_ms'], ['First text, at your client', 'first_token_ms'], ['Sandbox to client', 'first_text_transit_ms'],
+    ['First text, in the sandbox', 'turn_first_text_ms'], ['First text, at your client', 'first_token_ms'], [OUTSIDE_SANDBOX, 'first_text_transit_ms'],
     ['Task complete', 'task_complete_ms'],
   ]) },
   { title: 'Inside create', rows: steps(created, [...CREATE_STAGES, ['Ready', 'provision_ms']]), unsplit },
   // agent-container tests/harness/scenarios/first-call.ts: each path's first authenticated Router call, GET /v1/key with
-  // the sandbox's own key; no model runs. Direct, Exec and Terminal are timed from a running sandbox; the startup script
-  // from before the test sweeps its stale scripts and registers this one, through the create, to the script's result.
-  { title: 'First authenticated Router call (GET /v1/key)', rows: present([firstCall('Direct', 'direct'), firstCall('Exec', 'exec'), firstCall('Terminal', 'terminal'), firstCall('Startup script, from registration', 'startup')]) },
+  // the sandbox's own key; no model runs. Direct, Exec and Terminal are timed from a running sandbox. The startup script's
+  // timer start depends on the harness that ran it (`startup` below), and the row's label says which.
+  { title: 'First authenticated Router call (GET /v1/key)', rows: present([firstCall('Direct', 'direct'), firstCall('Exec', 'exec'), firstCall('Terminal', 'terminal'), ...startup.rows]), ...(startup.unplaced ? { unplaced: startup.unplaced } : {}) },
   { title: 'Snapshots and checkpoints', rows: present([row('Snapshot', journey('snapshot_fork'), 'snapshot_create_ms'), row('Fork a snapshot', journey('snapshot_fork'), 'provision_ms'), row('Checkpoint', journey('checkpoint_fork'), 'checkpoint_create_ms'), row('Fork a checkpoint', journey('checkpoint_fork'), 'provision_ms')]) },
   // first_exec_rtt_ms is a PING on the exec's HTTP/2 session: the client's network distance to the host
   // (agent-container tests/harness/scenarios/create-first-command.ts).
@@ -305,4 +370,4 @@ writeFileSync(OUT, `${JSON.stringify(out, null, 1)}\n`);
 console.log(`wrote ${OUT.pathname}: pass rates ${passedWindow.from.slice(0, 10)} to ${passedWindow.to.slice(0, 10)} (${passed.map((r) => `${r.label} ${r.passed}/${r.attempts}`).join(', ')}), feed published ${facts.published_at}`);
 console.log(unmeasured.length
   ? `latency kept from ${latency.window.from.slice(0, 10)} to ${latency.window.to.slice(0, 10)}: fewer than 3 clean samples from ${from.slice(0, 10)} to ${to.slice(0, 10)} for ${unmeasured.join(', ')}`
-  : `latency: ${recent.length} clean ${RUNTIME} samples from ${suiteRuns} suite runs, ${latency.window.first} to ${to}${end ? ` (ended at SANDBOX_WINDOW_END ${end})` : ''}, ${panels.length} panels; left out ${unclean.length} (${reasons.map((r) => `${r.n} ${r.tag}`).join(', ')}); memory from ${memoryRuntime} rows${dropped.length ? `; fewer than 3 samples, left out: ${dropped.join(', ')}` : ''}`);
+  : `latency: ${recent.length} clean ${RUNTIME} samples from ${suiteRuns} suite runs, ${latency.window.first} to ${to}${end ? ` (ended at SANDBOX_WINDOW_END ${end})` : ''}, ${panels.length} panels; left out ${unclean.length} of ${kept.size + unclean.length} (${reasons.map((r) => `${r.n} ${r.tag}: ${r.causes.map((c) => `${c.n} ${c.cause}`).join(', ')}`).join('; ')}); memory from ${memoryRuntime} rows${dropped.length ? `; fewer than 3 samples, left out: ${dropped.join(', ')}` : ''}`);
