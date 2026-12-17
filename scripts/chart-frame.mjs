@@ -3,8 +3,7 @@
 export function measureCharts() {
   return [...document.querySelectorAll('.bench-grid .chart')].map(card => {
     const title = card.querySelector('h2')?.textContent.trim() ?? 'Untitled chart';
-    const box = card.getBoundingClientRect();
-    const result = { title, width: box.width, overflow: 0, element: '', edge: '' };
+    const result = { title, width: card.getBoundingClientRect().width, overflow: 0, element: '', edge: '' };
     const record = (element, edge, overflow) => {
       if (overflow > result.overflow) {
         result.overflow = overflow;
@@ -16,6 +15,8 @@ export function measureCharts() {
       for (const child of parent.children) {
         // The panel includes a screen-reader table, a hidden alternate layout and inactive hover overlays.
         if (child.matches('defs, style, title, desc, .tgc-accessible-data')) continue;
+        // A browser can still report boxes for the concealed contents of a closed disclosure.
+        if (parent.matches('details:not([open])') && !child.matches('summary')) continue;
         const css = getComputedStyle(child);
         if (css.display === 'none' || css.visibility === 'hidden' || css.opacity === '0') continue;
         const rect = child.getBoundingClientRect();
@@ -39,8 +40,16 @@ export function measureCharts() {
         walk(child, next);
       }
     };
-    const { left, right, top, bottom } = box;
-    walk(card, { left, right, top, bottom });
+    const measure = () => {
+      const { left, right, top, bottom } = card.getBoundingClientRect();
+      walk(card, { left, right, top, bottom });
+    };
+    measure();
+    for (const disclosure of card.querySelectorAll('details:not([open])')) {
+      disclosure.open = true;
+      measure();
+      disclosure.open = false;
+    }
     return result;
   });
 }
