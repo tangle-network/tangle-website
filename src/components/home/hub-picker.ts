@@ -49,7 +49,8 @@ export function wireHub(region: HTMLElement) {
 
   function render() {
     const n = selected.size;
-    const label = n + (n === 1 ? ' app' : ' apps');
+    const distinct = new Set([...selected].map(id => names.get(id))).size;
+    const label = n !== distinct ? n + ' connections' : n + (n === 1 ? ' app' : ' apps');
     chosen.hidden = !n;
     summary.textContent = label + ' selected';
     filter.textContent = 'Selected (' + n + ')';
@@ -91,12 +92,13 @@ export function wireHub(region: HTMLElement) {
   function filterRows() {
     const term = query.value.trim().toLowerCase();
     filter.setAttribute('aria-pressed', String(selectedOnly));
-    let total = 0;
+    const visible = new Set<string>();
     for (const { row, input, search } of rows) {
       input.checked = selected.has(input.value);
       row.hidden = (selectedOnly && !input.checked) || !search.includes(term);
-      if (!row.hidden) total++;
+      if (!row.hidden) visible.add(names.get(input.value)!);
     }
+    const total = visible.size;
     count.textContent = total ? total + (total === 1 ? ' app' : ' apps') : 'No matches';
   }
 

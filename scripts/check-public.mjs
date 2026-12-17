@@ -155,6 +155,12 @@ const sandboxRecord = () => {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
 };
 
+// The docs checkout also runs this script and does not carry the Hub catalog.
+const hubFile = new URL('../src/data/hub-connectors.json', import.meta.url);
+const hubCount = existsSync(hubFile)
+  ? (await import('../src/data/hub-apps.mjs')).hubApps(JSON.parse(readFileSync(hubFile, 'utf8'))).appCount
+  : null;
+
 // Each claim reads a page and returns {checked, mismatches[]}; a mismatch names the claim as printed,
 // what the source says and where the source is.
 export const CLAIMS = [
@@ -200,6 +206,23 @@ export const CLAIMS = [
       const want = `$${data.rate_card.minChargeHourUsd.toFixed(3)}`;
       const found = [...text(page.html).matchAll(/sandboxes, from (\$[\d.]+) an hour/g)];
       return { checked: found.length, mismatches: found.filter((m) => m[1] !== want).map((m) => ({ claim: 'sandbox price per hour', expected: `from ${want} an hour`, found: m[0] })) };
+    },
+  },
+  {
+    id: 'hub-app-count',
+    source: 'src/data/hub-connectors.json (distinct displayed app names)',
+    async run(page) {
+      if (hubCount === null) return { checked: 0, mismatches: [] };
+      const copy = text(page.html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ''));
+      const scan = [copy, ...metaDescriptions(page.html)].join('\n');
+      const claims = [...scan.matchAll(/\b(\d[\d,]*)\+?\s+(?:Hub\s+)?apps?\b/gi)];
+      const mismatches = [];
+      for (const [claim, number] of claims) {
+        if (Number(number.replace(/,/g, '')) !== hubCount) {
+          mismatches.push({ claim, expected: String(hubCount), found: number });
+        }
+      }
+      return { checked: claims.length, mismatches };
     },
   },
   {
