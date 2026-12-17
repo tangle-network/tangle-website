@@ -11,6 +11,7 @@ import { rivalCell } from './price-chart';
 import { tangleFacts, usd, PRICE_LIST, SANDBOX_CAP_BEHAVIOR, type TangleFacts } from './facts';
 import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
+import { PROVIDER_KEY } from './router-billing.mjs';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
 
 export type Block =
@@ -358,7 +359,7 @@ function router(f: TangleFacts): Guide {
     ].join(' '),
     code: {
       lang: 'ts',
-      note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, and on a refused call. A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
+      note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, and on a refused call. ' + PROVIDER_KEY + ' A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
       text: `import OpenAI from "openai";
 
 const client = new OpenAI({
@@ -393,7 +394,7 @@ console.log("charged USD", response.usage.cost);`,
       { q: 'How do I see what one request cost?', a: 'Read `usage.cost` in the response: in the body of a non-streamed answer, or in the last usage chunk of a stream. It is there on chat completions, the Responses API and Messages alike, and is omitted, never 0, when any amount is estimated or unknown. A non-streamed answer also sends the same amount in the `X-Tangle-Cost-USD` header.' },
       { q: 'Is it OpenAI-compatible?', a: 'Yes: `/v1/chat/completions`, with `/v1/messages` for Anthropic clients and `/v1/responses` for the OpenAI Responses API.' },
       { q: 'Can I cap spend per key?', a: `Yes. A key's dollar budget refuses calls past it with 402, and each call reserves its worst-case cost first, so calls sent together cannot overshoot. In the ${f.cap.when} production test, ${f.cap.over} was charged past a ${f.cap.cap} cap.` },
-      { q: 'Is there free credit?', a: 'No. Calls draw on your prepaid Tangle balance at each model’s listed price.' },
+      { q: 'Is there free credit?', a: 'No. Paid calls draw on your prepaid Tangle balance.' },
     ],
   };
 }

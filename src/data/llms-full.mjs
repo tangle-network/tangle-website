@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, planPrice, formatUsdCents, shownFeatures } from './plans.mjs';
 import { limitsLine } from './plan-limits.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
+import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { startNowMarkdown } from './start-now.mjs';
 
 export { RATE_CARD_URL };
@@ -181,7 +182,7 @@ function pricingSection(rates, limits) {
     '',
     '### Model usage',
     '',
-    'Tangle Router charges each request per input and output token at the model\'s listed price, from the same prepaid balance. Prices: https://router.tangle.tools/pricing. Every response reports its price in the `x-tangle-price-input` and `x-tangle-price-output` headers, and the dollars it was charged as `usage.cost` in the response body, streamed or not, left out when the charge is estimated or unknown or the provider key is your own.',
+    `Tangle Router bills per input and output token. ${ROUTER_BILLING} ${PROVIDER_KEY} See https://router.tangle.tools/pricing.`,
     '',
     `There is no free credit on a normal signup. ${firstTopupSentence(rates.firstTopupMinUsd)}. Credit comes from the owner's billing page (https://id.tangle.tools/app/billing) or from an invitation credit link.`,
     '',

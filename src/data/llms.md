@@ -78,7 +78,7 @@ Success prints `hello from tangle`, `Linux`, `sandbox sandbox-<id>` and `sandbox
 
 ## Inference
 
-Tangle Router: one OpenAI-compatible endpoint, https://router.tangle.tools/v1, across model providers, on the same key and balance. Each response reports the dollars it was charged as `usage.cost`, streamed or not, and its per-token price in the `x-tangle-price-input` and `x-tangle-price-output` headers. Any OpenAI client works; `@tangle-network/tcloud` is the SDK and `tcloud` CLI.
+Tangle Router: one OpenAI-compatible endpoint, https://router.tangle.tools/v1, across model providers, on the same key and balance. Read the billed rates in the `X-Tangle-Price-Input` and `X-Tangle-Price-Output` headers. The response reports the exact dollar charge in `usage.cost`, including on streams. The field is omitted for estimated or unknown charges, refused calls and calls with your own provider key. Use an OpenAI client or `@tangle-network/tcloud` for the SDK and `tcloud` CLI.
 
 ```bash
 export TANGLE_API_KEY="$(cat .tangle/api-key)"
