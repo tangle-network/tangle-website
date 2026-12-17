@@ -25,11 +25,15 @@ const plan = (id: string) => {
   if (!p) throw new Error(`facts: plans.mjs has no plan "${id}"`);
   return p;
 };
+type Tailed = { p50: number; p95: number | null; max: number; n: number };
 const row = (title: string, label: string) => {
-  const r = bench.panels.find((p) => p.title === title)?.rows.find((x) => x.label === label);
-  if (!r || r.p50 == null || r.p95 == null) throw new Error(`facts: /benchmarks has no "${title}" row "${label}"`);
-  return r as { label: string; p50: number; p95: number; n: number };
+  const r = (bench.panels as unknown as { title: string; rows: (Tailed & { label: string })[] }[]).find((p) => p.title === title)?.rows.find((x) => x.label === label);
+  if (!r || r.p50 == null || r.max == null) throw new Error(`facts: /benchmarks has no "${title}" row "${label}"`);
+  return r;
 };
+// The slow end as /benchmarks prints it: under 20 samples a nearest-rank p95 is the slowest sample, so it is the max.
+const tail = (r: Tailed) => (r.p95 != null ? `${span(r.p95)} at p95` : `a max of ${span(r.max)}`);
+const stamp = (iso: string) => iso.slice(0, 10);
 const passed = (label: string) => {
   const r = bench.passed.find((p) => p.label === label);
   if (!r) throw new Error(`facts: /benchmarks has no pass rate "${label}"`);
@@ -42,8 +46,9 @@ export async function tangleFacts() {
   const created = bench.headline.find((h) => h.label === 'New sandbox');
   if (!created) throw new Error('facts: /benchmarks headline has no "New sandbox"');
   const suite = passed('Full suite'), createMatrix = passed('Create matrix');
-  const regions = bench.panels.find((p) => p.title === 'By region')?.rows.filter((r) => r.label.startsWith('Create, ')).map((r) => r.label.slice(8)) ?? [];
-  if (!regions.length) throw new Error('facts: /benchmarks has no "By region" create rows');
+  // The cells the window's runs measured; the By region chart leaves out a cell's row under 10 samples, not the cell.
+  const regions = bench.window.cells ?? [];
+  if (!regions.length) throw new Error('facts: /benchmarks window names no cells');
   const model = fleet.rows.reduce((s, r) => s + r.modelUsd, 0);
   const machine = fleet.rows.reduce((s, r) => s + r.machineUsd, 0);
   const pct = (r: { rate: number }) => `${Math.round(r.rate * 100)}%`;
@@ -60,11 +65,12 @@ export async function tangleFacts() {
       team: { name: team.name, price: planPrice(team), concurrency: team.features[0], credit: planPrice({ monthlyPriceCents: team.creditsPerMonth }) },
     },
     bench: {
-      window: `${bench.window.from.slice(0, 10)} to ${bench.window.to.slice(0, 10)}`,
+      // The first and last measurement, not the seven-day window they were drawn from.
+      window: `${stamp(bench.window.first)} to ${stamp(bench.window.to)}`,
       samples: bench.window.samples.toLocaleString('en-US'),
-      create: { p50: span(created.p50), p95: span(created.p95) },
-      claude: (() => { const r = row('First reply, from create', 'Claude Code'); return { p50: span(r.p50), p95: span(r.p95), n: r.n }; })(),
-      codex: (() => { const r = row('First reply, from create', 'Codex'); return { p50: span(r.p50), p95: span(r.p95), n: r.n }; })(),
+      create: { p50: span(created.p50), tail: tail(created) },
+      claude: (() => { const r = row('First reply, from create', 'Claude Code'); return { p50: span(r.p50), tail: tail(r), n: r.n }; })(),
+      codex: (() => { const r = row('First reply, from create', 'Codex'); return { p50: span(r.p50), tail: tail(r), n: r.n }; })(),
       suite: { rate: pct(suite), passed: suite.passed.toLocaleString('en-US'), attempts: suite.attempts.toLocaleString('en-US') },
       createRate: { rate: `${(createMatrix.rate * 100).toFixed(1)}%`, passed: createMatrix.passed.toLocaleString('en-US'), attempts: createMatrix.attempts.toLocaleString('en-US') },
       regions,
