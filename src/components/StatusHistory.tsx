@@ -164,14 +164,15 @@ export default function StatusHistory({ initial }: { initial: History }) {
       let message = '';
       let result: History;
       try {
-        const live = await loadStatusHistory(next, initial, signal);
+        const live = await loadStatusHistory(next, initial, signal, seen.current.get(next));
         result = live;
-        if (live.workerUnavailable) {
-          message = 'The scheduled feed is unavailable. Showing the last available checks.';
-          const previous = seen.current.get(next);
-          if (previous && previous.generatedAt > result.generatedAt) result = previous;
-        } else if (Date.now() - Date.parse(live.feedAt) > 15 * 60_000) {
-          message = 'The latest scheduled check is more than 15 minutes old.';
+        if (live.unavailable === 'worker') {
+          message = 'The scheduled feed is unavailable. Showing the latest archived checks.';
+        } else if (live.unavailable === 'archive') {
+          message = 'The archive is unavailable. Earlier checks may be missing.';
+        }
+        if (Date.now() - Date.parse(live.generatedAt) > 15 * 60_000) {
+          message = (message + ' The latest check is more than 15 minutes old.').trim();
         }
       } catch {
         if (controller.signal.aborted) return;
@@ -229,9 +230,8 @@ export default function StatusHistory({ initial }: { initial: History }) {
         <ServiceStrip key={s.id + days} service={s} rows={history.samples[s.id] ?? []} start={start} end={end} />)}</div>
     </section>)}
     <footer className="mt-10 border-t border-(--border-default) pt-5 text-sm leading-relaxed text-(--text-secondary)">
-      {history.interval
-        ? `Median interval across the last ${history.interval.count} scheduled batches: ${Math.floor(history.interval.seconds / 60)} min ${history.interval.seconds % 60} sec.`
-        : 'The five batches published from 07:35 to 08:22 UTC on 15 December had a median interval of 9 minutes 25 seconds.'} Each endpoint has 12 seconds to return a 2xx response. Router also checks for <code>"status": "ok"</code>.
+      {history.interval && `The median interval between the last ${history.interval.count} scheduled batches was ${Math.floor(history.interval.seconds / 60)} min ${history.interval.seconds % 60} sec. `}
+      Each endpoint has 12 seconds to return a 2xx response. Router also checks for <code>"status": "ok"</code>.
       For a service-impacting issue, email <a className="underline text-fg" href="mailto:security@tangle.tools">security@tangle.tools</a>.
     </footer>
   </>;

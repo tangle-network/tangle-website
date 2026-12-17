@@ -48,7 +48,7 @@ async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
   return await response.json();
 }
 
-async function loadArchive(days: Days, initial: History, signal: AbortSignal): Promise<History & { feedAt: string }> {
+async function loadArchive(days: Days, initial: History, signal: AbortSignal): Promise<History> {
   const manifest = await getJson<Manifest>(raw + '/status-data/index.json', signal);
   if (manifest.version !== 1 || !/^[a-f0-9]{40}$/.test(manifest.revision)) throw new Error('Unknown check feed');
   // A site deploy can publish its snapshot before the next feed writer imports it.
@@ -95,13 +95,23 @@ async function loadArchive(days: Days, initial: History, signal: AbortSignal): P
       service.sort((a, b) => a.checkedAt.localeCompare(b.checkedAt));
     }
   }
-  return { generatedAt, samples, feedAt: manifest.generatedAt };
+  return { generatedAt, samples };
 }
 
-export async function loadStatusHistory(days: Days, initial: History, signal: AbortSignal) {
-  const [archive, worker] = await Promise.all([
-    loadArchive(days, initial, signal), readWorkerHistory(days, signal).catch(() => undefined)
+export async function loadStatusHistory(days: Days, initial: History, signal: AbortSignal, previous?: History) {
+  const [archive, worker] = await Promise.allSettled([
+    loadArchive(days, initial, signal), readWorkerHistory(days, signal)
   ]);
-  if (!worker) return { ...archive, workerUnavailable: true };
-  return { ...combineHistory(archive, worker, days), feedAt: worker.generatedAt, workerUnavailable: false };
+  // Keep the last complete window when either publisher is down. A failed archive
+  // read must not throw away fresh checks from the scheduler (or vice versa).
+  if (worker.status === 'rejected') {
+    if (archive.status === 'rejected') throw archive.reason;
+    const history = previous ? combineHistory(previous, archive.value, days) : archive.value;
+    return { ...history, unavailable: 'worker' };
+  }
+  const base = archive.status === 'fulfilled' ? archive.value : previous ?? initial;
+  return {
+    ...combineHistory(base, worker.value, days),
+    unavailable: archive.status === 'rejected' ? 'archive' : null,
+  };
 }
