@@ -8,6 +8,9 @@ import cap from '../components/home/runs/cap-receipt.json';
 import fleet from '../components/home/runs/fleet-12.json';
 import { PLANS, planPrice } from './plans.mjs';
 
+// The same explanation accompanies the cap on pricing and in every sandbox comparison.
+export const SANDBOX_SPEND_CAP = 'Set maxSpendUsd when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops, usually within 2 to 4 minutes, and keeps its workspace. Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way.';
+
 export const PRICE_LIST = 'https://sandbox.tangle.tools/v1/pricing/sandboxes';
 
 interface Pool { cpuCoreHourUsd: number; memoryGBHourUsd: number; diskGBHourUsd: number; minChargeHourUsd: number }
