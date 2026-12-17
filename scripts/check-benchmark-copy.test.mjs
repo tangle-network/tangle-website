@@ -60,8 +60,6 @@ test('public speed claims agree with src/data/benchmarks/sandbox.json', () => {
   for (const file of new Set([...files, ...expected.keys()])) {
     const raw = read('dist/client/' + file);
     const html = file.endsWith('.html');
-    // A dated experiment is independent unless the post cites the current benchmark page.
-    if (file.startsWith('blog/') && !/href="(?:https:\/\/tangle\.tools)?\/benchmarks\/?"/.test(raw)) continue;
     let copy = html ? extractCopy(raw).replace(/ \[[^\]\n]+\]/g, '') : raw.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
     if (html) {
       for (const meta of raw.matchAll(/<meta [^>]*description"[^>]*content="([^"]+)"/g)) copy += '\n' + meta[1];
@@ -75,6 +73,8 @@ test('public speed claims agree with src/data/benchmarks/sandbox.json', () => {
     }
     // Catch a second, stale figure even if the expected one is also present. Ignore rivals' own times.
     for (const line of copy.split(/[\n|]/)) {
+      // Dated articles retain their own measurements. Only check claims they make about current speeds.
+      if (file.startsWith('blog/') && !/\b(today|current|currently|latest|now|this week)\b/i.test(line)) continue;
       if (/\b(starts in|new sandbox|sandbox creation|first (?:agent )?reply|first command|p50|p95)\b/i.test(line)
           && /\b\d+(?:\.\d+)? ?(?:ms|s|seconds?)\b/.test(line)) problems.push(`${file} has an unchecked timing: ${line.slice(0, 180)}`);
     }
