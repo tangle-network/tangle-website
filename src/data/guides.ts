@@ -4,7 +4,7 @@
 import { inlineText, mdCell } from './inline';
 import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { MODEL_BILLING, STANDARD, STANDARD_LABEL } from '../components/home/price';
-import continueSession from '../examples/sandboxes/continue-session.mts?raw';
+import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
 import { duration, fetchPlanLimits, LIMITS_URL } from './plan-limits.mjs';
 import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
 import { rivalCell } from './price-chart';
