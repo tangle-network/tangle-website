@@ -21,6 +21,7 @@ interface Claim { text: string; src: string }
 interface Sell {
   headline: string;
   summary: string;
+  alternative?: { title: string; summary: string };
   code: { lang: 'ts' | 'python' | 'bash'; proof: string; src: string; agent?: string }
     & ({ backend: string } | { text: string });
   reasons: Claim[];
@@ -36,8 +37,8 @@ export const getStaticPaths = () => [undefined, ...compare.rivals.map((r) => r.s
 const rival = rivals.find((r) => r.slug === Astro.params.rival);
 const page: Sell = rival?.sell ?? (compare.index as Sell);
 const name = rival?.name ?? `${rivals.slice(0, 3).map((r) => r.name).join(', ')} and ${rivals.length - 3} more`;
-// The title carries the search a buyer types ("Tangle vs <rival>") and the gain.
-const title = `Tangle vs ${name}: ${page.headline[0].toLowerCase()}${page.headline.slice(1).replace(/\.$/, '')}`;
+const title = page.alternative?.title ?? `Tangle vs ${name}: ${page.headline[0].toLowerCase()}${page.headline.slice(1).replace(/\.$/, '')}`;
+const description = page.alternative?.summary ?? page.summary;
 const where = (src: string) => { const u = new URL(src); return `${u.host.replace(/^www\./, '')}${u.pathname.replace(/\/$/, '')}${u.hash}`; };
 // The first reply of the agent the code starts, from create.
 const reply = page.code.agent ? bench.panels.find((p) => p.title === 'First reply, from create')?.rows.find((r) => r.label === page.code.agent) : undefined;
@@ -59,8 +60,11 @@ const facted = rival && SANDBOX_RIVALS.find((r) => r.slug === rival.slug);
 const routerColumns = [{ name: 'Tangle Router', cells: tangleRouterCells(facts) }, ...ROUTER_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
 ---
 
-<ProductLayout title={title} description={page.summary} crumb={rival && { href: '/compare/', label: 'Compare' }}>
-  <a slot="action" class="cta" href={page.cta.href}>{page.cta.label}</a>
+<ProductLayout title={title} description={description} crumb={rival && { href: '/compare/', label: 'Compare' }}>
+  <Fragment slot="action">
+    <a class="cta" href={page.cta.href}>{page.cta.label}</a>
+    {page.alternative && move && <a href={move.guide.href}>Move from {name}, call by call</a>}
+  </Fragment>
   <div slot="aside" class="proof">
     {'backend' in code ? (
       <div class="demo">
