@@ -14,6 +14,16 @@ pnpm install --frozen-lockfile --reporter=silent 2>&1 | tail -3
 pw=$(mktemp -d)
 (cd "$pw" && npm init -y >/dev/null && npm i --no-audit --no-fund --silent playwright@1.49.1 2>&1 | tail -2 &&
   npx playwright install chromium ffmpeg 2>&1 | tail -2)
+# Playwright records video with its own ffmpeg build under PLAYWRIGHT_BROWSERS_PATH, which the gate points at its
+# TMPDIR; when the install left none there, the image's ffmpeg stands in.
+echo "== browsers ${PLAYWRIGHT_BROWSERS_PATH:-unset}; ffmpeg $(command -v ffmpeg || echo none)"
+if [ -n "${PLAYWRIGHT_BROWSERS_PATH:-}" ]; then
+  want="$PLAYWRIGHT_BROWSERS_PATH/ffmpeg-1010/ffmpeg-linux"
+  if [ ! -x "$want" ] && command -v ffmpeg >/dev/null; then
+    mkdir -p "$(dirname "$want")" && ln -sf "$(command -v ffmpeg)" "$want" && echo "== linked the image's ffmpeg"
+  fi
+  ls -la "$PLAYWRIGHT_BROWSERS_PATH" 2>&1 | tail -5
+fi
 shoot() {
   local label=$1
   pnpm build >"$out/build-$label.log" 2>&1 || { echo "== build $label failed"; tail -20 "$out/build-$label.log"; return 1; }
