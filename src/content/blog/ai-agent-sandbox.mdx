@@ -54,8 +54,8 @@ Is a container enough? Anthropic's guidance on securing source code with LLMs dr
 
 Set the policy at create: `egressPolicy: { mode: "strict", allowDomains: [...] }` sets an allowlist of the domains you list, and `includeImplicitDomains: true` adds the platform's default allowlist to yours.
 
-- Mode `blocked` refused every request in our test below. The other modes are `open` and `strict`.
-- Omit the policy and the box inherits your team's policy, or the platform default outside a team.
+- By default, `blocked` denies all outbound traffic, including requests to Tangle. With `allowControlPlane: true`, a blocked sandbox can reach only Tangle’s control plane, including Router and Hub. See the [egress guide](https://sandbox.tangle.tools/docs/egress).
+- Unless you or your team set a policy, a sandbox that runs only your code (`agent: false` or `bare: true`) gets `open` egress. A sandbox with an agent defaults to the platform’s [`strict` allowlist](https://sandbox.tangle.tools/docs/egress).
 - To tighten a running box, the SDK typings document `box.egress.update()`. We have not run that call.
 
 <Example path="sandboxes/browser-task" />
@@ -145,12 +145,14 @@ We price compute per CPU core-hour, memory GB-hour and disk GB-hour, with a mini
 
 Model spend is billed separately. Each turn reports its token usage and its model cost. The test fix above cost $0.0145 in model spend, and most of its input tokens were cache reads. The browser task cost $0.02.
 
-## Cap machines and spend before the fleet boots
+## How to cap spending on a sandbox or a fleet
 
-Use the control that fits the job:
+Set `maxSpendUsd` when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops, usually within 2 to 4 minutes, and keeps its workspace. Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way.
 
-- **Fleet policy.** Hard caps on machines, concurrent creates, CPU, memory and spend, checked before the platform provisions anything. They sit under your account quotas, not in place of them.
-- **Fleet budget.** The platform refuses any charge past it, mid-turn included.
+For a [fleet](https://docs.tangle.tools/sandbox/agents-fleet#budgets), the SDK offers separate controls.
+
+- **Fleet policy.** Limit machines, concurrent creates, CPU and memory. The SDK checks `policy.maxSpendUsd` against the estimated cost before it creates a fleet.
+- **Fleet budget.** Set `budgetUsd` to cap compute and model calls billed through the fleet’s key. The platform refuses charges past that budget, even during a turn.
 - **`runBatch()`.** For one-off parallel tasks, it creates temporary sandboxes and removes them after the run.
 
 This is the policy from the SDK README's fleet example. We have not run it.
