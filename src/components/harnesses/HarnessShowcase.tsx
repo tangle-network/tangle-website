@@ -92,12 +92,8 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
             </div>
           )}
         <p className="hs-proof">
-          <span>{harness.name}</span>
-          <span>Ran {runTime(recording)}</span>
-          <span><code>{recording.sandboxId}</code></span>
-          <span>{recordedOn(recording.date)}</span>
+          <span>{recording.run ? <a href={recording.run}>{harness.name} · {runTime(recording)}</a> : `${harness.name} · ${runTime(recording)}`}</span>
           {recording.note && <span>{recording.note}</span>}
-          {recording.run && <span><a href={recording.run}>See the run</a></span>}
           <button type="button" className="hs-play" onClick={() => start(recording)} disabled={playing}>{playing ? 'Playing' : 'Replay'}</button>
         </p>
       </div>

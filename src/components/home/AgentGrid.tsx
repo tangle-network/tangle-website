@@ -68,11 +68,11 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
   return (
     <div className="agrid" ref={root} data-state={playing ? 'playing' : 'paused'}>
       <div className="agrid-bar">
-        <span className="agrid-count">{tiles.length} agents · {tiles.length} sandboxes</span>
+        <span className="agrid-count">{tiles.length} agents</span>
         <span className="agrid-clock" role="timer" aria-label={`Run time ${clock(now)} of ${clock(totalMs)}`}>
           <span>{clock(now)}</span> / {clock(totalMs)}<em> · {speed > 1 ? `${speed}× speed` : 'real time'}</em>
         </span>
-        <span className="agrid-spent">{done === tiles.length ? 'all done' : `${done} of ${tiles.length} done`} · {usd(spent)}</span>
+        <span className="agrid-spent">{done === tiles.length ? 'Done' : `${done} done`} · {usd(spent)}</span>
         <button type="button" className="agrid-toggle" onClick={() => {
           if (!playing && t >= totalMs) setT(0);
           setPlaying(!playing);
@@ -91,10 +91,9 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
               <header>
                 <img src={tile.logo} alt="" width="20" height="20" loading="lazy" decoding="async" />
                 <strong>{tile.name}</strong>
-                <code title="Sandbox id">{tile.sandboxId}</code>
                 <span className="agrid-state">
                   {state === 'waiting' ? 'starting' : state === 'working' ? clock(at)
-                    : tile.tests ? <>{passed ? '✓ ' : ''}{tile.tests.pass}/{tile.tests.total}<span className="agrid-unit"> tests pass</span></>
+                    : tile.tests ? (passed ? '✓ All tests pass' : `${tile.tests.pass} of ${tile.tests.total} tests pass`)
                     : tile.status === 'timeout' ? 'time limit' : tile.status}
                 </span>
               </header>

@@ -46,12 +46,13 @@ const shapes = [[1, 2], [STANDARD.cpu, STANDARD.memoryGB], [4, 8], [8, 16]].map(
 // More than one agent at once needs a paid plan; the calculator names the cheapest.
 const single = PLANS.find((plan) => plan.monthlyPriceCents === 0)!;
 const many = PLANS.filter((plan) => plan.monthlyPriceCents > 0).sort((a, b) => a.monthlyPriceCents - b.monthlyPriceCents)[0];
+const paidNames = PLANS.filter((plan) => plan.monthlyPriceCents > 0).map((plan) => plan.name).join(' and ');
 const facts = (plan: (typeof PLANS)[number]) => ({ name: plan.name, fee: plan.monthlyPriceCents / 100 });
 
 // The cap test, as the receipt records it.
 const paid = cap.outcomes['model:200'];
 const refused = cap.modelCalls - paid;
-const capDay = new Date(cap.firedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+if (cap.machinesStopped !== cap.machines || cap.overshootUsd !== 0 || cap.chargedUsd > cap.capUsd) throw new Error('pricing: the cap receipt does not support "the machines shut down" and a bill within the cap');
 const payGo = PLANS.find((p) => p.monthlyPriceCents === 0)?.name ?? 'Pay as you go';
 
 // The longest agent run is each plan's own served limit; one sentence when they agree.
@@ -63,28 +64,27 @@ const runAnswer = runs.length === 1
 // "Is there free credit?" is answered with the closer's line: what the first top-up buys of the standard machine on
 // shared cores, to the nearest ten hours (the same sum Closer.astro prints).
 const topupHours = Math.round(FIRST_TOPUP_MIN_USD / standard.hourly / 10) * 10;
-const freeCredit = `No free credit, but ${usd(FIRST_TOPUP_MIN_USD, 0)} is about ${topupHours} hours of the standard machine on shared cores. ${firstTopupSentence(FIRST_TOPUP_MIN_USD)}.`;
+const freeCredit = `No free credit, but ${usd(FIRST_TOPUP_MIN_USD, 0)} buys about ${topupHours} hours of an agent’s computer. ${firstTopupSentence(FIRST_TOPUP_MIN_USD)}.`;
 
-// The rows a buyer checks, the ones Tangle loses included, each rival cell linked to the page it was read from.
-const checkDay = new Date(`${CHECKED}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+// The rows a buyer checks, the ones where others are ahead included, each rival cell linked to the page it was read from.
 type CheckRow = 'session' | 'concurrency' | 'credit';
 const checkRivals = [{ name: 'E2B', slug: 'e2b' }, { name: 'Daytona', slug: 'daytona' }];
 const checkRows: { label: string; tangle: string; rivals: [string, CheckRow][] }[] = [
   { label: 'Longest run', tangle: `${runs[0]} for a coding agent`, rivals: [['24 hours on Pro, 1 hour on Hobby', 'session'], ['No cap published', 'session']] },
-  { label: 'Sandboxes at once', tangle: `${single.name}: 1 at a time. Pro and Team: more than one at a time`, rivals: [['100 on Pro, 10 on Hobby', 'concurrency'], ['Capped by vCPU, from 10 to 500', 'concurrency']] },
-  { label: 'Free credit', tangle: `None. First top-up from ${usd(FIRST_TOPUP_MIN_USD, 0)}`, rivals: [['$100 once, on Hobby', 'credit'], ['$200 of compute', 'credit']] },
+  { label: 'Sandboxes at once', tangle: `One on ${single.name}; more on ${paidNames}`, rivals: [['100 on Pro, 10 on Hobby', 'concurrency'], ['Capped by vCPU, from 10 to 500', 'concurrency']] },
+  { label: 'Free credit', tangle: `None. Start with ${usd(FIRST_TOPUP_MIN_USD, 0)}.`, rivals: [['$100 once, on Hobby', 'credit'], ['$200 of compute', 'credit']] },
 ];
 
-type Source = { label: string; href: string };
-const faq: [string, string, Source[]?][] = [
-  ['Who pays for the model?', 'A call through Tangle Router draws from the same balance as your machines and shows as its own ledger line. If the agent uses your own key or subscription, your provider bills you instead.'],
+// Each answer is plain sentences; where it rests on a page, the link is on the words it backs. The strings are ours.
+const faq: [string, string][] = [
+  ['Who pays for the model?', 'A model call through Tangle Router draws from the same balance as your machines, and each call is its own charge. If the agent uses your own key or subscription, your provider bills you instead.'],
   ['Is there free credit?', freeCredit],
   [`What happens past the ${payGo} plan’s egress?`, 'Traffic past 100 GiB in a month is refused, never charged. Pro and Team include 2 TB, then bill per GB.'],
   ['How long can an agent run?', runAnswer],
-  ['Can I see every charge?', 'Yes. Every charge is a ledger line with its machine, its type and its amount.'],
-  ['What happens to a stopped sandbox?', 'It keeps its files. Unless you set deleteAfterStoppedSeconds, a stopped sandbox is kept at least 30 days and may be removed after that. Set the field for a shorter life.', [{ label: 'Retention in the sandbox guide', href: '/blog/ai-agent-sandbox/' }, { label: 'How a stopped sandbox is billed', href: 'https://docs.tangle.tools/sandbox/cost' }]],
-  ['Can I take my work and leave?', 'You keep ownership of what you create. You can close your account at any time by emailing hello@tangle.tools, and your data is then handled under the Data Retention and Disposal Policy. Depending on where you live, you may also have a right to export your data.', [{ label: 'Terms of Service, sections 6 and 10', href: '/terms-of-service/' }, { label: 'Privacy Policy, section 8', href: '/privacy-policy/' }]],
-  ['Can I run Claude Code or Codex on my own plan?', 'Tangle supports it: you give the sandbox your plan’s token as a secret, the model calls go to that plan, and Tangle bills only the machine. Whether a plan may be used this way is set by the vendor’s terms, not by Tangle, so read them first.', [{ label: 'Claude Code on Tangle', href: 'https://sandbox.tangle.tools/docs/cloud-agents/claude-code' }, { label: 'Anthropic’s terms', href: 'https://www.anthropic.com/legal/consumer-terms' }, { label: 'OpenAI’s terms', href: 'https://openai.com/policies/terms-of-use' }]],
+  ['Can I see every charge?', 'Yes. Every charge is a line with its machine, its type and its amount.'],
+  ['What happens to a stopped sandbox?', 'It keeps its files. Unless you set deleteAfterStoppedSeconds, a stopped sandbox is <a href="/blog/ai-agent-sandbox/">kept at least 30 days</a> and may be removed after that. Set the field for a shorter life, and see <a href="https://docs.tangle.tools/sandbox/cost">how a stopped sandbox is billed</a>.'],
+  ['Can I take my work and leave?', 'Yes. <a href="/terms-of-service/">What you build is yours.</a> Copy your files out at any time through the SDK or the terminal, and email hello@tangle.tools to <a href="/privacy-policy/#data-retention">close your account</a>.'],
+  ['Can I run Claude Code or Codex on my own plan?', 'Yes. <a href="https://sandbox.tangle.tools/docs/cloud-agents/claude-code">Give the sandbox your plan’s token as a secret</a>, and the model calls go to that plan while Tangle bills only the machine. What a plan allows is set by <a href="https://www.anthropic.com/legal/consumer-terms">Anthropic’s</a> and <a href="https://openai.com/policies/terms-of-use">OpenAI’s</a> terms, not by Tangle, so read them first.'],
 ];
 
 // Structured data for search and answer engines: each plan as an Offer at its real price, and the live per-hour rates.
@@ -125,21 +125,20 @@ const productJsonLd = {
     <section class="sect pr-title" aria-labelledby="title" data-cta-placement="pricing-title">
       <div class="wrap">
         <h1 id="title" class="display">About {hourText(standard.hourly)} an hour for an agent’s computer.</h1>
-        <p class="lead">A machine bills by the second for the CPU, memory and disk it uses while it runs.</p>
+        <p class="lead">You pay by the second for the CPU, memory and disk a machine uses, and only while it runs.</p>
       </div>
     </section>
 
     <div class="daylight">
-      <PlanSection title="Plans" lead="Every plan draws from prepaid credit, and each paid plan gives its monthly fee back as usage." link={false} />
+      <PlanSection title="Plans" link={false} />
 
       <section class="sect" id="compare" aria-labelledby="compare-title" data-cta-placement="price-chart">
         <div class="wrap">
           <div class="sect-head">
             <h2 id="compare-title" class="display">What an hour costs.</h2>
           </div>
-          <PriceBars bars={bars} label="Price of an hour of the standard machine" />
-          <table class="checks">
-            <caption>Where a buyer checks, including where we lose. Rivals read from their own pages on {checkDay}.</caption>
+          <PriceBars bars={bars} label="Price of an hour of a 2-core, 4 GB machine" />
+          <table class="checks" aria-label="Tangle, E2B and Daytona side by side">
             <thead><tr><th scope="col"><span class="sr-only">Row</span></th><th scope="col">Tangle</th>{checkRivals.map((rival) => <th scope="col">{rival.name}</th>)}</tr></thead>
             <tbody>
               {checkRows.map((row) => (
@@ -171,23 +170,16 @@ const productJsonLd = {
         <div class="wrap pr-cap">
           <div class="sect-head">
             <h2 id="cap-title" class="display">Your bill can’t run away.</h2>
-            <p class="lead">Compute and model calls count toward one cap for each key, and Tangle declines a request that could take you over it.</p>
+            <p class="lead">Give each key a cap. Machines and model calls both count toward it, and Tangle refuses any request that would cross it.</p>
             <a class="quiet" href="https://docs.tangle.tools/sandbox/agents-fleet#budgets">Set a budget for a key <span aria-hidden="true">→</span></a>
           </div>
-          <figure class="receipt" aria-label="A production cap test on one key">
+          <figure class="receipt" aria-label={`A ${usd(cap.capUsd, 0)} cap test`}>
             <div class="meter" role="img" aria-label={`${usd(cap.chargedUsd, 2)} charged against a ${usd(cap.capUsd, 2)} cap`}>
               <i style={`width:${Math.min(100, (cap.chargedUsd / cap.capUsd) * 100).toFixed(2)}%`}></i>
               <span>{usd(cap.chargedUsd, 2)} charged</span>
               <span>{usd(cap.capUsd, 2)} cap</span>
             </div>
-            <dl>
-              <div><dt>Sent at once</dt><dd>{cap.modelCalls} model calls and {cap.machines} machines</dd></div>
-              <div><dt>Over the cap</dt><dd>{usd(cap.overshootUsd, 2)}</dd></div>
-              <div><dt>Model calls paid</dt><dd>{paid}</dd></div>
-              <div><dt>Refused at the cap</dt><dd>{refused}</dd></div>
-              {cap.machinesStopped != null && <div><dt>Machines stopped</dt><dd>{cap.machinesStopped} of {cap.machines}</dd></div>}
-            </dl>
-            <figcaption>A production test on one customer key, {capDay}. Charges are from the Platform ledger.</figcaption>
+            <p>We tested it with a {usd(cap.capUsd, 0)} cap: {cap.modelCalls} model calls and {cap.machines} machines, all at once. {paid} calls went through, {refused} were refused, the machines shut down, and the bill came to {usd(cap.chargedUsd, 2)}.</p>
           </figure>
         </div>
       </section>
@@ -211,13 +203,10 @@ const productJsonLd = {
                 <p><a href="https://docs.tangle.tools/sandbox/cost">How a machine’s cost is counted</a></p>
               </div>
             </details>
-            {faq.map(([question, answer, sources]) => (
+            {faq.map(([question, answer]) => (
               <details>
                 <summary>{question}</summary>
-                <div class="answer">
-                  <p>{answer}</p>
-                  {sources && <p class="sources">{sources.map((source, i) => <>{i > 0 && ' · '}<a href={source.href} rel={source.href.startsWith('http') ? 'noopener' : undefined}>{source.label}</a></>)}</p>}
-                </div>
+                <div class="answer"><p set:html={answer} /></div>
               </details>
             ))}
           </div>

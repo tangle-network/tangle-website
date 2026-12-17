@@ -114,3 +114,17 @@ Design:
   with a dark total.
 - Footer products: Sandbox, Router, Browser.
 - Not browser-verified from this box (no browser, no installs): crops, the frame heights and the new panels.
+
+## Copy pass (17 Dec, from `copy-pass.md`)
+
+- Captions that narrated sourcing or method are gone; links sit on the claim. The one date left is the /pricing chart line.
+- No "X of X": a tile, the run page and the wall say "All tests pass" (or "All 41 pass" in the run table); a partial result
+  prints its fraction. The wall counts "N done" while playing and "Done" at the end.
+- Numbers stay bound to their files. Words around them are checked at build: `WhyTangle.astro` fails the build unless
+  Tangle is between a quarter and 0.4 of the cheapest rival ("A third of the price") and the Claude Code task cost
+  between 0.15 and 0.25 cents ("a fifth of a cent"). `/pricing` fails unless the cap receipt shows every machine stopped
+  and no overshoot. The cap paragraph says the bill "came to $1.00" (the receipt records $0.99997), not "exactly".
+- Agents section: "Bring the agent you already use." The proof line is `Claude Code · 21 seconds` and Replay; the name
+  links the run page for the 16 Dec recordings.
+- /pricing: FAQ answers are plain sentences with links on the words; the cap section is the meter and one paragraph;
+  the buyer table lost its caption; the estimator says what it would cost and what E2B would charge.

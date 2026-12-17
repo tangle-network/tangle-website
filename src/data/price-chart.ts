@@ -18,6 +18,7 @@ function figure(slug: string, row: 'cpu' | 'memory') {
 
 /** Vercel bills a vCPU only while it is busy; the chart states the share of the time it assumes. */
 export const VERCEL_ACTIVE = 0.25;
+const share = (fraction: number) => ({ 0.25: 'a quarter', 0.5: 'half', 0.75: 'three quarters' } as Record<number, string>)[fraction] ?? `${fraction * 100}%`;
 
 export type Bar = { id: string; label: string; hourly: number; tangle: boolean; note?: string; src?: string };
 
@@ -64,6 +65,6 @@ export function priceBars(rates: Rates): Bar[] {
     rivalBar('e2b'),
     rivalBar('daytona'),
     rivalBar('modal'),
-    rivalBar('vercel', 'Vercel Sandbox', VERCEL_ACTIVE, `Vercel at ${VERCEL_ACTIVE * 100}% busy CPU.`),
+    rivalBar('vercel', 'Vercel Sandbox', VERCEL_ACTIVE, `Vercel bills CPU only while busy; we assumed ${share(VERCEL_ACTIVE)} of the time.`),
   ].sort((a, b) => a.hourly - b.hourly);
 }

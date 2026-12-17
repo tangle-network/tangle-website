@@ -80,14 +80,14 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
         <div className="est-field">
           <label htmlFor={ids.cap}>Monthly cap, in dollars</label>
           <Input id={ids.cap} type="number" inputMode="decimal" min={1} step={1} value={capText} onChange={(e) => setCapText(e.target.value)} placeholder="No cap" />
-          <p className="est-rate">Charges past the cap are refused, so the month stops there.</p>
+          <p className="est-rate">Nothing past your cap is charged.</p>
         </div>
       </div>
       <div className="est-out" aria-live="polite">
-        <p className="est-total"><b>{money(result.expected)}</b> expected month</p>
-        {result.worst !== null && <p className="est-worst"><b>{money(result.worst)}</b> worst case at your cap{result.stopped ? ', which your agents would reach before the month ends' : ''}.</p>}
-        <p>{agents > 1 ? `The ${result.plan.name} plan is needed to run more than one at a time.` : `On the ${result.plan.name} plan, which runs 1 sandbox at a time.`}</p>
-        <p><a href={rival.src} rel="noopener">{rival.name}</a>'s rates come to {money(result.rival)} for the same machines.</p>
+        <p className="est-total"><b>{money(result.expected)}</b> a month</p>
+        {result.worst !== null && <p className="est-worst">At most <b>{money(result.worst)}</b>, your cap.{result.stopped ? ' Your agents would reach it before the month ends.' : ''}</p>}
+        <p>{agents > 1 ? `You need ${result.plan.name} to run more than one at a time.` : `${result.plan.name} is enough to run one at a time.`}</p>
+        <p><a href={rival.src} rel="noopener">{rival.name}</a> would charge {money(result.rival)} for the same.</p>
       </div>
     </div>
   );

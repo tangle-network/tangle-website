@@ -107,10 +107,11 @@ export function loadHarnesses(): Promise<Harness[]> {
   return loaded;
 }
 
-/** How long the agent ran in the recording, as the proof line prints it: "21 s", "1 min 5 s". */
+/** How long the agent ran in the recording, as the proof line prints it: "21 seconds", "1 minute 5 seconds". */
 export function runTime(recording: Recording): string {
   const seconds = Math.round((recording.endMs - recording.startMs - (recording.tailMs ?? 0)) / 1000);
-  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  return seconds < 60 ? unit(seconds, 'second') : `${unit(Math.floor(seconds / 60), 'minute')} ${unit(seconds % 60, 'second')}`;
 }
 
 /** "Nov 18, 2026" */
