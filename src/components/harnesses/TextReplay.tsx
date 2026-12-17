@@ -26,6 +26,8 @@ function screenText(term: Terminal, top: number, rows: number) {
 export type TextReplayProps = {
   src: string;
   positionMs: number;
+  /** At rest, show the task and its answer from the top. */
+  ended?: boolean;
   title: string;
   /** Shorten any wait in the recording longer than this, in ms. */
   maxGapMs?: number;
@@ -34,7 +36,7 @@ export type TextReplayProps = {
   rows?: number;
 };
 
-export default function TextReplay({ src, positionMs, title, maxGapMs, top = 0, rows = 32 }: TextReplayProps) {
+export default function TextReplay({ src, positionMs, ended, title, maxGapMs, top = 0, rows = 32 }: TextReplayProps) {
   const [cast, setCast] = useState<Cast | null>(null);
   const [model, setModel] = useState<Terminal | null>(null);
   const [text, setText] = useState('');
@@ -78,9 +80,11 @@ export default function TextReplay({ src, positionMs, title, maxGapMs, top = 0, 
   const pre = useRef<HTMLPreElement>(null);
   const [floor, setFloor] = useState(0);
   useLayoutEffect(() => {
+    const viewport = pre.current?.parentElement;
+    if (viewport) viewport.scrollTop = ended ? 0 : viewport.scrollHeight;
     const height = pre.current?.offsetHeight ?? 0;
     if (height) setFloor((current) => Math.max(current, Math.min(height, 424)));
-  }, [text]);
+  }, [text, ended, floor]);
 
   return (
     <div
