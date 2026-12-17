@@ -1,0 +1,71 @@
+---
+// Home section 5: why run agents on Tangle. Three equal cards, each led by words with one number: the price of an hour
+// beside E2B's and Daytona's, what the model cost on a customer's own Claude plan in our recorded run, and what a hard cap
+// did in the production test. The link sits on the claim it backs. Every number is read from a record this site keeps,
+// never typed; the words around a number ("a third", "a fifth of a cent") are checked against it at build time.
+import PriceBars from './PriceBars.astro';
+import grid from '../../data/recordings/agent-grid.json';
+import cap from './runs/cap-receipt.json';
+import { STANDARD, sandboxRates } from './price';
+import { homeBars } from '../../data/price-chart';
+import { GRID_RUN } from '../../data/harnesses';
+
+const rates = await sandboxRates();
+const bars = homeBars(rates);
+const own = grid.harnesses.find((h) => h.id === 'claude-code-2')!;
+const usd = (n: number, digits: number) => `$${n.toFixed(digits)}`;
+const cents = (n: number) => `${Math.round(n * 100)}¢`;
+const share = Math.min(100, (cap.chargedUsd / cap.capUsd) * 100);
+const [tangle, ...rivals] = bars;
+const names = rivals.map((bar) => bar.label);
+const prices = [...new Set(rivals.map((bar) => cents(bar.hourly)))];
+const rivalPrice = prices.length === 1 ? `${prices[0]} on ${names.join(' or ')}` : rivals.map((bar) => `${cents(bar.hourly)} on ${bar.label}`).join(' and ');
+const ratio = tangle.hourly / Math.min(...rivals.map((bar) => bar.hourly));
+if (ratio < 0.25 || ratio > 0.4) throw new Error(`WhyTangle: Tangle is ${ratio.toFixed(2)} of the cheapest rival, so "A third of the price" is not true`);
+const taskCents = own.computeUsd * 100 + own.modelUsd * 100;
+if (own.modelUsd !== 0 || taskCents < 0.15 || taskCents > 0.25) throw new Error(`WhyTangle: the Claude Code task cost ${taskCents.toFixed(3)}¢, so "a fifth of a cent" is not true`);
+---
+<section class="sect" id="why" aria-labelledby="why-title" data-cta-placement="why">
+  <div class="wrap">
+    <div class="sect-head">
+      <h2 id="why-title" class="display">Why Tangle.</h2>
+    </div>
+    <div class="why">
+      <article class="card">
+        <h3>A third of the price</h3>
+        <PriceBars bars={bars} label="Price of an hour of a 2-core, 4 GB machine" compact caption={false} />
+        <p>An hour of a {STANDARD.cpu}-core, {STANDARD.memoryGB} GB machine costs {cents(tangle.hourly)} here and {rivalPrice}.</p>
+        <a class="link" href="/pricing/#compare" data-cta="why-price" data-track="why-price">Compare prices <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="card">
+        <h3>Your Claude plan pays for the model</h3>
+        <p>Sign Claude Code in with your own plan and you pay only for the machine. <a href={GRID_RUN} data-cta="why-model" data-track="why-model">A short coding task cost a fifth of a cent.</a></p>
+      </article>
+      <article class="card">
+        <h3>Caps that hold</h3>
+        <div class="meter" role="img" aria-label={`${usd(cap.chargedUsd, 2)} charged against a ${usd(cap.capUsd, 2)} cap`}>
+          <i style={`width:${share.toFixed(2)}%`}></i>
+        </div>
+        <p>Set a cap on a key and Tangle refuses anything that would cross it. <a href="/pricing/#cap" data-cta="why-cap" data-track="why-cap">We fired {cap.modelCalls} model calls and {cap.machines} machines at a {usd(cap.capUsd, 0)} cap at once. The bill stopped at {usd(cap.chargedUsd, 2)}.</a></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<style>
+  .why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .card {
+    display: grid; grid-template-rows: auto auto 1fr auto; align-content: start; gap: 24px; min-width: 0; padding: 32px;
+    border: 1px solid var(--line); border-radius: 16px; background: white; box-shadow: 0 2px 0 color-mix(in srgb, var(--iris-3) 6%, transparent);
+  }
+  .card h3 { margin: 0; font: 600 clamp(24px, 2.4vw, 32px)/1.15 var(--sans); letter-spacing: -.035em; color: var(--paper); text-wrap: balance; }
+  .card p { margin: 0; align-self: start; color: var(--soft); font-size: 16px; line-height: 1.5; }
+  /* The cap card's picture: a small bar, filled to what was charged out of the cap. */
+  .meter { height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--iris-12) 55%, white); overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: 8px; background: var(--btn-primary-bg); }
+  .card p a { color: var(--lilac); text-decoration: underline; text-underline-offset: .25em; }
+  .link { align-self: end; justify-self: start; color: var(--lilac); font: 550 16px/1.4 var(--sans); text-decoration: underline; text-underline-offset: .25em; }
+  .link:hover { text-decoration-color: currentColor; }
+  @media (max-width: 1099px) { .why { grid-template-columns: 1fr; } }
+  @media (max-width: 719px) { .card { padding: 24px; } }
+</style>

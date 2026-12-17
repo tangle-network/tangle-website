@@ -21,6 +21,8 @@ function generalPool() {
 }
 
 export const usd = (n: number, digits = 4) => `$${n.toFixed(digits)}`;
+/** A sub-cent hourly rate in dollars to three significant digits, with no padded zeros: 0.0104454 is "$0.0104", 0.00070 is "$0.0007". */
+const rateUsd = (n: number) => `$${Number(n.toPrecision(3))}`;
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 const plan = (id: string) => {
@@ -53,9 +55,9 @@ export async function tangleFacts() {
   const pct = (r: { rate: number }) => `${Math.round(r.rate * 100)}%`;
   return {
     rate,
-    cpu: usd(rate.cpuCoreHourUsd),
-    memory: usd(rate.memoryGBHourUsd),
-    disk: usd(rate.diskGBHourUsd),
+    cpu: rateUsd(rate.cpuCoreHourUsd),
+    memory: rateUsd(rate.memoryGBHourUsd),
+    disk: rateUsd(rate.diskGBHourUsd),
     minimum: usd(rate.minChargeHourUsd, 2),
     twoByFourHour: usd(twoByFour),
     twoByFour,

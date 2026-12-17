@@ -74,12 +74,21 @@ export const LIMIT_ROWS = [
 ];
 
 /**
- * The one sentence llms.txt and llms-full.txt print.
+ * What the plan component prints about limits: the longest coding-agent run, once above the plans, for every plan that
+ * shares it. vCPU, memory and disk per sandbox are served (LIMIT_ROWS above) but not printed on the website until a
+ * production create shows the machine the plan table serves (board #11753); a limit that differs between plans, or the
+ * number of sandboxes at once, is named in a plan's own feature line.
+ */
+export const SHARED_LIMIT_ROWS = LIMIT_ROWS.filter(([row]) => row === 'agent-run');
+
+/**
+ * The one sentence llms.txt and llms-full.txt print. It names no machine size and no concurrency for a paid plan.
  * @param {PlanLimit[]} limits
  */
 export function limitsLine(limits) {
-  /** @param {PlanLimit} l */
-  const plan = (l) =>
-    `${l.name} ${l.cpuCores} vCPU, ${l.memoryGB} GiB memory and ${l.diskGB} GiB disk per sandbox, ${l.concurrent < 0 ? 'no limit on sandboxes running at once' : `${l.concurrent} sandbox${l.concurrent === 1 ? '' : 'es'} running at once`}, coding-agent runs up to ${duration(l.maxAgentRunSeconds)}`;
-  return `- Plan limits: ${limits.map(plan).join('; ')}. A sandbox runs as long as the \`maxLifetimeSeconds\` you set; no plan caps it. Served at ${LIMITS_URL} and ${PLANS_URL}.`;
+  const runs = [...new Set(limits.map((l) => duration(l.maxAgentRunSeconds)))];
+  const run = runs.length === 1
+    ? `coding-agent runs stop after ${runs[0]} on every plan`
+    : `coding-agent runs stop after ${limits.map((l) => `${duration(l.maxAgentRunSeconds)} on ${l.name}`).join(', ')}`;
+  return `- Plan limits: ${run}. A sandbox runs as long as the \`maxLifetimeSeconds\` you set; no plan caps it. Served at ${LIMITS_URL} and ${PLANS_URL}.`;
 }
