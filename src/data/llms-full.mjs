@@ -41,7 +41,7 @@ const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 export function factLines({ rates, benchmarks, limits }) {
   const plans = PLANS.map((plan) => {
     const credit = plan.creditsPerMonth ? ` including ${formatUsdCents(plan.creditsPerMonth)} of usage` : '';
-    return `${plan.name} ${planPrice(plan)} a month${credit} (${shownFeatures(plan).join('; ')})`;
+    return `${plan.name} ${planPrice(plan)} a month${credit} (${shownFeatures(plan).map((f) => f.text).join('; ')})`;
   });
   const hour = (n) => `$${n.toFixed(4)}`;
   const timing = benchmarks.headline.slice(0, 3).map((h) => `${h.label.toLowerCase()} ${seconds(h.p50)} median, ${seconds(h.p95)} p95`);
@@ -161,7 +161,7 @@ function pricingSection(rates, limits) {
   for (const plan of PLANS) {
     out.push(`### ${plan.name} (id \`${plan.id}\`): ${planPrice(plan)} a month`, '');
     if (plan.creditsPerMonth) out.push(`- Includes ${formatUsdCents(plan.creditsPerMonth)} of usage credit each month`);
-    for (const feature of shownFeatures(plan)) out.push(`- ${feature}`);
+    for (const { text } of shownFeatures(plan)) out.push(`- ${text}`);
     out.push('');
   }
   out.push(

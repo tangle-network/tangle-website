@@ -25,6 +25,10 @@ export type Recording = {
   sandboxId: string;
   /** The day it ran, as an ISO date. */
   date: string;
+  /** A headless run's quiet tail after its last line, in ms, which the window includes and the run time does not. */
+  tailMs?: number;
+  /** The page that shows the whole run this recording is from, when there is one. */
+  run?: string;
   /** What the proof line says was done to the playback, if anything. */
   note?: 'waits shortened' | '2× speed';
 };
@@ -42,7 +46,9 @@ export const VIEW_ROWS = 24;
 
 const CATALOG_DAY = '2026-11-18';
 const GRID_DAY = '2026-12-16';
-const HEADLESS = { startMs: 0, maxGapMs: 1200, note: 'waits shortened' } as const;
+const HEADLESS = { startMs: 0, maxGapMs: 1200, tailMs: 1_500, note: 'waits shortened' } as const;
+/** The page for the 16 Dec run the three recordings below came from (src/pages/runs/five-agents.astro). */
+export const GRID_RUN = '/runs/five-agents/';
 
 // Each recording's window was read off its cast with scripts/recordings/cast_report.py: it starts at the agent's first
 // screen (never the start-up lines before it) and ends where the agent has printed its result, and the replay holds that
@@ -51,9 +57,9 @@ const HEADLESS = { startMs: 0, maxGapMs: 1200, note: 'waits shortened' } as cons
 // public/recordings/harnesses/. A headless run draws no screen: it plays from the command, its long waits shortened to
 // 1.2 s, and ends 1.5 s after its last line. `top` crops each agent's 32-row screen to the VIEW_ROWS rows that carry its work.
 const recordings: Record<string, Recording> = {
-  'claude-code': { cast: '/recordings/agent-grid/claude-code-2.cast', startMs: 3_700, endMs: 24_600, top: 8, sandboxId: 'sandbox-us1-241d99da21d6', date: GRID_DAY },
-  codex: { cast: '/recordings/agent-grid/codex-1.cast', startMs: 3_000, endMs: 46_100, speed: 2, note: '2× speed', sandboxId: 'sandbox-us1-184b6fa72cf4', date: GRID_DAY },
-  'kimi-code': { cast: '/recordings/agent-grid/kimi-code.cast', startMs: 36_000, endMs: 74_700, speed: 2, note: '2× speed', top: 4, sandboxId: 'sandbox-us1-548f25d56544', date: GRID_DAY },
+  'claude-code': { cast: '/recordings/agent-grid/claude-code-2.cast', startMs: 3_700, endMs: 24_600, top: 8, sandboxId: 'sandbox-us1-241d99da21d6', date: GRID_DAY, run: GRID_RUN },
+  codex: { cast: '/recordings/agent-grid/codex-1.cast', startMs: 3_000, endMs: 46_100, speed: 2, note: '2× speed', sandboxId: 'sandbox-us1-184b6fa72cf4', date: GRID_DAY, run: GRID_RUN },
+  'kimi-code': { cast: '/recordings/agent-grid/kimi-code.cast', startMs: 36_000, endMs: 74_700, speed: 2, note: '2× speed', top: 4, sandboxId: 'sandbox-us1-548f25d56544', date: GRID_DAY, run: GRID_RUN },
   opencode: { cast: '/recordings/harnesses/opencode.cast', startMs: 13_000, endMs: 23_000, sandboxId: 'sandbox-23d49c665a9e', date: CATALOG_DAY },
   pi: { cast: '/recordings/harnesses/pi.cast', startMs: 4_100, endMs: 8_000, top: 2, sandboxId: 'sandbox-0fc77bbecd11', date: CATALOG_DAY },
   hermes: { cast: '/recordings/harnesses/hermes.cast', startMs: 7_100, endMs: 17_500, top: 4, sandboxId: 'sandbox-a55b747b858f', date: CATALOG_DAY },
@@ -99,6 +105,12 @@ export function loadHarnesses(): Promise<Harness[]> {
     });
   })();
   return loaded;
+}
+
+/** How long the agent ran in the recording, as the proof line prints it: "21 s", "1 min 5 s". */
+export function runTime(recording: Recording): string {
+  const seconds = Math.round((recording.endMs - recording.startMs - (recording.tailMs ?? 0)) / 1000);
+  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
 /** "Nov 18, 2026" */

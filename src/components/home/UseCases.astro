@@ -1,36 +1,38 @@
 ---
-// Home section 3: what you can do with it. Four identical cards: a picture in one frame (16:10, the same size on every
-// card), then a title and one sentence inside the card. Every picture is a real screenshot of a site the recorded fleet
-// run built (public/recordings/festival-sites, data/recordings/festival-sites.json); the third puts the run's three
-// results side by side. The longest run is read from the plan limits, never typed.
-import { GUIDE_SLUGS, guidePath, loadGuide } from '../../data/guides';
-import { duration, fetchPlanLimits } from '../../data/plan-limits.mjs';
+// Home section 3: what you can do with it. Three identical cards: one dark 16:10 frame (the same size and treatment on
+// every card), then a title and one sentence. Each frame is drawn by this site's own components from a record it keeps,
+// never a screenshot: the last frame of the Claude Code recording (the agent's answer, tests passing), the steps of the
+// Slack-digest workflow with the apps' own logos, and the five-agent run of 16 Dec as a still grid. "Long jobs" waits
+// for a recorded four-hour run.
+import HubMark from './HubMark.astro';
+import TextReplay from '../harnesses/TextReplay';
+import { GRID_RUN, loadHarnesses, recordedOn, runTime } from '../../data/harnesses';
+import { templates } from '../../data/templates';
+import { tiles } from '../../data/recordings/agent-grid';
+import '../harnesses/harnesses.css';
 
-const spendCap = await loadGuide(GUIDE_SLUGS[0]);
-const limits = await fetchPlanLimits();
-const longest = [...new Set(limits.map((l) => duration(l.maxAgentRunSeconds)))];
-if (longest.length !== 1) throw new Error(`UseCases: plans differ on the longest run (${longest.join(', ')})`);
+const claude = (await loadHarnesses()).find((h) => h.id === 'claude-code')!.recording;
+// The recording's last frame, cropped to the rows that carry the agent's answer.
+const CROP = { top: 12, rows: 9 } as const;
+
+const digest = templates[0];
+const KIND = { trigger: 'Trigger', agent: 'Agent', script: 'Script', approval: 'Approval', delivery: 'Delivers' } as const;
+// A template's app is a Hub connector id; the logo files are named for the app, and X's connector is `twitter`.
+const markName = (app: string) => (app === 'twitter' ? 'x' : app) as 'github' | 'slack' | 'x';
+const clock = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);
 
 const cards = [
   {
     id: 'background', href: '#agents', title: 'Background coding agents',
     text: 'Hand Claude Code or Codex a task and it works in its own sandbox while you do something else.',
-    src: '/recordings/festival-sites/dusk-1440.webp', alt: 'A festival site an agent built from a one-paragraph brief',
   },
   {
     id: 'products', href: '/examples/apps/', title: 'Agent products for your customers',
     text: 'Give each customer a sandbox with their apps connected, their own cap and their own bill.',
-    src: '/recordings/festival-sites/press-1440.webp', alt: 'A second festival site an agent built from the same brief, in a different style',
   },
   {
-    id: 'fleets', href: '/examples/', title: 'Evals and fleets at scale',
+    id: 'fleets', href: GRID_RUN, title: 'Evals and fleets at scale',
     text: 'Run one task across many agents or models at once and compare what each one did.',
-    src: '/images/use-cases/three-agents-one-brief.webp', alt: 'Three sites, built by three agents at the same time from the same brief, side by side',
-  },
-  {
-    id: 'long', href: guidePath(spendCap.slug), title: 'Long jobs',
-    text: `Run a coding agent for up to ${longest[0]} under a hard spend cap, then stop it and pick it up later.`,
-    src: '/recordings/festival-sites/pulse-1440.webp', alt: 'A third festival site from the same run, in a dark style',
   },
 ];
 ---
@@ -43,7 +45,33 @@ const cards = [
       {cards.map((card) => (
         <li>
           <a class="uc" href={card.href} data-cta={`use-case-${card.id}`} data-track={`use-case-${card.id}`}>
-            <div class="uc-frame"><img src={card.src} alt={card.alt} width="1440" height="900" loading="lazy" decoding="async" /></div>
+            <div class="uc-frame" data-frame={card.id}>
+              {card.id === 'background' && (
+                <TextReplay client:visible src={claude.cast} positionMs={claude.endMs} title={`Claude Code's answer after a ${runTime(claude)} run in a Tangle sandbox, recorded ${recordedOn(claude.date)}`} maxGapMs={claude.maxGapMs} top={CROP.top} rows={CROP.rows} />
+              )}
+              {card.id === 'products' && (
+                <ol class="uc-flow" aria-label={`${digest.name}: its steps`}>
+                  {digest.steps.map((step, n) => (
+                    <li>
+                      <span class="uc-kind">{KIND[step.kind]}</span>
+                      <span class="uc-name">{step.label}</span>
+                      {step.app && <span class="uc-app" role="img" aria-label={step.app}><HubMark name={markName(step.app)} instance={`uc-${n}`} /></span>}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {card.id === 'fleets' && (
+                <ul class="uc-wall" aria-label="The five agents of the 16 Dec run">
+                  {tiles.map((tile) => (
+                    <li>
+                      <span class="uc-who"><img src={tile.logo} alt="" width="20" height="20" loading="lazy" decoding="async" /><b>{tile.name}</b></span>
+                      <span class="uc-result">{tile.tests ? `${tile.tests.pass} of ${tile.tests.total} tests` : tile.status}</span>
+                      <span class="uc-meta">{clock(tile.endMs - tile.startMs)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             <div class="uc-text">
               <h3>{card.title}</h3>
               <p>{card.text}</p>
@@ -56,7 +84,7 @@ const cards = [
 </section>
 
 <style>
-  .uc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; }
+  .uc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; }
   .uc-grid li { display: grid; min-width: 0; }
   .uc {
     display: grid; grid-template-rows: auto 1fr; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: white;
@@ -64,12 +92,32 @@ const cards = [
     transition: border-color var(--t1), box-shadow var(--t1), transform var(--t1) var(--ease);
   }
   .uc:hover { border-color: var(--btn-primary-bg); transform: translateY(-2px); box-shadow: 0 16px 40px -24px color-mix(in srgb, var(--btn-primary-bg) 70%, transparent); }
-  /* One frame for every picture: the same 16:10 box, tinted so a picture still loading is never a white hole. */
-  .uc-frame { display: block; aspect-ratio: 16 / 10; overflow: hidden; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--iris-12) 55%, white); }
-  .uc-frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  /* One frame for every card: the same dark 16:10 box, with the same inner padding and the same type. */
+  .uc-frame {
+    box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; aspect-ratio: 16 / 10; overflow: hidden; padding: 16px;
+    border-bottom: 1px solid var(--line); background: #0b0c14; color: rgba(236, 237, 245, .94);
+  }
+  /* The recording's frame: the answer from the top, as the terminal drew it. */
+  .uc-frame[data-frame='background'] { justify-content: flex-start; }
+  .uc-frame :global(.hs-text) { min-height: 0; max-height: none; justify-content: flex-start; padding: 0; }
+  .uc-frame :global(.hs-text pre) { font: 13px/20px var(--mono); }
+  .uc-flow, .uc-wall { margin: 0; padding: 0; list-style: none; font: 13px/20px var(--mono); }
+  .uc-flow { display: grid; gap: 8px; }
+  .uc-flow li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 8px 12px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; background: rgba(255, 255, 255, .04); }
+  .uc-kind { grid-column: 1; color: #a9b4ff; font-size: 12px; line-height: 16px; }
+  .uc-name { grid-column: 1; color: rgba(236, 237, 245, .94); font-family: var(--sans); font-size: 14px; font-weight: 550; line-height: 20px; }
+  .uc-app { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; width: 32px; height: 32px; padding: 4px; box-sizing: border-box; border-radius: 8px; background: white; color: #111; }
+  .uc-app :global(svg) { width: 100%; height: 100%; }
+  .uc-wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .uc-wall li { grid-column: span 2; display: grid; gap: 4px; align-content: start; min-width: 0; padding: 8px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; background: rgba(255, 255, 255, .04); }
+  .uc-wall li:nth-child(n+4) { grid-column: span 3; }
+  .uc-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .uc-who img { flex: none; width: 20px; height: 20px; padding: 2px; box-sizing: border-box; object-fit: contain; border-radius: 6px; background: white; }
+  .uc-who b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px/20px var(--sans); }
+  .uc-result { color: #7ee2a8; font-size: 12px; line-height: 16px; }
+  .uc-meta { color: rgba(232, 233, 242, .72); font-size: 12px; line-height: 16px; }
   .uc-text { display: grid; align-content: start; gap: 8px; padding: 24px; }
   .uc h3 { margin: 0; font: 600 20px/1.3 var(--sans); letter-spacing: -.02em; color: var(--paper); text-wrap: balance; }
   .uc p { margin: 0; color: var(--soft); font-size: 16px; line-height: 1.5; text-wrap: pretty; }
-  @media (max-width: 1099px) { .uc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 639px) { .uc-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 899px) { .uc-grid { grid-template-columns: 1fr; } }
 </style>

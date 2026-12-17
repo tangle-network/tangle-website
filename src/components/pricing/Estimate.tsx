@@ -1,10 +1,11 @@
 import { useId, useMemo, useState } from 'react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
+import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
 
 // The estimate on /pricing: how many agents run at once, for how many hours a day, on which machine. Every rate arrives
 // as a prop, read at build time from the live rate card (and, for E2B, from the page rival-facts.ts records), so nothing
 // here is a price of its own. The month is 30 days. The controls are the brand components in their light theme, inside
-// the light card. The answer is one number, the plan it lands on, and one line on E2B.
+// the light card. The answer is the expected month, the worst case at the cap you set, the plan it lands on, and one line
+// on E2B. A paid plan's fee is also its usage credit, so no month costs less than the fee.
 
 export type Shape = { id: string; label: string; shared: number; dedicated: number; rival: number };
 export type PlanFacts = { name: string; fee: number };
@@ -25,16 +26,28 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
   const [hours, setHours] = useState(4);
   const [shapeId, setShapeId] = useState(shapes[1]?.id ?? shapes[0].id);
   const [cores, setCores] = useState<'shared' | 'dedicated'>('shared');
-  const ids = { agents: useId(), hours: useId(), shape: useId(), cores: useId() };
+  const [capText, setCapText] = useState('200');
+  const ids = { agents: useId(), hours: useId(), shape: useId(), cores: useId(), cap: useId() };
   const shape = shapes.find((s) => s.id === shapeId) ?? shapes[0];
+
+  const cap = Number(capText);
+  const capped = capText.trim() !== '' && Number.isFinite(cap) && cap > 0;
 
   const result = useMemo(() => {
     const machineHours = agents * hours * DAYS;
     const usage = machineHours * shape[cores];
     const plan = agents > 1 ? many : single;
-    // A paid plan's fee is also its usage credit, so a month costs the larger of the two.
-    return { plan, total: Math.max(plan.fee, usage), rival: machineHours * shape.rival };
-  }, [agents, hours, shape, cores, single, many]);
+    // A paid plan's fee is also its usage credit, so a month costs the larger of the fee and the usage. A cap stops usage
+    // at the cap: the worst case is the larger of the fee and the cap, and the expected month never passes it.
+    const spent = capped ? Math.min(usage, cap) : usage;
+    return {
+      plan,
+      expected: Math.max(plan.fee, spent),
+      worst: capped ? Math.max(plan.fee, cap) : null,
+      stopped: capped && usage > cap,
+      rival: machineHours * shape.rival,
+    };
+  }, [agents, hours, shape, cores, single, many, cap, capped]);
 
   return (
     <div className="est light" data-theme="light">
@@ -64,10 +77,16 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
             options={[{ value: 'shared', label: 'Shared' }, { value: 'dedicated', label: 'Dedicated' }]}
           />
         </div>
+        <div className="est-field">
+          <label htmlFor={ids.cap}>Monthly cap, in dollars</label>
+          <Input id={ids.cap} type="number" inputMode="decimal" min={1} step={1} value={capText} onChange={(e) => setCapText(e.target.value)} placeholder="No cap" />
+          <p className="est-rate">Charges past the cap are refused, so the month stops there.</p>
+        </div>
       </div>
       <div className="est-out" aria-live="polite">
-        <p className="est-total"><b>{money(result.total)}</b> a month</p>
-        <p>On the {result.plan.name} plan.</p>
+        <p className="est-total"><b>{money(result.expected)}</b> expected month</p>
+        {result.worst !== null && <p className="est-worst"><b>{money(result.worst)}</b> worst case at your cap{result.stopped ? ', which your agents would reach before the month ends' : ''}.</p>}
+        <p>{agents > 1 ? `The ${result.plan.name} plan is needed to run more than one at a time.` : `On the ${result.plan.name} plan, which runs 1 sandbox at a time.`}</p>
         <p><a href={rival.src} rel="noopener">{rival.name}</a>'s rates come to {money(result.rival)} for the same machines.</p>
       </div>
     </div>

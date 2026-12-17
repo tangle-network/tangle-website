@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReplayTerminal from './ReplayTerminal';
 import TextReplay from './TextReplay';
-import { recordedOn, VIEW_ROWS, type Harness } from '../../data/harnesses';
+import { recordedOn, runTime, VIEW_ROWS, type Harness } from '../../data/harnesses';
 
 // Home section 2: every harness as a logo, and one terminal under them.
 //
-// Choosing a logo plays that agent's recording in the terminal. The first recording starts by itself when the terminal
-// scrolls into view, and nothing here reads the wheel or the touch: the page scrolls the same over the terminal as
-// anywhere else. The recording plays once, at its own pace (or the speed the proof line states), and rests on its last
-// frame, which is the agent's result. Reduced motion draws that frame and waits for Play.
+// Nothing plays by itself. The terminal opens on the first agent's result, the frame its recording ends on and holds, so
+// the page, the first paint and a screenshot all show what the agent did. Choosing a logo, or pressing Replay, plays that
+// recording once from its start, at its own pace (or the speed the proof line states), and it rests on the result again.
+// Nothing here reads the wheel or the touch: the page scrolls the same over the terminal as anywhere else.
 //
 // The terminal is 120 columns wide, which only reads at 14 px in a wide column. Under 1000 px the same recording plays
 // into an xterm that never renders and its screen is shown as text at 13 px (TextReplay).
 
 const WIDE = '(min-width: 1000px)';
-const STILL = '(prefers-reduced-motion: reduce)';
 type Props = { harnesses: Harness[]; initial: string };
 
 function useMedia(query: string) {
@@ -35,46 +34,17 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
   const recording = harness.recording;
   const end = recording.endMs;
   const wide = useMedia(WIDE);
-  const reduced = useMedia(STILL);
 
-  // The clock. `t` is the recording time drawn; the server and reduced motion draw the final frame.
+  // The clock. `t` is the recording time drawn. It rests on the result: first paint, server render and the end of a replay.
   const [t, setT] = useState(recording.endMs);
   const [playing, setPlaying] = useState(false);
   const at = useRef(t);
-  const visible = useRef(false);
-  const started = useRef(false);
-  const stage = useRef<HTMLDivElement>(null);
 
-  const start = useCallback(() => {
-    at.current = recording.startMs;
-    setT(recording.startMs);
+  const start = useCallback((from: Harness['recording']) => {
+    at.current = from.startMs;
+    setT(from.startMs);
     setPlaying(true);
-  }, [recording]);
-
-  // A new choice plays from its start. The first one waits for the terminal to be on screen.
-  useEffect(() => {
-    setPlaying(false);
-    if (reduced !== false) { at.current = end; setT(end); return; }
-    if (started.current || visible.current) { started.current = true; start(); }
-  }, [id, end, reduced, start]);
-
-  useEffect(() => {
-    const element = stage.current;
-    if (!element || typeof IntersectionObserver === 'undefined') return;
-    const watch = new IntersectionObserver(([entry]) => {
-      visible.current = entry.isIntersecting;
-      if (entry.isIntersecting && !started.current && reduced === false) {
-        started.current = true;
-        start();
-      } else if (!entry.isIntersecting) {
-        setPlaying(false);
-      } else if (started.current && at.current < end) {
-        setPlaying(true);
-      }
-    }, { threshold: 0.3 });
-    watch.observe(element);
-    return () => watch.disconnect();
-  }, [reduced, end, start]);
+  }, []);
 
   useEffect(() => {
     if (!playing) return;
@@ -92,9 +62,10 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
     return () => cancelAnimationFrame(frame);
   }, [playing, recording, end]);
 
-  const pick = (next: string) => {
-    if (next !== id) { started.current = true; setId(next); return; }
-    if (reduced === false) { started.current = true; start(); }
+  // A logo plays its agent from the start; the one already chosen plays again.
+  const pick = (next: Harness) => {
+    setId(next.id);
+    start(next.recording);
   };
 
   const title = `${harness.name} working in a Tangle sandbox, recorded ${recordedOn(recording.date)}`;
@@ -103,13 +74,13 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
     <div className="hs">
       <div className="hs-grid" role="group" aria-label="Coding agent">
         {harnesses.map((h) => (
-          <button key={h.id} type="button" className="hs-logo" aria-pressed={h.id === harness.id} onClick={() => pick(h.id)}>
+          <button key={h.id} type="button" className="hs-logo" aria-pressed={h.id === harness.id} onClick={() => pick(h)}>
             <img src={h.logo} alt="" width="40" height="40" loading="lazy" />
             <span>{h.name}</span>
           </button>
         ))}
       </div>
-      <div className="hs-stage" ref={stage}>
+      <div className="hs-stage">
         {wide === null ? <div className="hs-screen" />
           : wide ? (
             <div className="hs-screen">
@@ -122,10 +93,12 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
           )}
         <p className="hs-proof">
           <span>{harness.name}</span>
+          <span>Ran {runTime(recording)}</span>
           <span><code>{recording.sandboxId}</code></span>
           <span>{recordedOn(recording.date)}</span>
           {recording.note && <span>{recording.note}</span>}
-          {reduced && !playing && <button type="button" className="hs-play" onClick={start}>Play</button>}
+          {recording.run && <span><a href={recording.run}>See the run</a></span>}
+          <button type="button" className="hs-play" onClick={() => start(recording)} disabled={playing}>{playing ? 'Playing' : 'Replay'}</button>
         </p>
       </div>
     </div>

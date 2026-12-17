@@ -71,16 +71,20 @@ type CheckRow = 'session' | 'concurrency' | 'credit';
 const checkRivals = [{ name: 'E2B', slug: 'e2b' }, { name: 'Daytona', slug: 'daytona' }];
 const checkRows: { label: string; tangle: string; rivals: [string, CheckRow][] }[] = [
   { label: 'Longest run', tangle: `${runs[0]} for a coding agent`, rivals: [['24 hours on Pro, 1 hour on Hobby', 'session'], ['No cap published', 'session']] },
-  { label: 'Sandboxes at once', tangle: `${single.name}: 1. Pro and Team: not published yet`, rivals: [['100 on Pro, 10 on Hobby', 'concurrency'], ['Capped by vCPU, from 10 to 500', 'concurrency']] },
+  { label: 'Sandboxes at once', tangle: `${single.name}: 1 at a time. Pro and Team: more than one at a time`, rivals: [['100 on Pro, 10 on Hobby', 'concurrency'], ['Capped by vCPU, from 10 to 500', 'concurrency']] },
   { label: 'Free credit', tangle: `None. First top-up from ${usd(FIRST_TOPUP_MIN_USD, 0)}`, rivals: [['$100 once, on Hobby', 'credit'], ['$200 of compute', 'credit']] },
 ];
 
-const faq: [string, string][] = [
+type Source = { label: string; href: string };
+const faq: [string, string, Source[]?][] = [
   ['Who pays for the model?', 'A call through Tangle Router draws from the same balance as your machines and shows as its own ledger line. If the agent uses your own key or subscription, your provider bills you instead.'],
   ['Is there free credit?', freeCredit],
   [`What happens past the ${payGo} plan’s egress?`, 'Traffic past 100 GiB in a month is refused, never charged. Pro and Team include 2 TB, then bill per GB.'],
   ['How long can an agent run?', runAnswer],
   ['Can I see every charge?', 'Yes. Every charge is a ledger line with its machine, its type and its amount.'],
+  ['What happens to a stopped sandbox?', 'It keeps its files. Unless you set deleteAfterStoppedSeconds, a stopped sandbox is kept at least 30 days and may be removed after that. Set the field for a shorter life.', [{ label: 'Retention in the sandbox guide', href: '/blog/ai-agent-sandbox/' }, { label: 'How a stopped sandbox is billed', href: 'https://docs.tangle.tools/sandbox/cost' }]],
+  ['Can I take my work and leave?', 'You keep ownership of what you create. You can close your account at any time by emailing hello@tangle.tools, and your data is then handled under the Data Retention and Disposal Policy. Depending on where you live, you may also have a right to export your data.', [{ label: 'Terms of Service, sections 6 and 10', href: '/terms-of-service/' }, { label: 'Privacy Policy, section 8', href: '/privacy-policy/' }]],
+  ['Can I run Claude Code or Codex on my own plan?', 'Tangle supports it: you give the sandbox your plan’s token as a secret, the model calls go to that plan, and Tangle bills only the machine. Whether a plan may be used this way is set by the vendor’s terms, not by Tangle, so read them first.', [{ label: 'Claude Code on Tangle', href: 'https://sandbox.tangle.tools/docs/cloud-agents/claude-code' }, { label: 'Anthropic’s terms', href: 'https://www.anthropic.com/legal/consumer-terms' }, { label: 'OpenAI’s terms', href: 'https://openai.com/policies/terms-of-use' }]],
 ];
 
 // Structured data for search and answer engines: each plan as an Offer at its real price, and the live per-hour rates.
@@ -98,7 +102,7 @@ const productJsonLd = {
       name: plan.name,
       price: (plan.monthlyPriceCents / 100).toFixed(2),
       priceCurrency: 'USD',
-      description: `${planPrice(plan)} a month. ${shownFeatures(plan).join('. ')}.`,
+      description: `${planPrice(plan)} a month. ${shownFeatures(plan).map((f) => f.text).join('. ')}.`,
       url: 'https://tangle.tools/pricing/',
     })),
     {
@@ -207,10 +211,13 @@ const productJsonLd = {
                 <p><a href="https://docs.tangle.tools/sandbox/cost">How a machine’s cost is counted</a></p>
               </div>
             </details>
-            {faq.map(([question, answer]) => (
+            {faq.map(([question, answer, sources]) => (
               <details>
                 <summary>{question}</summary>
-                <div class="answer"><p>{answer}</p></div>
+                <div class="answer">
+                  <p>{answer}</p>
+                  {sources && <p class="sources">{sources.map((source, i) => <>{i > 0 && ' · '}<a href={source.href} rel={source.href.startsWith('http') ? 'noopener' : undefined}>{source.label}</a></>)}</p>}
+                </div>
               </details>
             ))}
           </div>

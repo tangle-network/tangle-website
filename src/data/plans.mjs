@@ -37,21 +37,25 @@ export const PLANS = [
 ];
 
 /**
- * Features the identity service serves that the website does not print yet. `pnpm check:plans` still checks them against
- * the catalog, so the list cannot drift, but no page or llms file shows them:
- * - "Unlimited sandboxes": the website names no concurrency for Pro and Team until a number is published. Pay as you go
- *   keeps "1 concurrent sandbox".
- * Sandbox hardware per plan (vCPU, memory, disk) is not printed anywhere either, until a production create shows the
- * machine the plan table serves (board #11753).
+ * How the website words the features the identity service serves. `pnpm check:plans` checks the served feature itself
+ * against the catalog, so the list cannot drift; the page prints the wording here and the check fails when it prints
+ * anything else.
+ * - "1 concurrent sandbox" is printed "1 sandbox at a time", and "Unlimited sandboxes" is printed "More than one sandbox at
+ *   a time": the website states no concurrency number for Pro and Team and never implies a published limit.
+ * Sandbox hardware per plan (vCPU, memory, disk) is not printed anywhere, until a production create shows the machine the
+ * plan table serves (board #11753).
  */
-export const HELD_BACK_FEATURES = new Set(['Unlimited sandboxes']);
+export const FEATURE_WORDING = new Map([
+  ['1 concurrent sandbox', '1 sandbox at a time'],
+  ['Unlimited sandboxes', 'More than one sandbox at a time'],
+]);
 
 /**
- * The plan's features as the website prints them.
+ * The plan's features as the website prints them: the served feature, and the words printed for it.
  * @param {{ features: string[] }} plan
- * @returns {string[]}
+ * @returns {{ feature: string, text: string }[]}
  */
-export const shownFeatures = (plan) => plan.features.filter((feature) => !HELD_BACK_FEATURES.has(feature));
+export const shownFeatures = (plan) => plan.features.map((feature) => ({ feature, text: FEATURE_WORDING.get(feature) ?? feature }));
 
 /**
  * New accounts start with no credit: the first sandbox create is refused (HTTP 402) until the owner adds prepaid credit.

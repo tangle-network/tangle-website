@@ -17,7 +17,4 @@ export const PRODUCT_LINKS = [
   { label: 'Sandbox', href: 'https://sandbox.tangle.tools' },
   { label: 'Router', href: 'https://router.tangle.tools' },
   { label: 'Browser', href: 'https://browser.tangle.tools' },
-  { label: 'Disco', href: 'https://disco.tangle.tools' },
-  { label: 'GTM', href: 'https://gtm.tangle.tools' },
-  { label: 'Intelligence', href: 'https://intelligence.tangle.tools' },
 ];

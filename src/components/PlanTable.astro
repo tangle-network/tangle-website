@@ -4,25 +4,14 @@
 // against the identity service before every deploy), limits from the services that enforce them (src/data/plan-limits.mjs,
 // checked the same way). `pnpm check:plans` fails the deploy when the built home page or /pricing prints anything else.
 //
-// What every plan shares is said once, above the cards (the longest coding-agent run); a card holds only what differs. No
-// vCPU, memory or disk is printed until a production create shows the machine the plan table serves (board #11753), and the
-// features in HELD_BACK_FEATURES (an "Unlimited sandboxes" line) are not printed until a concurrency number is published.
+// What every plan shares (the longest coding-agent run) is said once, in the paragraph above the cards, by PlanSection
+// through `agentRun`; a card holds only what differs. No vCPU, memory or disk is printed until a production create shows
+// the machine the plan table serves (board #11753), and a concurrency line says "at a time", never a number nobody published.
 import { PLANS, planPrice, shownFeatures } from '../data/plans.mjs';
-import { SHARED_LIMIT_ROWS, fetchPlanLimits } from '../data/plan-limits.mjs';
 import { SIGN_UP } from './home/price';
 
-const limits = await fetchPlanLimits();
 const PLAN_PAGE = 'https://id.tangle.tools/app/plans';
-// A shared row must agree across plans; if the services ever serve different values it fails here, not on the page.
-const shared = SHARED_LIMIT_ROWS.map(([row, label, cell]) => {
-  const values = [...new Set(limits.map(cell))];
-  if (values.length !== 1) throw new Error(`PlanTable: "${label}" differs between plans (${values.join(', ')}); print it on each plan instead of once`);
-  return { row, label, value: values[0] };
-});
 ---
-{shared.map(({ row, value }) => (
-  row === 'agent-run' && <p class="all-plans">Every plan runs a coding agent for up to <b data-limit={row}>{value}</b>.</p>
-))}
 <ol class="plan-table" data-plan-table aria-label="Plans">
   {PLANS.map((plan) => {
     const paid = plan.monthlyPriceCents > 0;
@@ -31,7 +20,7 @@ const shared = SHARED_LIMIT_ROWS.map(([row, label, cell]) => {
         <h3>{plan.name}</h3>
         <p class="price"><span>{planPrice(plan)}</span>{paid && <small>a month</small>}</p>
         <p class="included">{paid ? `${planPrice({ monthlyPriceCents: plan.creditsPerMonth })} of usage included each month` : 'Pay only for what you run'}</p>
-        <ul>{shownFeatures(plan).map((feature) => <li data-plan-feature={feature}>{feature}</li>)}</ul>
+        <ul>{shownFeatures(plan).map(({ feature, text }) => <li data-plan-feature={feature}>{text}</li>)}</ul>
         <a class="btn" href={paid ? PLAN_PAGE : SIGN_UP} data-cta={`plan-${plan.id}`} data-track={`plan-${plan.id}`}>{paid ? `Choose ${plan.name}` : 'Create account'} <span aria-hidden="true">→</span></a>
       </li>
     );
@@ -51,8 +40,6 @@ const shared = SHARED_LIMIT_ROWS.map(([row, label, cell]) => {
   .price span { font: 600 40px/1.1 var(--sans); letter-spacing: -.04em; color: var(--paper); }
   .price small, .included { color: var(--soft); font-size: 16px; line-height: 1.5; }
   .included { margin: 0 0 8px; }
-  .all-plans { margin: 0 0 24px; color: var(--soft); font-size: 16px; line-height: 1.5; }
-  .all-plans b { color: var(--paper); font-weight: 600; }
   ul { display: grid; align-content: start; gap: 8px; margin: 16px 0 24px; padding: 0; list-style: none; color: var(--paper); font-size: 16px; line-height: 1.5; }
   li[data-plan-feature] { position: relative; padding-left: 24px; }
   li[data-plan-feature]::before { content: ''; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 2px; background: var(--btn-primary-bg); }

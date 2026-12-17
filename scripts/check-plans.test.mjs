@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { featureCells, firstTopupProblems, renderedLimitProblems, renderedPlanProblems } from './check-plans.mjs';
 import { SHARED_LIMIT_ROWS, planLimits } from '../src/data/plan-limits.mjs';
-import { HELD_BACK_FEATURES, PLANS, planPrice, shownFeatures } from '../src/data/plans.mjs';
+import { FEATURE_WORDING, PLANS, planPrice, shownFeatures } from '../src/data/plans.mjs';
 
-// The plans the way PlanTable renders them: a card per plan with its price, then each feature whole.
-function page(text = (feature) => feature) {
-  return `<ol>${PLANS.map((plan) => `<li data-plan="${plan.id}"><h3>${plan.name}</h3><p>${planPrice(plan)}</p><ul>${shownFeatures(plan).map((feature) => `<li data-astro-cid-x data-plan-feature="${feature}">${text(feature)}</li>`).join('')}</ul></li>`).join('')}</ol>`;
+// The plans the way PlanTable renders them: a card per plan with its price, then each feature in its wording.
+function page(edit = (wording) => wording) {
+  return `<ol>${PLANS.map((plan) => `<li data-plan="${plan.id}"><h3>${plan.name}</h3><p>${planPrice(plan)}</p><ul>${shownFeatures(plan).map(({ feature, text }) => `<li data-astro-cid-x data-plan-feature="${feature}">${edit(text, feature)}</li>`).join('')}</ul></li>`).join('')}</ol>`;
 }
 
 test('the rendered plans pass', () => {
@@ -15,12 +15,12 @@ test('the rendered plans pass', () => {
 });
 
 test('a feature printed differently from the plan fails', () => {
-  const html = page((feature) => (feature === '10 snapshots per sandbox' ? '12 snapshots per sandbox' : feature));
-  assert.deepEqual(renderedPlanProblems(html).filter((p) => p.startsWith('the element')), ['the element for "10 snapshots per sandbox" prints "12 snapshots per sandbox"']);
+  const html = page((text) => (text === '10 snapshots per sandbox' ? '12 snapshots per sandbox' : text));
+  assert.deepEqual(renderedPlanProblems(html).filter((p) => p.startsWith('the element')), ['the element for "10 snapshots per sandbox" prints "12 snapshots per sandbox", not "10 snapshots per sandbox"']);
 });
 
 test('a feature that drops its condition fails', () => {
-  const html = page((feature) => feature.replace(', never charged', ''));
+  const html = page((text) => text.replace(', never charged', ''));
   assert.equal(renderedPlanProblems(html).length > 0, true);
 });
 
@@ -36,10 +36,13 @@ test('a page that leaves a plan out fails', () => {
   assert.equal(renderedPlanProblems(page().replace('data-plan="pro"', 'data-x="pro"')).some((p) => p.includes('no plan card for pro')), true);
 });
 
-test('a held-back feature or the word "unlimited" on the page fails', () => {
-  const held = [...HELD_BACK_FEATURES][0];
-  assert.equal(PLANS.some((plan) => plan.features.includes(held)), true);
-  assert.equal(renderedPlanProblems(page().replace('</ol>', `<p>${held}</p></ol>`)).some((p) => p.includes('held back')), true);
+test('a concurrency line is worded "at a time", and the served words or "unlimited" on the page fail', () => {
+  assert.equal(FEATURE_WORDING.get('Unlimited sandboxes'), 'More than one sandbox at a time');
+  assert.equal(FEATURE_WORDING.get('1 concurrent sandbox'), '1 sandbox at a time');
+  assert.equal(PLANS.some((plan) => plan.features.includes('Unlimited sandboxes')), true);
+  assert.deepEqual(renderedPlanProblems(page().replace('</ol>', '</ol>')), []);
+  assert.equal(page().includes('Unlimited'), false);
+  assert.equal(renderedPlanProblems(page((text) => (text === 'More than one sandbox at a time' ? 'Unlimited sandboxes' : text))).length > 0, true);
   assert.equal(renderedPlanProblems(page().replace('</ol>', '<p>Run unlimited agents</p></ol>')).some((p) => p.includes('unlimited')), true);
 });
 

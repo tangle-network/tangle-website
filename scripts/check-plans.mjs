@@ -1,14 +1,13 @@
 // Fails the deploy when the plans the website states differ from the plans
 // the identity service serves, or when the built pages do not render them:
 // the homepage and /pricing draw the plans with one component (src/components/PlanTable.astro), and each page must
-// print every plan's price and every feature whole, and the limits the services that enforce them serve. A feature in
-// HELD_BACK_FEATURES (src/data/plans.mjs) is checked against the catalog but must not be printed, and neither may the word
-// "unlimited" or a machine size.
+// print every plan's price and every feature in the words FEATURE_WORDING (src/data/plans.mjs) gives it, and the limits the
+// services that enforce them serve. The word "unlimited" must not appear.
 // It also fails when a built compare page, guide, llms.txt or llms-full.txt states a first top-up other than the one
 // the Sandbox rate card serves.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { HELD_BACK_FEATURES, PLANS, PLANS_URL, RATE_CARD_URL, fetchFirstTopupMinUsd, formatUsdCents, planPrice, shownFeatures } from '../src/data/plans.mjs';
+import { PLANS, PLANS_URL, RATE_CARD_URL, fetchFirstTopupMinUsd, formatUsdCents, planPrice, shownFeatures } from '../src/data/plans.mjs';
 import { LIMITS_URL, SHARED_LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
 export function comparePlans(served) {
@@ -52,10 +51,10 @@ export function featureCells(html) {
 }
 
 /**
- * A page that draws the plans: each plan has its card and price, and each feature the site prints appears whole in an
- * element whose data-plan-feature is that feature word for word. An element naming a feature no plan states, or printing
- * anything else, fails, and so does a feature the page does not say. A held-back feature, or the word "unlimited", on the
- * page fails.
+ * A page that draws the plans: each plan has its card and price, and each feature the site prints appears in an element
+ * whose data-plan-feature is that feature word for word and whose text is the wording FEATURE_WORDING gives it (the feature
+ * itself when it has none). An element naming a feature no plan states, or printing anything else, fails, and so does a
+ * feature the page does not say. The word "unlimited" on the page fails.
  */
 export function renderedPlanProblems(html) {
   const text = visibleText(html);
@@ -65,20 +64,21 @@ export function renderedPlanProblems(html) {
   for (const plan of PLANS) {
     if (!html.includes(`data-plan="${plan.id}"`)) problems.push(`the page has no plan card for ${plan.id}`);
     if (!text.includes(planPrice(plan))) problems.push(`the page does not print ${plan.name}'s price ${planPrice(plan)}`);
-    for (const feature of shownFeatures(plan)) {
-      expected.set(feature, (expected.get(feature) ?? 0) + 1);
-      if (!text.includes(feature)) problems.push(`the page does not say: ${feature}`);
+    for (const { feature, text: wording } of shownFeatures(plan)) {
+      const seen = expected.get(feature);
+      expected.set(feature, { text: wording, count: (seen?.count ?? 0) + 1 });
+      if (!text.includes(wording)) problems.push(`the page does not say: ${wording}`);
     }
   }
-  for (const feature of HELD_BACK_FEATURES) if (text.includes(feature)) problems.push(`the page prints "${feature}", which is held back until its number is published`);
   if (/\bunlimited\b/i.test(text)) problems.push('the page says "unlimited"');
-  for (const [feature, count] of expected) {
+  for (const [feature, { text: wording, count }] of expected) {
     const found = cells.filter((cell) => cell.feature === feature).length;
     if (found !== count) problems.push(`the page has ${found} element(s) for "${feature}", the plans state it ${count} time(s)`);
   }
   for (const cell of cells) {
-    if (!expected.has(cell.feature)) { problems.push(`an element names "${cell.feature}", which no plan states`); continue; }
-    if (cell.text !== cell.feature) problems.push(`the element for "${cell.feature}" prints "${cell.text}"`);
+    const want = expected.get(cell.feature);
+    if (!want) { problems.push(`an element names "${cell.feature}", which no plan states`); continue; }
+    if (cell.text !== want.text) problems.push(`the element for "${cell.feature}" prints "${cell.text}", not "${want.text}"`);
   }
   return problems;
 }

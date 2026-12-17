@@ -1,7 +1,10 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SIGN_UP, hourText, sandboxRates, standardHour } from '../components/home/price';
+import { SIGN_UP } from '../components/home/price';
 import { loadHarnesses } from '../data/harnesses';
+import { TRUST_CENTER_URL } from '../data/compliance';
+import { catalog, hub } from '../data/hub';
+import sandbox from '../data/benchmarks/sandbox.json';
 import Harnesses from '../components/harnesses/Harnesses.astro';
 import UseCases from '../components/home/UseCases.astro';
 import HubMap from '../components/home/HubMap.astro';
@@ -31,9 +34,13 @@ const organizationJsonLd = {
   ],
 };
 const CLI = 'npx tangle-sandbox auth login';
-// The eyebrow's two numbers are read, not typed: the agents that ran in a sandbox (the registry's ok captures) and the standard hour.
+// Every number the hero states is read, not typed: the agents that ran in a sandbox (the registry's ok captures), the median
+// new-sandbox start and its date (the benchmark file the /benchmarks page draws), and the apps the Hub catalog lists.
 const agentCount = (await loadHarnesses()).length;
-const hour = hourText(standardHour(await sandboxRates()));
+const start = sandbox.headline.find((row) => row.label === 'New sandbox');
+if (!start) throw new Error('src/data/benchmarks/sandbox.json has no "New sandbox" headline row');
+const startSeconds = `${(start.p50 / 1000).toFixed(1)} s`;
+const startDate = new Date(sandbox.window.to).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
@@ -58,15 +65,19 @@ const hour = hourText(standardHour(await sandboxRates()));
   <div class="world">
     <section class="hero" aria-labelledby="hero-title" data-cta-placement="hero">
       <div class="copyblock">
-        <p class="eyebrow">{agentCount} coding agents · your own Claude plan · about {hour} an hour</p>
         <h1 id="hero-title" class="display">A computer for every agent.</h1>
-        <p class="lead">Run Claude Code, Codex or your own agent on a cloud computer, at <a href="/pricing/" data-cta="hero-price-basis" data-track="hero-price-basis">about a third of E2B's and Daytona's price, on shared cores</a>.</p>
+        <p class="lead">Run Claude Code, Codex and {agentCount - 2} other coding agents on a cloud computer, at <a href="/pricing/" data-cta="hero-price-basis" data-track="hero-price-basis">about a third of E2B's and Daytona's price, on shared cores</a>.</p>
         <div class="cta">
           <a class="btn" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">Create account <span aria-hidden="true">→</span></a>
           <button class="cmd" type="button" data-copy={CLI} aria-label="Copy the sandbox login command">
             <code>{CLI}</code><span class="copy-state" data-copy-state role="status">Copy</span>
           </button>
         </div>
+        <ul class="proof" aria-label="Facts about Tangle">
+          <li><a href="/benchmarks/" data-cta="hero-proof-start" data-track="hero-proof-start"><b>{startSeconds}</b> median sandbox start, to {startDate}</a></li>
+          <li><a href={TRUST_CENTER_URL} rel="noopener" data-cta="hero-proof-soc2" data-track="hero-proof-soc2"><b>SOC 2 Type II</b> in the Trust Center</a></li>
+          <li><a href={hub} data-cta="hero-proof-apps" data-track="hero-proof-apps"><b>{catalog.length}</b> apps to connect</a></li>
+        </ul>
       </div>
       <picture class="painting">
         <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />

@@ -75,3 +75,42 @@ Design:
   month is 30 days; the total is the larger of the plan fee and usage.
 - "Your bill can’t run away" uses `public/runs/` cap-receipt.json.
 - The questions are facts from docs.tangle.tools/sandbox/cost and the served limits.
+
+## v2.2 and v2.3 (one push)
+
+Truth first:
+
+- Plan wording: `FEATURE_WORDING` in `plans.mjs` prints "1 concurrent sandbox" as "1 sandbox at a time" and "Unlimited
+  sandboxes" as "More than one sandbox at a time". `HELD_BACK_FEATURES` is gone; `check:plans` checks each card's text
+  against the wording and still fails on the word "unlimited". The compare table, guides and llms-full say the same.
+  The calculator says a paid plan is needed "to run more than one at a time" and never gives a limit.
+- Integrations custody line: Privacy Policy section 4 (Connected Services), word for word, linked. "Tangle stores OAuth
+  tokens or API keys in encrypted form. We use them only to perform integration actions requested by you or an app you
+  authorized."
+- /pricing questions added, each with its source: a stopped sandbox (30-day default, `deleteAfterStoppedSeconds`),
+  leaving (Terms sections 6 and 10, Privacy Policy section 8), and Claude Code or Codex on your own plan (Tangle's Claude
+  Code docs and the vendors' terms). Left out: unused credit and refunds. The Terms say only "All fees are
+  non-refundable except as required by law or stated in a specific service agreement"; nothing in writing covers unused
+  prepaid credit or expiry.
+- Agent counts are read from the harness registry everywhere (12 today). No page, docs link or llms file in this repo
+  types a count.
+
+Design:
+
+- Hero: no eyebrow. Subhead "Run Claude Code, Codex and N other coding agents ..." with N read from the registry. Under
+  the buttons, three linked facts, each read at build time: median new-sandbox start and its date
+  (`benchmarks/sandbox.json`), SOC 2 Type II (Trust Center), and the Hub catalog's app count.
+- Terminals: nothing autoplays. The terminal opens on the result frame, the proof line states the run time (the
+  recording's window less a headless run's quiet tail), links the run page for the 16 Dec recordings, and has Replay.
+  Clicking a logo plays that recording once. The agent wall on the run page behaves the same.
+- Run page `/runs/five-agents/`: the 16 Dec five-agent run (task, per-agent model, plan, run time, tests, cost, sandbox
+  id, cast). The "See the run" card, the Evals card and the terminal proof line link to it.
+- Use cases: three cards, same 16:10 dark frame: Claude Code's last frame (`TextReplay`), the Slack digest's three
+  steps with logos, and the five-agent run as a still grid. No screenshots, no "Long jobs" until a four-hour run is
+  recorded. `three-agents-one-brief.webp` is deleted.
+- Harness grid: 6 columns, 2 rows (4 columns below 1100 px).
+- "Every plan runs a coding agent for up to 6 hours" is in the plans paragraph (one `data-limit` cell per page).
+- Calculator: a cap input; the result shows the expected month and the worst case at the cap, on a raised light panel
+  with a dark total.
+- Footer products: Sandbox, Router, Browser.
+- Not browser-verified from this box (no browser, no installs): crops, the frame heights and the new panels.
