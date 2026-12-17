@@ -10,18 +10,20 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, planPrice, formatUsdCents } from './plans.mjs';
+import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, planPrice, formatUsdCents } from './plans.mjs';
+import { limitsLine } from './plan-limits.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
 import { startNowMarkdown } from './start-now.mjs';
 
-export const RATE_CARD_URL = 'https://sandbox.tangle.tools/v1/pricing/sandboxes';
+export { RATE_CARD_URL };
 const SITE = 'https://tangle.tools';
 
-/** The live Sandbox rate card's general pool, as /pricing reads it. */
+/** The live Sandbox rate card's general pool, as /pricing reads it, with the card's firstTopupMinUsd beside it. */
 export async function fetchRates() {
   const response = await fetch(RATE_CARD_URL, { headers: { accept: 'application/json' } });
   if (!response.ok) throw new Error(`${RATE_CARD_URL} returned ${response.status}`);
-  return (await response.json()).pools.general;
+  const card = await response.json();
+  return { ...card.pools.general, firstTopupMinUsd: firstTopupFrom(card) };
 }
 
 /** Demote every Markdown heading outside fenced code by one level, so a whole file nests under one section. */
@@ -36,7 +38,7 @@ export function demote(markdown) {
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 
 /** The figures in llms.txt's "Evaluating Tangle" section, one bullet per fact. */
-export function factLines({ rates, benchmarks }) {
+export function factLines({ rates, benchmarks, limits }) {
   const plans = PLANS.map((plan) => {
     const credit = plan.creditsPerMonth ? ` including ${formatUsdCents(plan.creditsPerMonth)} of usage` : '';
     return `${plan.name} ${planPrice(plan)} a month${credit} (${plan.features.join('; ')})`;
@@ -48,6 +50,7 @@ export function factLines({ rates, benchmarks }) {
   if (!regions.length) throw new Error('llms: src/data/benchmarks/sandbox.json has no "By region" create rows');
   return [
     `- Plans: ${plans.join('. ')}. Plan list: https://tangle.tools/pricing/`,
+    limitsLine(limits),
     `- Sandbox rates: ${hour(rates.cpuCoreHourUsd)} per vCPU-hour, ${hour(rates.memoryGBHourUsd)} per GB-hour of memory and ${hour(rates.diskGBHourUsd)} per GB-hour of disk, charged per second while a sandbox runs and never below $${rates.minChargeHourUsd.toFixed(2)} an hour.`,
     `- Speed, measured against production over ${samples.toLocaleString('en-US')} runs from ${from.slice(0, 10)} to ${to.slice(0, 10)}: ${timing.join('; ')}. Regions measured: ${regions.join(', ')}. Details: https://tangle.tools/benchmarks/`,
   ];
@@ -85,13 +88,15 @@ export function otherAppsLine(catalog) {
 }
 
 /**
- * The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines, {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs,
- * and the repo and app lists ({{REPOS:<pillar>}}, {{OPEN_SOURCE}}, {{OTHER_APPS}}) by the product catalog, closed by the
- * tagged Start now block (left off when llms-full.txt embeds it, which closes with its own).
+ * The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines, {{FIRST_TOPUP}} by the rate card's first
+ * top-up, {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs, and the repo and app lists ({{REPOS:<pillar>}},
+ * {{OPEN_SOURCE}}, {{OTHER_APPS}}) by the product catalog, closed by the tagged Start now block (left off when
+ * llms-full.txt embeds it, which closes with its own).
  */
-export function renderLlms({ root = process.cwd(), rates, startNow = true }) {
+export function renderLlms({ root = process.cwd(), rates, limits, startNow = true }) {
   const template = read(root, 'src/data/llms.md');
   if (!template.includes('{{FACTS}}\n')) throw new Error('src/data/llms.md has no {{FACTS}} line');
+  if (!template.includes('{{FIRST_TOPUP}}')) throw new Error('src/data/llms.md has no {{FIRST_TOPUP}}');
   const benchmarks = JSON.parse(read(root, 'src/data/benchmarks/sandbox.json'));
   if (!template.includes('{{UPLOAD_LIMITS}}')) throw new Error('src/data/llms.md has no {{UPLOAD_LIMITS}}');
   const catalog = JSON.parse(read(root, CATALOG_PATH));
@@ -99,7 +104,8 @@ export function renderLlms({ root = process.cwd(), rates, startNow = true }) {
     if (!template.includes(name)) throw new Error(`src/data/llms.md has no ${name}`);
   }
   const text = template
-    .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks }).join('\n')}\n`)
+    .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks, limits }).join('\n')}\n`)
+    .replace('{{FIRST_TOPUP}}', firstTopupSentence(rates.firstTopupMinUsd))
     .replace('{{UPLOAD_LIMITS}}', uploadLimitsText())
     .replace('{{OPEN_SOURCE}}', openSourceLines(catalog).join('\n'))
     .replace('{{OTHER_APPS}}', otherAppsLine(catalog))
@@ -149,7 +155,7 @@ function productSection(catalog) {
   return out;
 }
 
-function pricingSection(rates) {
+function pricingSection(rates, limits) {
   const hour = (n) => `$${n.toFixed(4)}`;
   const out = ['## Plans and pricing', '', `Plans from src/data/plans.mjs, which the deploy checks against ${PLANS_URL}. The same plans are on ${SITE}/pricing/.`, ''];
   for (const plan of PLANS) {
@@ -159,6 +165,10 @@ function pricingSection(rates) {
     out.push('');
   }
   out.push(
+    '### Plan limits',
+    '',
+    limitsLine(limits),
+    '',
     '### Sandbox usage rates',
     '',
     `From ${RATE_CARD_URL} when this file was built; read that URL for the current values.`,
@@ -173,7 +183,7 @@ function pricingSection(rates) {
     '',
     'Tangle Router charges each request per input and output token at the model\'s listed price, from the same prepaid balance. Prices: https://router.tangle.tools/pricing. Every response reports its price in the `x-tangle-price-input` and `x-tangle-price-output` headers, and the dollars it was charged as `usage.cost` in the response body, streamed or not, left out when the charge is estimated or unknown or the provider key is your own.',
     '',
-    'There is no free credit on a normal signup. Credit comes from the owner\'s billing page (https://id.tangle.tools/app/billing) or from an invitation credit link.',
+    `There is no free credit on a normal signup. ${firstTopupSentence(rates.firstTopupMinUsd)}. Credit comes from the owner's billing page (https://id.tangle.tools/app/billing) or from an invitation credit link.`,
     '',
   );
   return out;
@@ -214,8 +224,8 @@ function seriesSection(series, published) {
 }
 
 /** The whole llms-full.txt text. `root` is the repository root; `rates` is the Sandbox rate card's general pool. */
-export function buildLlmsFull({ root = process.cwd(), rates }) {
-  const llms = renderLlms({ root, rates, startNow: false });
+export function buildLlmsFull({ root = process.cwd(), rates, limits }) {
+  const llms = renderLlms({ root, rates, limits, startNow: false });
   const [, title, rest] = /^(# [^\n]+)\n+([\s\S]*)$/.exec(llms) ?? [];
   if (!title) throw new Error('src/data/llms.md must start with an H1');
   const catalog = JSON.parse(read(root, 'public/.well-known/tangle-products.json'));
@@ -241,7 +251,7 @@ export function buildLlmsFull({ root = process.cwd(), rates }) {
     demote(setup).replace(/^## Set up Tangle\n+/, '').trim(),
     '',
     ...productSection(catalog),
-    ...pricingSection(rates),
+    ...pricingSection(rates, limits),
     ...compareSection(compare),
     ...seriesSection(series, seriesWithPosts(root)),
     startNowMarkdown('llms-full-txt'),

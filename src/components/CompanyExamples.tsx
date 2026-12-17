@@ -1,6 +1,6 @@
 import { ExampleWorkbench, type ExampleSubject } from '@tangle-network/ui/marketing';
 import {
-  Button, PageHeader, DropdownMenu, DropdownMenuContent,
+  Button, DropdownMenu, DropdownMenuContent,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@tangle-network/ui/primitives';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -124,12 +124,11 @@ export default function CompanyExamples({ subjects: shell, initial, src }: Props
   const subject = subjects.find(item => item.id === topic) ?? subjects[0];
   return (
     <fieldset className="company-examples" data-example={selection} aria-label="Code examples" aria-busy={!ready || loading} disabled={!ready}>
-      <PageHeader title="Code examples" titleId="quickstart-title" className="quickstart-heading" actions={
-        <div className="ce-links">
-          <a className="quickstart-link" href="/examples/apps/">Demo apps</a>
-          <a className="quickstart-link" href={`https://docs.tangle.tools/${guides[subject.id]}`} aria-label={`${subject.label} guide`}>Guide <span aria-hidden="true">↗</span></a>
-        </div>
-      } />
+      {/* The page above titles the editor (src/pages/examples/index.astro, #quickstart-title). */}
+      <div className="ce-links">
+        <a className="quickstart-link" href="/examples/apps/">Demo apps</a>
+        <a className="quickstart-link" href={`https://docs.tangle.tools/${guides[subject.id]}`} aria-label={`${subject.label} guide`}>Guide <span aria-hidden="true">↗</span></a>
+      </div>
       <nav className="ce-topics" aria-label="Example topics">
         {subjects.map(item => <Button variant="ghost" size="sm" type="button" key={item.id} aria-pressed={item.id === subject.id} onClick={() => void chooseSubject(item.id)}>{item.label}</Button>)}
       </nav>

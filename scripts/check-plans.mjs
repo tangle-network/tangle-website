@@ -2,8 +2,12 @@
 // the identity service serves, or when the built pages do not render them:
 // /pricing prints every feature whole, and the homepage matrix prints each
 // feature's figure and condition in a cell that names the feature word for word.
-import { readFile } from 'node:fs/promises';
-import { PLANS, PLANS_URL, featureCellText, planPrice } from '../src/data/plans.mjs';
+// It also fails when a built compare page, guide, llms.txt or llms-full.txt states a first top-up other than the one
+// the Sandbox rate card serves.
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { PLANS, PLANS_URL, RATE_CARD_URL, featureCellText, fetchFirstTopupMinUsd, formatUsdCents, planPrice } from '../src/data/plans.mjs';
+import { LIMITS_URL, LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
 export function comparePlans(served) {
   const problems = [];
@@ -57,6 +61,27 @@ export function renderedPlanProblems(html) {
   return problems;
 }
 
+/** /pricing: the plan-limits table has exactly one cell per row and plan, each printing what the served limits say. */
+export function renderedLimitProblems(html, limits) {
+  const problems = [];
+  const cells = new Map();
+  for (const m of html.matchAll(/<td\b[^>]*\sdata-limit="([^"]+)"[^>]*>([\s\S]*?)<\/td>/g)) {
+    if (cells.has(m[1])) problems.push(`the limits table has two cells for ${m[1]}`);
+    cells.set(m[1], visibleText(m[2]));
+  }
+  for (const [row, label, cell] of LIMIT_ROWS) {
+    for (const l of limits) {
+      const key = `${row}:${l.id}`;
+      const want = cell(l);
+      if (!cells.has(key)) problems.push(`the limits table has no "${label}" cell for ${l.name}`);
+      else if (cells.get(key) !== want) problems.push(`"${label}" for ${l.name} prints "${cells.get(key)}"; ${LIMITS_URL} and ${PLANS_URL} say "${want}"`);
+      cells.delete(key);
+    }
+  }
+  for (const key of cells.keys()) problems.push(`the limits table has a cell ${key} that no served limit backs`);
+  return problems;
+}
+
 /**
  * Homepage: each plan has its column and price, and each of its features has a cell whose
  * data-plan-feature is the feature word for word and whose visible text is exactly that feature's
@@ -84,6 +109,40 @@ export function renderedMatrixProblems(html) {
   return problems;
 }
 
+const TOPUP_CARRIERS = new Set(['compare.md', 'compare/index.html', 'llms.txt', 'llms-full.txt']);
+
+/**
+ * The first top-up, over built files as [path, text]: a file that states "prepaid credit, from $X" must state the amount
+ * the rate card serves, and compare.md, /compare/, llms.txt, llms-full.txt and any page saying a new account "starts
+ * with no credit" (the compare tables' credit row, the guides' free-credit answer) must state it.
+ */
+export function firstTopupProblems(files, usd) {
+  const want = formatUsdCents(Math.round(usd * 100));
+  const problems = [];
+  for (const [path, raw] of files) {
+    const text = path.endsWith('.html') ? visibleText(raw) : raw;
+    const stated = [...text.matchAll(/prepaid credit, from (\$\d+(?:\.\d{2})?)/g)].map((m) => m[1]);
+    for (const amount of new Set(stated)) {
+      if (amount !== want) problems.push(`${path} says the first top-up is from ${amount}; ${RATE_CARD_URL} serves firstTopupMinUsd ${usd}`);
+    }
+    const required = TOPUP_CARRIERS.has(path) || text.includes('starts with no credit');
+    if (required && !stated.includes(want)) problems.push(`${path} does not state the first top-up, "prepaid credit, from ${want}"`);
+  }
+  return problems;
+}
+
+/** The built files that state the first top-up, relative to dist/client. */
+async function topupFiles(root = 'dist/client') {
+  const paths = ['compare.md', 'llms.txt', 'llms-full.txt'];
+  for (const dir of ['compare', 'guides']) {
+    for (const entry of await readdir(join(root, dir), { withFileTypes: true })) {
+      if (entry.isDirectory()) paths.push(`${dir}/${entry.name}/index.html`);
+      else if (entry.name.endsWith('.md') || entry.name === 'index.html') paths.push(`${dir}/${entry.name}`);
+    }
+  }
+  return Promise.all(paths.map(async (path) => [path, await readFile(join(root, path), 'utf8')]));
+}
+
 async function main() {
   let served;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -97,16 +156,23 @@ async function main() {
       await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
     }
   }
+  const limits = await fetchPlanLimits();
+  const [topup, files] = await Promise.all([fetchFirstTopupMinUsd(), topupFiles()]);
+  const pricingHtml = await readFile('dist/client/pricing/index.html', 'utf8');
   const problems = [
     ...comparePlans(served),
+    ...renderedLimitProblems(pricingHtml, limits).map((p) => `/pricing limits: ${p}`),
     ...renderedMatrixProblems(await readFile('dist/client/index.html', 'utf8')).map((p) => `homepage: ${p}`),
-    ...renderedPlanProblems(await readFile('dist/client/pricing/index.html', 'utf8')).map((p) => `/pricing: ${p}`),
+    ...renderedPlanProblems(pricingHtml).map((p) => `/pricing: ${p}`),
+    ...firstTopupProblems(files, topup),
   ];
   if (problems.length) {
     console.error(`check:plans failed:\n- ${problems.join('\n- ')}`);
     process.exit(1);
   }
-  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage and /pricing`);
+  const want = `prepaid credit, from ${formatUsdCents(Math.round(topup * 100))}`;
+  const stating = files.filter(([path, raw]) => (path.endsWith('.html') ? visibleText(raw) : raw).includes(want)).length;
+  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage and /pricing, with the limits ${LIMITS_URL} serves; ${stating} of ${files.length} compare, guide and llms files say "${want}", as ${RATE_CARD_URL} serves`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) await main();
