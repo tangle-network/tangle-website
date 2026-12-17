@@ -46,7 +46,11 @@ export const PLANS = [
  */
 export const HELD_BACK_FEATURES = new Set(['Unlimited sandboxes']);
 
-/** The plan's features as the website prints them. */
+/**
+ * The plan's features as the website prints them.
+ * @param {{ features: string[] }} plan
+ * @returns {string[]}
+ */
 export const shownFeatures = (plan) => plan.features.filter((feature) => !HELD_BACK_FEATURES.has(feature));
 
 /**
