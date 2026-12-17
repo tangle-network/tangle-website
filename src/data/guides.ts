@@ -26,7 +26,7 @@ export interface Guide {
   title: string;
   /** The answer, first. Inline marks allowed. */
   answer: string;
-  code: { lang: 'ts' | 'bash'; text: string; note: string };
+  code: { lang: 'ts' | 'bash'; text: string; setup?: string; note: string };
   blocks: Block[];
   alternatives: string[];
   faq: { q: string; a: string }[];
@@ -55,14 +55,15 @@ function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLim
     title: 'Run Claude Code or Codex in the cloud with a spending cap',
     answer: [
       `One coding-agent run can last up to ${runLimit}. For longer work, give the agent one task at a time in the same session.`,
-      'This example uses a key with a budget. To cap one sandbox’s compute and Tangle Router calls together, set `maxSpendUsd` when you create it.',
+      'A key budget covers compute and Tangle Router calls across sandboxes. To cap one sandbox, set `maxSpendUsd` when you create it.',
     ].join(' '),
     code: {
       lang: 'ts',
-      note: [
-        'Set `TANGLE_API_KEY` to a key with a budget. You can create one with `tangle keys create coding-task --product sandbox --budget-usd 10`.',
-        'Save the sandbox ID. The example stops the sandbox after the last step or on error so you can resume it later.',
+      setup: [
+        'For this example, sign in to the [CLI](https://docs.tangle.tools/sandbox/cli/account) with an API key.',
+        'Run `tangle keys create coding-task --product sandbox --budget-usd 10` and set `TANGLE_API_KEY` to the new key. Both runs share its $10 budget.',
       ].join(' '),
+      note: 'Save the sandbox ID. The example stops the sandbox after the last step or on error so you can resume it later.',
       text: continueSession.trim(),
     },
     blocks: [
@@ -143,11 +144,14 @@ const box = await client.create({
   maxLifetimeSeconds: 900,
 });
 try {
-  // generatedCode and generatedRequirements are what your model wrote.
+  // Use your own reviewed, pinned requirements with hashes.
+  await box.write("requirements.txt", reviewedRequirements);
+  const install = await box.exec(
+    "pip install --require-hashes --only-binary :all: -r requirements.txt"
+  );
+  if (install.exitCode !== 0) throw new Error("Install failed");
+  await box.egress.update({ mode: "blocked" });
   await box.write("main.py", generatedCode);
-  await box.write("requirements.txt", generatedRequirements);
-  await box.exec("pip install -r requirements.txt");
-  await box.egress.update({ mode: "blocked" }); // cut the network first
   const run = await box.exec("python3 main.py", { timeoutMs: 60_000 });
   console.log(run.exitCode, run.stdout);
   const reached = await box.egress.activity({ limit: 500 });
@@ -411,7 +415,9 @@ export const guideMdPath = (slug: string) => `/guides/${slug}.md`;
 
 /** The guide as Markdown, for agents that fetch the .md copy. Same copy as the page, block for block. */
 export function guideMarkdown(g: Guide): string {
-  const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)} · Checked ${CHECKED}`, '', `\`\`\`${g.code.lang}`, g.code.text, '```', '', g.code.note, ''];
+  const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)} · Checked ${CHECKED}`, ''];
+  if (g.code.setup) out.push(g.code.setup, '');
+  out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '', g.code.note, '');
   for (const b of g.blocks) {
     if ('h2' in b) out.push(`## ${b.h2}`, '');
     else if ('p' in b) out.push(b.p, '');

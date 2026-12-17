@@ -2,6 +2,7 @@
 // A buying-question guide: the answer first, the code beside it, then numbers, limits, the honest alternatives and
 // the questions (also served as FAQPage data). The same Guide renders /guides/<slug>.md, so the two never disagree.
 import { Code } from 'astro:components';
+import { Button } from '@tangle-network/ui/primitives';
 import ProductLayout from '../../layouts/ProductLayout.astro';
 import CompareTable from '../../components/CompareTable.astro';
 import StartNow from '../../components/StartNow.astro';
@@ -26,9 +27,18 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
     <link rel="alternate" type="text/markdown" href={md} title={`${guide.title} (Markdown)`} />
     <script type="application/ld+json" set:html={JSON.stringify(faqJsonLd(guide))} />
   </Fragment>
-  <a slot="action" class="cta" href={cta.href}>{cta.label}</a>
+  <Fragment slot="action">
+    {guide.code.setup && <p class="setup" set:html={inlineHtml(guide.code.setup)} />}
+    <a class="cta" href={cta.href}>{cta.label}</a>
+  </Fragment>
   <div slot="aside" class="proof">
-    <Code code={guide.code.text} lang={guide.code.lang} theme="github-dark" />
+    <div class="sample-head">
+      <span>{guide.code.lang === 'ts' ? 'TypeScript' : 'Shell'}</span>
+      <Button type="button" variant="ghost" data-copy-example hidden>
+        <span aria-live="polite">Copy code</span>
+      </Button>
+    </div>
+    <Code code={guide.code.text} lang={guide.code.lang} theme="github-dark-high-contrast" />
     <p set:html={inlineHtml(guide.code.note)} />
   </div>
   <section class="guide">
@@ -60,7 +70,53 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
   <StartNow />
 </ProductLayout>
 
+<script>
+  const button = document.querySelector<HTMLButtonElement>('[data-copy-example]');
+  const label = button?.querySelector('span');
+  const code = document.querySelector('.proof pre code');
+  if (button && label && code) {
+    button.hidden = false;
+    let reset: number;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? '');
+        label.textContent = 'Copied';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        label.textContent = 'Copy the selected code';
+      }
+      window.clearTimeout(reset);
+      reset = window.setTimeout(() => { label.textContent = 'Copy code'; }, 3000);
+    });
+  }
+</script>
+
 <style>
+  :global(.product-hero):has(.proof) { align-items: start; }
+  .setup { font-size: var(--font-size-base); text-wrap: pretty; }
+  .setup :global(code) { color: var(--accent-text); }
+  .sample-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 2.875rem;
+    padding-inline: 1.25rem .5rem;
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-default);
+    border-bottom: 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    font: var(--font-size-sm) var(--font-mono);
+  }
+  .sample-head :global(button) { color: var(--accent-text); font-family: var(--font-sans); }
+  .sample-head :global([hidden]) { display: none; }
+  .proof :global(pre.astro-code) { border-top-left-radius: 0; border-top-right-radius: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media (min-width: 1101px) { .proof { padding-top: clamp(48px, 7vw, 96px); } }
+  @media (max-width: 1100px) { :global(.product-hero):has(.proof) { row-gap: 0; } }
   .proof p { margin: 0.9rem 0 0; font-size: 0.95rem; }
   .guide h2 { margin-top: 2.5rem; }
   .guide h2:first-child { margin-top: 0; }
@@ -73,7 +129,7 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
   thead th { border-top: 0; color: var(--text-primary); font-weight: 600; }
   tbody th { color: var(--text-primary); font-weight: 600; }
   td { color: var(--text-secondary); }
-  :global(.product) td code, :global(.product) li code, :global(.product) p code, :global(.product) dd code { font-size: 0.86em; overflow-wrap: anywhere; }
+  td :global(code), li :global(code), p :global(code), dd :global(code) { font-size: 0.86em; overflow-wrap: anywhere; }
   .faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2.5rem; margin: 0; }
   .faq div { padding-top: 1rem; border-top: 1px solid var(--border-default); }
   .faq dt { margin: 0 0 0.4rem; color: var(--text-primary); font-weight: 600; }
@@ -82,7 +138,7 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
   @media (max-width: 760px) { .faq { grid-template-columns: minmax(0, 1fr); } }
   a.cta {
     display: inline-flex;
-    margin-top: 1.6rem;
+    margin-top: .5rem;
     padding: 0.75rem 1.3rem;
     border-radius: 9px;
     background: var(--btn-primary-bg);
