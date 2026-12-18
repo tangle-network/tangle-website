@@ -1,9 +1,10 @@
 ---
-import { formatSpanDuration as time, latencyRange, timeSeries, type Figure as Chart, type Refusal } from '@tangle-network/charts';
+import { formatSpanDuration as time, latencyRange, type Figure as Chart, type Refusal } from '@tangle-network/charts';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import TimeFirstCommand from '../../components/TimeFirstCommand.astro';
 import BenchHead from '../../components/BenchHead.astro';
 import Figure from '../../components/Figure.astro';
+import BenchmarkHistory, { type Trend } from '../../components/BenchmarkHistory.astro';
 import BenchmarkBars from '../../components/BenchmarkBars.astro';
 import { drawnWidth } from '../../data/benchmarks/grid';
 import snapshot from '../../data/benchmarks/sandbox.json';
@@ -28,8 +29,6 @@ type Row = {
 };
 // `unplaced`: startup-script runs whose record does not say where their timer started (see the pull script), not drawn.
 type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[]; unplaced?: number; labels?: Labels };
-type Day = { day: string; n: number; p50: number; p95: number | null; max: number };
-type Trend = { title: string; lines: { label: string; days: Day[]; breaks: string[] }[]; labels?: Labels };
 type Snapshot = {
   // `hosts`: which hosts the number counts. `customer-placement` is the hosts a customer's create is placed on, with every
   // host's number in `all`; `all` (or absent, pulled before the feed named host groups) counts every host.
@@ -37,7 +36,7 @@ type Snapshot = {
     label: string; n: number; p50: number; p95: number | null; max: number; cells: Cells;
     hosts?: 'customer-placement' | 'all'; all?: { n: number; p50: number; p95: number | null; max: number } | null;
   }[];
-  panels: Panel[]; trends: Trend[]; memory: Row[]; memory_labels?: Labels; memory_empty: { n: number; p50: number }; memory_runtime?: string; memory_window?: { first: string; to: string };
+  panels: Panel[]; trends: Trend[]; history_window: { through: string; runtime: string }; memory: Row[]; memory_labels?: Labels; memory_empty: { n: number; p50: number }; memory_runtime?: string; memory_window?: { first: string; to: string };
   passed: { label: string; rate: number; passed: number; attempts: number; lower: number; upper: number; target?: number }[];
   passed_window?: { from: string; first?: string; to: string; target: number; runtime?: string };
   window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[]; host_groups?: Record<string, number>; labels?: Labels };
@@ -171,46 +170,6 @@ const note = (p: Panel) => {
   }
   lines.push(...labelLines(p.labels, bursts.length ? 'bursts' : 'samples'));
   return lines.join(' ');
-};
-
-// A calendar axis: one unit per day, so a week with no runs reads as a week. A day under 20 samples plots its max on the
-// upper line and says so on hover.
-const DAY = 864e5;
-const dayOf = (day: string) => Math.round(Date.parse(day) / DAY);
-const dayName = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const daily = ({ title, lines }: Trend) => {
-  const all = lines.flatMap((l) => l.days);
-  const start = Math.min(...all.map((d) => dayOf(d.day))), last = Math.max(...all.map((d) => dayOf(d.day)));
-  const values = all.flatMap((d) => [d.p50, d.p95 ?? d.max]);
-  const series = lines.flatMap(({ label, days, breaks }, i) => {
-    const name = lines.length > 1 ? `${label}: ` : '';
-    const points = (y: (d: Day) => number, annotation?: (d: Day) => string) => [
-      ...days.map((d) => ({ x: dayOf(d.day) - start, y: y(d), observations: { count: d.n, label: 'samples' }, ...(annotation ? { annotation: annotation(d) } : {}) })),
-      ...breaks.map((b) => ({ x: dayOf(b) - start, y: null })),
-    ].sort((a, b) => a.x - b.x);
-    return [
-      { id: `${slug(label)}-p50`, label: `${name}p50`, colorIndex: i, points: points((d) => d.p50) },
-      { id: `${slug(label)}-tail`, label: `${name}p95 or max`, colorIndex: i, secondary: true, points: points((d) => d.p95 ?? d.max, (d) => (d.p95 !== null ? `p95 of ${d.n} samples` : `max of ${d.n} samples, too few for a p95`)) },
-    ];
-  });
-  return timeSeries(series, {
-    // The two-image chart needs a wrapping HTML key. Keep SVG labels for its tooltips and accessible table.
-    legend: lines.length === 1,
-    id: slug(title), width: drawnWidth(12), dense: true, crosshair: true, formatY: time,
-    formatX: (x) => dayName.format(new Date((start + x) * DAY)),
-    x: { label: 'Day', domain: [0, last - start] },
-    y: { label: 'Time', unit: '', scale: 'log', domain: [Math.min(...values) / 1.3, Math.max(...values) * 1.3] },
-  });
-};
-const trendNote = ({ title, lines, labels }: Trend) => {
-  const days = lines.flatMap((l) => l.days.map((d) => d.day)).sort();
-  return [
-    `Each day with 5 or more samples on ${RUNTIMES[runtime]}, ${dayName.format(new Date(days[0]))} to ${dayName.format(new Date(days.at(-1)!))}. A gap with no samples breaks the line.`,
-    'With fewer than 20 samples, the upper line shows the maximum.',
-    ...(lines.length > 1 ? ['New sandbox measures the base image. The desktop image has its own line.'] : []),
-    ...(title.startsWith('First reply') ? [`Every reply came from Tangle's synthetic model ${models}, which makes no model call.`] : []),
-    ...labelLines(labels, 'samples drawn'),
-  ].join(' ');
 };
 
 // The two harnesses without marks in the snapshot have local assets. ACP runs Hermes with Copilot CLI.
@@ -356,28 +315,8 @@ const method = [
 
     <div class="bench-grid">
       {panels.slice(0, 6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
-      {trends.map((t) => (
-        <Figure title={t.title} span={12} figure={daily(t)} note={trendNote(t)}>
-          {t.lines.length > 1 && (
-            <div class="daily-key">
-              {t.lines.map(({ label }, i) => (
-                <div class={`tgc-checker-${i}`}>
-                  <span>{label}</span>
-                  {['p50', 'p95 or max'].map((stat, j) => (
-                    <span>
-                      <svg class:list={{ 'tgc-series-secondary': j === 1 }} width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
-                        <path class="tgc-series-line" d="M0 6h24" stroke-dasharray={i ? '4 3' : undefined} />
-                        {i ? <rect class="tgc-series-key" x="8" y="2" width="8" height="8" /> : <circle class="tgc-series-key" cx="12" cy="6" r="4" />}
-                      </svg>
-                      {stat}
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </div>
-          )}
-        </Figure>
-      ))}
+      <BenchmarkHistory trends={trends} runtime={RUNTIMES[data.history_window.runtime]}
+        through={data.history_window.through} labelLines={labelLines} />
       {panels.slice(6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
       <BenchmarkBars id="memory" title="Peak memory by coding agent" rows={memoryRows} total={memoryMax}>
         <p class="chart-note">
@@ -429,10 +368,6 @@ const method = [
   .bench-grid :global(.chart:has(:target)) { border-color: var(--accent-text); }
   @media (min-width: 40rem) { .bench-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (min-width: 72rem) { .bench-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-  .daily-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.25rem 2rem; font-size: var(--font-size-xs); }
-  .daily-key div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
-  .daily-key span { display: flex; align-items: center; gap: 0.25rem; }
-  .daily-key span:first-child { min-width: 7.5em; }
   .method { margin-top: 0.375rem; color: var(--text-secondary); font-size: var(--font-size-sm); }
   .method summary { width: fit-content; color: var(--accent-text); cursor: pointer; }
   .method summary:hover { text-decoration: underline; }

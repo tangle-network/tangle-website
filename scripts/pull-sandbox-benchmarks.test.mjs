@@ -73,9 +73,12 @@ const feed = (laneBurst) => ({
 });
 const lane = (contended) => [10, 25].map((size) => ({ size, runtime_backend: 'firecracker', runs: 4, ...(contended ? { fleet_contended_runs: contended } : {}) }));
 
-const pull = (laneBurst) => {
+const pull = (laneBurst, samples = records, publishedAt = at(5)) => {
+  const input = feed(laneBurst);
+  input.daily_matrix.runs[0].records = samples;
+  input.published_at = publishedAt;
   const dir = mkdtempSync(join(tmpdir(), 'pull-bench-'));
-  writeFileSync(join(dir, 'feed.json'), JSON.stringify(feed(laneBurst)));
+  writeFileSync(join(dir, 'feed.json'), JSON.stringify(input));
   const env = { ...process.env, SANDBOX_FACTS_FILE: join(dir, 'feed.json'), SANDBOX_OUT: join(dir, 'sandbox.json') };
   delete env.SANDBOX_WINDOW_END;
   const run = spawnSync(process.execPath, [PULL], { encoding: 'utf8', env });
@@ -135,4 +138,31 @@ test("the create-burst lane's fleet_contended_runs must match the window's label
   assert.notEqual(status, 0);
   assert.match(stderr, /lane's run full-20261216100000000-abcd has fleet_contended_runs 1 for 10 at once, but its records here carry sample\.fleet:contended on 2/);
   assert.equal(pull(lane(0)).status, 1, 'a lane without the field counts none');
+});
+
+test('daily history advances through partial releases, preserves failures and pools raw timings every Monday UTC', () => {
+  const rows = records.filter((r) => r.journey !== 'create_first_command');
+  const timed = (day, ms, pass = true) => record('sandbox_create', {
+    timestamp: `2026-12-${day}T01:00:00.000Z`, provision_ms: ms, pass,
+  });
+  rows.push(timed(17, 10), timed(17, 20));
+  rows.push(...[100, 110, 120, 130].map((ms) => timed(19, ms)), timed(19, 45000, false));
+  rows.push({ ...unverified('sample execution window unavailable'), timestamp: '2026-12-20T01:00:00.000Z' });
+  const { status, stderr, out } = pull(lane(2), rows, '2026-12-21T02:00:00.000Z');
+  assert.equal(status, 0, stderr);
+  const trend = out.trends.find((t) => t.title === 'New sandbox, daily');
+  const line = trend.lines[0];
+  assert.equal(out.history_window.through, '2026-12-21T02:00:00.000Z');
+  assert.deepEqual(line.days.map((d) => d.day), ['2026-12-16', '2026-12-19']);
+  assert.deepEqual(line.days[1], { day: '2026-12-19', n: 5, p50: 120, p95: null, max: 45000, measured: 1, failed: 1 });
+  assert.deepEqual(line.gaps.map((d) => d.day), line.breaks);
+  assert.deepEqual(line.gaps.map((d) => d.ms), [[10, 20], [], [], []]);
+  assert.equal(line.gaps[2].unverified, 1);
+  assert.deepEqual(line.weekBreaks, ['2026-12-21']);
+  assert.equal(line.weeks.length, 1);
+  assert.equal(line.weeks[0].day, '2026-12-14');
+  assert.equal(line.weeks[0].measured, 3);
+  assert.equal(line.weeks[0].n, 12);
+  assert.equal(line.weeks[0].failed, 1);
+  assert.equal(line.weeks[0].max, 45000);
 });
