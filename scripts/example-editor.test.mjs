@@ -327,20 +327,28 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const screen = agents.locator('.hs-screen [data-state="ready"]');
     await screen.filter({ hasText: /41\s+tests\s+pass/ }).waitFor();
     check(await agents.getByRole('button', { name: 'Claude Code', pressed: true }).isVisible(), 'Claude Code opens on its recorded result', item);
+    check(await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0 &&
+      !/Clip\s·/.test(await agents.innerText()), 'The recording has no play, pause or replay button and no clip length', item);
+    check(await agents.locator('.hs-tabs .hs-logo').count() >= 12 && await agents.getByRole('button', { name: 'More agents' }).count() === 0,
+      'Every agent is on the rail', item);
     await agents.getByRole('button', { name: 'Codex', exact: true }).click();
-    const pause = agents.getByRole('button', { name: 'Pause', exact: true });
-    await pause.waitFor();
     await screen.filter({ hasText: /Codex/i }).waitFor();
     check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() &&
       (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
 
-    await pause.click();
-    await agents.getByRole('button', { name: 'Resume', exact: true }).click();
-    await pause.waitFor();
+    // It plays by itself and starts again: the frame keeps changing, and the keyboard can still hold it.
+    const frame = () => agents.locator('.hs-screen').innerText();
+    const first = await frame();
+    await page.waitForFunction(before => document.querySelector('#agents .hs-screen').innerText !== before, first);
+    const hold = agents.getByRole('button', { name: 'Pause the recording' });
+    await hold.focus();
+    await page.keyboard.press('Space');
+    check(await hold.getAttribute('aria-pressed') === 'true', 'The keyboard can hold the recording', item);
+    await page.keyboard.press('Space');
+    check(await hold.getAttribute('aria-pressed') === 'false', 'The keyboard can let the recording go on', item);
     const setup = agents.getByRole('link', { name: 'Set up Codex' });
     check(await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
       'Sandbox setup follows the selected agent', item);
-    await agents.getByRole('button', { name: 'More agents' }).click();
     await agents.getByRole('button', { name: 'OpenCode', exact: true }).click();
     await screen.waitFor();
     check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
