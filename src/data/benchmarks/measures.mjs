@@ -13,4 +13,5 @@ export const NEW_SANDBOX = 'New sandbox';
 export const newSandboxMeasures = 'Timed from the create request to a running sandbox, in tests that make one sandbox each.';
 // Printed once, under the first lifecycle chart, and true of both.
 export const LIFECYCLE_NOTE_UNDER = 'Lifecycle, base image';
-export const lifecycleCreateMeasures = 'Create in both lifecycle charts is the first step of a chain, timed while eight chains run at once and share hosts, so it reads slower than New sandbox above.';
+export const lifecycleCreateMeasures = 'Create in both lifecycle charts is the first step of a chain, '
+  + 'timed while eight chains run at once and share hosts, so it reads slower than New sandbox above.';
