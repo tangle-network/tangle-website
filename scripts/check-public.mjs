@@ -43,9 +43,10 @@ const BODY_RULES = [
   ['throat-clearing opener', /\b(here'?s the thing|let me be clear|what most people get wrong)\b/i],
   ['binary contrast', /\b(it'?s|this is) not [^,.]{2,50}, (it'?s|it is)\b/i],
 ];
-// A hedge in front of a number we print: "about 5¢", "roughly $4.21", "up to 48 hours", "about a third". The site computes
-// its numbers from records at build time, so it can round them down and state them plainly ("98 hours", "under a third").
-export const HEDGED_NUMBER = /\b(?:about|roughly|around|approximately|up to)\s+(?:[$€£]\s?\d|\d|(?:a|one) (?:third|quarter|fifth|half)\b|half\b)/i;
+// A hedge in front of a number we print: "about 5¢", "roughly $4.21", "up to 48 hours", "about a third", and the words a
+// writer reaches for next ("nearly", "almost", "as much as"). The site computes its numbers from records at build time,
+// so it can round them down and state them plainly ("98 hours", "under a third").
+export const HEDGED_NUMBER = /\b(?:about|roughly|around|approximately|nearly|almost|up to|as much as|as many as)\s+(?:[$€£]\s?\d|\d|(?:a|one) (?:third|quarter|fifth|half)\b|half\b)/i;
 // Pages whose words are not ours to reword, and why. A match there is reported with the body matches, not failed.
 const QUOTED_ROUTES = [
   // Dated posts quote outside figures in their sources' own words ("about 7,000 returns", "Copied from the audit: ...

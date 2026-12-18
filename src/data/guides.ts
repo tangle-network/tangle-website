@@ -81,8 +81,8 @@ function longJobs(f: TangleFacts): Guide {
       ].join(' ') },
       { p: [
         `A ${src('coding-agent run', 'https://docs.tangle.tools/sandbox/limits#coding-agent-runs')} defaults to one hour.`,
-        unlimited ? 'Set `ttlMs` to request more time. The sandbox has its own lifetime, set with `maxLifetimeSeconds`.' : `Set \`ttlMs\` to request as much as ${runLimit}. The sandbox has its own lifetime, set with \`maxLifetimeSeconds\`.`,
-        'A blocking `prompt()` waits up to one hour. With `dispatchPrompt()`, you can save the sandbox ID and execution ID and collect the result from another process.',
+        unlimited ? 'Set `ttlMs` to request more time. The sandbox has its own lifetime, set with `maxLifetimeSeconds`.' : `Set \`ttlMs\` to give a run ${runLimit}. The sandbox has its own lifetime, set with \`maxLifetimeSeconds\`.`,
+        'A blocking `prompt()` waits one hour at most. With `dispatchPrompt()`, you can save the sandbox ID and execution ID and collect the result from another process.',
       ].join(' ') },
       { p: [
         `To ${src('continue after a stop', sessions + '#continue-after-a-stop')}, call \`client.get(sandboxId)\` and check that the sandbox still exists.`,
@@ -250,7 +250,7 @@ console.log(result.stdout);`,
         list: [
           `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit (${src('pricing', PRICING)}).`,
           `Sandbox creation succeeded in ${f.bench.createRate.rate} of our ${src('benchmark runs', BENCH)} (${f.bench.passWindow}).`,
-          '`box.fs.upload` takes files of 2 GiB, in 1 MiB parts.',
+          '`box.fs.upload` takes 2 GiB per file, in 1 MiB parts.',
           `Sandbox creation had ${f.bench.create} (${src('benchmarks', BENCH)}, ${f.bench.window}).`,
         ],
       },

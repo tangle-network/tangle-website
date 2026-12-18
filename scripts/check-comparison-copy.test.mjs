@@ -61,6 +61,8 @@ test('a hedge before a number we print fails on tangle.tools', () => {
     'On Pay as you go, run up to 100 sandboxes at once.',
     'Run your agent for about a third of E2B’s hourly rate.',
     'Compute for 1,000 jobs comes to roughly $4.21.',
+    'Set ttlMs to request as much as 48 hours.',
+    'Your first $5 covers nearly 100 hours.',
   ]) assert.deepEqual(fails(page(`<p>${line}</p>`)), ['hedged number'], line);
   for (const line of ['Your agent gets its own computer for 98 hours.', 'Run it for under a third of E2B’s hourly rate.', 'Read about agent spending caps.']) {
     assert.deepEqual(fails(page(`<p>${line}</p>`)), [], line);
