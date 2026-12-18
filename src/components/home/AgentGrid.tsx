@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { TerminalReplay } from '@tangle-network/ui/marketing';
-import { Button } from '@tangle-network/ui/primitives';
+import { useLoop } from '../harnesses/loop';
 
 // The hero's terminal wall: one recorded production run, several coding agents each in its own sandbox, replayed on one
 // clock. Each tile plays its harness's own terminal recording (asciinema) at the moment the recording saw it, so the
@@ -27,7 +27,6 @@ export type GridTile = {
 
 type Props = { tiles: GridTile[]; totalMs: number; title: string };
 
-const TICK = 100;
 const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -35,29 +34,11 @@ const clock = (ms: number) => {
 const usd = (v: number) => `$${v.toFixed(v < 1 ? 3 : 2)}`;
 
 export default function AgentGrid({ tiles, totalMs, title }: Props) {
-  // About a minute for the whole run. Nothing plays by itself: the wall opens finished, and Replay plays the run once and
-  // holds the finished wall again.
+  // About a minute for the whole run. It plays by itself while the wall is on screen and starts again after its finished
+  // frame (useLoop); the server draws the finished wall.
   const speed = Math.max(1, Math.round(totalMs / 60_000));
   const root = useRef<HTMLDivElement>(null);
-  const [t, setT] = useState(totalMs); // the server draws the finished wall
-  const [playing, setPlaying] = useState(false);
-  const [seen, setSeen] = useState(false);
-
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(([entry]) => setSeen(entry.isIntersecting), { threshold: .15 });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!playing || !seen) return;
-    const id = window.setInterval(() => setT(v => Math.min(totalMs, v + TICK * speed)), TICK);
-    return () => window.clearInterval(id);
-  }, [playing, seen, speed, totalMs]);
-
-  useEffect(() => { if (playing && t >= totalMs) setPlaying(false); }, [playing, t, totalMs]);
+  const { t, playing, stopped, toggle } = useLoop(root, { startMs: 0, endMs: totalMs, speed, tickMs: 100, holdMs: 4000 });
 
   const now = Math.min(t, totalMs);
   const spent = tiles.reduce((sum, tile) => {
@@ -74,12 +55,7 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
           <span>{clock(now)}</span> / {clock(totalMs)}<em> · {speed > 1 ? `${speed}× speed` : 'real time'}</em>
         </span>
         <span className="agrid-spent">{done === tiles.length ? 'Done' : `${done} done`} · {usd(spent)}</span>
-        <Button type="button" variant="outline" className="font-sans" onClick={() => {
-          if (!playing && t >= totalMs) setT(0);
-          setPlaying(!playing);
-        }} aria-label={playing ? 'Pause the replay' : t >= totalMs ? 'Replay the run' : 'Play the replay'}>
-          {playing ? 'Pause' : t >= totalMs ? 'Replay' : 'Play'}
-        </Button>
+        <button type="button" className="agrid-hold" aria-pressed={stopped} onClick={toggle}>Pause the replay</button>
       </div>
       <ol className="agrid-tiles" aria-label={title} data-count={tiles.length}>
         {tiles.map(tile => {

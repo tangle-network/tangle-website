@@ -7,12 +7,13 @@
 #   PREVIEW_WIDTHS=1440,390    widths to shoot (default 1440,390)
 #   PREVIEW_VERIFY=1           run `pnpm verify` instead of `pnpm build`, so one gate also gives the merge check
 #   PREVIEW_EDITOR=1           also run example-editor.test.mjs, the deploy's other browser check
+#   PREVIEW_VIDEO=<selector>   also record <slug>-<width>.webm: scroll that element into view and hold 12 s
 #
 # The gate merges the default branch into the commit first, as a pre-merge gate does. Out dir gets <slug>-<width>.png
 # per route and width ("/" is home), manifest.json, frame/frame.json, preview.log, gate.log and gate.stdout. Exit: the
 # gate's status (check-frame's red when the build passed), 2 when nothing came back.
 set -euo pipefail
-if [ $# -lt 2 ]; then sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; fi
+if [ $# -lt 2 ]; then sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; fi
 sha=$1 out=$2; shift 2
 [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "preview: give the full 40-character sha of a pushed commit, not '$sha'" >&2; exit 2; }
 routes=$(IFS=,; echo "${*:-/}")
@@ -22,6 +23,7 @@ mkdir -p "$out"
 args=(--routes "$routes" --widths "$widths")
 [ "${PREVIEW_VERIFY:-0}" != 1 ] || args+=(--verify)
 [ "${PREVIEW_EDITOR:-0}" != 1 ] || args+=(--editor)
+[ -z "${PREVIEW_VIDEO:-}" ] || args+=(--video "$PREVIEW_VIDEO")
 # The run uses docker and deploy.yml's Playwright image, so it stays on a gate host unless the caller says otherwise.
 export BEELINK_GATE_SANDBOX=${BEELINK_GATE_SANDBOX:-0}
 export BEELINK_GATE_SANDBOX_REASON=${BEELINK_GATE_SANDBOX_REASON:-needs-host:runs the Playwright image under docker as deploy.yml does}

@@ -327,24 +327,39 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const screen = agents.locator('.hs-screen [data-state="ready"]');
     await screen.filter({ hasText: /41\s+tests\s+pass/ }).waitFor();
     check(await agents.getByRole('button', { name: 'Claude Code', pressed: true }).isVisible(), 'Claude Code opens on its recorded result', item);
+    // Reduced motion is still on from the editor check above: the recording rests on its finished frame.
+    const frame = () => agents.locator('.hs-screen').innerText();
+    const rested = await frame();
+    await page.waitForTimeout(1500);
+    check(await frame() === rested, 'Reduced motion keeps the recording on its finished frame', item);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    check(await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0 &&
+      !/Clip\s·/.test(await agents.innerText()), 'The recording has no play, pause or replay button and no clip length', item);
+    check(await agents.locator('.hs-tabs .hs-logo').count() >= 12 && await agents.getByRole('button', { name: 'More agents' }).count() === 0,
+      'Every agent is on the rail', item);
     await agents.getByRole('button', { name: 'Codex', exact: true }).click();
-    const pause = agents.getByRole('button', { name: 'Pause', exact: true });
-    await pause.waitFor();
     await screen.filter({ hasText: /Codex/i }).waitFor();
     check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() &&
       (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
 
-    await pause.click();
-    await agents.getByRole('button', { name: 'Resume', exact: true }).click();
-    await pause.waitFor();
+    // It plays by itself and starts again: the frame keeps changing, and the keyboard can still hold it.
+    const first = await frame();
+    await page.waitForFunction(before => document.querySelector('#agents .hs-screen').innerText !== before, first);
+    const hold = agents.getByRole('button', { name: 'Pause the recording' });
+    await hold.focus();
+    await page.keyboard.press('Space');
+    check(await hold.getAttribute('aria-pressed') === 'true', 'The keyboard can hold the recording', item);
+    await page.keyboard.press('Space');
+    check(await hold.getAttribute('aria-pressed') === 'false', 'The keyboard can let the recording go on', item);
     const setup = agents.getByRole('link', { name: 'Set up Codex' });
     check(await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
       'Sandbox setup follows the selected agent', item);
-    await agents.getByRole('button', { name: 'More agents' }).click();
     await agents.getByRole('button', { name: 'OpenCode', exact: true }).click();
     await screen.waitFor();
     check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
       'Switching from Codex to a shorter recording starts a fresh terminal', item);
+    // The checks after this one were written with reduced motion on.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
 
     // The prompt dialog is a client:load island; before it hydrates, the closer link is a plain link to /agent/.
     const sheet = page.locator('#quick-start');

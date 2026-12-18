@@ -7,6 +7,9 @@
 // preview-shots) choose what is shot and where. Each file is <route slug>-<width>.png ("/" is "home"), and
 // manifest.json lists route, width, status, title and page height. Widths of 680 px and under load as a phone, as in
 // check-frame.mjs. Playwright is owned by examples-typecheck; PLAYWRIGHT_MODULE and CHROME_PATH point at another.
+// PREVIEW_VIDEO=<css selector> also records <route slug>-<width>.webm per route and width: the page loads at the top,
+// scrolls the first match into view as a visitor would, and holds there for PREVIEW_VIDEO_MS (default 12000), so a pull
+// request can show motion (a recording that starts by itself, a reveal) and not only a still.
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -66,10 +69,42 @@ for (const width of widths) {
   }
   await context.close();
 }
+const video = process.env.PREVIEW_VIDEO;
+const holdMs = Number(process.env.PREVIEW_VIDEO_MS || 12000);
+for (const width of video ? widths : []) {
+  for (const route of routes) {
+    const file = `${slug(route)}-${width}.webm`;
+    const dir = join(out, `.video-${slug(route)}-${width}`);
+    const size = { width, height: 900 };
+    const context = await browser.newContext({ viewport: size, recordVideo: { dir, size },
+      ...(width <= 680 ? { isMobile: true, hasTouch: true } : {}) });
+    const page = await context.newPage();
+    try {
+      await page.goto(base + route, { waitUntil: 'load', timeout: 60000 });
+      await page.waitForTimeout(1200);
+      const target = page.locator(video).first();
+      if (await target.count()) {
+        await target.evaluate(element => element.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        await page.waitForTimeout(holdMs);
+        shots.push({ route, width, file, video: true, status: 200 });
+      } else {
+        shots.push({ route, width, file: null, video: true, error: `no element matches ${video}` });
+      }
+    } catch (error) {
+      shots.push({ route, width, file: null, video: true, error: String(error).split('\n')[0] });
+    } finally {
+      await page.close();
+      await context.close();
+      const [recorded] = await fs.readdir(dir).catch(() => []);
+      if (recorded) await fs.rename(join(dir, recorded), join(out, file));
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  }
+}
 await browser.close();
 
 await fs.writeFile(join(out, 'manifest.json'), `${JSON.stringify({ base, widths, routes, shots }, null, 1)}\n`);
 const failed = shots.filter(shot => !shot.file || shot.status !== 200);
 for (const shot of failed) console.error(`${shot.width} ${shot.route}: ${shot.error ?? `HTTP ${shot.status}`}`);
-console.log(`preview-shots ${failed.length ? 'FAILED' : 'ok'}: ${shots.length - failed.length} of ${shots.length} screenshots in ${out}`);
+console.log(`preview-shots ${failed.length ? 'FAILED' : 'ok'}: ${shots.length - failed.length} of ${shots.length} screenshots and videos in ${out}`);
 process.exit(failed.length ? 1 : 0);
