@@ -3,17 +3,19 @@
 # Playwright image, against astro preview), shoot the named routes with preview-shots.mjs, and write the results to
 # stdout as one base64 tar.gz between marker lines. Everything else goes to stderr, so stdout carries only the payload.
 #
-#   bash scripts/preview-gate.sh [--routes /,/cli/] [--widths 1440,390] [--verify]
+#   bash scripts/preview-gate.sh [--routes /,/cli/] [--widths 1440,390] [--verify] [--editor]
 #
-# --verify runs `pnpm verify` (the deploy's pre-deploy checks) instead of `pnpm build`. Exit: the build's status when it
-# fails; else check-frame's when it fails; else preview-shots'.
+# --verify runs `pnpm verify` (the deploy's pre-deploy checks) instead of `pnpm build`. --editor also runs
+# example-editor.test.mjs, the deploy's other browser check, after the screenshots so its red never costs them. Exit: the
+# build's status when it fails; else check-frame's; else the editor test's; else preview-shots'.
 set -uo pipefail
-routes=/ widths=1440,390 build=build
+routes=/ widths=1440,390 build=build editor=0
 while [ $# -gt 0 ]; do
   case $1 in
     --routes) routes=$2; shift 2 ;;
     --widths) widths=$2; shift 2 ;;
     --verify) build=verify; shift ;;
+    --editor) editor=1; shift ;;
     *) echo "preview-gate: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -45,7 +47,7 @@ esac
 # screenshots against the same preview. It runs as the gate's user, so nothing in the checkout or temp dir is root's.
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   "${mounts[@]}" -w /repo \
-  -e FRAME_OUT=/out/frame -e TANGLE_BUILD_REVISION \
+  -e FRAME_OUT=/out/frame -e TANGLE_BUILD_REVISION -e EDITOR_EVIDENCE_DIR=/out/editor -e PREVIEW_EDITOR="$editor" \
   -e PREVIEW_ROUTES="$routes" -e PREVIEW_WIDTHS="$widths" -e PREVIEW_OUT=/out/shots \
   "mcr.microsoft.com/playwright:v${version}-noble" bash -c '
     set -u
@@ -55,13 +57,21 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
     node scripts/check-frame.mjs; frame=$?
     echo "$frame" > /out/frame-exit
     node scripts/preview-shots.mjs; shots=$?
+    editor=0
+    if [ "$PREVIEW_EDITOR" = 1 ]; then
+      mkdir -p /out/editor
+      node scripts/example-editor.test.mjs >/out/editor.log 2>&1; editor=$?
+      echo "$editor" > /out/editor-exit
+      tail -n 60 /out/editor.log >&2
+    fi
     [ "$frame" = 0 ] || exit "$frame"
+    [ "$editor" = 0 ] || exit "$editor"
     exit "$shots"
   '
 status=$?
 
 items=()
-for item in shots frame frame-exit preview.log; do [ -e "$out/$item" ] && items+=("$item"); done
+for item in shots frame frame-exit preview.log editor-exit editor.log; do [ -e "$out/$item" ] && items+=("$item"); done
 if [ ${#items[@]} -gt 0 ]; then
   echo '----- preview payload begin -----' >&3
   tar -C "$out" -czf - "${items[@]}" | base64 -w 76 >&3

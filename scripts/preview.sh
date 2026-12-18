@@ -6,6 +6,7 @@
 #
 #   PREVIEW_WIDTHS=1440,390    widths to shoot (default 1440,390)
 #   PREVIEW_VERIFY=1           run `pnpm verify` instead of `pnpm build`, so one gate also gives the merge check
+#   PREVIEW_EDITOR=1           also run example-editor.test.mjs, the deploy's other browser check
 #
 # The gate merges the default branch into the commit first, as a pre-merge gate does. Out dir gets <slug>-<width>.png
 # per route and width ("/" is home), manifest.json, frame/frame.json, preview.log, gate.log and gate.stdout. Exit: the
@@ -20,6 +21,7 @@ mkdir -p "$out"
 
 args=(--routes "$routes" --widths "$widths")
 [ "${PREVIEW_VERIFY:-0}" != 1 ] || args+=(--verify)
+[ "${PREVIEW_EDITOR:-0}" != 1 ] || args+=(--editor)
 # The run uses docker and deploy.yml's Playwright image, so it stays on a gate host unless the caller says otherwise.
 export BEELINK_GATE_SANDBOX=${BEELINK_GATE_SANDBOX:-0}
 export BEELINK_GATE_SANDBOX_REASON=${BEELINK_GATE_SANDBOX_REASON:-needs-host:runs the Playwright image under docker as deploy.yml does}
@@ -59,6 +61,10 @@ try:
         print(f"{shot['width']:>5} {shot['route']:<28} {where}")
 except (OSError, ValueError, KeyError) as error:
     print(f"no screenshots: {error}")
+try:
+    print(f"example editor test exit {open(os.path.join(out, 'editor-exit')).read().strip()} (log: {os.path.join(out, 'editor.log')})")
+except OSError:
+    pass
 print(f"gate exit {status}")
 PY
 exit "$status"
