@@ -12,7 +12,7 @@
 # per route and width ("/" is home), manifest.json, frame/frame.json, preview.log, gate.log and gate.stdout. Exit: the
 # gate's status (check-frame's red when the build passed), 2 when nothing came back.
 set -euo pipefail
-if [ $# -lt 2 ]; then sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; fi
+if [ $# -lt 2 ]; then sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; fi
 sha=$1 out=$2; shift 2
 [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "preview: give the full 40-character sha of a pushed commit, not '$sha'" >&2; exit 2; }
 routes=$(IFS=,; echo "${*:-/}")
