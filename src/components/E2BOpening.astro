@@ -1,0 +1,86 @@
+---
+import { hourlyPrice, type Rates } from './home/price';
+import { E2B_CPU_SECOND, E2B_GIB_SECOND, E2B_CHECKED, E2B_HTTP, E2B_PRICING, E2B_SAMPLE, e2bBill } from '../data/e2b-bill.mjs';
+import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
+import { PRICE_LIST } from '../data/facts';
+
+interface Props { rate: Rates; cta: { label: string; href: string } }
+const { rate, cta } = Astro.props;
+const bill = e2bBill(rate, FIRST_TOPUP_MIN_USD);
+const date = new Date(E2B_CHECKED).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+---
+
+<section class="opening" aria-labelledby="cost">
+  <a class="back" href="/compare/">← Compare sandboxes</a>
+  <h1 id="cost">100 sandbox hours.<br/><em>{bill.price} on Tangle.</em><br/>{bill.hobby} on E2B.</h1>
+  <div class="ledger">
+    <div>
+      <p class="lead">{bill.workload} {bill.terms}</p>
+      <p>{bill.credits}</p>
+      <div class="actions">
+        <a class="start" href={cta.href}>{cta.label} ↗</a>
+        <a href={E2B_SAMPLE}>Migration example ↗</a>
+      </div>
+    </div>
+    <div class="math">
+      <h2>How the bill adds up</h2>
+      <p><a href={PRICE_LIST}>Tangle Pay as you go</a> · 2 shared cores, 4 GB memory and 2 GB disk. Each hour costs the larger of the resource total and {bill.floor}.</p>
+      <p class="sum">100 hours × about ${(hourlyPrice(rate, 2, 4, 2)).toFixed(4)} = <b>{bill.price}</b></p>
+      <p>With 10 GB of disk, the same hours cost {bill.larger}.</p>
+      <p><a href={E2B_PRICING}>E2B Hobby</a> · 2 vCPU at ${(2 * E2B_CPU_SECOND).toFixed(6)}/s and 4 GiB of memory at ${(4 * E2B_GIB_SECOND).toFixed(6)}/s. Includes 10 GiB disk.</p>
+      <p class="sum">360,000 seconds × ${(2 * E2B_CPU_SECOND + 4 * E2B_GIB_SECOND).toFixed(6)} = <b>{bill.hobby}</b></p>
+      <p>A GiB is larger than a GB. Rates checked {date}.</p>
+    </div>
+  </div>
+  <div class="port">
+    <div>
+      <h2>Moving from E2B</h2>
+      <p>Tangle runs Claude Code or Codex with a shared spending cap for compute and Router calls. If you need sandboxes in your own cloud, <a href="https://docs.e2b.dev/byoc">E2B Enterprise</a> supports that.</p>
+    </div>
+    <div>
+      <p>Using the SDK? Port the file and command calls. With a funded Tangle account, <a href={E2B_SAMPLE}>run the TypeScript example</a>. It writes a file, runs it and deletes the sandbox. Expect <code>0 hello from Tangle</code>.</p>
+      <p>Using HTTP? Check the <a href={E2B_HTTP}>supported REST routes</a>. Set the timeout when you create the sandbox. Updating it later returns 501.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .opening { padding-block: clamp(1rem, 3vw, 3rem) 0; }
+  .back, p { color: var(--text-secondary); }
+  .back { display: inline-block; font-size: var(--font-size-base); margin-block: .4rem 1.35rem; }
+  h1, h2, p { margin: 0; }
+  h1 { font: 600 clamp(var(--font-size-4xl), 5.2vw, var(--font-size-display))/1.04 var(--font-display); letter-spacing: -.06em; text-wrap: balance; }
+  h2 { font-size: var(--font-size-2xl); line-height: 1.18; letter-spacing: -.04em; margin-bottom: .55rem; }
+  p { line-height: 1.48; font-size: var(--font-size-base); text-wrap: pretty; }
+  p + p { margin-top: .72rem; }
+  p a, td a, th a, dd a { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--border-default); text-underline-offset: .18em; }
+  a:hover { color: var(--accent-text); text-decoration-color: currentColor; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1.25rem; font-weight: 550; margin-top: 1.4rem; }
+  .actions a { min-height: var(--control-height-lg); display: inline-flex; align-items: center; }
+  .actions .start { background: var(--btn-primary-bg); color: var(--btn-primary-text); border-radius: var(--radius-lg); padding-inline: 1rem; }
+  .start:hover { background: var(--btn-primary-hover); }
+  .port { display: grid; grid-template-columns: 1fr 1.35fr; gap: clamp(1rem, 5vw, 5rem); border-top: 1px solid var(--border-default); margin-top: 2rem; padding-block: 2rem; }
+  .port code { color: var(--accent-text); white-space: normal; }
+  @media (max-width: 719px) {
+    .port { grid-template-columns: 1fr; padding-block: 1.5rem; }
+    .actions { gap: .35rem 1rem; }
+    .back { margin-bottom: 1rem; }
+  }
+  h1 { font-size: clamp(var(--font-size-4xl), 6.5vw, calc(1.4 * var(--font-size-display))); }
+  h1 em { font: inherit; color: var(--accent-text); }
+  .ledger { display: grid; grid-template-columns: .95fr 1.22fr; gap: clamp(1.5rem, 6vw, 6rem); margin-top: 2rem; }
+  .lead { color: var(--text-primary); font-size: var(--font-size-xl); line-height: 1.36; letter-spacing: -.022em; }
+  .lead + p { font-size: var(--font-size-lg); margin-top: 1.25rem; }
+  .math { padding-left: clamp(1.5rem, 4vw, 4rem); border-left: 1px solid var(--border-default); }
+  .sum { color: var(--text-primary); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .sum b { font-weight: 600; }
+  .math p:nth-child(3) b { color: var(--accent-text); }
+  .math p:nth-child(4) { padding-bottom: 1rem; border-bottom: 1px solid var(--border-default); }
+  @media (max-width: 800px) {
+    .ledger { grid-template-columns: 1fr; margin-top: 1rem; }
+    h1 { font-size: clamp(var(--font-size-3xl), 9.5vw, var(--font-size-hero)); }
+    .lead, .lead + p { font-size: var(--font-size-base); }
+    .lead + p, .actions { margin-top: .85rem; }
+    .math { border-left: 0; border-top: 1px solid var(--border-default); padding: 1.3rem 0 0; }
+  }
+</style>

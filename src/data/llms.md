@@ -181,6 +181,7 @@ Read the sources below for the rest; prices on every side change.
 - [Network access](https://sandbox.tangle.tools/docs/egress) explains how to change egress modes and inspect allowed and refused requests.
 - [Limits and timeouts](https://docs.tangle.tools/sandbox/limits): account limits, the API rate limit, and fixed size and time limits ({{UPLOAD_LIMITS}})
 - [Isolation and compliance](https://docs.tangle.tools/sandbox/security): the sandbox security boundary
+- [Tangle vs E2B for coding agents](https://tangle.tools/compare/e2b/) — {{E2B_BILL}}
 - [Compare](https://tangle.tools/compare/): dated fact tables for every rival, each cell linked to the rival's own page (Markdown: https://tangle.tools/compare.md); one page per provider, for example https://tangle.tools/compare/daytona/
 - [Benchmarks](https://tangle.tools/benchmarks/): sandbox start and first-reply times measured against production
 - [Status](https://tangle.tools/status/): live health of each service
