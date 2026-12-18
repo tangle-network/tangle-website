@@ -3,6 +3,8 @@
 // Per-second prices are multiplied by 3,600 and nothing else. `wins` says plainly where the rival is the better pick.
 // Tangle's column is never written here: compare-table.ts builds it from facts.ts.
 
+import { E2B_CPU_SECOND, E2B_GIB_SECOND, E2B_PRICING } from './e2b-bill.mjs';
+
 export const CHECKED = '2026-12-15';
 
 export interface Cell { v: string; src?: string; hourly?: { amount: string; unit: string } }
@@ -53,8 +55,8 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     slug: 'e2b',
     name: 'E2B',
     cells: {
-      cpu: hourly('$0.0504', 'Per vCPU, billed by the second', ' ($0.000014 per vCPU-second)', 'https://e2b.dev/pricing'),
-      memory: hourly('$0.0162', 'Per GiB of memory', ' per GiB-hour ($0.0000045 per GiB-second)', 'https://e2b.dev/pricing'),
+      cpu: hourly('$' + (E2B_CPU_SECOND * 3600).toFixed(4), 'Per vCPU, billed by the second', ` ($${E2B_CPU_SECOND} per vCPU-second)`, E2B_PRICING),
+      memory: hourly('$' + (E2B_GIB_SECOND * 3600).toFixed(4), 'Per GiB of memory', ` per GiB-hour ($${E2B_GIB_SECOND} per GiB-second)`, E2B_PRICING),
       plan: { v: 'Hobby $0; Pro $150 a month; Enterprise from a $2,000 monthly commit', src: 'https://e2b.dev/pricing' },
       credit: { v: '$100 once, on Hobby', src: 'https://e2b.dev/pricing' },
       concurrency: { v: `Hobby 10. Pro includes ${E2B_PRO_INCLUDED}, up to 1,100 with add-ons.`, src: 'https://docs.e2b.dev/billing' },

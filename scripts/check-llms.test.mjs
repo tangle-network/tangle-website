@@ -5,6 +5,7 @@ import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormat
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { demote, factLines, renderLlms } from '../src/data/llms-full.mjs';
 import { recordDates, timing } from '../src/data/benchmarks/timing.mjs';
+import { e2bBill, e2bMarkdown } from '../src/data/e2b-bill.mjs';
 
 const rates = { cpuCoreHourUsd: 0.01, memoryGBHourUsd: 0.007, diskGBHourUsd: 0.0007, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
 const limits = [
@@ -147,4 +148,24 @@ test('the weekly read counts a tag only on verified assistants and Platform rows
   assert.equal(agentOf('Claude-User (claude-code/2.1.346; +https://support.anthropic.com/)', ''), 'Claude Code');
   const rows = [{ row: 'all', signups: 9 }, { row: 'assistant (all)', signups: 2 }, { row: 'assistant pricing', signups: 2 }, { row: 'utm:assistant', signups: 1 }];
   assert.deepEqual(signupsFromFunnel({ rows }), { total: 2, byTag: { pricing: 2 } });
+});
+
+test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and credit caveats together', () => {
+  const bill = e2bBill(rates, rates.firstTopupMinUsd);
+  assert.equal(bill.price, '$4.94');
+  assert.equal(bill.larger, '$5.50');
+  assert.equal(bill.hobby, '$16.56');
+  for (const text of [llms, e2bMarkdown(bill).join('\n')]) {
+    assert.ok(text.includes(bill.lead));
+    assert.ok(text.includes(bill.credits));
+    assert.ok(text.includes('10 GiB'));
+    assert.ok(text.includes('10 GB'));
+    assert.ok(text.includes(bill.larger));
+    assert.ok(text.includes(bill.terms));
+    assert.ok(!text.includes('{{E2B_BILL}}'));
+  }
+  const minimum = e2bBill({ ...rates, minChargeHourUsd: 0.06 }, rates.firstTopupMinUsd);
+  assert.equal(minimum.price, '$6.00');
+  assert.equal(minimum.larger, '$6.00');
+  assert.match(minimum.credits, /falls short/);
 });

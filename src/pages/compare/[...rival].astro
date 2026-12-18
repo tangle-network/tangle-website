@@ -1,6 +1,7 @@
 ---
 import { Code } from 'astro:components';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import E2BOpening from '../../components/E2BOpening.astro';
 import CompareHero from '../../components/CompareHero.astro';
 import CompareRates from '../../components/CompareRates.astro';
 import ComparePatch from '../../components/ComparePatch.astro';
@@ -55,6 +56,7 @@ const facts = await tangleFacts();
 const tangleColumn = { name: 'Tangle', cells: tangleSandboxCells(facts) };
 const facted = rival && SANDBOX_RIVALS.find((r) => r.slug === rival.slug);
 const routerColumns = [{ name: 'Tangle Router', cells: tangleRouterCells(facts) }, ...ROUTER_RIVALS.map(({ name, cells, wins }) => ({ name, cells, wins }))];
+const e2b = rival?.slug === 'e2b';
 const calls = rival?.choice.calls;
 if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
   throw new Error(`Review the command comparison for ${name} against the migration example`);
@@ -64,7 +66,11 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
 <BaseLayout title={title} description={page.alternativeSummary ?? page.summary}>
   <div class="comparison">
     <div class="site-wrap product-body">
-      <CompareHero rival={rival} cta={page.cta} replay={replay} migration={page.alternativeSummary && move?.guide.href} />
+      {e2b ? (
+        <E2BOpening rate={facts.rate} />
+      ) : (
+        <CompareHero rival={rival} cta={page.cta} replay={replay} migration={page.alternativeSummary && move?.guide.href} />
+      )}
       {!rival && (
         <nav id="providers" aria-label="Compare Tangle with a provider">
           {rivals.map(r => (
@@ -72,7 +78,7 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
           ))}
         </nav>
       )}
-      {facted && <CompareRates facts={facts} rival={facted} />}
+      {!e2b && facted && <CompareRates facts={facts} rival={facted} />}
       {rival && calls && (
         <section class="calls">
           <h2>Run a command</h2>
@@ -80,7 +86,7 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
           <p>{rival.name} <code>{calls[1]}</code></p>
         </section>
       )}
-      {(!rival || facted) && (
+      {!e2b && (!rival || facted) && (
         <details class="more">
           <summary>Compare plans, limits and isolation</summary>
           <CompareFacts rows={SANDBOX_ROWS} columns={[tangleColumn, ...(facted ? [facted] : SANDBOX_RIVALS)]} />
@@ -106,7 +112,7 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
                 <ol>
                   <li>Start in a new folder{code.lang === 'ts' ? ' with Node 24' : code.lang === 'python' ? ' with a Python virtual environment' : ' with Node, Bash and jq'}.</li>
                   <li>Run <code>{example.install}</code> and set <a href="https://docs.tangle.tools/sandbox/quickstart">TANGLE_API_KEY</a> in your shell.</li>
-                  <li>Run <code>{example.run}</code> and review <code>fix.patch</code>.</li>
+                  <li>Run <code>{example.run}</code> and review <code>fix-&lt;sandbox-id&gt;.patch</code>.</li>
                 </ol>
               </>
             ) : <p>{page.summary}</p>}

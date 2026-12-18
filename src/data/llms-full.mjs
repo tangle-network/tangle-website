@@ -11,6 +11,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, planPrice, formatUsdCents, shownFeatures } from './plans.mjs';
+import { e2bBill } from './e2b-bill.mjs';
 import { limitsLine } from './plan-limits.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
 import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
@@ -110,6 +111,7 @@ export function renderLlms({ root = process.cwd(), rates, limits, startNow = tru
   }
   const text = template
     .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks, limits }).join('\n')}\n`)
+    .replace('{{E2B_BILL}}', () => e2bBill(rates, rates.firstTopupMinUsd).summary)
     .replace('{{FIRST_TOPUP}}', firstTopupSentence(rates.firstTopupMinUsd))
     .replace('{{UPLOAD_LIMITS}}', uploadLimitsText())
     .replace('{{OPEN_SOURCE}}', openSourceLines(catalog).join('\n'))
