@@ -5,7 +5,7 @@ import { inlineText, mdCell } from './inline';
 import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { MODEL_BILLING, STANDARD, STANDARD_LABEL } from '../components/home/price';
 import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
-import { duration, fetchPlanLimits, LIMITS_URL } from './plan-limits.mjs';
+import { duration, LIMITS_URL } from './plan-limits.mjs';
 import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
 import { rivalCell } from './price-chart';
 import { firstReplyTiming, tangleFacts, usd, PRICE_LIST, SANDBOX_CAP_BEHAVIOR, type TangleFacts } from './facts';
@@ -46,7 +46,8 @@ const PRICING = '/pricing/';
 const BENCH = '/benchmarks/';
 const src = (label: string, url?: string) => (url ? `[${label}](${url})` : label);
 
-function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLimits>>): Guide {
+function longJobs(f: TangleFacts): Guide {
+  const { limits } = f;
   const times = limits.map((plan) => duration(plan.maxAgentRunSeconds));
   const runLimit = new Set(times).size === 1
     ? times[0]
@@ -268,7 +269,7 @@ console.log(result.stdout);`,
       { h2: 'Limits to plan around' },
       {
         list: [
-          `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time (${src('pricing', PRICING)}).`,
+          `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit (${src('pricing', PRICING)}).`,
           `Sandbox creation succeeded in ${f.bench.createRate.rate} of our ${src('benchmark runs', BENCH)} (${f.bench.passWindow}).`,
           '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts.',
           `Sandbox creation had ${f.bench.create} (${src('benchmarks', BENCH)}, ${f.bench.window}).`,
@@ -281,7 +282,7 @@ console.log(result.stdout);`,
     faq: [
       { q: 'Is the hourly minimum a minimum billed time?', a: `No. It is a floor on the hourly rate: a sandbox bills by the second at the larger of its resource rate and ${f.minimum} an hour.` },
       { q: 'Does a stopped sandbox cost anything?', a: `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}` },
-      { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.name}: ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')}. ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time.` },
+      { q: 'How many sandboxes can run at once?', a: `Up to ${f.plans.payGo.atOnce} on ${f.plans.payGo.name}. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.` },
       { q: 'How big a file can I upload?', a: 'Up to 2 GiB per file, sent in 1 MiB parts.' },
     ],
   };
@@ -334,7 +335,7 @@ export async function reply(customerId: string, key: string, text: string, messa
         list: [
           'Invoicing your customers: Tangle does not send them bills. You read the ledger lines per sandbox and charge them in your own billing.',
           '`client.usage()` gives today’s totals for your account; per-customer totals come from the ledger, grouped by sandbox.',
-          `${f.plans.pro.name} and ${f.plans.team.name} support more than one sandbox at a time. ${f.plans.payGo.name} runs one at a time.`,
+          `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.`,
         ],
       },
     ],
@@ -405,8 +406,8 @@ console.log("charged USD", response.usage.cost);`,
 let guides: Promise<Guide[]> | undefined;
 
 export function loadGuides(): Promise<Guide[]> {
-  guides ??= Promise.all([tangleFacts(), fetchPlanLimits()]).then(([f, limits]) => [
-    longJobs(f, limits), untrusted(f), cheapest(f), perCustomer(f), router(f),
+  guides ??= tangleFacts().then((f) => [
+    longJobs(f), untrusted(f), cheapest(f), perCustomer(f), router(f),
   ]);
   return guides;
 }

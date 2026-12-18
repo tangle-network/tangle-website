@@ -45,6 +45,8 @@ export interface Rival<R extends string> { slug: string; name: string; cells: Re
 const NP = 'Not published';
 export const DAYTONA_PRICING = 'https://www.daytona.com/pricing';
 export const DAYTONA_CHECKED = '2026-12-18';
+export const DAYTONA_TEAM_SESSION = '48 hours';
+export const E2B_PRO_INCLUDED = 100;
 
 export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
   {
@@ -55,7 +57,7 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
       memory: hourly('$0.0162', 'Per GiB of memory', ' per GiB-hour ($0.0000045 per GiB-second)', 'https://e2b.dev/pricing'),
       plan: { v: 'Hobby $0; Pro $150 a month; Enterprise from a $2,000 monthly commit', src: 'https://e2b.dev/pricing' },
       credit: { v: '$100 once, on Hobby', src: 'https://e2b.dev/pricing' },
-      concurrency: { v: 'Hobby 10; Pro 100, up to 1,100 with add-ons', src: 'https://docs.e2b.dev/billing' },
+      concurrency: { v: `Hobby 10. Pro includes ${E2B_PRO_INCLUDED}, up to 1,100 with add-ons.`, src: 'https://docs.e2b.dev/billing' },
       session: { v: 'Hobby 1 hour, Pro 24 hours of continuous running; pausing resets the clock', src: 'https://docs.e2b.dev/billing' },
       isolation: { v: 'Firecracker microVM for every sandbox', src: 'https://docs.e2b.dev/faq/security-and-compliance' },
       egress: { v: 'Open internet; can be turned off, or limited with allow and deny lists', src: 'https://docs.e2b.dev/network/internet-access' },
@@ -66,7 +68,7 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     },
     wins: [
       'Every sandbox runs in a Firecracker microVM. Tangle defaults to Firecracker with a Docker fallback.',
-      '$100 of credit to try it and 10 sandboxes at once on the free plan; Tangle has no free credit and runs one sandbox at a time without a plan.',
+      '$100 of credit to try it on the free plan; Tangle has no free credit.',
       'Bring your own cloud on AWS, Google Cloud and Azure, and an open-source runtime you can host.',
       'Three regions, including APAC.',
     ],
@@ -104,7 +106,7 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
       plan: { v: 'Daytona v2 charges for compute plus $0 a month on Starter or $250 on Team. Enterprise pricing is custom.', src: DAYTONA_PRICING },
       credit: { v: 'Starter gives personal organizations $100 for adding a card and $100 for verifying email.', src: DAYTONA_PRICING },
       concurrency: { v: '100 on Starter, 5,000 on Team, custom on Enterprise', src: DAYTONA_PRICING },
-      session: { v: '24 hours on Starter, 48 hours on Team, custom on Enterprise', src: DAYTONA_PRICING },
+      session: { v: `24 hours on Starter, ${DAYTONA_TEAM_SESSION} on Team, custom on Enterprise`, src: DAYTONA_PRICING },
       isolation: { v: 'A virtual machine with its own kernel', src: 'https://www.daytona.com/docs/sandboxes' },
       egress: { v: 'Each sandbox can restrict outbound access by domain or IP range.', src: 'https://www.daytona.com/docs/network-limits' },
       cap: { v: 'Team and Enterprise offer project budgets.', src: DAYTONA_PRICING },

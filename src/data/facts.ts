@@ -8,6 +8,7 @@ import cap from '../components/home/runs/cap-receipt.json';
 import fleet from '../components/home/runs/fleet-12.json';
 import { sandboxRates, standardHour } from '../components/home/price';
 import { PLANS, planPrice } from './plans.mjs';
+import { fetchPlanLimits, payGoLimits } from './plan-limits.mjs';
 
 // The same explanation accompanies the cap on pricing and in every sandbox comparison.
 export const SANDBOX_CAP_BEHAVIOR = 'Set maxSpendUsd when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops, usually within 2 to 4 minutes, and keeps its workspace.';
@@ -37,7 +38,7 @@ const passed = (label: string) => {
 };
 
 export async function tangleFacts() {
-  const rate = await sandboxRates();
+  const [rate, limits] = await Promise.all([sandboxRates(), fetchPlanLimits()]);
   const payGo = plan('free'), pro = plan('pro'), team = plan('enterprise');
   const created = bench.headline.find((h) => h.label === 'New sandbox');
   if (!created) throw new Error('facts: /benchmarks headline has no "New sandbox"');
@@ -50,13 +51,14 @@ export async function tangleFacts() {
   const pct = (r: { rate: number }) => `${Math.round(r.rate * 100)}%`;
   return {
     rate,
+    limits,
     cpu: rateUsd(rate.cpuCoreHourUsd),
     memory: rateUsd(rate.memoryGBHourUsd),
     disk: rateUsd(rate.diskGBHourUsd),
     minimum: usd(rate.minChargeHourUsd, 2),
     standardHour: standardHour(rate),
     plans: {
-      payGo: { name: payGo.name, price: planPrice(payGo), concurrency: payGo.features[0] },
+      payGo: { ...payGoLimits(limits), price: planPrice(payGo) },
       pro: { name: pro.name, price: planPrice(pro), concurrency: pro.features[0], credit: planPrice({ monthlyPriceCents: pro.creditsPerMonth }) },
       team: { name: team.name, price: planPrice(team), concurrency: team.features[0], credit: planPrice({ monthlyPriceCents: team.creditsPerMonth }) },
     },

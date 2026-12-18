@@ -16,7 +16,7 @@ export const PLANS = [
     monthlyPriceCents: 0,
     creditsPerMonth: 0,
     popular: false,
-    features: ['1 concurrent sandbox', '3 snapshots per sandbox', '100 GiB egress per account each month, refused beyond it, never charged'],
+    features: ['100 concurrent sandboxes', '3 snapshots per sandbox', '100 GiB egress per account each month, refused beyond it, never charged'],
   },
   {
     id: 'pro',
@@ -40,14 +40,14 @@ export const PLANS = [
  * How the website words the features the identity service serves. `pnpm check:plans` checks the served feature itself
  * against the catalog, so the list cannot drift; the page prints the wording here and the check fails when it prints
  * anything else.
- * - "1 concurrent sandbox" is printed "1 sandbox at a time", and "Unlimited sandboxes" is printed "More than one sandbox at
- *   a time": the website states no concurrency number for Pro and Team and never implies a published limit.
+ * - "100 concurrent sandboxes" is printed "100 sandboxes at a time", and "Unlimited sandboxes" is printed "No plan limit on
+ *   sandboxes at a time": the website states no concurrency number for Pro and Team and never prints "unlimited".
  * Sandbox hardware per plan (vCPU, memory, disk) is not printed anywhere, until a production create shows the machine the
  * plan table serves (board #11753).
  */
 export const FEATURE_WORDING = new Map([
-  ['1 concurrent sandbox', '1 sandbox at a time'],
-  ['Unlimited sandboxes', 'More than one sandbox at a time'],
+  ['100 concurrent sandboxes', '100 sandboxes at a time'],
+  ['Unlimited sandboxes', 'No plan limit on sandboxes at a time'],
 ]);
 
 /**
@@ -102,4 +102,17 @@ export function formatUsdCents(cents) {
 
 export function planPrice(plan) {
   return formatUsdCents(plan.monthlyPriceCents);
+}
+
+/**
+ * How many sandboxes a plan's served concurrency feature allows at once ("100 concurrent sandboxes" is 100), or null for
+ * a plan with no plan limit ("Unlimited sandboxes"). Any other wording is a catalog change this site has not followed.
+ * @param {string} feature
+ * @returns {number | null}
+ */
+export function sandboxesAtOnce(feature) {
+  if (feature === 'Unlimited sandboxes') return null;
+  const match = /^(\d+) concurrent sandboxes?$/.exec(feature);
+  if (!match) throw new Error(`plans: "${feature}" is not a concurrency feature this site reads`);
+  return Number(match[1]);
 }

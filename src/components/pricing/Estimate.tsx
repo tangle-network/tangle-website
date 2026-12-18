@@ -10,10 +10,10 @@ import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, S
 // sets the uncapped month beside E2B's, so both prices are for the same work. The sums are in estimate.mjs, which a test runs.
 
 export type Shape = { id: string; label: string; shared: number; dedicated: number; rival: number };
-export type PlanFacts = { name: string; fee: number };
+export type PlanFacts = { name: string; fee: number; atOnce: number | null };
 type Props = {
   shapes: Shape[];
-  /** The plan that runs one sandbox at a time, and the cheapest paid plan, which runs more. */
+  /** The $0 plan, which runs up to `atOnce` sandboxes at a time, and the cheapest paid plan, which runs more. */
   single: PlanFacts;
   many: PlanFacts;
   rival: { name: string; src: string };
@@ -44,7 +44,7 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
       <div className="est-inputs">
         <div className="est-field">
           <label id={ids.agents}>Agents at once <output>{agents}</output></label>
-          <Slider min={1} max={100} step={1} value={[agents]} onValueChange={([v]) => setAgents(v)} aria-labelledby={ids.agents} />
+          <Slider min={1} max={200} step={1} value={[agents]} onValueChange={([v]) => setAgents(v)} aria-labelledby={ids.agents} />
         </div>
         <div className="est-field">
           <label id={ids.hours}>Hours a day, each <output>{hours}</output></label>
@@ -83,7 +83,9 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
             {result.stopped && ' Your agents would hit the cap before the month ends.'}
           </p>
         )}
-        <p>{agents > 1 ? `You need ${result.plan.name} to run more than one at a time.` : `${result.plan.name} is enough to run one at a time.`}</p>
+        <p>{result.plan === single
+          ? `${single.name} covers ${single.atOnce === null ? 'this many' : `up to ${single.atOnce}`} sandboxes at once.`
+          : `Above ${single.atOnce} sandboxes at once, the estimate includes the ${result.plan.name} fee.`}</p>
         <p>{beforeRival}<a href={rival.src} rel="noopener">{rival.name}</a>{afterRival}</p>
       </div>
     </div>
