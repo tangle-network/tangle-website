@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { TerminalReplay } from '@tangle-network/ui/marketing';
+import { Button } from '@tangle-network/ui/primitives';
 
 // The hero's terminal wall: one recorded production run, several coding agents each in its own sandbox, replayed on one
 // clock. Each tile plays its harness's own terminal recording (asciinema) at the moment the recording saw it, so the
@@ -73,12 +74,12 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
           <span>{clock(now)}</span> / {clock(totalMs)}<em> · {speed > 1 ? `${speed}× speed` : 'real time'}</em>
         </span>
         <span className="agrid-spent">{done === tiles.length ? 'Done' : `${done} done`} · {usd(spent)}</span>
-        <button type="button" className="agrid-toggle" onClick={() => {
+        <Button type="button" variant="outline" className="font-sans" onClick={() => {
           if (!playing && t >= totalMs) setT(0);
           setPlaying(!playing);
         }} aria-label={playing ? 'Pause the replay' : t >= totalMs ? 'Replay the run' : 'Play the replay'}>
           {playing ? 'Pause' : t >= totalMs ? 'Replay' : 'Play'}
-        </button>
+        </Button>
       </div>
       <ol className="agrid-tiles" aria-label={title} data-count={tiles.length}>
         {tiles.map(tile => {
