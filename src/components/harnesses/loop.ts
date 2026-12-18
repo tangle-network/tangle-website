@@ -20,13 +20,15 @@ export function useLoop(target: RefObject<Element | null>, { startMs, endMs, spe
   const [stopped, setStopped] = useState(false);
   const at = useRef(endMs);
   const fresh = useRef(true);
+  const stillRef = useRef(false);
 
   useEffect(() => {
     const el = target.current;
     if (!el) return;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     let seen = false;
-    const read = () => setOnScreen(seen && !document.hidden && !still.matches);
+    const read = () => { stillRef.current = still.matches; setOnScreen(seen && !document.hidden && !still.matches); };
+    read();
     // The middle of the viewport, so a wall taller than the screen still counts as seen.
     const observer = new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; read(); }, { rootMargin: '-20% 0px' });
     observer.observe(el);
@@ -60,11 +62,12 @@ export function useLoop(target: RefObject<Element | null>, { startMs, endMs, spe
     return () => cancelAnimationFrame(frame);
   }, [playing, startMs, endMs, speed, holdMs, tickMs]);
 
-  /** Start another recording, or this one again, from `from`. */
-  const restart = useCallback((from: number) => {
+  /** Start another recording from `from`. Under reduced motion it shows that recording's finished frame, `end`. */
+  const restart = useCallback((from: number, end: number) => {
+    const to = stillRef.current ? end : from;
     fresh.current = false;
-    at.current = from;
-    setT(from);
+    at.current = to;
+    setT(to);
     setStopped(false);
   }, []);
   /** For the keyboard and screen readers only: the page shows no control. */

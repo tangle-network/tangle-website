@@ -41,7 +41,7 @@ export default function HarnessShowcase({ harnesses, initial, watchAll }: Props)
 
   const pick = (next: Harness) => {
     setId(next.id);
-    restart(next.recording.startMs);
+    restart(next.recording.startMs, next.recording.endMs);
   };
 
   const title = `${harness.name} working in a Tangle sandbox, recorded ${recordedOn(recording.date)}`;
