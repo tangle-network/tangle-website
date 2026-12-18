@@ -28,12 +28,14 @@ export function e2bBill(rate, firstTopup) {
   const workload = `${sessions} consecutive ${minutes}-minute sessions, one sandbox at a time.`;
   const terms = 'Compute before credits. Excludes model calls, network charges and plan fees.';
   const ratio = Math.abs(price / hobby - 1 / 3) < 0.035 ? ' About a third of the price.' : '';
+  const tangleMath = `Tangle adds 2 × $${rate.cpuCoreHourUsd.toFixed(6)} for CPU, 4 × $${rate.memoryGBHourUsd.toFixed(6)} for memory and 2 × $${rate.diskGBHourUsd.toFixed(6)} for disk per hour. It bills by the second with a prorated ${usd(rate.minChargeHourUsd)} hourly floor. We use unrounded rates for all ${hours} hours.`;
+  const e2bMath = `E2B bills $${(2 * E2B_CPU_SECOND).toFixed(6)} for CPU plus $${(4 * E2B_GIB_SECOND).toFixed(6)} for memory per second. Multiply by ${(hours * 3600).toLocaleString('en-US')} seconds to get ${usd(hobby)}.`;
   const lead = `${hours} sandbox hours cost ${usd(price)} on Tangle and ${usd(hobby)} on E2B.`;
   const shapes = `Tangle uses 2 shared cores, 4 GB of memory and 2 GB of disk. With 10 GB of disk it costs ${usd(larger)}. E2B Hobby uses 2 vCPU and 4 GiB of memory with 10 GiB of disk included. A GiB is larger than a GB.`;
   return {
-    price: usd(price), larger: usd(larger), hobby: usd(hobby), minimum, floor: usd(rate.minChargeHourUsd),
-    lead, ratio, credits, workload, terms, shapes,
-    summary: `${lead} ${workload} ${shapes} ${credits} ${terms}`,
+    price: usd(price), larger: usd(larger), hobby: usd(hobby),
+    lead, ratio, credits, workload, terms, shapes, tangleMath, e2bMath,
+    summary: `${lead} ${workload} ${shapes} ${credits} ${terms} Rates checked ${E2B_CHECKED}.`,
   };
 }
 
@@ -54,6 +56,10 @@ export function e2bMarkdown(bill) {
     `Tangle with 10 GB of disk costs ${bill.larger}. A GiB is larger than a GB. Rates checked ${E2B_CHECKED}.`,
     '',
     bill.credits,
+    '',
+    bill.tangleMath,
+    '',
+    bill.e2bMath,
     '',
     `[Run the TypeScript migration example](${E2B_SAMPLE}) with a funded account. Port SDK file and command calls. HTTP clients can use [the supported REST routes](${E2B_HTTP}).`,
     '',
