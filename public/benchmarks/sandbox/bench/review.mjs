@@ -37,6 +37,7 @@ try {
     { ttlMs: 15 * 60_000, timeoutMs: 16 * 60_000 }
   );
   if (!run.success) throw new Error("Agent did not finish");
+  if (run.synthetic) throw new Error("No model ran: give the key Router access");
 
   const patch = await box.exec(
     `git diff --no-ext-diff --no-textconv --no-color ${sha} -- packages/shared/src/dates.js`
