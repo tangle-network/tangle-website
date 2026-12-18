@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { compare, cssRules, expiryProblem, lowered, scan, scanFile } from './check-code-surfaces.mjs';
+import { compare, cssRules, expiryProblem, lowered, rolesUsed, scan, scanFile } from './check-code-surfaces.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -50,20 +50,32 @@ test('only the temporary roles file defines code roles, and a terminal may not t
   assert.equal(scanFile('src/styles/other.css', '.x { color: var(--code-text); }').role, 0);
 });
 
-test('the baseline only shrinks: above it fails, a fall must be recorded, and --update never raises', () => {
+test('the baseline only shrinks: above it fails, a fall is a note and never a failure, and --update never raises', () => {
   const baseline = { 'src/a.astro': { clipboard: 2 } };
-  assert.deepEqual(compare({ 'src/a.astro': { clipboard: 2 } }, baseline), []);
-  assert.match(compare({ 'src/a.astro': { clipboard: 3 } }, baseline)[0], /3 clipboard \(2 allowed\)/);
-  assert.match(compare({ 'src/a.astro': { clipboard: 1 } }, baseline)[0], /fell from 2 to 1/);
-  assert.match(compare({ 'src/a.astro': { clipboard: 2 }, 'src/b.astro': { theme: 1 } }, baseline).join('\n'), /b\.astro: 1 theme \(0 allowed\)/);
+  assert.deepEqual(compare({ 'src/a.astro': { clipboard: 2 } }, baseline), { problems: [], notes: [] });
+  assert.match(compare({ 'src/a.astro': { clipboard: 3 } }, baseline).problems[0], /3 clipboard \(2 allowed\)/);
+  const fell = compare({ 'src/a.astro': { clipboard: 1 } }, baseline);
+  assert.deepEqual(fell.problems, []);
+  assert.match(fell.notes[0], /fell from 2 to 1/);
+  assert.match(compare({ 'src/a.astro': { clipboard: 2 }, 'src/b.astro': { theme: 1 } }, baseline).problems.join('\n'), /b\.astro: 1 theme \(0 allowed\)/);
   assert.deepEqual(lowered({ 'src/a.astro': { clipboard: 5 }, 'src/b.astro': { theme: 1 } }, baseline), baseline);
   assert.deepEqual(lowered({}, baseline), {});
 });
 
-test('the temporary roles file fails once the installed Brand defines the roles', () => {
+test('once Brand defines the roles, the temporary file fails and every role the site reads must be a Brand name', () => {
   assert.equal(expiryProblem({ rolesFileExists: true, brandCss: ':root { --code-header-bg: red; }' }), null);
   assert.match(expiryProblem({ rolesFileExists: true, brandCss: ':root { --code-surface: light-dark(#fff, #06070d); }' }), /Delete this file/);
   assert.equal(expiryProblem({ rolesFileExists: false, brandCss: ':root { --code-surface: #fff; }' }), null);
+  assert.match(expiryProblem({ rolesFileExists: false, brandCss: ':root { --code-surface: #fff; --code-edge: #000; }', used: ['--code-edge', '--code-chip'] }), /reads --code-chip/);
+});
+
+test('the shared code look reads only role names Brand defines', () => {
+  const brand = ['surface', 'edge', 'edge-active', 'rule', 'text', 'output', 'dim', 'prompt', 'done', 'selection',
+    'copy-fill', 'copy-fill-active', 'copy-edge', 'copy-edge-active', 'copy-text', 'copy-icon', 'inline-fill', 'inline-edge',
+    'token-keyword', 'token-string', 'token-function', 'token-number', 'token-comment'].map((name) => `--code-${name}`);
+  const used = rolesUsed(read('src/components/code/code.css'));
+  assert.ok(used.length > 0);
+  assert.deepEqual(used.filter((role) => !brand.includes(role)), []);
 });
 
 test('the CLI page is off the list and at zero', () => {

@@ -106,19 +106,20 @@ export function scan(files) {
   return result;
 }
 
-/** Problems against the baseline: anything above it, and any count that fell without the baseline being lowered. */
+/** Problems against the baseline: any count above it. A count that fell is a note, never a failure: a change that
+    removes old code must not turn the deploy red, and the next --update lowers the baseline to match. */
 export function compare(counts, baseline) {
-  const problems = [];
+  const problems = [], notes = [];
   const paths = [...new Set([...Object.keys(counts), ...Object.keys(baseline)])].sort();
   for (const path of paths) {
     for (const kind of KINDS) {
       const now = counts[path]?.[kind] ?? 0;
       const allowed = baseline[path]?.[kind] ?? 0;
       if (now > allowed) problems.push(`${path}: ${now} ${kind} (${allowed} allowed). ${ADVICE[kind]}`);
-      else if (now < allowed) problems.push(`${path}: ${kind} fell from ${allowed} to ${now}; lower the baseline with node scripts/check-code-surfaces.mjs --update`);
+      else if (now < allowed) notes.push(`${path}: ${kind} fell from ${allowed} to ${now}; lower the baseline with node scripts/check-code-surfaces.mjs --update`);
     }
   }
-  return problems;
+  return { problems, notes };
 }
 
 /** The baseline lowered to the current counts: never raised, never given a new file or kind. */
@@ -135,10 +136,20 @@ export function lowered(counts, baseline) {
   return next;
 }
 
-/** The temporary roles file must go once the installed Brand ships the roles under the same names. */
-export function expiryProblem({ rolesFileExists, brandCss }) {
-  if (!rolesFileExists || !/--code-surface\s*:/.test(brandCss)) return null;
+/** Once the installed Brand ships the roles, the temporary roles file must go, and every role the site reads must be
+    one Brand defines: a renamed role would otherwise read as empty and blank the rows and chips with no other check. */
+export function expiryProblem({ rolesFileExists, brandCss, used = [] }) {
+  if (!/--code-surface\s*:/.test(brandCss)) return null;
+  const missing = used.filter((role) => !new RegExp(`${role}\\s*:`).test(brandCss));
+  if (missing.length) return `the site reads ${missing.join(', ')}, which the installed @tangle-network/brand does not define. Use Brand's names.`;
+  if (!rolesFileExists) return null;
   return `${ROLES_FILE}: the installed @tangle-network/brand defines --code-surface now. Delete this file and read the roles from Brand.`;
+}
+
+/** Every --code-* role read with var() in the given CSS, excluding Brand's older layout and syntax names. */
+export function rolesUsed(css) {
+  return [...new Set([...css.matchAll(/var\((--code-[a-z-]+)/g)].map((match) => match[1]))]
+    .filter((role) => !/^--code-(padding|font|line|header|keyword)/.test(role)).sort();
 }
 
 const ADVICE = {
@@ -176,9 +187,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`check:code-surfaces: baseline ${baseline ? 'lowered' : 'written'} for ${Object.keys(next).length} files`);
     process.exit(0);
   }
-  const problems = compare(counts, baseline ?? {});
-  const expiry = expiryProblem({ rolesFileExists: existsSync(join(root, ROLES_FILE)), brandCss: brandCss(root) });
+  const { problems, notes } = compare(counts, baseline ?? {});
+  const used = rolesUsed(readFileSync(join(root, 'src/components/code/code.css'), 'utf8'));
+  const expiry = expiryProblem({ rolesFileExists: existsSync(join(root, ROLES_FILE)), brandCss: brandCss(root), used });
   if (expiry) problems.push(expiry);
+  for (const note of notes) console.warn(note);
   for (const problem of problems) console.error(problem);
   const total = (kind) => Object.values(counts).reduce((sum, kinds) => sum + (kinds[kind] ?? 0), 0);
   console.log(`check:code-surfaces ${problems.length ? 'FAILED' : 'ok'}: ${files.length} files; ${KINDS.map((kind) => `${total(kind)} ${kind}`).join(', ')}; ${problems.length} problems`);
