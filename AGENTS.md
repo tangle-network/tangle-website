@@ -9,9 +9,26 @@ process or proof instead of what the reader gets is rejected copy.
 Before changing positioning, product hierarchy, industry claims or primary CTAs,
 read [PRODUCT_DIRECTION.md](PRODUCT_DIRECTION.md). It is the website's strategy
 entrypoint and distinguishes proposals from current delivery evidence.
-Use the existing Brand guidelines for shared visual decisions. Resolve conflicts
+Visual decisions follow "How pages are built" below and the Brand
+[design bible](https://github.com/tangle-network/brand/blob/main/docs/design-bible.md). Resolve conflicts
 explicitly; a design refresh does not itself approve new product availability,
 customer claims, a GTM-only pivot or an Intelligence-led company story.
+
+## How pages are built
+
+Build from shared parts. A local copy of a shared part is a bug: add the missing prop in its owner repo with a story, then use it here.
+
+- Shared parts: `@tangle-network/ui/primitives` (`Button`, `Select`, `Dialog`, `DataTable`, `Tabs`, `SegmentedControl`, `StatCard`, `ComplianceBadge`), `@tangle-network/ui/marketing` (`SiteNav`, `SiteFooter`, `Section`, `InstallRow`, `InstallCloser`, `UseCaseCards`, `PlanTable`, `TerminalReplay`, `RunTrace`, `HarnessStrip`) with `@tangle-network/ui/styles/marketing.css`, and `@tangle-network/sandbox-ui`.
+- Their source and stories live in [tangle-network/brand](https://github.com/tangle-network/brand) `packages/ui/src`. Hosted catalogs: [sandbox-ui](https://sandbox-ui-storybook.pages.dev/) and [agent-app](https://agent-app-storybook.pages.dev/). Check a prop against the version pinned in `package.json`.
+- An `.astro` file renders a React part directly; add a `client:` directive only when it must respond in the browser. `src/components/pricing/Estimate.tsx` shows `Select` in an island.
+- A control takes a size name from the Brand [control scale](https://github.com/tangle-network/brand/blob/main/docs/control-scale.md), such as `<Button size="lg">`. Never give a control a pixel height, `min-height` or padding of its own. Controls in one row share one size. The hero's button and command box are the `.mk-btn` and `.mk-install` pair.
+- A section or dialog has one primary `Button` and at most one `variant="outline"` `Button`, side by side at the same size. Any other route is a card or row the reader clicks as a whole, never an underlined link under the buttons. A link sits only inside a sentence.
+- A fact is shown inside the thing it proves: a time on the replay's clock, SOC 2 as `ComplianceBadge`, a price on its bar. A fact is never an underlined link under a button. A link is not proof.
+- A row, tab, tile or option that names an agent, model maker or app shows its logo: `HarnessLogo` and `ProviderMark` from `@tangle-network/sandbox-ui/dashboard`, and `src/components/home/HubMark.astro` for apps.
+- Tables use the shared `DataTable`. Choices use `Select` or `SegmentedControl`, never a native `<select>`. Dialogs use `Dialog`; `DialogContent` draws its own close button, so never hand-make one.
+- One row per distinct thing: a second run of the same agent is history, not a second row.
+- Say each fact once per page. If a column says it, the footnote does not.
+- Before you report a page done, render it at 1440 and 390 px wide and look at both pictures. Passing checks that read only words does not mean the page looks right.
 
 ## Delivery
 
