@@ -180,7 +180,7 @@ RUBRIC:
 
 2. CONCRETE MECHANISMS: Important claims name the product surface, artifact, boundary, number, or process that makes them true. Penalize unsupported superlatives and generic claims such as "built for scale" or "enterprise-ready."
 
-3. EVIDENCE: Reward measured conditions, public sources and inspectable examples shown where the claim is made. A link is not evidence by itself: deduct under INFORMATION SHAPE when a section adds more than one stand-alone link. Do not demand unpublished metrics, customer data, internal security configuration, or invented service levels.
+3. EVIDENCE AND LINKS: Reward measured conditions, explicit limitations, public sources, inspectable examples, and links whose destinations appear in brackets. Do not demand unpublished metrics, customer data, internal security configuration, or invented service levels.
 
 4. HUMAN PROSE: Penalize hollow adjectives, generic developer-tool clichés, decorative labels, repeated slogans, canned contrasts, excessive fragments, headings about Tangle's own process or proof instead of what the reader gets ("ran on production", "built with"), sublines that restate their heading, and counts offered as quality. An occasional short sentence or em dash is not an automatic deduction.
 
@@ -214,7 +214,7 @@ RUBRIC:
 
 4. HUMAN PROSE: Reward concise, natural orientation. Penalize keyword stuffing, decorative labels, hollow claims, generic calls to action, and raw post totals used as marketing proof.
 
-5. SEARCH AND BOUNDARIES: The likely collection query is answered naturally. Product claims distinguish execution, evidence, payment, attestation, and correctness where relevant.
+5. SEARCH AND BOUNDARIES: The likely collection query is answered naturally. Product claims distinguish execution, evidence, payment, attestation, and correctness where relevant. Links shown in brackets count as visible proof paths.
 
 OUTPUT (JSON only):
 {
