@@ -166,6 +166,7 @@ Our public repositories for building on Tangle, most useful first, each with its
 The facts that decide a sandbox purchase. The figures are filled in from the site's own sources each deploy: plans from https://id.tangle.tools/v1/plans, rates from https://sandbox.tangle.tools/v1/pricing/sandboxes, timings from https://tangle.tools/benchmarks/.
 
 {{FACTS}}
+- [Tangle Sandbox first-command benchmark](https://tangle.tools/benchmarks/sandbox/) — December 15–17, 2026. Median 720 ms from create to a successful command across ten verified Firecracker starts. Includes every timing, the CSV and an offline replay.
 - [Time your first command](https://tangle.tools/benchmarks/first-command.md). Estimate compute before signup. With permission, time sandbox startup and a Linux command from your network, then confirm deletion.
 - Credit: there is no free credit on a normal signup. {{FIRST_TOPUP}}. Paid calls draw on the owner's prepaid balance, added at https://id.tangle.tools/app/billing or claimed from an invitation credit link.
 - [Spend caps](https://tangle.tools/pricing/#cap). Set `maxSpendUsd` when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops, usually within 2 to 4 minutes, and keeps its workspace. Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way. A key’s budget is shared across its products.

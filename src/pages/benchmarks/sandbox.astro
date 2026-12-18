@@ -1,0 +1,196 @@
+---
+import { Button } from '@tangle-network/ui/primitives';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { fetchPlanLimits, payGoLimits } from '../../data/plan-limits.mjs';
+import { FIRST_TOPUP_MIN_USD } from '../../data/first-topup.mjs';
+import { formatUsdCents } from '../../data/plans.mjs';
+import report from '../../../public/benchmarks/sandbox/bench/reanalysis.json';
+
+// A dated extract. The rolling dashboard uses a different window on each release.
+const { sandbox_create: create, create_first_command: command, lifecycle_waterfall: resume } = report;
+const times = command.times_ms;
+const operations = [
+  ['Create, mixed scenarios', create],
+  ['Create through first command', command],
+  ['Resume to running', resume],
+] as const;
+const { name, run } = payGoLimits(await fetchPlanLimits());
+const topup = formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100));
+const limits = 'https://docs.tangle.tools/sandbox/limits#coding-agent-runs';
+const cost = 'https://docs.tangle.tools/sandbox/cost';
+const start = 'https://docs.tangle.tools/sandbox/quickstart';
+const bundle = '/benchmarks/sandbox/sandbox-benchmark-2026-12-18.zip';
+const ms = (n: number) => n.toLocaleString('en-US') + ' ms';
+const title = `Tangle Sandbox took ${ms(command.p50)} to run the first command at the median`;
+const description = 'Eight of ten verified starts returned a successful shell command within one second. Five more measurements lacked verification and are excluded.';
+---
+
+<BaseLayout title={title} description={description} ogType="article">
+  <article class="study site-wrap">
+    <div class="intro">
+      <div>
+        <a href="/benchmarks/">← Sandbox benchmarks</a>
+        <h1>{title}</h1>
+        <p class="byline">Production benchmark · Firecracker · December 15–17, 2026 · Tangle team</p>
+        <p>{description} Once the shell is ready, you can give a coding agent <a href={limits}>up to {run} in one run</a> and set a <a href={cost}>hard dollar cap</a> on compute and Tangle Router calls together.</p>
+        <nav aria-label="Benchmark tools">
+          <a class="primary" href={start}>Run your first Tangle sandbox ↗</a>
+          <a href="#reproduce">Reproduce the measurements ↓</a>
+        </nav>
+      </div>
+      <figure>
+        <figcaption>Time to first command</figcaption>
+        <div class="thresholds" role="group" aria-label="Highlight results within a deadline" hidden>
+          <span>Deadline</span>
+          {[command.p50, command.deadline_ms].map((deadline) =>
+            <Button type="button" data-deadline={deadline} aria-pressed={deadline === command.deadline_ms ? 'true' : 'false'}>{ms(deadline)}</Button>
+          )}
+        </div>
+        <ol aria-label="Verified times in milliseconds, fastest to slowest">
+          {times.map((value) => (
+            <li data-elapsed={value} class:list={{ within: value <= command.deadline_ms }}>
+              <span class="rail" aria-hidden="true"><span style={`width:${100 * value / command.max}%`}></span></span>
+              <span>{ms(value)}</span>
+            </li>
+          ))}
+        </ol>
+        <p class="result" aria-live="polite">{command.within} verified starts within {ms(command.deadline_ms)}</p>
+      </figure>
+    </div>
+
+    <section>
+      <h2>From create to exit code zero</h2>
+      <div>
+        <p>We started the clock before asking Tangle to create a sandbox. We stopped it when the client got a successful exit from <code>true</code>. The <a href="https://facts.tangle.tools/sandbox.json">production feed</a> extract has {command.measurements} distinct first-command measurements. Five had only unverified records.</p>
+        <p>The fifth sorted observation gives the website’s nearest-rank median of <strong>{ms(command.p50)}</strong>. Averaging the middle pair gives 727 ms. Nine runs were in Europe. The US run took 1,734 ms. The slowest run took over nine seconds. Ten observations are too few for a reliable tail estimate.</p>
+        <p>This measures a working shell. Repository cloning, model time and the correctness of a patch need their own checks.</p>
+      </div>
+      <table aria-label="Production timings by operation">
+        <thead><tr><th scope="col">Production operation</th><th scope="col">Median</th><th scope="col">Slowest</th><th scope="col">Timed rows</th><th scope="col">EU / US</th></tr></thead>
+        <tbody>
+          {operations.map(([operation, result]) => (
+            <tr>
+              <th scope="row">{operation}</th>
+              <td data-label="Median">{ms(result.p50)}</td>
+              <td data-label="Slowest">{ms(result.max)}</td>
+              <td data-label="Timed rows">{result.n}</td>
+              <td data-label="EU / US">{result.cells.eu1} / {result.cells.us1}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="note">The create-only sample includes two scenarios that failed another check but returned a time. In the ten first-command rows, the create step alone had a median of {ms(command.create_p50)}. Subtracting 540 from 720 would mix samples. Resume stops at running, before the file check.</p>
+    </section>
+
+    <section>
+      <h2>Keep a two-hour repair in one run</h2>
+      <div>
+        <p>On <a href="/pricing/">Tangle {name}</a>, a two-hour repair fits in one coding-agent run. You pay for usage from a prepaid balance, starting with a {topup} top-up. The <a href={limits}>maximum run length</a> is <strong>{run}</strong>.</p>
+        <p><strong>Which timer will interrupt the job?</strong> For a developer planning two hours of uninterrupted work, E2B Hobby’s continuous sandbox runtime ends at <strong>one hour</strong> and Vercel Hobby’s sandbox session ends at <strong>45 minutes</strong>.</p>
+        <p>These are published limits for the named plans, separate from the timings above. Tangle limits an agent run here. The other limits govern sandbox sessions. This comparison says nothing about total usage across sessions, paid upgrades or speed.</p>
+        <p class="note">Plan sources checked December 18, 2026 — Tangle <i>Limits and timeouts</i>, Coding-agent runs. E2B <i>Billing &amp; limits</i>, Hobby column, Max continuous runtime. Vercel <i>Sandbox pricing and quotas</i>, Hobby column, Max Session Duration.</p>
+        <p>For a long run, set <code>ttlMs</code> and allow enough sandbox lifetime and budget. The default run limit and blocking prompt wait are each one hour. Use <a href="https://docs.tangle.tools/sandbox/streaming">streaming</a> or <a href="https://docs.tangle.tools/sandbox/sessions">session messages</a> for longer work. An exhausted budget can stop a job early.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Try a real repair under a $2 cap</h2>
+      <div>
+        <p><a download href="/benchmarks/sandbox/bench/review.mjs">Download review.mjs</a>. It runs OpenCode in an isolated Firecracker microVM on a public checkout, asks for a UTC date fix, writes a proposed diff and requests deletion. The same <a href="https://docs.tangle.tools/sandbox/cloud-agents">API</a> runs Claude Code, Codex and Pi.</p>
+        <p>The cap covers this sandbox’s compute and Tangle Router model calls. It excludes direct charges from other providers. Inspect and independently test the patch before using it.</p>
+        <a href="/benchmarks/sandbox/bench/METHOD.md">Read the setup and verification steps →</a>
+      </div>
+    </section>
+    <section id="reproduce">
+      <h2>Reproduce the result</h2>
+      <div>
+        <p>The <a href="/benchmarks/sandbox/bench/collector.json">collector output</a> retained 861 of 1,037 observations across all operations. It excluded 161 unverified records, 12 disturbed observations and three client stalls.</p>
+        <p>Our <a href="/benchmarks/sandbox/bench/observations.csv">CSV extract</a> covers only the three operations shown. Filtering and deduplication leave {report.unique_clean} timings. The <a href="/benchmarks/sandbox/bench/public.py">replay script</a> checks the source hashes, recomputes the table and counts results within your deadline.</p>
+        <p><a href={bundle} download>Download the measurements and scripts (ZIP) ↓</a></p>
+        <pre><code>cd bench{'\n'}python3 public.py --deadline-ms 1000</code></pre>
+        <nav aria-label="Next steps"><a href="/benchmarks/sandbox/bench/METHOD.md">Get the method and customer harness</a><a href={start}>Start with Tangle ↗</a></nav>
+      </div>
+    </section>
+  </article>
+</BaseLayout>
+
+<script>
+  const panel = document.querySelector<HTMLElement>('.study .thresholds');
+  if (panel) {
+    const buttons = panel.querySelectorAll<HTMLButtonElement>('[data-deadline]');
+    const runs = document.querySelectorAll<HTMLElement>('.study [data-elapsed]');
+    const result = document.querySelector<HTMLElement>('.study .result')!;
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const deadline = Number(button.dataset.deadline);
+        let count = 0;
+        for (const run of runs) {
+          const within = Number(run.dataset.elapsed) <= deadline;
+          run.classList.toggle('within', within);
+          if (within) count++;
+        }
+        for (const other of buttons) other.setAttribute('aria-pressed', String(button === other));
+        result.textContent = `${count} verified starts within ${button.textContent}`;
+      });
+    }
+    panel.hidden = false;
+  }
+</script>
+
+<style>
+  .study { padding-block: clamp(2rem, 5vw, 5rem); max-width: 78rem; color: var(--text-secondary); font-size: var(--font-size-lg); line-height: 1.55; }
+  .intro, section { display: grid; gap: 2rem clamp(2rem, 6vw, 6rem); }
+  .intro { grid-template-columns: 1.2fr 1fr; align-items: center; padding-bottom: 3.5rem; }
+  h1, h2, p, figure, ol { margin: 0; }
+  h1, h2, strong, figcaption, th, td { color: var(--text-primary); }
+  h1, h2 { font-family: var(--font-display); letter-spacing: -.05em; line-height: 1.08; font-weight: 600; text-wrap: balance; }
+  h1 { font-size: clamp(var(--font-size-4xl), 4.3vw, var(--font-size-display)); margin-block: 1.35rem; }
+  h2 { font-size: var(--font-size-3xl); }
+  a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2em; }
+  .intro > div > a, nav a { text-decoration: none; font-size: var(--font-size-base); }
+  a:hover { text-decoration: underline; }
+  p { text-wrap: pretty; margin-bottom: 1.1rem; }
+  .note, .byline { color: var(--text-muted); font-size: var(--font-size-sm); }
+  nav { display: flex; gap: 1rem 1.3rem; flex-wrap: wrap; align-items: center; margin-top: 1.6rem; }
+  .primary { display: inline-block; padding: .75rem 1rem; border-radius: var(--radius-lg); color: var(--btn-primary-text); background: var(--btn-primary-bg); font-weight: 550; }
+  figure, table { font-variant-numeric: tabular-nums; }
+  figure { padding: 1.5rem 0 0; border-block: 1px solid var(--border-default); }
+  figcaption { font-weight: 550; letter-spacing: -.03em; font-size: var(--font-size-2xl); }
+  .thresholds:not([hidden]) { display: flex; gap: .5rem; align-items: center; margin-top: 1rem; font-size: var(--font-size-base); }
+  .thresholds span { margin-right: auto; }
+  .thresholds :global(button) { font-size: var(--font-size-sm); padding-inline: .75rem; }
+  .thresholds :global(button[aria-pressed="false"]) { background: var(--depth-2); color: var(--text-secondary); }
+  ol { padding: 0; list-style: none; margin-block: 1.25rem; }
+  li { display: grid; grid-template-columns: minmax(0,1fr) 5.6rem; gap: .5rem; align-items: center; text-align: right; font: 500 var(--font-size-sm)/2 var(--font-mono); }
+  .rail { background: var(--depth-2); }
+  .rail span { display: block; background: var(--text-muted); height: .5rem; }
+  .within { color: var(--text-primary); }
+  .within .rail span { background: var(--accent-text); }
+  .result { color: var(--accent-text); font-size: var(--font-size-base); }
+  section { border-top: 1px solid var(--border-default); padding-block: 3rem; grid-template-columns: minmax(0,1fr) minmax(0,2fr); scroll-margin-top: 5rem; }
+  table, section > .note { grid-column: 1/-1; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: right; border-bottom: 1px solid var(--border-default); padding-block: .9rem; }
+  th { font-weight: 500; }
+  th:first-child { text-align: left; }
+  thead th { color: var(--text-muted); font-size: var(--font-size-sm); }
+  td:first-of-type { color: var(--accent-text); }
+  pre { background: var(--depth-2); padding: 1rem; font-size: var(--font-size-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media (max-width: 960px) {
+    .intro, section { grid-template-columns: minmax(0,1fr); gap: 1.25rem; }
+    .study { max-width: 46rem; }
+    .intro { padding-bottom: 0; }
+    figure { border-bottom: none; }
+    section { padding-block: 2rem; }
+  }
+  @media (max-width: 719px) {
+    .study { font-size: var(--font-size-base); }
+    table, tbody, th, tr { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    th, td { border: 0; padding: .22rem 0; }
+    th { margin-bottom: .25rem; font-weight: 600; }
+    tr { padding: .9rem 0; border-top: 1px solid var(--border-default); }
+    td { display: flex; justify-content: space-between; }
+    td::before { content: attr(data-label); color: var(--text-secondary); }
+  }
+</style>
