@@ -87,7 +87,7 @@ export default function AgentGrid({ tiles, totalMs, title }: Props) {
           const passed = tile.tests ? tile.tests.pass === tile.tests.total : tile.status === 'completed';
           const state = at < 0 ? 'waiting' : now < tile.endMs ? 'working' : passed ? 'passed' : 'unfinished';
           return (
-            <li className="agrid-tile" data-state={state} key={tile.id}>
+            <li className="agrid-tile" id={`run-${tile.id}`} data-state={state} key={tile.id}>
               <header>
                 <img src={tile.logo} alt="" width="20" height="20" loading="lazy" decoding="async" />
                 <strong>{tile.name}</strong>

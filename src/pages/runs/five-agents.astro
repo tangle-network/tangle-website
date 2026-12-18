@@ -8,7 +8,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import AgentWall from '../../components/home/AgentWall.astro';
 import Closer from '../../components/home/Closer.astro';
 import run from '../../data/recordings/agent-grid.json';
-import { grid } from '../../data/recordings/agent-grid';
+import { grid, tiles } from '../../data/recordings/agent-grid';
 import '../../components/world/world.css';
 
 const usd = (n: number) => `$${n.toFixed(4)}`;
@@ -17,6 +17,14 @@ const words = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight
 const count = run.harnesses.length;
 const title = `${words[count] ?? count} coding agents, one task`;
 const repo = `${run.task.repo}/tree/${run.task.ref}`;
+// One row per agent: runs of the same agent, version, model and plan share a row that lists each run's time and cost.
+// Each run's link jumps to its terminal in the wall above (AgentGrid gives every tile the id run-<id>).
+const groups = new Map<string, typeof tiles>();
+for (const t of tiles) {
+  const key = [t.name, t.version, t.model, t.credential].join('|');
+  groups.set(key, [...(groups.get(key) ?? []), t]);
+}
+const rows = [...groups.values()];
 ---
 <BaseLayout title={title} description={`${words[count] ?? count} coding agents, one task, each in its own Tangle sandbox.`}>
   <div class="world">
@@ -35,8 +43,8 @@ const repo = `${run.task.repo}/tree/${run.task.ref}`;
           <div class="sect-head">
             <h2 id="facts-title" class="display">What each one did.</h2>
             <p class="lead">
+              {grid.allPassed && `All ${(words[count] ?? String(count)).toLowerCase()} passed all ${grid.tests} tests. `}
               The task is in <a href={repo}>this repository</a>.
-              {grid.allPassed && ' Every agent passed the tests.'}
               {grid.deleted && ' Every sandbox was deleted afterwards.'}
             </p>
           </div>
@@ -49,26 +57,32 @@ const repo = `${run.task.repo}/tree/${run.task.ref}`;
                   <th scope="col">Model</th>
                   <th scope="col">Model paid by</th>
                   <th scope="col">Run time</th>
-                  <th scope="col">Tests</th>
+                  {!grid.allPassed && <th scope="col">Tests</th>}
                   <th scope="col">Sandbox cost</th>
                   <th scope="col">Recording</th>
                 </tr>
               </thead>
               <tbody>
-                {run.harnesses.map((h) => (
+                {rows.map((runs) => (
                   <tr>
-                    <th scope="row">{h.name} <small>{h.version}</small></th>
-                    <td>{h.model}</td>
-                    <td>{h.credential}</td>
-                    <td>{seconds(h.durationMs)}</td>
-                    <td>{h.outcome.pass === h.outcome.tests ? `All ${h.outcome.tests} pass` : `${h.outcome.pass} of ${h.outcome.tests} pass`}</td>
-                    <td>{usd(h.computeUsd + h.modelUsd)}</td>
-                    <td><a href={`/recordings/agent-grid/${h.cast}`} title={`Recorded in ${h.sandboxId}`}>Recording</a></td>
+                    <th scope="row">
+                      <span class="agent"><img src={runs[0].logo} alt="" width="28" height="28" loading="lazy" />{runs[0].name}</span>
+                      <small>{runs[0].version}</small>
+                    </th>
+                    <td>{runs[0].model}</td>
+                    <td>{runs[0].credential}</td>
+                    <td class="runs">{runs.map((t) => <span>{seconds(t.endMs - t.startMs)}</span>)}</td>
+                    {!grid.allPassed && <td class="runs">{runs.map((t) => <span>{t.tests ? `${t.tests.pass} of ${t.tests.total} pass` : t.status}</span>)}</td>}
+                    <td class="runs">{runs.map((t) => <span>{usd(t.usd)}</span>)}</td>
+                    <td class="runs">{runs.map((t, i) => (
+                      <a href={`#run-${t.id}`} aria-label={`Watch ${t.name}${runs.length > 1 ? ` run ${i + 1}` : ''} in the replay above`}
+                        title={`Recorded in ${t.sandboxId}`} data-cta="run-watch" data-track={`run-watch:${t.id}`}>Watch</a>
+                    ))}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
-                <tr><th scope="row" colspan="5">Total</th><td>{usd(grid.totalUsd)}</td><td></td></tr>
+                <tr><th scope="row" colspan={grid.allPassed ? 4 : 5}>Total</th><td>{usd(grid.totalUsd)}</td><td></td></tr>
               </tfoot>
             </table>
           </div>
@@ -90,9 +104,13 @@ const repo = `${run.task.repo}/tree/${run.task.ref}`;
   .facts th, .facts td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; vertical-align: top; color: var(--paper); }
   .facts thead th { color: var(--soft); font-size: 14px; font-weight: 550; white-space: nowrap; }
   .facts tbody th, .facts tfoot th { font-weight: 550; }
-  .facts small { display: block; color: var(--soft); font-size: 14px; font-weight: 400; }
+  .facts small { display: block; margin-left: 38px; color: var(--soft); font-size: 14px; font-weight: 400; }
+  .facts .agent { display: inline-flex; align-items: center; gap: 10px; }
+  .facts .agent img { box-sizing: border-box; width: 28px; height: 28px; padding: 4px; border-radius: 7px; background: white; border: 1px solid var(--line); object-fit: contain; }
+  .facts tbody th, .facts tbody td { vertical-align: middle; }
+  .facts .runs > * { display: block; white-space: nowrap; }
+  .facts .runs > * + * { margin-top: 4px; }
   .facts code { font-size: 13px; white-space: nowrap; }
   .facts a { color: var(--lilac); text-decoration: underline; text-underline-offset: .25em; }
-  .facts td:nth-child(n+4):nth-child(-n+6) { white-space: nowrap; }
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 </style>
