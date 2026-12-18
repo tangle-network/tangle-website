@@ -3,6 +3,7 @@
 // the questions (also served as FAQPage data). The same Guide renders /guides/<slug>.md, so the two never disagree.
 import { Code } from 'astro:components';
 import { Button } from '@tangle-network/ui/primitives';
+import NpmSnippet from '../../components/NpmSnippet.astro';
 import ProductLayout from '../../layouts/ProductLayout.astro';
 import CompareTable from '../../components/CompareTable.astro';
 import StartNow from '../../components/StartNow.astro';
@@ -27,6 +28,7 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
     <script type="application/ld+json" set:html={JSON.stringify(faqJsonLd(guide))} />
   </Fragment>
   <Fragment slot="action">
+    {guide.boundary && <a href="#run-example">Try the Python task from TypeScript ↓</a>}
     {guide.boundary && (
       <div class="boundary" id="isolation">
         <h2>gVisor, Firecracker and hosted sandboxes</h2>
@@ -41,13 +43,17 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
       </div>
     )}
     {guide.code.setup && (
-      <div class="setup">
-        {guide.code.setup.map((step) => <p set:html={inlineHtml(step)} />)}
+      <div class="setup" id={guide.boundary ? 'run-example' : undefined}>
+        {guide.boundary && <h2>Run an isolated task</h2>}
+        {guide.code.setup.map((step) => step.includes('@tangle-network/sandbox@')
+          ? <p><NpmSnippet><Fragment set:html={inlineHtml(step)} /></NpmSnippet></p>
+          : <p set:html={inlineHtml(step)} />
+        )}
       </div>
     )}
     <a class="cta" href={cta.href}>{cta.label}</a>
   </Fragment>
-  <div slot="aside" class="proof">
+  <div slot="aside" class:list={["proof", { isolated: guide.boundary }]}>
     <div class="sample-head">
       <span>{guide.code.lang === 'ts' ? 'TypeScript' : 'Shell'}</span>
       <Button type="button" variant="ghost" data-copy-example hidden>
@@ -109,7 +115,10 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
 
 <style>
   .boundary { scroll-margin-top: 6rem; width: 100%; }
-  .boundary h2 { font-size: var(--font-size-xl); margin-block: 1rem; letter-spacing: -.025em; }
+  .boundary h2, #run-example h2 { font-size: var(--font-size-xl); margin-block: 1rem; letter-spacing: -.025em; }
+  #run-example { scroll-margin-top: 5rem; }
+  #run-example h2 { margin-bottom: .25rem; }
+  #run-example :global(code) { overflow-wrap: anywhere; }
   .boundary dl { margin: 0; }
   .boundary dl div {
     display: grid;
@@ -124,7 +133,8 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
   .boundary dd { margin: 0; color: var(--text-secondary); text-wrap: pretty; }
   .boundary :global(code) { font-size: var(--font-size-sm); overflow-wrap: anywhere; }
   @media (max-width: 520px) {
-    .boundary dl div { grid-template-columns: 1fr; gap: .4rem; font-size: var(--font-size-base); }
+    .boundary dl div { grid-template-columns: 1fr; gap: .4rem; }
+    .proof.isolated :global(pre.astro-code) { padding-inline: .75rem; }
   }
   :global(.product-hero):has(.proof) { align-items: start; }
   .setup { display: grid; gap: .5rem; font-size: var(--font-size-base); }

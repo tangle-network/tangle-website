@@ -17,10 +17,16 @@ const box = await client.createIsolated({
 try {
   console.log("Sandbox", box.id);
   const receipt = box.createReceipt();
-  assert.equal(receipt?.ownerContext, "isolated");
-  assert.deepEqual(receipt?.injectedSecrets, []);
+  assert.equal(
+    receipt?.ownerContext, "isolated"
+  );
+  assert.deepEqual(
+    receipt?.injectedSecrets, []
+  );
 
-  await box.write("/tmp/task.py", "print(6 * 7)\n");
+  await box.write(
+    "/tmp/task.py", "print(6 * 7)\n"
+  );
   const result = await box.exec("python3 /tmp/task.py", {
     timeoutMs: 10_000,
   });
@@ -28,7 +34,7 @@ try {
   assert.ok(result.stdout.trim() === "42");
 
   const log = await box.egress.activity();
-  assert.ok(log.complete);
+  assert.ok(log.complete, "Incomplete network log");
   assert.equal(log.destinations.length, 0);
   console.log("42, no outbound requests recorded");
 } finally {
