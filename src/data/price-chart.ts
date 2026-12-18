@@ -48,12 +48,11 @@ function rivalBar(slug: string, label?: string, active = 1, note?: string): Bar 
   };
 }
 
-/** E2B and Daytona against Tangle on shared cores: the home page's block. */
+/** E2B against Tangle on shared cores: the home page's block. */
 export function homeBars(rates: Rates): Bar[] {
   return [
     { id: 'tangle', label: 'Tangle', hourly: standardHour(rates), tangle: true },
     rivalBar('e2b'),
-    rivalBar('daytona'),
   ];
 }
 
@@ -63,7 +62,6 @@ export function priceBars(rates: Rates): Bar[] {
     { id: 'tangle', label: 'Tangle, shared cores', hourly: standardHour(rates), tangle: true },
     { id: 'tangle-dedicated', label: 'Tangle, dedicated cores', hourly: standardHour(rates, true), tangle: true },
     rivalBar('e2b'),
-    rivalBar('daytona'),
     rivalBar('modal'),
     rivalBar('vercel', 'Vercel Sandbox', VERCEL_ACTIVE, `Vercel bills CPU only while busy; we assumed ${share(VERCEL_ACTIVE)} of the time.`),
   ].sort((a, b) => a.hourly - b.hourly);

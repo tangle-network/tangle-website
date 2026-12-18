@@ -43,6 +43,8 @@ export type RouterRow = (typeof ROUTER_ROWS)[number][0];
 export interface Rival<R extends string> { slug: string; name: string; cells: Record<R, Cell>; wins: string[] }
 
 const NP = 'Not published';
+export const DAYTONA_PRICING = 'https://www.daytona.com/pricing';
+export const DAYTONA_CHECKED = '2026-12-18';
 
 export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
   {
@@ -96,23 +98,24 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     slug: 'daytona',
     name: 'Daytona',
     cells: {
-      cpu: hourly('$0.0504', 'Per vCPU, billed by the second', ', billed per second', 'https://www.daytona.io/pricing'),
-      memory: hourly('$0.0162', 'Per GiB of memory', ' per GiB-hour', 'https://www.daytona.io/pricing'),
-      plan: { v: 'No monthly fee; pay as you go', src: 'https://www.daytona.io/docs/en/billing' },
-      credit: { v: '$200 of compute (whether once or monthly: not published)', src: 'https://www.daytona.io/pricing' },
-      concurrency: { v: 'No sandbox count; each tier caps total vCPU, from 10 (Tier 1) to 500 (Tier 4)', src: 'https://www.daytona.io/docs/en/limits' },
-      session: { v: 'No cap published; stops after 15 idle minutes by default, which you can turn off', src: 'https://www.daytona.io/docs/en/sandboxes' },
-      isolation: { v: 'Linux container; a VM runtime is an option', src: 'https://www.daytona.io/docs/en/sandboxes' },
-      egress: { v: 'Tiers 1 and 2: an allowlist of common services such as package registries and git hosts; Tiers 3 and 4: full internet', src: 'https://www.daytona.io/docs/en/network-limits' },
-      cap: { v: NP, src: 'https://www.daytona.io/docs/en/billing' },
-      regions: { v: 'Shared regions us and eu', src: 'https://www.daytona.io/docs/en/regions' },
-      byoc: { v: 'Yes: sandboxes on your own compute, run by Daytona’s control plane', src: 'https://www.daytona.io/docs/en/bring-your-own-compute' },
-      bench: { v: 'Under 90 ms from code to execution', src: 'https://www.daytona.io/pricing' },
+      // Only the older schedule has a single per-vCPU rate. Keep its units explicit in both views.
+      cpu: hourly('$0.0504', 'Per vCPU on the older daytona.io schedule', ' per vCPU on the older daytona.io schedule', 'https://www.daytona.io/pricing'),
+      memory: hourly('$0.0162', 'Per GiB on the older daytona.io schedule', ' per GiB-hour on the older daytona.io schedule', 'https://www.daytona.io/pricing'),
+      plan: { v: 'Daytona v2 charges for compute plus $0 a month on Starter or $250 on Team. Enterprise pricing is custom.', src: DAYTONA_PRICING },
+      credit: { v: 'Starter gives personal organizations $100 for adding a card and $100 for verifying email.', src: DAYTONA_PRICING },
+      concurrency: { v: '100 on Starter, 5,000 on Team, custom on Enterprise', src: DAYTONA_PRICING },
+      session: { v: '24 hours on Starter, 48 hours on Team, custom on Enterprise', src: DAYTONA_PRICING },
+      isolation: { v: 'A virtual machine with its own kernel', src: 'https://www.daytona.com/docs/sandboxes' },
+      egress: { v: 'Each sandbox can restrict outbound access by domain or IP range.', src: 'https://www.daytona.com/docs/network-limits' },
+      cap: { v: 'Team and Enterprise offer project budgets.', src: DAYTONA_PRICING },
+      regions: { v: 'US and Europe. Selecting a region changes the price.', src: 'https://www.daytona.com/docs/regions' },
+      byoc: { v: 'Enterprise can run sandboxes on its own machines.', src: DAYTONA_PRICING },
+      bench: { v: 'Under 90 ms for a Linux VM to start', src: 'https://www.daytona.com/' },
     },
     wins: [
-      '$200 of free compute to try it.',
-      'GPU sandboxes, and VM, Windows and macOS runtimes beside containers.',
-      'Sandboxes on your own compute.',
+      'Personal organizations can earn up to $200 in Starter compute credit.',
+      'GPU sandboxes and Linux, Windows and macOS virtual machines.',
+      'Enterprise teams can run sandboxes on their own machines.',
     ],
   },
   {

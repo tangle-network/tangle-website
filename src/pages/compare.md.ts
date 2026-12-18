@@ -2,7 +2,7 @@
 import type { APIRoute } from 'astro';
 import { tangleFacts } from '../data/facts';
 import { checkedLine, tableMarkdown, tangleRouterCells, tangleSandboxCells } from '../data/compare-table';
-import { ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../data/rival-facts';
+import { DAYTONA_CHECKED, ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../data/rival-facts';
 import { GUIDE_SLUGS, guideMdPath } from '../data/guides';
 import { startNowMarkdown } from '../data/start-now.mjs';
 
@@ -14,7 +14,7 @@ export const GET: APIRoute = async () => {
   const body = [
     '# Tangle compared with E2B, Modal, Daytona, Northflank, Fly.io Sprites, Vercel Sandbox, Cloudflare Sandbox, OpenRouter and LiteLLM',
     '',
-    checkedLine,
+    checkedLine + ` Daytona figures updated ${DAYTONA_CHECKED}.`,
     '',
     'Page: https://tangle.tools/compare/',
     '',
