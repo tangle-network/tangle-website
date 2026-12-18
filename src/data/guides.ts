@@ -3,6 +3,7 @@
 import { inlineText, mdCell } from './inline';
 import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { MODEL_BILLING, STANDARD, STANDARD_LABEL } from '../components/home/price';
+import sandboxUntrusted from '../../scripts/examples-typecheck/guides/sandbox-untrusted.mts?raw';
 import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
 import { duration, LIMITS_URL } from './plan-limits.mjs';
 import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
@@ -25,6 +26,7 @@ export interface Guide {
   /** The answer, first. Inline marks allowed. */
   answer: string;
   code: { lang: 'ts' | 'bash'; text: string; setup?: string[]; note: string };
+  boundary?: [string, string][];
   blocks: Block[];
   faq: { q: string; a: string }[];
 }
@@ -121,75 +123,46 @@ function longJobs(f: TangleFacts): Guide {
 }
 
 function untrusted(f: TangleFacts): Guide {
+  const isolation = 'https://docs.tangle.tools/sandbox/security#isolated-sandboxes';
   return {
     slug: GUIDE_SLUGS[1],
-    title: 'Run untrusted AI-generated code in a sandbox with a network policy',
-    answer: [
-      'Set `runtime: "firecracker"` to require a microVM with its own kernel and rule out the Docker fallback.',
-      'Install reviewed dependencies under a strict allowlist. Switch egress to blocked before running untrusted code.',
-    ].join(' '),
+    title: 'How to sandbox AI agents running untrusted code',
+    answer: 'Keep your agent and its keys on the host. Give each task a fresh Tangle microVM, block outbound traffic and check the result outside the sandbox.',
+    boundary: [
+      ['[gVisor](https://gvisor.dev/docs/architecture_guide/intro/)', 'The Sentry handles application system calls in user space. It makes a limited set of calls to the host kernel. Check which Linux interfaces your job needs.'],
+      ['MicroVM', 'The code calls its own guest kernel. A virtual machine monitor manages the VM. A separate kernel still leaves you responsible for what the job can read and reach.'],
+      ['[Firecracker](https://firecracker-microvm.github.io/)', 'A virtual machine monitor that uses Linux KVM to run microVMs. On a host you manage, [restrict the monitor and patch the host and guest](https://github.com/firecracker-microvm/firecracker/blob/main/docs/prod-host-setup.md).'],
+      ['Hosted sandbox', 'The provider runs the infrastructure. On Tangle, request `runtime: "firecracker"` for a microVM with no Docker fallback. Choose credential and network policies separately.'],
+    ],
     code: {
       lang: 'ts',
-      setup: ['Pass your pinned requirements and hashes in `reviewedRequirements` and the Python source in `generatedCode`.'],
-      note: '`egress.update` changes the policy on the running sandbox. `egress.activity` returns every host the sandbox reached, and says whether that record is complete.',
-      text: `import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({
-  runtime: "firecracker", // a microVM with its own kernel
-  egressPolicy: { mode: "strict", allowDomains: ["pypi.org", "files.pythonhosted.org"] },
-  maxLifetimeSeconds: 900,
-});
-try {
-  // Use your own reviewed, pinned requirements with hashes.
-  await box.write("requirements.txt", reviewedRequirements);
-  const install = await box.exec(
-    "pip install --require-hashes --only-binary :all: -r requirements.txt"
-  );
-  if (install.exitCode !== 0) throw new Error("Install failed");
-  await box.egress.update({ mode: "blocked" });
-  await box.write("main.py", generatedCode);
-  const run = await box.exec("python3 main.py", { timeoutMs: 60_000 });
-  console.log(run.exitCode, run.stdout);
-  const reached = await box.egress.activity({ limit: 500 });
-  console.log(reached.complete, reached.destinations);
-} finally {
-  await box.delete();
-}`,
+      setup: [
+        'Use Node.js 24 on the host. In a new folder run `npm install @tangle-network/sandbox`. Save the example as `check.mts`.',
+        'Set `TANGLE_API_KEY` in the host environment with a [key from a funded account](https://id.tangle.tools/app/keys). Run `node check.mts`. This uses paid compute.',
+      ],
+      note: 'Expect `42, no outbound requests recorded`. The host checks the account settings before writing the file and requests deletion even if a check fails.',
+      text: sandboxUntrusted.trim(),
     },
     blocks: [
-      { h2: 'Defaults, and what you can ask for' },
-      {
-        table: {
-          head: ['', 'Default', 'On request', 'Source'],
-          rows: [
-            ['Isolation', 'A Firecracker microVM with its own kernel, falling back to a Docker container', 'Name the runtime (`runtime: "firecracker"` or `"docker"`) and it never falls back to the other', src('docs', RUNTIME_DOCS)],
-            ['Egress', DEFAULT_EGRESS, 'Choose `open`, `strict` with `allowDomains`, or `blocked`. You can change the policy while the sandbox runs.', src('docs', EGRESS_DOCS)],
-            ['Secrets', 'None in the sandbox', 'A proxy secret: the sandbox sees a placeholder, and the proxy adds the value only on requests to the hosts you name', src('docs', EGRESS_DOCS)],
-            ['Evidence', '`egress.denials()`, best effort', '`egress.activity()`: allowed and refused hosts, with `complete: true` when the record is whole', src('docs', EGRESS_DOCS)],
-          ],
-        },
-      },
-      { h2: 'What blocked mode allows' },
-      { p: `${BLOCKED_EGRESS} See the ${src('egress guide', EGRESS_DOCS)} for the hosts each mode allows.` },
-      { h2: 'Upload and run limits' },
-      {
-        list: [
-          '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts, and resumes an interrupted upload. Uploads travel inbound, so they work under every egress mode.',
-          '`maxLifetimeSeconds` ends the sandbox at a fixed time, and `exec` takes a `timeoutMs`, so runaway code stops on your schedule.',
-          `On shared cores, ${STANDARD_LABEL} costs ${usd(f.standardHour)} an hour, billed by the second (${src('live price list', PRICE_LIST)}).`,
-        ],
-      },
+      { h2: 'What belongs outside the sandbox?' },
+      { p: 'Keep the agent, model key, deployment credentials and expected answers in your trusted process. Send only the source and input files needed for this task. Keep host directories and service sockets out of the workspace.' },
+      { p: 'Run a fixed command against a file. Treat stdout, logs and patches as untrusted data. Limit how much you collect, check the format and test changes against cases the agent cannot edit. Require a separate approval before publishing or deploying anything.' },
+      { h2: 'Choose the account, runtime and network separately' },
+      { p: `A normal sandbox can inherit your startup scripts, stored credentials and Hub access. [An isolated workspace](${isolation}) excludes those and disables SSH. It requires a fresh personal sandbox. The creation receipt reports the owner context and which secrets the service injected. It cannot establish VM isolation.` },
+      { p: `Tangle defaults to a [Firecracker microVM](${RUNTIME_DOCS}) with Docker as the fallback. Docker containers share the host kernel. Naming the runtime explicitly prevents fallback. If creation fails, stop the job and check runtime availability.` },
+      { p: `${DEFAULT_EGRESS} ${BLOCKED_EGRESS} Keep the agent outside the blocked sandbox so it can still reach its model.` },
+      { h2: 'When the job needs dependencies' },
+      { p: 'Prefer reviewed dependencies prepared before the run. If a download is necessary, start with a strict allowlist limited to your registry. Use pinned artifacts and verified hashes. Keep untrusted package scripts and source out of this step.' },
+      { p: `Read [network activity](${EGRESS_DOCS}) before changing policy. Call \`await box.egress.update({ mode: "blocked" })\` before adding untrusted files. This starts a new activity window. Stop if the update fails.` },
+      { h2: 'Limit the run and confirm cleanup' },
+      { p: 'The example allows ten seconds for the command and requests a five-minute sandbox lifetime. A timeout can leave work running. Save the sandbox ID and check the [dashboard](https://sandbox.tangle.tools/) if deletion fails.' },
+      { p: `On shared cores, ${STANDARD_LABEL} costs ${usd(f.standardHour)} an hour, billed by the second (${src('live price list', PRICE_LIST)}).` },
     ],
     faq: [
-      { q: 'Is a Tangle sandbox a microVM by default?', a: 'Yes. Since 16 Dec 2026 a new sandbox is a Firecracker microVM with its own kernel, and Docker is the fallback. Name `runtime: "firecracker"` to rule out the fallback, or `runtime: "docker"` for a container.' },
-      { q: 'Can code in a blocked sandbox reach the internet?', a: `No. ${BLOCKED_EGRESS} See the ${src('egress guide', EGRESS_DOCS)}.` },
-      { q: 'Can the generated code read my API keys?', a: 'Not if you store them as proxy secrets: the sandbox gets a placeholder, and the proxy adds the real value only on HTTPS requests to the hosts you name.' },
-      { q: 'How do I prove what the code reached?', a: '`box.egress.activity()` lists every allowed and refused host. An empty list with `complete: true` is evidence the sandbox reached nothing.' },
+      { q: 'Is gVisor a microVM?', a: 'gVisor provides a user-space application kernel. Even when it uses KVM, the Sentry handles application system calls. A Firecracker microVM boots a separate guest kernel.' },
+      { q: 'Can I put the agent in the sandbox too?', a: 'A fully blocked sandbox cannot call Router. The `allowControlPlane` exception gives code access to Tangle services. Use a separate blocked sandbox for untrusted execution when an agent needs those services.' },
+      { q: 'What does an empty network log tell me?', a: 'Check `complete` in `box.egress.activity()`. An empty list with `complete: true` is evidence of no outbound requests in that window. An incomplete record is inconclusive.' },
+      { q: 'Is there free credit?', a: `${NO_FREE_CREDIT}.` },
     ],
   };
 }
@@ -395,6 +368,11 @@ export const guideMdPath = (slug: string) => `/guides/${slug}.md`;
 /** The guide as Markdown, for agents that fetch the .md copy. Same copy as the page, block for block. */
 export function guideMarkdown(g: Guide): string {
   const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)}`, ''];
+  if (g.boundary) {
+    out.push('## gVisor, Firecracker and hosted sandboxes', '');
+    for (const [term, description] of g.boundary) out.push(`- ${term} — ${description}`);
+    out.push('');
+  }
   for (const step of g.code.setup ?? []) out.push(step, '');
   out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '', g.code.note, '');
   for (const b of g.blocks) {

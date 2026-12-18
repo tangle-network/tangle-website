@@ -193,7 +193,7 @@ Read the sources below for the rest; prices on every side change.
 Each answer has a plain Markdown copy (.md) with the same numbers, code and sources.
 
 - [Run Claude Code or Codex in the cloud with a spending cap](https://tangle.tools/guides/claude-code-codex-cloud-spend-cap/): Markdown copy https://tangle.tools/guides/claude-code-codex-cloud-spend-cap.md
-- [Run untrusted AI-generated code in a sandbox with a network policy](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/): Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
+- [How to sandbox AI agents running untrusted code](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/) — gVisor, Firecracker microVMs and hosted sandboxes. Check credential isolation and blocked egress in TypeScript. Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
 - [How much does a batch of sandbox jobs cost?](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md
 - [One sandbox per customer, with a spend cap and a bill for each](https://tangle.tools/guides/sandbox-per-customer-billing/): Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md
 - [Check the cost of a model call with Tangle Router](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md
