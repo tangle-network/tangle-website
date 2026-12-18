@@ -48,6 +48,19 @@ async function visit(page, url) {
     await wait(5000);
   }
 }
+// A just-deployed document can name a script that the edge answering the next request does not hold yet: the island
+// then never hydrates on that load (13d0499, 18 Dec: desktop, the first case, lost CompanyExamples.js and waited out
+// its 30 s; the three cases after it and a rerun twelve minutes later all passed). Reload within visit's bound.
+async function hydrated(page, url, show, ready) {
+  const deadline = Date.now() + (expectedRevision ? 150_000 : 0);
+  for (;;) {
+    const late = Date.now() >= deadline;
+    await show();
+    try { await page.waitForFunction(ready, null, { timeout: late ? 30_000 : 15_000 }); return; }
+    catch (error) { if (late) throw error; }
+    await visit(page, url);
+  }
+}
 const read = async key => JSON.parse(await fs.readFile(`${ROOT}src/data/runs/${key}.json`, 'utf8'));
 const source = await fs.readFile(join(ROOT, 'src/examples/sandboxes/fix-a-test.mts'), 'utf8');
 const record = await read('sandboxes/fix-a-test');
@@ -69,9 +82,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const editor = page.locator('#quickstart .qs-editor'), main = editor.locator('.qs-main'), output = editor.locator('.qs-feed');
     // Keep the replay visible after a click retries with scrollIntoView and smooth page scrolling.
     const settle = () => editor.evaluate(root => root.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await editor.waitFor();
-    await editor.scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => !document.querySelector('.qs-editor')?.closest('astro-island')?.hasAttribute('ssr'));
+    await hydrated(page, library, async () => { await editor.waitFor(); await editor.scrollIntoViewIfNeeded(); },
+      () => !document.querySelector('.qs-editor')?.closest('astro-island')?.hasAttribute('ssr'));
     check(await editor.getByRole('button', { name: /^Example,/ }).count() === 1, 'One example picker in the shared workbench', item);
     item.initial = await editor.evaluate(root => ({ overflow: document.documentElement.scrollWidth - innerWidth, codeSize: getComputedStyle(root.querySelector('.qs-code code')).fontSize }));
     check(item.initial.overflow <= 1, 'The editor must not widen the page', item);
@@ -315,24 +327,39 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const screen = agents.locator('.hs-screen [data-state="ready"]');
     await screen.filter({ hasText: /41\s+tests\s+pass/ }).waitFor();
     check(await agents.getByRole('button', { name: 'Claude Code', pressed: true }).isVisible(), 'Claude Code opens on its recorded result', item);
+    // Reduced motion is still on from the editor check above: the recording rests on its finished frame.
+    const frame = () => agents.locator('.hs-screen').innerText();
+    const rested = await frame();
+    await page.waitForTimeout(1500);
+    check(await frame() === rested, 'Reduced motion keeps the recording on its finished frame', item);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    check(await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0 &&
+      !/Clip\s·/.test(await agents.innerText()), 'The recording has no play, pause or replay button and no clip length', item);
+    check(await agents.locator('.hs-tabs .hs-logo').count() >= 12 && await agents.getByRole('button', { name: 'More agents' }).count() === 0,
+      'Every agent is on the rail', item);
     await agents.getByRole('button', { name: 'Codex', exact: true }).click();
-    const pause = agents.getByRole('button', { name: 'Pause', exact: true });
-    await pause.waitFor();
     await screen.filter({ hasText: /Codex/i }).waitFor();
     check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() &&
       (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
 
-    await pause.click();
-    await agents.getByRole('button', { name: 'Resume', exact: true }).click();
-    await pause.waitFor();
+    // It plays by itself and starts again: the frame keeps changing, and the keyboard can still hold it.
+    const first = await frame();
+    await page.waitForFunction(before => document.querySelector('#agents .hs-screen').innerText !== before, first);
+    const hold = agents.getByRole('button', { name: 'Pause the recording' });
+    await hold.focus();
+    await page.keyboard.press('Space');
+    check(await hold.getAttribute('aria-pressed') === 'true', 'The keyboard can hold the recording', item);
+    await page.keyboard.press('Space');
+    check(await hold.getAttribute('aria-pressed') === 'false', 'The keyboard can let the recording go on', item);
     const setup = agents.getByRole('link', { name: 'Set up Codex' });
     check(await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
       'Sandbox setup follows the selected agent', item);
-    await agents.getByRole('button', { name: 'More agents' }).click();
     await agents.getByRole('button', { name: 'OpenCode', exact: true }).click();
     await screen.waitFor();
     check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
       'Switching from Codex to a shorter recording starts a fresh terminal', item);
+    // The checks after this one were written with reduced motion on.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
 
     // The prompt dialog is a client:load island; before it hydrates, the closer link is a plain link to /agent/.
     const sheet = page.locator('#quick-start');
