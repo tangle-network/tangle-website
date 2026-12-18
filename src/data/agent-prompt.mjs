@@ -6,14 +6,14 @@
  * and paste the new text into both files.
  */
 
-export const EMAIL_REQUEST = 'Ask for my email.';
+export const SIGNUP_STEP = 'Run tangle signup sandbox --budget-usd 1 --json. Show me the link and confirmation code. Wait for my approval, then repeat the command.';
 
-export const AGENT_PROMPT = `Help me try Tangle Sandbox. Use the commands in https://sandbox.tangle.tools/agent-setup.md.
+export const AGENT_PROMPT = `Time my first Linux command on Tangle. Follow https://tangle.tools/agent-setup.md.
 
-1. Before sign-in, estimate five minutes of compute on the default sandbox using https://sandbox.tangle.tools/v1/pricing/sandboxes.
+1. Install the Tangle CLI if needed. Run tangle sandbox try --json and show me the five-minute estimate.
 
-2. ${EMAIL_REQUEST} Request a new key with --products sandbox --budget-usd 1. Show me the confirmation code and wait for my approval. Never print, log or commit the key.
+2. ${SIGNUP_STEP} Never share the key.
 
-3. Verify the key is for Sandbox only with a lifetime budget of 1 USD. Stop if either differs. Check my prepaid balance. If it cannot cover the run, give me the add-credits link and stop.
+3. Confirm the key is for Sandbox alone with a $1 lifetime cap. Use its key file to check tangle usage --balance --json. If credit is low or unknown, stop and show me the billing link.
 
-4. Create one default sandbox with maxLifetimeSeconds set to 300. Save its ID. Run \`echo hello from tangle && uname -s\` inside it. Always delete it by ID, even if the command fails. Report the output, ID and deletion result.`;
+4. Run tangle sandbox try --run --json once with that key. Show me the output, elapsed time and cleanup result. Never repeat a paid run automatically.`;

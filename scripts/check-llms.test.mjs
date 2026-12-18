@@ -104,6 +104,7 @@ test('the trial only requests Sandbox through the verified client', () => {
   const { signup } = JSON.parse(readFileSync('public/.well-known/tangle-agent.json', 'utf8'));
   assert.deepEqual(signupProblems(signup, setup), []);
   assert.ok(signupProblems(signup, setup.replaceAll('--products sandbox ', '')).length);
+  assert.ok(signupProblems(signup, setup.replaceAll('tangle signup sandbox ', 'tangle signup router ')).length);
   assert.ok(signupProblems(signup, setup.replace(signup.client.sha256, '0'.repeat(64))).length);
   assert.ok(signupProblems(signup, setup + '/cross-site/device/poll').length);
 });

@@ -25,10 +25,21 @@ sandbox much sooner. The estimate is separate from the amount added to a prepaid
 
 ## Run once with permission
 
-Use an approved Sandbox key in \`TANGLE_API_KEY\`. Never paste the key into chat or commit it. If the owner needs a key,
-follow only the [key setup steps](${setup}). Request \`--products sandbox --budget-usd 1\`, wait for the owner to
-approve, then check the product, budget and balance. Skip the setup guide’s sample run. If the balance is too low, stop
-and send the owner to [billing](https://id.tangle.tools/app/billing). Resume here after funding.
+If you already have a Sandbox key for this task, use it. Resume a pending request with its original command.
+For a new key, [install the Tangle CLI](https://tangle.tools/cli/) and run:
+
+\`\`\`sh
+tangle signup sandbox --budget-usd 1 --json --agent-name assistant-benchmarks
+\`\`\`
+
+Share the link and confirmation code with the owner privately. Wait for approval and repeat the same command.
+Check that the grant covers only Sandbox with a $1 lifetime cap. Set \`TANGLE_API_KEY_FILE\` to the returned
+\`key_file\` path. For a key supplied directly, use \`TANGLE_API_KEY\` instead. Set only one. Keep the key private.
+
+Check \`tangle usage --balance --base-url https://sandbox.tangle.tools --json\` with that key. Without the CLI,
+use an existing key or the [setup guide’s verified download](${setup}) and ask the owner to confirm personal credit
+in [Billing](https://id.tangle.tools/app/billing). Stop if credit is short or unknown. Skip the guide’s sample run.
+This benchmark times a different command on a fixed machine size.
 
 After the owner approves a paid run, in the same directory:
 
@@ -38,8 +49,8 @@ ${execute}
 
 Report \`createMs\`, \`execMs\`, \`firstCommandMs\` and the deletion result. Timing starts just before the SDK creates
 the machine and ends when the first command returns. It includes network time. Installation, the price check and cleanup
-are outside the timer. If the command fails, report the error. If cleanup fails, check the printed sandbox ID before
-doing anything else.
+are outside the timer. If the command fails, report the error. If cleanup is uncertain, check the printed sandbox ID before
+doing anything else. Never start a second paid test automatically.
 
 ## Compare the result
 

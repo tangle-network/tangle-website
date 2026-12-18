@@ -17,9 +17,13 @@ const billing = 'https://id.tangle.tools/app/billing';
 const installer = 'https://sandbox.tangle.tools/install.sh';
 const install = `curl -fsSL ${installer} | sh`;
 const setup = [
-  { id: 'install', label: 'Install', command: install, hint: '' },
-  { id: 'sign-in', label: 'Sign in', command: 'tangle auth login', hint: 'Open a new terminal and sign in through your browser.' },
-  { id: 'check-account', label: 'Check your account', command: 'tangle auth status', hint: 'Confirm which account the CLI is using.' },
+  { id: 'install', label: 'Install with npm', command: 'npm install -g @tangle-network/sandbox-cli', hint: '' },
+  { id: 'catalog', label: 'Explore Tangle', command: 'tangle explore --json', hint: 'See which products your agent can use and how to connect.' },
+  { id: 'estimate', label: 'Check the price', command: 'tangle sandbox try --json', hint: 'See the machine size, command and five-minute estimate. No sign-in or charge.' },
+];
+const firstRun = [
+  { id: 'sign-in', label: 'Sign in', command: 'tangle auth login', hint: 'Use a shell with no API key set. Run tangle auth status after signing in to check which account will pay.' },
+  { id: 'paid-run', label: 'Run the test', command: 'tangle sandbox try --run', hint: 'The CLI starts a sandbox, runs one command and removes it. You’ll see Linux, the elapsed time and the sandbox ID.' },
 ];
 // The CLI indents wrapped descriptions to their second column. Keep them with the flag on narrow screens.
 const helpRows = (body: string) => body.trimEnd().replace(/\n {4,}/g, ' ').split('\n').map((line) => {
@@ -35,17 +39,35 @@ const topics = Object.entries(help).map(([topic, body]) => ({
 
 <BaseLayout
   title="Install the Tangle CLI"
-  description="Download the Tangle CLI for macOS or Linux. Read the commands for running sandboxes and coding agents before you sign in."
+  description="Install the Tangle CLI, check compute prices and run your first Linux command. Give a coding agent its own spending limit with one approval."
 >
   <div class="site-wrap cli">
-    <PageTitle title="Install the Tangle CLI" summary="Run Claude Code or Codex in a cloud sandbox from your terminal on macOS or Linux." />
+    <PageTitle title="Install the Tangle CLI" summary="Check the price of a Linux machine before signing in. Run a command yourself or let your coding agent try it." />
 
     <section class="setup" aria-label="Set up your terminal">
       {setup.map(({ id, label, command, hint }) => (
         <div class="step">
           <div>
             <h2>{label}</h2>
-            <p>{id === 'install' ? <Fragment>The <a href={installer} data-track="cli-download">installer</a> includes Node.js.</Fragment> : hint}</p>
+            {id === 'install' ? (
+              <Fragment>
+                <p>Requires Node.js 22.19 or newer.</p>
+                <details class="standalone">
+                  <summary>Install with Node.js included</summary>
+                  <p>On macOS or Linux, <a href={installer} data-track="cli-download">review the installer</a> and run</p>
+                  <code id="standalone">{install}</code>
+                  <Button variant="outline" type="button" data-cli-copy="standalone" data-track="cli-standalone" aria-label="Copy installer command"><span aria-live="polite">Copy</span></Button>
+                </details>
+              </Fragment>
+            ) : <p>{hint}</p>}
+            {id === 'catalog' && (
+              <details class="standalone">
+                <summary>Search public research on Disco</summary>
+                <p>You get first pick. Can we still split seven objects fairly? <a href="https://disco.tangle.tools/?study=sealed-boxes" data-track="cli-disco-study">Read the study</a> or try your own search.</p>
+                <code id="research">tangle explore disco --query "secretive chooser" --json</code>
+                <Button type="button" variant="outline" data-cli-copy="research" data-track="cli-disco-search" aria-label="Copy the Disco search command"><span aria-live="polite">Copy</span></Button>
+              </details>
+            )}
           </div>
           <div class="command">
             <code id={id}>{command}</code>
@@ -60,51 +82,42 @@ const topics = Object.entries(help).map(([topic, body]) => ({
         </div>
       ))}
       <section id="first-run" aria-labelledby="first-heading">
-        <h2 id="first-heading">Run your first command</h2>
+        <h2 id="first-heading">Run the test from your terminal</h2>
         <p>
-          Five minutes of compute on the default sandbox costs about <a href={RATE_CARD_URL}>${fiveMinutes}</a>.
-          New accounts have no free credit. The minimum first top-up is&nbsp;{firstTopup}.{' '}
-          <a href={billing} target="_blank" rel="noopener" data-track="cli-billing">Add credit in Billing<span aria-hidden="true">&nbsp;↗</span></a> if needed.
+          Five minutes on the default machine costs about <a href={RATE_CARD_URL}>${fiveMinutes}</a> in compute.
+          You pay for the seconds it runs. If you need credit, Sandbox offers a {firstTopup} top-up.{' '}
+          <a href={billing} data-track="cli-billing">Check your balance</a>
         </p>
-        <div class="step">
-          <div>
-            <h3>Create a sandbox</h3>
-            <p>Save the ID it prints. If creation fails, stop here.</p>
+        {firstRun.map(({ id, label, command, hint }) => (
+          <div class="step">
+            <div><h3>{label}</h3><p>{hint}</p></div>
+            <div class="command">
+              <code id={id}>{command}</code>
+              <Button type="button" variant="outline" data-cli-copy={id} data-track={`cli-${id}`} aria-label={`Copy ${command}`}>
+                <span aria-live="polite">Copy</span>
+              </Button>
+            </div>
           </div>
-          <div class="command">
-            <code id="create-box">tangle sandbox create --lifetime 300</code>
-            <Button type="button" variant="outline" data-cli-copy="create-box" data-track="cli-create-box" aria-label="Copy the create command">
-              <span aria-live="polite">Copy</span>
-            </Button>
-          </div>
-        </div>
-        <div class="step">
-          <div>
-            <h3>Check the operating system</h3>
-            <p>Replace <code>YOUR_ID</code> in both commands with the new ID. Expect <samp>Linux</samp>.</p>
-          </div>
-          <div class="command">
-            <code>tangle exec <var>YOUR_ID</var> -- uname -s</code>
-          </div>
-        </div>
-        <div class="step">
-          <div>
-            <h3>Delete the sandbox</h3>
-            <p>The five-minute limit stops the sandbox but keeps its files. Check the same ID before confirming deletion.</p>
-          </div>
-          <div class="command">
-            <code>tangle sandbox delete <var>YOUR_ID</var></code>
-          </div>
-        </div>
+        ))}
       </section>
-      <p>
-        On {name}, you can run {capacity} at once.
-        A <a href="/guides/claude-code-codex-cloud-spend-cap/">coding-agent run</a> can last up to {run}.
-      </p>
-      <p>{MODEL_BILLING} <a href="/pricing/">See prices</a>.</p>
+      <section class="delegate" aria-labelledby="delegate-heading">
+        <h2 id="delegate-heading">Or give the test to your agent</h2>
+        <p>
+          <a href="/agent/" data-track="cli-agent">Copy the prompt</a> into Claude Code, Codex or Cursor. Your agent asks for Sandbox access with this command.
+        </p>
+        <div class="command">
+          <code id="agent-key">tangle signup sandbox --budget-usd 1 --json</code>
+          <Button type="button" variant="outline" data-cli-copy="agent-key" data-track="cli-agent-key" aria-label="Copy the Sandbox approval command"><span aria-live="polite">Copy</span></Button>
+        </div>
+        <p>Check the code and approve the $1 lifetime limit. Your agent repeats the command to save its key. It can spend up to $1 of your existing credit. <a href="/agent-setup.md">Agent guide</a></p>
+      </section>
+      <details class="standalone">
+        <summary>How many sandboxes can I run?</summary>
+        <p>The {name} plan supports {capacity} at once. A <a href="/guides/claude-code-codex-cloud-spend-cap/">coding agent</a> can run for up to {run}.</p>
+        <p>{MODEL_BILLING} <a href="/pricing/">See prices</a>.</p>
+      </details>
       <div class="paths">
         <a href="https://docs.tangle.tools/sandbox/cli/sandboxes" data-track="cli-guide">Sandbox command reference →</a>
-        <a href="/agent/" data-track="cli-agent">Try Claude Code or Codex →</a>
       </div>
     </section>
 
@@ -259,15 +272,23 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   .paths { display: flex; flex-wrap: wrap; gap: 0.625rem 1.5rem; margin-top: 1rem; font-weight: 500; }
   @media (max-width: 32rem) {
     .command { padding-left: 0.75rem; }
-    .command code { font-size: var(--font-size-xs); }
-    .command:has(#install, #create-box) { flex-wrap: wrap; padding-top: 0.75rem; }
+    .command code { font-size: var(--font-size-xs); text-wrap: balance; }
+    .command:has(#install, #paid-run, #agent-key, #catalog, #estimate) { flex-wrap: wrap; padding-top: 0.75rem; }
   }
   #first-run { padding-top: 1.5rem; border-top: 1px solid var(--border-default); scroll-margin-top: 5rem; }
   #first-run > p { margin: .75rem 0 1.5rem; text-wrap: pretty; }
   #first-run .command { min-height: 3.625rem; }
   #first-run .command code, .step p :is(samp, code) { font: var(--font-size-sm)/1.5 var(--font-mono); }
   #first-run :global(button) { min-width: 6rem; }
-  #first-run var { color: var(--accent-text); font-style: normal; font-weight: 600; }
+  .delegate {
+    margin-top: 1.5rem;
+    padding: clamp(1rem, 3vw, 1.75rem);
+    border-radius: 1rem;
+    border: 1px solid color-mix(in srgb, var(--accent-text) 30%, var(--border-hover));
+    background: color-mix(in srgb, var(--accent-text) 6%, var(--bg-card));
+  }
+  .delegate .command { margin-top: 1rem; background: var(--bg-root); max-width: 44rem; }
+  .standalone :global(button) { margin-top: .5rem; }
   .step {
     display: grid;
     align-items: center;
@@ -277,6 +298,9 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     border-top: 1px solid var(--border-default);
   }
   .step p { margin: 0.25rem 0 0; color: var(--text-secondary); line-height: 1.5; }
+  .standalone { margin-top: 0.5rem; }
+  .standalone summary { color: var(--accent-text); cursor: pointer; }
+  .standalone code { display: block; margin-top: 0.5rem; font-size: var(--font-size-sm); }
   .cli .step :is(h2, h3) { margin: 0; font-size: var(--font-size-lg); line-height: 1.2; letter-spacing: -.025em; font-weight: 600; }
   @media (max-width: 64rem) {
     .step { grid-template-columns: 1fr; padding: 1rem 0; gap: 0.5rem; }
