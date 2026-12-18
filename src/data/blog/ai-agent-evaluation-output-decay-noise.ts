@@ -28,7 +28,9 @@ const percent = (value: number) => `${(value * 100).toFixed(value < 0.01 ? 2 : 1
 
 const METRICS = 'https://github.com/tangle-network/agent-eval/blob/main/src/trace-analyst/behavioral-metrics.ts';
 const FIX = 'https://github.com/tangle-network/agent-eval/commit/b44898e419af67315c5083e68710ec72e9ee0089';
-const EXAMPLE = (path: string) => `https://tangle.tools/?example=${encodeURIComponent(path)}#quickstart-title`;
+// Keep the chart linked to the November runs as the live examples change.
+const EXAMPLE = (path: string) =>
+  `https://github.com/tangle-network/tangle-website/blob/19e68f13721cd65c3a28083f7d75a039af823770/src/data/runs/${path}.json`;
 const ANTHROPIC = 'https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents';
 
 /** The chance that n distinct, randomly ordered output lengths arrive strictly decreasing: 1/n!. */
