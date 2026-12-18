@@ -23,7 +23,7 @@ args=(--routes "$routes" --widths "$widths")
 # The run uses docker and deploy.yml's Playwright image, so it stays on a gate host unless the caller says otherwise.
 export BEELINK_GATE_SANDBOX=${BEELINK_GATE_SANDBOX:-0}
 export BEELINK_GATE_SANDBOX_REASON=${BEELINK_GATE_SANDBOX_REASON:-needs-host:runs the Playwright image under docker as deploy.yml does}
-echo "preview: gating $sha for $routes at $widths px; about 15 minutes" >&2
+echo "preview: gating $sha for $routes at $widths px; about 5 minutes once a host admits it" >&2
 set +e
 beelink-gate auto https://github.com/tangle-network/tangle-website.git "$sha" -- bash scripts/preview-gate.sh "${args[@]}" \
   > "$out/gate.stdout" 2> >(tee "$out/gate.log" >&2)
