@@ -3,13 +3,25 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import PageTitle from '../components/PageTitle.astro';
 import { Button } from '@tangle-network/ui/primitives';
 import { help, version } from '../data/cli-help.json';
+import { fetchRates, RATE_CARD_URL } from '../data/llms-full.mjs';
+import { standardHour, MODEL_BILLING } from '../components/home/price';
+import { formatUsdCents } from '../data/plans.mjs';
 
+const rates = await fetchRates();
+const firstTopup = formatUsdCents(Math.round(rates.firstTopupMinUsd * 100));
+const fiveMinutes = (standardHour(rates) * 5 / 60).toFixed(4);
+const billing = 'https://id.tangle.tools/app/billing';
 const installer = 'https://sandbox.tangle.tools/install.sh';
 const install = `curl -fsSL ${installer} | sh`;
 const setup = [
   { id: 'install', label: 'Install', command: install, hint: '' },
   { id: 'sign-in', label: 'Sign in', command: 'tangle auth login', hint: 'Open a new terminal and sign in through your browser.' },
   { id: 'check-account', label: 'Check your account', command: 'tangle auth status', hint: 'Confirm which account the CLI is using.' },
+];
+const example = [
+  { id: 'create-box', label: 'Create a sandbox', command: 'tangle sandbox create --lifetime 300', hint: 'The sandbox stops after five minutes. Save the ID printed on success.' },
+  { id: 'run-command', label: 'Check the operating system', command: 'tangle exec YOUR_ID -- uname -s', hint: 'Replace YOUR_ID with the new ID. Expect Linux.' },
+  { id: 'delete-box', label: 'Delete the sandbox', command: 'tangle sandbox delete YOUR_ID', hint: 'Use the same ID. Check it at the prompt before confirming deletion.' },
 ];
 // The CLI indents wrapped descriptions to their second column. Keep them with the flag on narrow screens.
 const helpRows = (body: string) => body.trimEnd().replace(/\n {4,}/g, ' ').split('\n').map((line) => {
@@ -31,7 +43,16 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     <PageTitle title="Install the Tangle CLI" summary="Run Claude Code or Codex in a cloud sandbox from your terminal on macOS or Linux." />
 
     <section class="setup" aria-label="Set up your terminal">
-      {setup.map(({ id, label, command, hint }) => (
+      {[...setup, ...example].map(({ id, label, command, hint }) => (
+        <Fragment>
+        {id === 'create-box' && (
+          <div class="first" id="first-run">
+            <h2>Run your first command</h2>
+            <p>Five minutes of compute on the default sandbox costs about <a href={RATE_CARD_URL}>${fiveMinutes}</a>.
+        New accounts have no free credit. The minimum first top-up is&nbsp;{firstTopup}.
+        <a href={billing} target="_blank" rel="noopener" data-track="cli-billing">Add credit in Billing<span aria-hidden="true">&nbsp;↗</span></a> if needed.</p>
+          </div>
+        )}
         <div class="step">
           <div>
             <h2>{label}</h2>
@@ -39,19 +60,20 @@ const topics = Object.entries(help).map(([topic, body]) => ({
           </div>
           <div class="command">
             <code id={id}>{command}</code>
-            <Button type="button" variant={id === 'install' ? undefined : 'ghost'} data-cli-copy={id} data-track={`cli-${id}`} data-cta={`copy-cli-${id}`} aria-label={`Copy ${command}`}>
+            {id !== 'run-command' && id !== 'delete-box' && <Button type="button" variant={id === 'install' ? undefined : 'ghost'} data-cli-copy={id} data-track={`cli-${id}`} data-cta={`copy-cli-${id}`} aria-label={`Copy ${command}`}>
               <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                 <rect x="6" y="6" width="10" height="10" rx="2" />
                 <path d="M11.5 4V3.5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2H4" />
               </svg>
               <span aria-live="polite">Copy</span>
-            </Button>
+            </Button>}
           </div>
         </div>
+        </Fragment>
       ))}
-      <p>Running a sandbox uses <a href="/pricing/">prepaid credit</a>. Model calls through the Tangle Router are billed separately. With your own key, Claude plan or ChatGPT plan for Codex, Tangle adds no model charge.</p>
+      <p>{MODEL_BILLING} <a href="/pricing/">See prices</a>.</p>
       <div class="paths">
-        <a href="https://docs.tangle.tools/sandbox/cli/sandboxes" data-track="cli-guide">Run your first command →</a>
+        <a href="https://docs.tangle.tools/sandbox/cli/sandboxes" data-track="cli-guide">Sandbox command reference →</a>
         <a href="/agent/" data-track="cli-agent">Try Claude Code or Codex →</a>
       </div>
     </section>
@@ -191,6 +213,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     .terminal pre { padding: 1rem; }
   }
   .command {
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -201,14 +224,17 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     border-radius: 0.75rem;
     font-size: var(--font-size-sm);
   }
-  .command :global(button) { gap: 0.5rem; flex: none; margin-left: auto; }
+  .command :global(button) { min-width: 6rem; gap: 0.5rem; flex: none; margin-left: auto; }
   .command :global(button:not([data-cli-copy="install"])) { color: var(--text-primary); }
   .paths { display: flex; flex-wrap: wrap; gap: 0.625rem 1.5rem; margin-top: 1rem; font-weight: 500; }
   @media (max-width: 32rem) {
     .command { padding-left: 0.75rem; }
     .command code { font-size: var(--font-size-xs); }
-    .command:has(#install) { flex-wrap: wrap; padding-top: 0.75rem; }
+    .command:has(#install, #create-box) { flex-wrap: wrap; padding-top: 0.75rem; }
   }
+  .first { border-top: 1px solid var(--border-default); padding-block: 1.5rem; }
+  .first p { margin: .75rem 0 0; max-width: 46rem; color: var(--text-secondary); line-height: 1.6; }
+  .command { min-height: 3.625rem; }
   .step {
     display: grid;
     align-items: center;
@@ -220,6 +246,9 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   .step p { margin: 0.25rem 0 0; color: var(--text-secondary); line-height: 1.5; }
   .cli .step h2 { font-size: var(--font-size-lg); }
   @media (max-width: 64rem) {
-    .step { grid-template-columns: 1fr; padding: 1rem 0; gap: 0.5rem; }
+    .first { border-top: 1px solid var(--border-default); padding-block: 1.5rem; }
+  .first p { margin: .75rem 0 0; max-width: 46rem; color: var(--text-secondary); line-height: 1.6; }
+  .command { min-height: 3.625rem; }
+  .step { grid-template-columns: 1fr; padding: 1rem 0; gap: 0.5rem; }
   }
 </style>
