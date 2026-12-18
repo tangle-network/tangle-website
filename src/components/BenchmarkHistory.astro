@@ -156,9 +156,9 @@ const views = [true, false].map((weekly) => ({
 
 <script>
   const history = document.querySelector<HTMLElement>('#history')!;
-  let tapped: Element | null = null;
+  let tapped: SVGElement | null = null;
   function clearTap() {
-    tapped?.removeAttribute('data-tapped');
+    tapped?.closest('svg')?.querySelector('[data-tapped]')?.removeAttribute('data-tapped');
     tapped = null;
   }
 
@@ -168,19 +168,18 @@ const views = [true, false].map((weekly) => ({
     const chart = event.target.closest('.tgc-trajectories');
     if (!chart) return;
     let distance = 16;
-    let key: string | undefined;
     for (const hit of chart.querySelectorAll('.tgc-series-hit')) {
       const { x, y, width, height } = hit.getBoundingClientRect();
       const gap = Math.hypot(event.clientX - x - width / 2, event.clientY - y - height / 2);
       if (gap < distance) {
         distance = gap;
-        key = hit.closest<SVGElement>('[data-point]')?.dataset.point;
+        tapped = hit.closest<SVGElement>('[data-point]');
       }
     }
-    if (!key) return;
-    tapped = chart.querySelector(`[data-series-tip="${key}"]`);
-    tapped?.setAttribute('data-tapped', '');
+    if (tapped) chart.querySelector(`[data-series-tip="${tapped.dataset.point}"]`)?.setAttribute('data-tapped', '');
   });
+  // The browser focuses whichever hit circle was drawn last, even on a neighboring day.
+  history.addEventListener('click', () => tapped?.focus({ preventScroll: true }));
   document.addEventListener('pointerdown', clearTap);
   history.addEventListener('keydown', clearTap);
   history.addEventListener('pointerover', (event) => {
