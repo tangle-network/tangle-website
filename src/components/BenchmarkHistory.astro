@@ -155,8 +155,40 @@ const views = [true, false].map((weekly) => ({
 </section>
 
 <script>
-  const history = document.querySelector('#history')!;
+  const history = document.querySelector<HTMLElement>('#history')!;
+  let tapped: Element | null = null;
+  function clearTap() {
+    tapped?.removeAttribute('data-tapped');
+    tapped = null;
+  }
+
+  // On phones the transparent hit circles overlap, and browsers may drop hover after a tap.
+  history.addEventListener('pointerup', (event) => {
+    if (!event.isPrimary || event.pointerType !== 'touch' || !(event.target instanceof Element)) return;
+    const chart = event.target.closest('.tgc-trajectories');
+    if (!chart) return;
+    let distance = 16;
+    let key: string | undefined;
+    for (const hit of chart.querySelectorAll('.tgc-series-hit')) {
+      const { x, y, width, height } = hit.getBoundingClientRect();
+      const gap = Math.hypot(event.clientX - x - width / 2, event.clientY - y - height / 2);
+      if (gap < distance) {
+        distance = gap;
+        key = hit.closest<SVGElement>('[data-point]')?.dataset.point;
+      }
+    }
+    if (!key) return;
+    tapped = chart.querySelector(`[data-series-tip="${key}"]`);
+    tapped?.setAttribute('data-tapped', '');
+  });
+  document.addEventListener('pointerdown', clearTap);
+  history.addEventListener('keydown', clearTap);
+  history.addEventListener('pointerover', (event) => {
+    if (event.pointerType === 'mouse') clearTap();
+  });
+
   function markPeriod() {
+    clearTap();
     const day = location.hash === '#daily' || !!history.querySelector('.daily :target');
     for (const link of history.querySelectorAll('nav a')) {
       if (link.classList.contains(day ? 'by-day' : 'by-week')) link.setAttribute('aria-current', 'true');
@@ -185,6 +217,8 @@ const views = [true, false].map((weekly) => ({
   .history:not(:has(#daily:target, .daily :target)) .daily,
   .history:has(#daily:target, .daily :target) .weekly { display: none; }
   .plot { margin-top: .875rem; }
+  .plot :global(.tgc-series-tip[data-tapped]) { opacity: 1; }
+  .plot :global(.tgc-trajectories:has([data-tapped]) .tgc-series-tip:not([data-tapped])) { visibility: hidden; }
   details { margin: 0 .125rem; border-bottom: 1px solid var(--border-default); }
   summary { padding: .55rem .4rem; cursor: pointer; }
   summary span { color: var(--accent-text); padding-left: .35rem; }
