@@ -358,6 +358,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await screen.waitFor();
     check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
       'Switching from Codex to a shorter recording starts a fresh terminal', item);
+    // The checks after this one were written with reduced motion on.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
 
     // The prompt dialog is a client:load island; before it hydrates, the closer link is a plain link to /agent/.
     const sheet = page.locator('#quick-start');
