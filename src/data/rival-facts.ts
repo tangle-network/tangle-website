@@ -57,7 +57,7 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
       memory: hourly('$0.0162', 'Per GiB of memory', ' per GiB-hour ($0.0000045 per GiB-second)', 'https://e2b.dev/pricing'),
       plan: { v: 'Hobby $0; Pro $150 a month; Enterprise from a $2,000 monthly commit', src: 'https://e2b.dev/pricing' },
       credit: { v: '$100 once, on Hobby', src: 'https://e2b.dev/pricing' },
-      concurrency: { v: `Hobby 10. Pro includes ${E2B_PRO_INCLUDED}, up to 1,100 with add-ons.`, src: 'https://e2b.dev/pricing' },
+      concurrency: { v: `Hobby 10. Pro includes ${E2B_PRO_INCLUDED}, up to 1,100 with add-ons.`, src: 'https://docs.e2b.dev/billing' },
       session: { v: 'Hobby 1 hour, Pro 24 hours of continuous running; pausing resets the clock', src: 'https://docs.e2b.dev/billing' },
       isolation: { v: 'Firecracker microVM for every sandbox', src: 'https://docs.e2b.dev/faq/security-and-compliance' },
       egress: { v: 'Open internet; can be turned off, or limited with allow and deny lists', src: 'https://docs.e2b.dev/network/internet-access' },
