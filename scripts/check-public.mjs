@@ -7,7 +7,8 @@
 //   node scripts/check-public.mjs live [--out f.json] [--md f.md]
 //                                                        weekly crawl of the live sites; always writes the report
 //
-// Copy lint is deterministic: headings, buttons and meta descriptions fail; body matches are reported only.
+// Copy lint is deterministic: headings, buttons and meta descriptions fail, and on tangle.tools so do a hedged number
+// and a sentence printed twice on one page; other body matches are reported only.
 // scripts/public-baseline.json lists copy failures that already existed when the check was added; it only shrinks.
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -42,6 +43,41 @@ const BODY_RULES = [
   ['throat-clearing opener', /\b(here'?s the thing|let me be clear|what most people get wrong)\b/i],
   ['binary contrast', /\b(it'?s|this is) not [^,.]{2,50}, (it'?s|it is)\b/i],
 ];
+// A hedge in front of a number we print: "about 5¢", "roughly $4.21", "up to 48 hours", "about a third", and the words a
+// writer reaches for next ("nearly", "almost", "as much as"). The site computes its numbers from records at build time,
+// so it can round them down and state them plainly ("98 hours", "under a third").
+export const HEDGED_NUMBER = /\b(?:about|roughly|around|approximately|nearly|almost|up to|as much as|as many as)\s+(?:[$€£]\s?\d|\d|(?:a|one) (?:third|quarter|fifth|half)\b|half\b)/i;
+// Pages whose words are not ours to reword, and why. A match there is reported with the body matches, not failed.
+const QUOTED_ROUTES = [
+  // Dated posts quote outside figures in their sources' own words ("about 7,000 returns", "Copied from the audit: ...
+  // about 0.180") and repeat a finding in their summary box; scripts/audit-blog.mjs reviews them.
+  '/blog/',
+  // The app replay prints three recorded agent sessions as the agents wrote them, each given the same brief.
+  '/examples/apps/',
+];
+const quoted = (route) => QUOTED_ROUTES.some((prefix) => route.startsWith(prefix));
+
+// The same sentence twice on one page says one fact twice. Only full sentences of six words or more count: a label,
+// a table cell or a chart's data row ("2 Nov · 10 interrupted") repeats by design. The link targets extractCopy
+// appends ("label [href]") are not words the visitor reads.
+const REPEAT_ALLOWED = [
+  // Each /benchmarks chart lists the days its own test was missing from the feed; two charts can miss the same days.
+  /^No matching test in the feed on /,
+];
+export function repeatedSentences(copy) {
+  const counts = new Map();
+  for (const line of copy.replace(/ \[[^\]\n]*\]/g, '').split('\n')) {
+    for (const sentence of line.split(/(?<=[.!?])\s+(?=[A-Z0-9$“"‘(])/)) {
+      if (!/[.!?]["”’)]?$/.test(sentence.trim()) || REPEAT_ALLOWED.some((re) => re.test(sentence.trim()))) continue;
+      const key = sentence.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9$¢%.' ]+/g, ' ').replace(/\s+/g, ' ').replace(/[. ]+$/, '').trim();
+      if (key.split(' ').length < 6) continue;
+      const seen = counts.get(key);
+      if (seen) seen.n += 1; else counts.set(key, { n: 1, text: sentence.trim() });
+    }
+  }
+  return [...counts.values()].filter((s) => s.n > 1).map((s) => s.text);
+}
+
 const text = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#x?27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const metaDescriptions = (html) => [...html.matchAll(/<meta\b[^>]*\b(?:name|property)="(?:description|og:description|twitter:description)"[^>]*>/gi)].map((m) => text(/\bcontent="([^"]*)"/i.exec(m[0])?.[1] ?? '')).filter(Boolean);
 
@@ -57,14 +93,30 @@ export function shortCopy(html) {
   return items.filter(([, t]) => t);
 }
 
-export function lintCopy(html, { voice }) {
+export function lintCopy(html, { voice, route = '' }) {
   const failures = [];
   for (const [kind, t] of shortCopy(html)) {
     for (const [rule, re] of [...SHORT_RULES, ...(voice ? [VOICE] : [])]) if (re.test(t)) failures.push({ kind, rule, text: t.slice(0, 160) });
   }
+  const copy = extract(html);
   const seen = new Set();
   const body = [];
-  for (const line of extract(html).split('\n')) {
+  // tangle.tools sells, so its visible text states numbers plainly and says each sentence once. The docs keep their
+  // measured ranges ("usually within 2 to 4 minutes") and repeat steps on purpose. Code is not prose: two samples
+  // share their imports.
+  if (voice) {
+    const prose = extract(html.replace(/<(pre|code)\b[\s\S]*?<\/\1>/gi, ''));
+    const found = [
+      ...prose.split('\n').map((l) => l.trim()).flatMap((line) => {
+        const m = HEDGED_NUMBER.exec(line);
+        return m ? [{ rule: 'hedged number', match: m[0], text: line.slice(Math.max(0, m.index - 60)).slice(0, 160) }] : [];
+      }),
+      ...repeatedSentences(prose).map((sentence) => ({ rule: 'repeated sentence', match: sentence, text: sentence.slice(0, 160) })),
+    ];
+    if (quoted(route)) body.push(...found);
+    else failures.push(...found.map(({ rule, text }) => ({ kind: 'body', rule, text })));
+  }
+  for (const line of copy.split('\n')) {
     for (const [rule, re] of BODY_RULES) {
       const m = re.exec(line);
       if (m && !seen.has(rule + line)) { seen.add(rule + line); body.push({ rule, match: m[0], text: line.trim().slice(0, 160) }); }
@@ -326,7 +378,7 @@ async function analyse(pages, { voice, outbound, internalOk }) {
       if (r.skipped && !claims.skipped.includes(`${claim.id}: ${r.skipped}`)) claims.skipped.push(`${claim.id}: ${r.skipped}`);
       for (const m of r.mismatches) if (!claims.mismatches.some((x) => x.id === claim.id && x.page === page.route && x.claim === m.claim)) claims.mismatches.push({ id: claim.id, site: page.site, page: page.route, source: claim.source, ...m });
     }
-    const lint = lintCopy(page.html, { voice });
+    const lint = lintCopy(page.html, { voice, route: page.route });
     copy.pages += 1;
     copy.failures.push(...lint.failures.map((f) => ({ page: page.route, ...f })));
     copy.body.push(...lint.body.map((b) => ({ page: page.route, ...b })));

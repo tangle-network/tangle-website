@@ -15,7 +15,8 @@ import { recordedOn, runTime, VIEW_ROWS, type Harness } from '../../data/harness
 // into an xterm that never renders and its screen is shown as text at 13 px (TextReplay).
 
 const WIDE = '(min-width: 1000px)';
-type Props = { harnesses: Harness[]; initial: string };
+/** `watchAll` names the button to the page of the run the recordings came from, e.g. "Watch all five". */
+type Props = { harnesses: Harness[]; initial: string; watchAll: string };
 
 function useMedia(query: string) {
   const [matches, setMatches] = useState<boolean | null>(null);
@@ -29,7 +30,7 @@ function useMedia(query: string) {
   return matches;
 }
 
-export default function HarnessShowcase({ harnesses, initial }: Props) {
+export default function HarnessShowcase({ harnesses, initial, watchAll }: Props) {
   const [id, setId] = useState(initial);
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -126,9 +127,10 @@ export default function HarnessShowcase({ harnesses, initial }: Props) {
             </div>
           )}
         <p className="hs-proof">
-          <span>{harness.name}</span>
           <span className="hs-mobile-time">{duration}</span>
-          {recording.run && <a href={recording.run}>Full run</a>}
+          {recording.run && (
+            <a className="mk-btn mk-ghost" href={recording.run} data-cta="agent-run" data-track="agent-run">{watchAll}</a>
+          )}
         </p>
       </div>
     </div>
