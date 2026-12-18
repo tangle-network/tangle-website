@@ -3,30 +3,30 @@ import type { APIRoute } from 'astro';
 import { e2bBill, e2bMarkdown } from '../data/e2b-bill.mjs';
 import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
 import { tangleFacts } from '../data/facts';
-import { checkedLine, tableMarkdown, tangleRouterCells, tangleSandboxCells } from '../data/compare-table';
-import { DAYTONA_CHECKED, ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../data/rival-facts';
+import { tableMarkdown, tangleRouterCells, tangleSandboxCells } from '../data/compare-table';
+import { DAYTONA_SESSION, ROUTER_ROWS, SANDBOX_ROWS } from '../data/rival-facts';
 import { GUIDE_SLUGS, guideMdPath } from '../data/guides';
 import { startNowMarkdown } from '../data/start-now.mjs';
 
 export const GET: APIRoute = async () => {
   const f = await tangleFacts();
-  const sandbox = [{ name: 'Tangle', cells: tangleSandboxCells(f) }, ...SANDBOX_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
-  const router = [{ name: 'Tangle Router', cells: tangleRouterCells(f) }, ...ROUTER_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
+  const sandbox = [{ name: 'Tangle', cells: tangleSandboxCells(f) }];
+  const router = [{ name: 'Tangle Router', cells: tangleRouterCells(f) }];
   const body = [
-    '# Tangle compared with E2B, Modal, Daytona, Northflank, Fly.io Sprites, Vercel Sandbox, Cloudflare Sandbox, OpenRouter and LiteLLM',
-    '',
-    checkedLine + ` Daytona figures updated ${DAYTONA_CHECKED}.`,
+    '# Tangle Sandbox prices, run limits and migration',
     '',
     'Page: https://tangle.tools/compare/',
     '',
     ...e2bMarkdown(e2bBill(f.rate, FIRST_TOPUP_MIN_USD)),
-    '## Sandboxes',
+    '## Sandbox plans and limits',
     '',
-    tableMarkdown(SANDBOX_ROWS, sandbox, { linkRivals: false }),
+    `A [Tangle coding-agent run](https://tangle.tools/compare/daytona/) can last up to ${f.plans.payGo.run} on Pay as you go. You set sandbox lifetime separately. Daytona v2 allows ${DAYTONA_SESSION}.`,
     '',
-    '## Model routers',
+    tableMarkdown(SANDBOX_ROWS, sandbox),
     '',
-    tableMarkdown(ROUTER_ROWS, router, { linkRivals: false }),
+    '## Tangle Router',
+    '',
+    tableMarkdown(ROUTER_ROWS, router),
     '',
     '## Guides',
     '',

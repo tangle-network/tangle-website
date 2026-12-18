@@ -12,14 +12,14 @@ import FirstTopup from '../components/pricing/FirstTopup.astro';
 import Estimate from '../components/pricing/Estimate';
 import cap from '../components/home/runs/cap-receipt.json';
 import { MODEL_BILLING, STANDARD, hourText, hourlyPrice, rateCents, sandboxRates } from '../components/home/price';
-import { priceBars, rivalCell, rivalHourly, rivalSource } from '../data/price-chart';
+import { priceBars, e2bHourly } from '../data/price-chart';
 import { PLANS, planPrice, sandboxesAtOnce, shownFeatures } from '../data/plans.mjs';
 import {
   EGRESS_CARD, SANDBOX_CARD, allowance, egressFeature, loadBilling, perGb,
   stoppedCompute, stoppedFiles, stoppedGpu,
 } from '../data/billing';
 import { duration, fetchPlanLimits, payGoLimits } from '../data/plan-limits.mjs';
-import { DAYTONA_TEAM_SESSION, E2B_PRO_INCLUDED } from '../data/rival-facts';
+import { DAYTONA_SESSION, DAYTONA_STARTER_CONCURRENT, DAYTONA_TEAM_SESSION, E2B_PRO_INCLUDED, E2B_SESSION } from '../data/rival-facts';
 import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
 import { firstTopupSentence } from '../data/plans.mjs';
 import { SANDBOX_SPEND_CAP } from '../data/facts';
@@ -43,7 +43,7 @@ const shapes = [[1, 2], [STANDARD.cpu, STANDARD.memoryGB], [4, 8], [8, 16]].map(
   label: `${cpu} vCPU, ${memory} GB memory, ${STANDARD.diskGB} GB disk`,
   shared: hourlyPrice(rates, cpu, memory, STANDARD.diskGB),
   dedicated: hourlyPrice(rates, cpu, memory, STANDARD.diskGB, true),
-  rival: rivalHourly('e2b', cpu, memory),
+  rival: e2bHourly(cpu, memory),
 }));
 // More agents at once than Pay as you go runs need a paid plan; the calculator names the cheapest.
 const single = PLANS.find((plan) => plan.monthlyPriceCents === 0)!;
@@ -82,14 +82,6 @@ const runAnswer = runs.length === 1
 // shared cores, to the nearest ten hours (the same sum Closer.astro prints).
 const topupHours = Math.round(FIRST_TOPUP_MIN_USD / standard.hourly / 10) * 10;
 const freeCredit = `No free credit, but ${usd(FIRST_TOPUP_MIN_USD, 0)} buys about ${topupHours} hours of an agent’s computer. ${firstTopupSentence(FIRST_TOPUP_MIN_USD)}.`;
-
-// The rows a buyer checks, the ones where others are ahead included, each rival cell linked to the page it was read from.
-type CheckRow = 'session' | 'concurrency' | 'credit';
-const checkRows: { label: string; tangle: string; e2b: string; key: CheckRow }[] = [
-  { label: 'Longest run', tangle: `${run} for a coding agent`, e2b: '24 hours on Pro, 1 hour on Hobby', key: 'session' },
-  { label: 'Sandboxes at once', tangle: `${atOnce} on ${payGo}. No plan limit on ${paidNames}.`, e2b: `${E2B_PRO_INCLUDED} included on Pro, 10 on Hobby`, key: 'concurrency' },
-  { label: 'Free credit', tangle: `None. Start with ${usd(FIRST_TOPUP_MIN_USD, 0)}.`, e2b: '$100 once, on Hobby', key: 'credit' },
-];
 
 const gpuBilling = [
   'The GPU provider price, no markup, billed per second.',
@@ -180,17 +172,18 @@ const productJsonLd = {
           <table class="checks" aria-label="Tangle, E2B and Daytona side by side">
             <thead><tr><th scope="col"><span class="sr-only">Row</span></th><th scope="col">Tangle</th><th scope="col">E2B</th><th scope="col">Daytona v2</th></tr></thead>
             <tbody>
-              {checkRows.map((row) => {
-                const daytona = rivalCell('daytona', row.key);
-                return (
-                  <tr>
-                    <th scope="row">{row.label}</th>
-                    <td data-provider="Tangle">{row.tangle}</td>
-                    <td data-provider="E2B"><a href={rivalCell('e2b', row.key).src} rel="noopener">{row.e2b}</a></td>
-                    <td data-provider="Daytona v2"><a href={daytona.src} rel="noopener">{daytona.v}</a></td>
-                  </tr>
-                );
-              })}
+              <tr>
+                <th scope="row">Longest run</th>
+                <td data-provider="Tangle">{run} for a coding agent</td>
+                <td data-provider="E2B">{E2B_SESSION}</td>
+                <td data-provider="Daytona v2">{DAYTONA_SESSION}</td>
+              </tr>
+              <tr>
+                <th scope="row">Sandboxes at once</th>
+                <td data-provider="Tangle">{atOnce} on {payGo}. No plan limit on {paidNames}.</td>
+                <td data-provider="E2B">10 on Hobby, {E2B_PRO_INCLUDED} included on Pro</td>
+                <td data-provider="Daytona v2">{DAYTONA_STARTER_CONCURRENT} on Starter</td>
+              </tr>
             </tbody>
           </table>
           <div class="more">
@@ -205,7 +198,7 @@ const productJsonLd = {
           <div class="sect-head">
             <h2 id="estimate-title" class="display">Estimate your month.</h2>
           </div>
-          <Estimate client:visible shapes={shapes} single={facts(single)} many={facts(many)} rival={rivalSource('e2b')} />
+          <Estimate client:visible shapes={shapes} single={facts(single)} many={facts(many)} />
         </div>
       </section>
 
