@@ -7,6 +7,7 @@ import Figure from '../../components/Figure.astro';
 import BenchmarkHistory, { type Trend } from '../../components/BenchmarkHistory.astro';
 import BenchmarkBars from '../../components/BenchmarkBars.astro';
 import { drawnWidth } from '../../data/benchmarks/grid';
+import { NEW_SANDBOX, LIFECYCLE_NOTE_UNDER, newSandboxMeasures, lifecycleCreateMeasures, lifecycleCreateSlower } from '../../data/benchmarks/measures.mjs';
 import snapshot from '../../data/benchmarks/sandbox.json';
 import '@tangle-network/charts/figure.css';
 import '../../styles/bench.css';
@@ -126,6 +127,9 @@ const models = list(data.reply_models);
 // What a reader needs beside each chart to read it right, from the snapshot.
 const note = (p: Panel) => {
   const lines: string[] = [];
+  const chainCreate = p.title === LIFECYCLE_NOTE_UNDER ? p.rows.find((r) => r.label === 'Create') : undefined;
+  const single = headline.find((h) => h.label === NEW_SANDBOX);
+  if (chainCreate) lines.push(`${lifecycleCreateMeasures}${single && chainCreate.p50 > single.p50 ? `, ${lifecycleCreateSlower}` : ''}.`);
   const cells = [...new Set(p.rows.flatMap((r) => Object.keys(r.cells ?? {})))];
   if (cells.length === 1 && window.cells.length > 1) lines.push(`Measured in ${cells[0]} only.`);
   const thin = p.rows.filter((r) => r.p95 === null);
@@ -304,10 +308,11 @@ const method = [
             </a>
           </dt>
           <dd>{time(h.p50)}</dd>
-          <dd>
+          <dd class="tail">
             {tailLabel(h)} · {hostsLabel(h)}
             {h.p95 !== null && <span class="samples">{count(h.n)} samples</span>}
           </dd>
+          {h.label === NEW_SANDBOX && <dd class="measures">{newSandboxMeasures}</dd>}
         </div>
       ))}
     </dl>
@@ -350,7 +355,7 @@ const method = [
     gap: 1px; background: var(--border-default); border-block: 1px solid var(--border-default);
   }
   .bench-stats > div {
-    position: relative; display: grid; grid-template-rows: subgrid; grid-row: span 3;
+    position: relative; display: grid; grid-template-rows: subgrid; grid-row: span 4;
     row-gap: .25rem; padding: .875rem .75rem; background: var(--bg-card);
   }
   .bench-stats > div:has(a:hover, a:focus-visible) { background: var(--iris-4); }
@@ -362,7 +367,8 @@ const method = [
   .bench-stats a:focus-visible::after { outline: 2px solid currentColor; outline-offset: -2px; }
   .bench-stats svg { flex: none; }
   .bench-stats dd { margin: 0; font-variant-numeric: tabular-nums; }
-  .bench-stats dd:last-child { font-size: var(--font-size-xs); color: var(--text-secondary); }
+  .bench-stats .tail, .bench-stats .measures { font-size: var(--font-size-xs); color: var(--text-secondary); }
+  .bench-stats .measures { font-variant-numeric: normal; text-wrap: pretty; }
   .samples { display: block; }
   .bench-grid :global([id^="fig-"]) { scroll-margin-top: 5.25rem; }
   .bench-grid :global(.chart:has(:target)) { border-color: var(--accent-text); }
