@@ -24,7 +24,7 @@ export function e2bBill(rate, firstTopup) {
   const hobby = hours * 3600 * (2 * E2B_CPU_SECOND + 4 * E2B_GIB_SECOND);
   if (![price, larger, hobby, firstTopup].every(n => Number.isFinite(n) && n > 0)) throw new Error('Incomplete rates for the E2B example');
   const minimum = formatUsdCents(Math.round(firstTopup * 100));
-  const credits = `E2B Hobby’s one-time $100 credit ${hobby <= 100 ? 'can cover the whole example' : 'covers part of this example'}. Tangle has no free credit. ${firstTopup < price ? 'The ' + minimum + ' minimum first top-up falls short.' : 'The minimum first top-up is ' + minimum + '.'}`;
+  const credits = `Tangle has no free credit. ${firstTopup < price ? 'The ' + minimum + ' minimum first top-up falls short.' : 'The minimum first top-up is ' + minimum + '.'} E2B Hobby’s one-time $100 credit ${hobby <= 100 ? 'can cover this example' : 'covers part of this example'}.`;
   const workload = `${sessions} consecutive ${minutes}-minute sessions, one sandbox at a time.`;
   const terms = 'Compute before credits. Excludes model calls, network charges and plan fees.';
   const ratio = Math.abs(price / hobby - 1 / 3) < 0.035 ? ' About a third of the price.' : '';
@@ -46,12 +46,14 @@ export function e2bMarkdown(bill) {
     '',
     bill.lead + bill.ratio,
     '',
+    '[Switch from E2B to Tangle](https://tangle.tools/compare/e2b/) to run Claude Code, Codex, OpenCode or Pi with the same API. Set `maxSpendUsd` to cap compute and Router calls together for one sandbox.',
+    '',
     bill.workload + ' ' + bill.terms,
     '',
     '| Plan | Machine | 100 hours |',
     '| --- | --- | ---: |',
     `| [Tangle Pay as you go](${RATE_CARD_URL}) | 2 shared cores, 4 GB memory, 2 GB disk | ${bill.price} |`,
-    `| [E2B Hobby](${E2B_PRICING}) | 2 vCPU, 4 GiB memory, 10 GiB disk included | ${bill.hobby} |`,
+    `| E2B Hobby | 2 vCPU, 4 GiB memory, 10 GiB disk included | ${bill.hobby} |`,
     '',
     `Tangle with 10 GB of disk costs ${bill.larger}. A GiB is larger than a GB. Rates checked ${E2B_CHECKED}.`,
     '',

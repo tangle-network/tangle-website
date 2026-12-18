@@ -57,12 +57,12 @@ export function tangleRouterCells(f: TangleFacts): Record<RouterRow, Cell> {
 export interface Column<R extends string> { name: string; cells: Record<R, Cell> }
 
 /** A table as Markdown: one row per fact, one column per provider, each cell's source linked after it. */
-export function tableMarkdown<R extends string>(rows: readonly (readonly [R, string])[], columns: Column<R>[]): string {
-  const cell = (c: Cell) => mdCell(c.src ? `${c.v} ([${where(c.src)}](${c.src}))` : c.v);
+export function tableMarkdown<R extends string>(rows: readonly (readonly [R, string])[], columns: Column<R>[], { linkRivals = true } = {}): string {
+  const cell = (c: Cell, first: boolean) => mdCell(c.src && (first || linkRivals) ? `${c.v} ([${where(c.src)}](${c.src}))` : c.v);
   return [
     `| | ${columns.map((c) => mdCell(c.name)).join(' | ')} |`,
     `|---|${columns.map(() => '---').join('|')}|`,
-    ...rows.map(([id, label]) => `| ${mdCell(label)} | ${columns.map((c) => cell(c.cells[id])).join(' | ')} |`),
+    ...rows.map(([id, label]) => `| ${mdCell(label)} | ${columns.map((c, i) => cell(c.cells[id], i === 0)).join(' | ')} |`),
   ].join('\n');
 }
 
