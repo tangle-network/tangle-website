@@ -16,6 +16,7 @@ import { limitsLine } from './plan-limits.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
 import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { recordDates, timing } from './benchmarks/timing.mjs';
+import { NEW_SANDBOX, newSandboxMeasures } from './benchmarks/measures.mjs';
 import { startNowMarkdown } from './start-now.mjs';
 
 export { RATE_CARD_URL };
@@ -45,7 +46,8 @@ export function factLines({ rates, benchmarks, limits }) {
     return `${plan.name} ${planPrice(plan)} a month${credit} (${shownFeatures(plan).map((f) => f.text).join('; ')})`;
   });
   const hour = (n) => `$${n.toFixed(4)}`;
-  const timings = benchmarks.headline.slice(0, 3).map((h) => `${h.label} had ${timing(h)}.`);
+  // Each timing carries what /benchmarks says beside it, so a model quoting the number quotes what it counts.
+  const timings = benchmarks.headline.slice(0, 3).map((h) => `${h.label} had ${timing(h)}.${h.label === NEW_SANDBOX ? ` ${newSandboxMeasures}` : ''}`);
   const { samples, runs, runtime, cells } = benchmarks.window;
   if (!cells.length || !runs || !samples) throw new Error('llms: incomplete benchmark window');
   return [
