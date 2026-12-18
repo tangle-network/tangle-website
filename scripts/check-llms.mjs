@@ -145,6 +145,24 @@ export function catalogProblems(catalog, llms, setup) {
   return problems;
 }
 
+/** The setup guide and manifest must recommend the same narrow request as the copy button. */
+export function signupProblems(signup, setup) {
+  const problems = [];
+  const { url, sha256 } = signup?.client ?? {};
+  const { products, budget_usd: cap } = signup?.recommended_request ?? {};
+  if (!/^[a-f0-9]{64}$/.test(sha256) || url !== `https://id.tangle.tools/agent/tangle-signup.${sha256}.mjs`
+      || !setup.includes(`](${url})`) || !setup.includes(`!=="${sha256}"`)) {
+    problems.push('The signup download and its SHA-256 must match the Tangle ID client in the manifest.');
+  }
+  const command = setup.split('\n').find(line => line.startsWith('node tangle-signup.mjs start '));
+  const flags = `--products ${Array.isArray(products) ? products.join(',') : ''} --budget-usd ${cap}`;
+  if (!Array.isArray(products) || products.length !== 1 || products[0] !== 'sandbox' || cap !== 1 || !command?.endsWith(flags) || !AGENT_PROMPT.includes(flags)) {
+    problems.push('The trial prompt, command and manifest must all request Sandbox alone with a $1 lifetime cap.');
+  }
+  if (setup.includes('/cross-site/device/poll')) problems.push('Link to the Tangle ID client instead of embedding a polling script.');
+  return problems;
+}
+
 /** Each copy of the agent prompt must be src/data/agent-prompt.mjs word for word. */
 export function promptProblems(files) {
   return Object.entries(files).filter(([, text]) => !text.includes(AGENT_PROMPT)).map(([name]) => `${name} does not quote the agent prompt in src/data/agent-prompt.mjs word for word`);
@@ -298,6 +316,7 @@ async function distMode() {
   }
   problems.push(...llmsFormatProblems(llms).map((p) => `llms.txt: ${p}`));
   problems.push(...catalogProblems(catalog, llms, setup));
+  problems.push(...signupProblems(JSON.parse(source('.well-known/tangle-agent.json')).signup, setup));
   problems.push(...headerProblems(source('_headers')));
   const agentPage = join(DIST, 'agent/index.html');
   problems.push(...promptProblems({
