@@ -318,6 +318,12 @@ async function distMode() {
   problems.push(...catalogProblems(catalog, llms, setup));
   problems.push(...signupProblems(JSON.parse(source('.well-known/tangle-agent.json')).signup, setup));
   problems.push(...headerProblems(source('_headers')));
+  // Cloudflare replaces package@version with an email placeholder in raw HTML.
+  const install = built('benchmarks/first-command.md').match(/^npm install @tangle-network\/sandbox@[^\s]+/m)?.[0];
+  const benchmark = built('benchmarks/index.html');
+  if (!install || !benchmark.includes(`<!--email_off-->${install}`) || !benchmark.includes('<!--/email_off-->')) {
+    problems.push('Protect the benchmark install command so it matches the guide with JavaScript disabled');
+  }
   const agentPage = join(DIST, 'agent/index.html');
   problems.push(...promptProblems({
     '/llms.txt': llms,
