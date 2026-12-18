@@ -3,11 +3,11 @@ import { estimate, money, rivalLine } from './estimate.mjs';
 import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
 
 // The estimate on /pricing: how many agents run at once, for how many hours a day, on which machine. Every rate arrives
-// as a prop, read at build time from the live rate card (and, for E2B, from the page rival-facts.ts records), so nothing
+// as a prop, read at build time from the live rate card (and, for E2B, from e2b-bill.mjs), so nothing
 // here is a price of its own. The month is 30 days. The controls are the brand components in their light theme, inside
 // the light card. The answer is the expected month, the worst case at the cap you set, the plan it lands on, and one line
 // on E2B. A paid plan's fee is also its usage credit, so no month costs less than the fee. When a cap stops usage, the last line
-// sets the uncapped month beside E2B's, so both prices are for the same work. The sums are in estimate.mjs, which a test runs.
+// sets the uncapped month beside E2B's, so both prices are for the same running time. The sums are in estimate.mjs, which a test runs.
 
 export type Shape = { id: string; label: string; shared: number; dedicated: number; rival: number };
 export type PlanFacts = { name: string; fee: number; atOnce: number | null };
@@ -16,12 +16,11 @@ type Props = {
   /** The $0 plan, which runs up to `atOnce` sandboxes at a time, and the cheapest paid plan, which runs more. */
   single: PlanFacts;
   many: PlanFacts;
-  rival: { name: string; src: string };
 };
 
 const rate = (n: number) => `$${n.toFixed(4)}`;
 
-export default function Estimate({ shapes, single, many, rival }: Props) {
+export default function Estimate({ shapes, single, many }: Props) {
   const [agents, setAgents] = useState(10);
   const [hours, setHours] = useState(4);
   const [shapeId, setShapeId] = useState(shapes[1]?.id ?? shapes[0].id);
@@ -86,7 +85,9 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
         <p>{result.plan === single
           ? `${single.name} covers ${single.atOnce === null ? 'this many' : `up to ${single.atOnce}`} sandboxes at once.`
           : `Above ${single.atOnce} sandboxes at once, the estimate includes the ${result.plan.name} fee.`}</p>
-        <p>{beforeRival}<a href={rival.src} rel="noopener">{rival.name}</a>{afterRival}</p>
+        {cores === 'shared' && result.plan === single && (
+          <p>{beforeRival}<a href="/compare/e2b/">E2B</a>{afterRival}</p>
+        )}
       </div>
     </div>
   );

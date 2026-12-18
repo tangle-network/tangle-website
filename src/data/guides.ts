@@ -1,16 +1,13 @@
 // One page per question, each served at /guides/<slug>/ and as /guides/<slug>.md.
-// Every guide opens with the answer, gives numbers, one short code sample and a dated alternative.
-// Tangle numbers come from facts.ts and rival numbers from rival-facts.ts, so no figure is typed twice.
+// The HTML and Markdown copies share the same rate card, examples and limits.
 import { inlineText, mdCell } from './inline';
 import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { MODEL_BILLING, STANDARD, STANDARD_LABEL } from '../components/home/price';
 import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
 import { duration, LIMITS_URL } from './plan-limits.mjs';
 import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
-import { rivalCell } from './price-chart';
 import { firstReplyTiming, tangleFacts, usd, PRICE_LIST, SANDBOX_CAP_BEHAVIOR, type TangleFacts } from './facts';
-import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
-import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
+import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells } from './compare-table';
 import { PROVIDER_KEY } from './router-billing.mjs';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
 
@@ -29,7 +26,6 @@ export interface Guide {
   answer: string;
   code: { lang: 'ts' | 'bash'; text: string; setup?: string[]; note: string };
   blocks: Block[];
-  alternatives: string[];
   faq: { q: string; a: string }[];
 }
 
@@ -115,9 +111,6 @@ function longJobs(f: TangleFacts): Guide {
         `Claude Code had ${firstReplyTiming('Claude Code')}. Codex had ${firstReplyTiming('Codex')}.`,
       ].join(' ') },
     ],
-    alternatives: [
-      `${src('E2B', rivalCell('e2b', 'isolation').src)} runs every sandbox on a Firecracker microVM.`,
-    ],
     faq: [
       { q: 'How long can one agent run?', a: `Up to ${runLimit}. The sandbox lifetime is separate. See the ${src('plan limits', LIMITS_URL)}.` },
       { q: 'Does a spend cap stop a running sandbox?', a: `Yes. ${SANDBOX_CAP_BEHAVIOR}` },
@@ -192,9 +185,6 @@ try {
         ],
       },
     ],
-    alternatives: [
-      `${src('Cloudflare Sandbox', rivalCell('cloudflare', 'egress').src)} starts with internet access off. On Tangle, set the policy to \`blocked\` for that behavior.`,
-    ],
     faq: [
       { q: 'Is a Tangle sandbox a microVM by default?', a: 'Yes. Since 16 Dec 2026 a new sandbox is a Firecracker microVM with its own kernel, and Docker is the fallback. Name `runtime: "firecracker"` to rule out the fallback, or `runtime: "docker"` for a container.' },
       { q: 'Can code in a blocked sandbox reach the internet?', a: `No. ${BLOCKED_EGRESS} See the ${src('egress guide', EGRESS_DOCS)}.` },
@@ -243,17 +233,8 @@ const result = await runJob(0);
 console.log(result.stdout);`,
     },
     blocks: [
-      { h2: 'Rates, side by side' },
-      {
-        table: {
-          head: ['Provider', 'Per vCPU-hour', 'Memory', 'Source'],
-          rows: [
-            ['Tangle', `${f.cpu}, by the second, never below ${f.minimum} an hour per sandbox`, `${f.memory} per GiB-hour`, src('live price list', PRICE_LIST)],
-            ...SANDBOX_RIVALS.map((r) => [r.name, r.cells.cpu.v, r.cells.memory.v, src(new URL(r.cells.cpu.src!).host.replace(/^www\./, ''), r.cells.cpu.src)]),
-          ],
-        },
-      },
-      { p: `Tangle divides \`memoryMB\` by 1,024 in its [billing formula](https://sandbox.tangle.tools/docs/cost). Modal prices a physical core, which it counts as 2 vCPU. Fly.io Sprites, Vercel Sandbox and Cloudflare Sandbox bill CPU only while it is busy, so for jobs that mostly wait on the network their bill can come out lower than the rate suggests. Checked ${CHECKED}.` },
+      { h2: 'What goes into the hourly rate' },
+      { p: `Tangle adds ${f.cpu} per shared core, ${f.memory} per GB of memory and ${f.disk} per GB of disk each hour. The [billing formula](https://sandbox.tangle.tools/docs/cost) divides \`memoryMB\` by 1,024. Compute is billed by the second with a prorated minimum of ${f.minimum} per sandbox-hour (${src('live price list', PRICE_LIST)}).` },
       { h2: 'What a burst costs' },
       {
         table: {
@@ -275,9 +256,6 @@ console.log(result.stdout);`,
           `Sandbox creation had ${f.bench.create} (${src('benchmarks', BENCH)}, ${f.bench.window}).`,
         ],
       },
-    ],
-    alternatives: [
-      `If jobs spend most of their time waiting, compare ${src('Cloudflare', rivalCell('cloudflare', 'cpu').src)}. It bills only active CPU time, with memory and disk billed as provisioned.`,
     ],
     faq: [
       { q: 'Is the hourly minimum a minimum billed time?', a: `No. It is a floor on the hourly rate: a sandbox bills by the second at the larger of its resource rate and ${f.minimum} an hour.` },
@@ -339,9 +317,6 @@ export async function reply(customerId: string, key: string, text: string, messa
         ],
       },
     ],
-    alternatives: [
-      `For sandboxes in your own cloud account, ${src('E2B Enterprise', rivalCell('e2b', 'byoc').src)} supports AWS, Google Cloud and Azure.`,
-    ],
     faq: [
       { q: 'How do I get one sandbox per customer without storing sandbox ids?', a: '`client.instances.ensure({ key })` returns the same sandbox for the same key: it creates the first one, resumes a stopped one and replaces a deleted one. The platform records which sandbox serves each key.' },
       { q: 'How do I keep customer budgets separate?', a: 'Create a dedicated key for each customer and set its budget. Use that key for all of that customer’s sandboxes.' },
@@ -353,7 +328,7 @@ export async function reply(customerId: string, key: string, text: string, messa
 
 function router(f: TangleFacts): Guide {
   const cells = tangleRouterCells(f);
-  const columns = [{ name: 'Tangle Router', cells }, ...ROUTER_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
+  const columns = [{ name: 'Tangle Router', cells }];
   return {
     slug: GUIDE_SLUGS[4],
     title: 'Check the cost of a model call with Tangle Router',
@@ -387,12 +362,8 @@ console.log("charged USD", response.usage.cost);`,
     blocks: [
       { h2: 'What the cost looks like' },
       { p: `In our published test of the Router, a non-streamed \`deepseek/deepseek-v4.1-flash\` call of 38 input tokens and 62 output tokens returned \`usage.cost: 0.000135778\`, the rounded sum of 38 × \`x-tangle-price-input\` and 62 × \`x-tangle-price-output\`. Its \`x-tangle-cost-usd\` header matched. A streamed call's last usage chunk carried \`usage.cost\` the same way (${src('the test', ROUTER_RECORD)}).` },
-      { h2: 'Tangle Router, OpenRouter and LiteLLM' },
+      { h2: 'What Tangle Router bills and reports' },
       { md: tableMarkdown(ROUTER_ROWS, columns), html: 'router-table' },
-      { p: checkedLine },
-    ],
-    alternatives: [
-      `If you need a gateway inside your network, you can ${src('host LiteLLM yourself', 'https://docs.litellm.ai/docs/data_security')}.`,
     ],
     faq: [
       { q: 'How do I see what one request cost?', a: 'Read `usage.cost` in the response: in the body of a non-streamed answer, or in the last usage chunk of a stream. It is there on chat completions, the Responses API and Messages alike, and is omitted, never 0, when any amount is estimated or unknown. A non-streamed answer also sends the same amount in the `X-Tangle-Cost-USD` header.' },
@@ -423,7 +394,7 @@ export const guideMdPath = (slug: string) => `/guides/${slug}.md`;
 
 /** The guide as Markdown, for agents that fetch the .md copy. Same copy as the page, block for block. */
 export function guideMarkdown(g: Guide): string {
-  const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)} · Rival sources checked ${CHECKED}`, ''];
+  const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)}`, ''];
   for (const step of g.code.setup ?? []) out.push(step, '');
   out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '', g.code.note, '');
   for (const b of g.blocks) {
@@ -433,7 +404,7 @@ export function guideMarkdown(g: Guide): string {
     else if ('table' in b) out.push(`| ${b.table.head.map(mdCell).join(' | ')} |`, `|${b.table.head.map(() => '---').join('|')}|`, ...b.table.rows.map((r) => `| ${r.map(mdCell).join(' | ')} |`), '');
     else out.push(b.md, '');
   }
-  out.push(`## Alternatives as of ${CHECKED}`, '', ...g.alternatives.map((a) => `- ${a}`), '', '[Compare providers](https://tangle.tools/compare/)', '');
+  out.push('[Compare sandboxes](https://tangle.tools/compare/)', '');
   out.push('## Questions', '');
   for (const { q, a } of g.faq) out.push(`### ${q}`, '', a, '');
   out.push(startNowMarkdown(startNowTag(guideMdPath(g.slug))));

@@ -33,7 +33,7 @@ export function estimate({ agents, hours, shape, cores, cap, single, many }) {
 
 /**
  * The last line, split around the rival's name (the component links the name). When a cap stopped usage the line first says
- * what the whole month costs here, so both prices are for the same work.
+ * what the whole month costs here, so both prices are for the same running time.
  * @param {{ stopped: boolean, full: number, rival: number }} result
  * @returns {[string, string]}
  */

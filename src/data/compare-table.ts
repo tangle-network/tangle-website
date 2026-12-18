@@ -1,11 +1,10 @@
 // Tangle's column of the compare tables, built from facts.ts, and the Markdown form of any table.
-// The rivals' columns are rival-facts.ts; a cell with a source links to the page it came from.
 import { inlineText, mdCell, where } from './inline';
 import type { TangleFacts } from './facts';
 import { PRICE_LIST, SANDBOX_SPEND_CAP } from './facts';
 import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
-import { CHECKED, ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type SandboxRow } from './rival-facts';
+import { ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type SandboxRow } from './rival-facts';
 
 const PRICING = 'https://tangle.tools/pricing/';
 const BENCHMARKS = 'https://tangle.tools/benchmarks/';
@@ -57,14 +56,13 @@ export function tangleRouterCells(f: TangleFacts): Record<RouterRow, Cell> {
 export interface Column<R extends string> { name: string; cells: Record<R, Cell> }
 
 /** A table as Markdown: one row per fact, one column per provider, each cell's source linked after it. */
-export function tableMarkdown<R extends string>(rows: readonly (readonly [R, string])[], columns: Column<R>[], { linkRivals = true } = {}): string {
-  const cell = (c: Cell, first: boolean) => mdCell(c.src && (first || linkRivals) ? `${c.v} ([${where(c.src)}](${c.src}))` : c.v);
+export function tableMarkdown<R extends string>(rows: readonly (readonly [R, string])[], columns: Column<R>[]): string {
+  const cell = (c: Cell) => mdCell(c.src ? `${c.v} ([${where(c.src)}](${c.src}))` : c.v);
   return [
     `| | ${columns.map((c) => mdCell(c.name)).join(' | ')} |`,
     `|---|${columns.map(() => '---').join('|')}|`,
-    ...rows.map(([id, label]) => `| ${mdCell(label)} | ${columns.map((c, i) => cell(c.cells[id], i === 0)).join(' | ')} |`),
+    ...rows.map(([id, label]) => `| ${mdCell(label)} | ${columns.map((c) => cell(c.cells[id])).join(' | ')} |`),
   ].join('\n');
 }
 
-export const checkedLine = `Rival figures were read from each rival’s own pricing page or docs on ${CHECKED}; “Not published” means we could not find it there. Tangle figures come from the live price list, the published plans and tangle.tools/benchmarks.`;
-export { SANDBOX_ROWS, ROUTER_ROWS, CHECKED, inlineText };
+export { SANDBOX_ROWS, ROUTER_ROWS, inlineText };
