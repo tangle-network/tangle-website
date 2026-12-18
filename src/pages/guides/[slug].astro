@@ -55,12 +55,24 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
   </Fragment>
   <div slot="aside" class:list={["proof", { isolated: guide.boundary }]}>
     <div class="sample-head">
-      <span>{guide.code.lang === 'ts' ? 'TypeScript' : 'Shell'}</span>
+      {guide.code.python
+        ? <div class="langs" role="tablist" aria-label="Example language">
+            <button type="button" role="tab" data-lang-tab="main" aria-selected="true">TypeScript</button>
+            <button type="button" role="tab" data-lang-tab="python" aria-selected="false">Python</button>
+          </div>
+        : <span>{guide.code.lang === 'ts' ? 'TypeScript' : 'Shell'}</span>}
       <Button type="button" variant="ghost" data-copy-example hidden>
         <span aria-live="polite">Copy code</span>
       </Button>
     </div>
-    <Code code={guide.code.text} lang={guide.code.lang} theme="github-dark-high-contrast" />
+    <!-- Without JavaScript both languages show, one after the other; the script turns them into tabs. -->
+    <div data-lang-panel="main"><Code code={guide.code.text} lang={guide.code.lang} theme="github-dark-high-contrast" /></div>
+    {guide.code.python && (
+      <div data-lang-panel="python">
+        <p class="py-setup" set:html={inlineHtml(guide.code.python.setup)} />
+        <Code code={guide.code.python.text} lang="python" theme="github-dark-high-contrast" />
+      </div>
+    )}
     <p set:html={inlineHtml(guide.code.note)} />
   </div>
   <section class="guide">
@@ -91,11 +103,21 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
 <script>
   const button = document.querySelector<HTMLButtonElement>('[data-copy-example]');
   const label = button?.querySelector('span');
-  const code = document.querySelector('.proof pre code');
-  if (button && label && code) {
+  // With a Python version, the tabs show one language at a time and Copy takes the visible one.
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-lang-tab]')];
+  const panels = [...document.querySelectorAll<HTMLElement>('[data-lang-panel]')];
+  const show = (lang: string) => {
+    for (const tab of tabs) tab.setAttribute('aria-selected', String(tab.dataset.langTab === lang));
+    for (const panel of panels) panel.hidden = panel.dataset.langPanel !== lang;
+  };
+  for (const tab of tabs) tab.addEventListener('click', () => show(tab.dataset.langTab!));
+  if (tabs.length) show('main');
+  const visibleCode = () => panels.find((panel) => !panel.hidden)?.querySelector('pre code') ?? document.querySelector('.proof pre code');
+  if (button && label && visibleCode()) {
     button.hidden = false;
     let reset: number;
     button.addEventListener('click', async () => {
+      const code = visibleCode()!;
       try {
         await navigator.clipboard.writeText(code.textContent ?? '');
         label.textContent = 'Copied';
@@ -154,6 +176,11 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
   }
   .sample-head :global(button) { color: var(--accent-text); font-family: var(--font-sans); }
   .sample-head :global([hidden]) { display: none; }
+  .langs { display: flex; gap: 0.25rem; }
+  .langs button { background: none; border: 0; padding: 0.25rem 0.6rem; border-radius: 6px; color: var(--text-secondary, inherit); font: inherit; cursor: pointer; }
+  .langs button[aria-selected="true"] { color: var(--accent-text); background: var(--bg-subtle, rgba(127,127,127,.15)); }
+  .proof [data-lang-panel][hidden] { display: none; }
+  .proof .py-setup { margin: 0 0 0.6rem; }
   .proof :global(pre.astro-code) { border-top-left-radius: 0; border-top-right-radius: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   @media (min-width: 1101px) { .proof { padding-top: clamp(48px, 7vw, 96px); } }
   @media (max-width: 1100px) { :global(.product-hero):has(.proof) { row-gap: 0; } }

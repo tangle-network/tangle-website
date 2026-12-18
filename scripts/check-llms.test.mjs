@@ -6,6 +6,7 @@ import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { demote, factLines, renderLlms } from '../src/data/llms-full.mjs';
 import { recordDates, timing } from '../src/data/benchmarks/timing.mjs';
 import { e2bBill, e2bMarkdown } from '../src/data/e2b-bill.mjs';
+import { limitsLine } from '../src/data/plan-limits.mjs';
 
 const rates = { cpuCoreHourUsd: 0.01, memoryGBHourUsd: 0.007, diskGBHourUsd: 0.0007, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
 const limits = [
@@ -45,7 +46,9 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
   assert.ok(!llms.includes('{{FIRST_TOPUP}}'));
   assert.match(llms, /refused until you add prepaid credit, from \$5\./);
   assert.match(llms, /Pro \$29\.99 a month/);
-  assert.match(llms, /On Pay as you go, you can run up to 100 sandboxes at once\. Individual coding-agent runs can last up to 48 hours on every plan\./);
+  assert.match(llms, /On Pay as you go, you can run up to 100 sandboxes at once\. A coding-agent run stops when it finishes or at your dollar cap, with a platform ceiling of 48 hours on every plan\. One API key pays for the sandbox and its model calls\./);
+  const unlimited = limitsLine(limits.map((l) => ({ ...l, maxAgentRunSeconds: null })));
+  assert.match(unlimited, /A coding-agent run has no time limit: it stops when it finishes, at your dollar cap or when your balance runs out\./);
   assert.match(llms, /\$0\.0100 per vCPU-hour/);
   assert.match(llms, /never below \$0\.04 an hour/);
 });
