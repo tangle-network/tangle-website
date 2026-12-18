@@ -63,6 +63,12 @@ export function e2bMarkdown(bill) {
     '',
     bill.e2bMath,
     '',
+    '### E2B MCP server alternative',
+    '',
+    '[Tangle Sandbox MCP](https://tangle.tools/compare/e2b/#mcp) gives your agent a shell and files it can reuse across calls. Start the server over stdio with `npx -y @tangle-network/agent-provider-tangle`. Supply a funded account’s `TANGLE_API_KEY` through the client environment. [Configure Claude Code, Cursor or Codex](https://tangle.tools/compare/mcp/#setup).',
+    '',
+    '### SDK and HTTP',
+    '',
     `[Run the TypeScript migration example](${E2B_SAMPLE}) with a funded account. Port SDK file and command calls. HTTP clients can use [the supported REST routes](${E2B_HTTP}).`,
     '',
   ];
