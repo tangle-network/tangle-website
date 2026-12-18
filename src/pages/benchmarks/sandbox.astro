@@ -4,6 +4,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { fetchPlanLimits, payGoLimits } from '../../data/plan-limits.mjs';
 import { FIRST_TOPUP_MIN_USD } from '../../data/first-topup.mjs';
 import { formatUsdCents } from '../../data/plans.mjs';
+import record from '../../../public/benchmarks/sandbox/bench/entitlement.json';
 import report from '../../../public/benchmarks/sandbox/bench/reanalysis.json';
 
 // A dated extract. The rolling dashboard uses a different window on each release.
@@ -14,7 +15,7 @@ const operations = [
   ['Create through first command', command],
   ['Resume to running', resume],
 ] as const;
-const { name, run } = payGoLimits(await fetchPlanLimits());
+const { name, atOnce, run } = payGoLimits(await fetchPlanLimits());
 const topup = formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100));
 const limits = 'https://docs.tangle.tools/sandbox/limits#coding-agent-runs';
 const cost = 'https://docs.tangle.tools/sandbox/cost';
@@ -88,16 +89,24 @@ const description = 'Eight of ten verified starts returned a successful shell co
         <p>On <a href="/pricing/">Tangle {name}</a>, a two-hour repair fits in one coding-agent run. You pay for usage from a prepaid balance, starting with a {topup} top-up. The <a href={limits}>maximum run length</a> is <strong>{run}</strong>.</p>
         <p><strong>Which timer will interrupt the job?</strong> For a developer planning two hours of uninterrupted work, E2B Hobby’s continuous sandbox runtime ends at <strong>one hour</strong> and Vercel Hobby’s sandbox session ends at <strong>45 minutes</strong>.</p>
         <p>These are published limits for the named plans, separate from the timings above. Tangle limits an agent run here. The other limits govern sandbox sessions. This comparison says nothing about total usage across sessions, paid upgrades or speed.</p>
-        <p class="note">Plan sources checked December 18, 2026 — Tangle <i>Limits and timeouts</i>, Coding-agent runs. E2B <i>Billing &amp; limits</i>, Hobby column, Max continuous runtime. Vercel <i>Sandbox pricing and quotas</i>, Hobby column, Max Session Duration.</p>
         <p>For a long run, set <code>ttlMs</code> and allow enough sandbox lifetime and budget. The default run limit and blocking prompt wait are each one hour. Use <a href="https://docs.tangle.tools/sandbox/streaming">streaming</a> or <a href="https://docs.tangle.tools/sandbox/sessions">session messages</a> for longer work. An exhausted budget can stop a job early.</p>
       </div>
     </section>
 
-    <section>
+    <section id="parallel">
+      <h2>Give every pull request its own sandbox</h2>
+      <div>
+        <p><strong>The <a href={record.source}>Tangle plan API</a> lists {atOnce} concurrent sandboxes on {name}.</strong> E2B Hobby lists 10. This is the limit to check when you want a separate sandbox for each open pull request.</p>
+        <p>At 04:59:19 UTC on December 18, 2026, the <a href="/benchmarks/sandbox/bench/entitlement.json">recorded Pay as you go entry</a> gave <code>limits.concurrent</code> as {record.account_plan.limits.concurrent}. We used the plan API for this comparison. We did not run a 100-sandbox load test. Request rates, available capacity and funding affect how quickly jobs can start.</p>
+        <p class="note">Plan sources checked December 18, 2026 — Tangle <i>Limits and timeouts</i>, Coding-agent runs. E2B <i>Billing &amp; limits</i>, Hobby column, Max continuous runtime and Concurrent sandboxes. Vercel <i>Sandbox pricing and quotas</i>, Hobby column, Max Session Duration.</p>
+      </div>
+    </section>
+
+    <section id="repair">
       <h2>Try a real repair under a $2 cap</h2>
       <div>
-        <p><a download href="/benchmarks/sandbox/bench/review.mjs">Download review.mjs</a>. It runs OpenCode in an isolated Firecracker microVM on a public checkout, asks for a UTC date fix, writes a proposed diff and requests deletion. The same <a href="https://docs.tangle.tools/sandbox/cloud-agents">API</a> runs Claude Code, Codex and Pi.</p>
-        <p>The cap covers this sandbox’s compute and Tangle Router model calls. It excludes direct charges from other providers. Inspect and independently test the patch before using it.</p>
+        <p><a download href="/benchmarks/sandbox/bench/review.mjs">Download review.mjs</a>. Use a funded key with both Sandbox access and Tangle Router access to a coding model. The script asks OpenCode to fix a UTC date bug in an isolated Firecracker microVM. If the diff is nonempty and at most 64 KiB, the client saves it as <code>fix.patch</code>. It requests deletion even on failure.</p>
+        <p>The script checks <code>run.synthetic</code> and stops before reading a diff if an echo model answered. The same <a href="https://docs.tangle.tools/sandbox/cloud-agents">API</a> runs Claude Code, Codex and Pi. The cap covers this sandbox’s compute and Tangle Router model calls. It excludes direct charges from other providers. Inspect and independently test the patch before using it.</p>
         <a href="/benchmarks/sandbox/bench/METHOD.md">Read the setup and verification steps →</a>
       </div>
     </section>

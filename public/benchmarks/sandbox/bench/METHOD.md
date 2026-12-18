@@ -34,11 +34,11 @@ python3 extract.py feed.json 2026-12-10T00:27:48.747Z 2026-12-17T00:27:48.747Z >
 cmp replay.csv observations.csv
 ```
 
-These observations describe this window. No matched cross-provider trials contributed to the table. The separate plan limits describe how long a job can run.
+These observations describe this window. No matched cross-provider trials contributed to the table. The plan limits describe how long a job can run and how many sandboxes may run concurrently. The [Platform record](entitlement.json) projects the Pay as you go row from the public plan response. It contains the observation time and the concurrent limit. No trial measured that ceiling.
 
 ## Try the repair on Tangle
 
-Copy [review.mjs](review.mjs) into a clean directory. With Node.js 24, install the pinned SDK and set `TANGLE_API_KEY` in the client environment. The [quickstart](https://docs.tangle.tools/sandbox/quickstart) explains account setup. The [first top-up](https://tangle.tools/pricing/) starts at $5.
+Copy [review.mjs](review.mjs) into a clean directory. With Node.js 24, install the pinned SDK and set `TANGLE_API_KEY` in the client environment. The key needs Sandbox access and permission to use a coding model through Tangle Router. The [quickstart](https://docs.tangle.tools/sandbox/quickstart) explains account setup. The [first top-up](https://tangle.tools/pricing/) starts at $5.
 
 ```sh
 npm install @tangle-network/sandbox@1.0.1133
@@ -46,6 +46,8 @@ node review.mjs
 ```
 
 This starts a real Firecracker sandbox and runs OpenCode on a pinned public demo. The [hard $2 cap](https://docs.tangle.tools/sandbox/cost) covers compute and Tangle Router calls for this sandbox. External provider bills fall outside it. A run can exhaust its budget or fail. The client refuses to overwrite an existing `fix.patch` and requests deletion in a `finally` block. Check for leftover resources after interruptions.
+
+If the script stops with “No model ran”, the SDK reported `run.synthetic`. In that case a successful response came from an echo model that cannot edit files. Check the key’s model permissions before retrying. The script rejects that result before requesting a diff. A successful prompt alone cannot establish that the repair worked.
 
 Review the proposed diff as untrusted data. Accept only the expected regular file at `packages/shared/src/dates.js` with unchanged permissions. Use a separate disposable verifier at the same commit, with no publishing rights and no outbound network. Run this check there before and after applying the reviewed patch.
 
