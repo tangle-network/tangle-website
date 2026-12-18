@@ -81,8 +81,8 @@ function longJobs(f: TangleFacts): Guide {
       ].join(' ') },
       { p: [
         `A ${src('coding-agent run', 'https://docs.tangle.tools/sandbox/limits#coding-agent-runs')} defaults to one hour.`,
-        unlimited ? 'Set `ttlMs` to request more time. The sandbox has its own lifetime, set with `maxLifetimeSeconds`.' : `Set \`ttlMs\` to request more time, up to ${runLimit}. The sandbox has its own lifetime, set with \`maxLifetimeSeconds\`.`,
-        'A blocking `prompt()` waits up to one hour. With `dispatchPrompt()`, you can save the sandbox ID and execution ID and collect the result from another process.',
+        unlimited ? 'Set `ttlMs` to request more time. The sandbox has its own lifetime, set with `maxLifetimeSeconds`.' : `Set \`ttlMs\` to give a run ${runLimit}. The sandbox has its own lifetime, set with \`maxLifetimeSeconds\`.`,
+        'A blocking `prompt()` waits one hour at most. With `dispatchPrompt()`, you can save the sandbox ID and execution ID and collect the result from another process.',
       ].join(' ') },
       { p: [
         `To ${src('continue after a stop', sessions + '#continue-after-a-stop')}, call \`client.get(sandboxId)\` and check that the sandbox still exists.`,
@@ -120,7 +120,7 @@ function longJobs(f: TangleFacts): Guide {
     ],
     faq: [
       { q: 'How long can one agent run?', a: `${unlimited ? 'As long as the job needs: your dollar cap and balance decide when it stops.' : `Until your dollar cap stops it, with a platform ceiling of ${runLimit}.`} The sandbox lifetime is separate. See the ${src('plan limits', LIMITS_URL)}.` },
-      { q: 'Does a spend cap stop a running sandbox?', a: `Yes. ${SANDBOX_CAP_BEHAVIOR}` },
+      { q: 'Does a spend cap stop a running sandbox?', a: 'Yes. It stops at the cap with its workspace kept, and billing stops with it.' },
       { q: 'Does my budget cover model calls?', a: 'Yes, for calls through Tangle Router. With your own key or subscription, the provider handles model billing.' },
       { q: 'Is there free credit?', a: `${NO_FREE_CREDIT}.` },
     ],
@@ -151,7 +151,7 @@ function untrusted(f: TangleFacts): Guide {
     code: {
       lang: 'ts',
       setup: [
-        `This example uses paid compute. Tangle offers no free credit. The minimum first top-up is ${topup}.`,
+        `Add ${topup} of credit, then run it.`,
         `Use Node.js 24 on the host. In a new folder run \`npm install @tangle-network/sandbox@${dependencies['@tangle-network/sandbox']}\`. Save the example as \`check.mts\`.`,
         'Set `TANGLE_API_KEY` in the host environment with a [key from a funded account](https://id.tangle.tools/app/keys). One key pays for sandboxes and for model calls. Run `node check.mts`.',
       ],
@@ -200,8 +200,8 @@ function cheapest(f: TangleFacts): Guide {
     slug: GUIDE_SLUGS[2],
     title: 'How much does a batch of sandbox jobs cost?',
     answer: [
-      `Compute for 1,000 five-minute jobs comes to about ${thousand} on shared cores with ${STANDARD_LABEL} per job.`,
-      `The hourly rate is ${usd(jobHour)}, billed by the second. Model calls and any network overages are separate.`,
+      `Compute for 1,000 five-minute jobs costs ${thousand} on shared cores with ${STANDARD_LABEL} per job.`,
+      `The hourly rate is ${usd(jobHour)}, billed by the second.`,
     ].join(' '),
     code: {
       lang: 'ts',
@@ -250,7 +250,7 @@ console.log(result.stdout);`,
         list: [
           `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit (${src('pricing', PRICING)}).`,
           `Sandbox creation succeeded in ${f.bench.createRate.rate} of our ${src('benchmark runs', BENCH)} (${f.bench.passWindow}).`,
-          '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts.',
+          '`box.fs.upload` takes 2 GiB per file, in 1 MiB parts.',
           `Sandbox creation had ${f.bench.create} (${src('benchmarks', BENCH)}, ${f.bench.window}).`,
         ],
       },
@@ -258,8 +258,8 @@ console.log(result.stdout);`,
     faq: [
       { q: 'Is the hourly minimum a minimum billed time?', a: `No. It is a floor on the hourly rate: a sandbox bills by the second at the larger of its resource rate and ${f.minimum} an hour.` },
       { q: 'Does a stopped sandbox cost anything?', a: `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}` },
-      { q: 'How many sandboxes can run at once?', a: `Up to ${f.plans.payGo.atOnce} on ${f.plans.payGo.name}. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.` },
-      { q: 'How big a file can I upload?', a: 'Up to 2 GiB per file, sent in 1 MiB parts.' },
+      { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.atOnce} on ${f.plans.payGo.name}. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.` },
+      { q: 'How big a file can I upload?', a: '2 GiB per file, sent in 1 MiB parts.' },
     ],
   };
 }

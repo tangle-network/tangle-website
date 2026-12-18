@@ -60,7 +60,7 @@ test('the shared limits print once and must match what the served limits say', (
   } };
   const platform = { data: [{ id: 'free', limits: { concurrent: 100 } }, { id: 'pro', limits: { concurrent: -1 } }, { id: 'enterprise', limits: { concurrent: -1 } }] };
   const limits = planLimits(sandbox, platform);
-  assert.equal(payGoLimits(limits).capacity, 'up to 100 sandboxes');
+  assert.equal(payGoLimits(limits).capacity, '100 sandboxes');
   assert.equal(payGoLimits([{ ...limits[0], concurrent: 1 }]).capacity, 'one sandbox');
   assert.throws(() => payGoLimits([{ ...limits[0], concurrent: -1 }]), /positive sandbox count/);
   const shown = (edit = (t) => t) => edit(SHARED_LIMIT_ROWS.map(([row, , cell]) => `<b data-limit="${row}">${cell(limits[0])}</b>`).join('\n'));
