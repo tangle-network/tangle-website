@@ -40,6 +40,6 @@ export function estimate({ agents, hours, shape, cores, cap, single, many }) {
 export function rivalLine(result) {
   return [
     result.stopped ? `Uncapped, this month costs ${money(result.full)} here. ` : '',
-    ` would charge ${money(result.rival)} for the same.`,
+    ` CPU and memory cost ${money(result.rival)} for the same hours, before plan fees, add-ons or credits.`,
   ];
 }

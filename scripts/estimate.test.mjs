@@ -16,17 +16,17 @@ test('a cap that stops usage compares the uncapped month with the rival', () => 
   assert.equal(result.worst, 30);
   assert.equal(result.full.toFixed(2), '60.68');
   assert.equal(result.rival.toFixed(2), '198.72');
-  assert.match(sentence(result), /^Uncapped, this month costs \$60\.68 here\. E2B would charge \$199 for the same\.$/);
+  assert.equal(sentence(result), 'Uncapped, this month costs $60.68 here. E2B CPU and memory cost $199 for the same hours, before plan fees, add-ons or credits.');
 });
 
 test('without a stop the line is the rival price alone', () => {
   const free = estimate({ agents: 10, hours: 4, shape, cores: 'shared', cap: null, single, many });
   assert.equal(free.stopped, false);
-  assert.equal(sentence(free), 'E2B would charge $199 for the same.');
+  assert.equal(sentence(free), 'E2B CPU and memory cost $199 for the same hours, before plan fees, add-ons or credits.');
   const roomy = estimate({ agents: 10, hours: 4, shape, cores: 'shared', cap: 200, single, many });
   assert.equal(roomy.stopped, false);
   assert.equal(roomy.expected, roomy.full);
-  assert.equal(sentence(roomy), 'E2B would charge $199 for the same.');
+  assert.equal(sentence(roomy), sentence(free));
 });
 
 test('the uncapped month is never below the plan fee', () => {

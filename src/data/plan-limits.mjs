@@ -66,7 +66,8 @@ const atOnce = (n) => (n < 0 ? 'No limit' : `${n}`);
 export function payGoLimits(limits) {
   const plan = limits.find((l) => l.id === 'free');
   if (!plan || !Number.isInteger(plan.concurrent) || plan.concurrent < 1) throw new Error(`${PLANS_URL} must give Pay as you go a positive sandbox count`);
-  return { name: plan.name, atOnce: plan.concurrent, run: duration(plan.maxAgentRunSeconds) };
+  const capacity = plan.concurrent === 1 ? 'one sandbox' : `up to ${plan.concurrent} sandboxes`;
+  return { name: plan.name, atOnce: plan.concurrent, capacity, run: duration(plan.maxAgentRunSeconds) };
 }
 
 /**
@@ -95,10 +96,10 @@ export const SHARED_LIMIT_ROWS = LIMIT_ROWS.filter(([row]) => row === 'agent-run
  * @param {PlanLimit[]} limits
  */
 export function limitsLine(limits) {
-  const { name, atOnce } = payGoLimits(limits);
+  const { name, capacity } = payGoLimits(limits);
   const runs = [...new Set(limits.map((l) => duration(l.maxAgentRunSeconds)))];
   const run = runs.length === 1
     ? `coding-agent runs can last up to ${runs[0]} on every plan`
     : `coding-agent runs can last up to ${limits.map((l) => `${duration(l.maxAgentRunSeconds)} on ${l.name}`).join(', ')}`;
-  return `- On ${name}, you can run up to ${atOnce} ${atOnce === 1 ? 'sandbox' : 'sandboxes'} at once. Individual ${run}. You set the sandbox lifetime separately with \`maxLifetimeSeconds\`. No plan caps it. Served at ${LIMITS_URL} and ${PLANS_URL}.`;
+  return `- On ${name}, you can run ${capacity} at once. Individual ${run}. You set the sandbox lifetime separately with \`maxLifetimeSeconds\`. No plan caps it. Served at ${LIMITS_URL} and ${PLANS_URL}.`;
 }

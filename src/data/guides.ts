@@ -269,7 +269,7 @@ console.log(result.stdout);`,
       { h2: 'Limits to plan around' },
       {
         list: [
-          `${f.plans.payGo.name} runs up to ${f.plans.payGo.atOnce} sandboxes at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit (${src('pricing', PRICING)}).`,
+          `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit (${src('pricing', PRICING)}).`,
           `Sandbox creation succeeded in ${f.bench.createRate.rate} of our ${src('benchmark runs', BENCH)} (${f.bench.passWindow}).`,
           '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts.',
           `Sandbox creation had ${f.bench.create} (${src('benchmarks', BENCH)}, ${f.bench.window}).`,
@@ -335,7 +335,7 @@ export async function reply(customerId: string, key: string, text: string, messa
         list: [
           'Invoicing your customers: Tangle does not send them bills. You read the ledger lines per sandbox and charge them in your own billing.',
           '`client.usage()` gives today’s totals for your account; per-customer totals come from the ledger, grouped by sandbox.',
-          `${f.plans.payGo.name} runs up to ${f.plans.payGo.atOnce} sandboxes at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.`,
+          `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.`,
         ],
       },
     ],

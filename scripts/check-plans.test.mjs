@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { comparePlans, featureCells, firstTopupProblems, renderedLimitProblems, renderedPlanProblems } from './check-plans.mjs';
-import { SHARED_LIMIT_ROWS, planLimits } from '../src/data/plan-limits.mjs';
+import { SHARED_LIMIT_ROWS, payGoLimits, planLimits } from '../src/data/plan-limits.mjs';
 import { FEATURE_WORDING, PLANS, planPrice, shownFeatures } from '../src/data/plans.mjs';
 
 // The plans the way PlanTable renders them: a card per plan with its price, then each feature in its wording.
@@ -60,6 +60,9 @@ test('the shared limits print once and must match what the served limits say', (
   } };
   const platform = { data: [{ id: 'free', limits: { concurrent: 100 } }, { id: 'pro', limits: { concurrent: -1 } }, { id: 'enterprise', limits: { concurrent: -1 } }] };
   const limits = planLimits(sandbox, platform);
+  assert.equal(payGoLimits(limits).capacity, 'up to 100 sandboxes');
+  assert.equal(payGoLimits([{ ...limits[0], concurrent: 1 }]).capacity, 'one sandbox');
+  assert.throws(() => payGoLimits([{ ...limits[0], concurrent: -1 }]), /positive sandbox count/);
   const shown = (edit = (t) => t) => edit(SHARED_LIMIT_ROWS.map(([row, , cell]) => `<b data-limit="${row}">${cell(limits[0])}</b>`).join('\n'));
   assert.deepEqual(renderedLimitProblems(shown(), limits), []);
   assert.equal(shown().includes('>48 hours<'), true);
