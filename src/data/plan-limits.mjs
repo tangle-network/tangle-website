@@ -80,7 +80,7 @@ const atOnce = (n) => (n < 0 ? 'No limit' : `${n}`);
 export function payGoLimits(limits) {
   const plan = limits.find((l) => l.id === 'free');
   if (!plan || !Number.isInteger(plan.concurrent) || plan.concurrent < 1) throw new Error(`${PLANS_URL} must give Pay as you go a positive sandbox count`);
-  const capacity = plan.concurrent === 1 ? 'one sandbox' : `up to ${plan.concurrent} sandboxes`;
+  const capacity = plan.concurrent === 1 ? 'one sandbox' : `${plan.concurrent} sandboxes`;
   return { name: plan.name, atOnce: plan.concurrent, capacity, run: runCeiling(plan.maxAgentRunSeconds) };
 }
 

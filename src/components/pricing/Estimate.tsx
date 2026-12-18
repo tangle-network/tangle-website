@@ -82,9 +82,7 @@ export default function Estimate({ shapes, single, many }: Props) {
             {result.stopped && ' Your agents would hit the cap before the month ends.'}
           </p>
         )}
-        <p>{result.plan === single
-          ? `${single.name} covers ${single.atOnce === null ? 'this many' : `up to ${single.atOnce}`} sandboxes at once.`
-          : `Above ${single.atOnce} sandboxes at once, the estimate includes the ${result.plan.name} fee.`}</p>
+        {result.plan !== single && <p>{`Above ${single.atOnce} sandboxes at once, the estimate includes the ${result.plan.name} fee.`}</p>}
         {cores === 'shared' && result.plan === single && (
           <p>{beforeRival}<a href="/compare/e2b/">E2B</a>{afterRival}</p>
         )}

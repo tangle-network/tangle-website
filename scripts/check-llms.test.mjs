@@ -46,7 +46,7 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
   assert.ok(!llms.includes('{{FIRST_TOPUP}}'));
   assert.match(llms, /refused until you add prepaid credit, from \$5\./);
   assert.match(llms, /Pro \$29\.99 a month/);
-  assert.match(llms, /On Pay as you go, you can run up to 100 sandboxes at once\. A coding-agent run stops when it finishes or at your dollar cap, with a platform ceiling of 48 hours on every plan\. One API key pays for the sandbox and its model calls\./);
+  assert.match(llms, /On Pay as you go, you can run 100 sandboxes at once\. A coding-agent run stops when it finishes or at your dollar cap, with a platform ceiling of 48 hours on every plan\. One API key pays for the sandbox and its model calls\./);
   const unlimited = limitsLine(limits.map((l) => ({ ...l, maxAgentRunSeconds: null })));
   assert.match(unlimited, /A coding-agent run has no time limit: it stops when it finishes, at your dollar cap or when your balance runs out\./);
   assert.match(llms, /\$0\.0100 per vCPU-hour/);
@@ -163,7 +163,7 @@ test('the weekly read counts a tag only on verified assistants and Platform rows
   assert.deepEqual(signupsFromFunnel({ rows }), { total: 2, byTag: { pricing: 2 } });
 });
 
-test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and credit caveats together', () => {
+test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and what the first top-up covers together', () => {
   const bill = e2bBill(rates, rates.firstTopupMinUsd);
   assert.equal(bill.price, '$4.94');
   assert.equal(bill.larger, '$5.50');
@@ -180,5 +180,7 @@ test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and 
   const minimum = e2bBill({ ...rates, minChargeHourUsd: 0.06 }, rates.firstTopupMinUsd);
   assert.equal(minimum.price, '$6.00');
   assert.equal(minimum.larger, '$6.00');
-  assert.match(minimum.credits, /falls short/);
+  assert.equal(minimum.credits, 'Your first $5 covers 83 of these hours.');
+  assert.equal(bill.credits, 'Your first $5 covers all 100 hours.');
+  for (const text of [bill.summary, minimum.summary]) assert.doesNotMatch(text, /free credit|falls short|one-time|\$100 credit/);
 });

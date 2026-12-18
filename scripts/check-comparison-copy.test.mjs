@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { HEDGED_NUMBER, lintCopy, repeatedSentences } from './check-public.mjs';
 
 const root = 'dist/client/';
 const documents = ['index.html', 'pricing/index.html', 'compare.md', 'llms.txt', 'llms-full.txt'];
@@ -48,4 +49,38 @@ test('pinned npm commands remain readable in raw HTML on every page', () => {
     const pins = exposedPins(readFileSync(root + file, 'utf8'));
     assert.deepEqual(pins, [], file + ' needs scoped <!--email_off--> markers around ' + pins.join(', '));
   }
+});
+
+const page = (body) => `<html><head><title>T</title></head><body><main>${body}</main></body></html>`;
+const fails = (html, route = '/pricing/') => lintCopy(html, { voice: true, route }).failures.filter((f) => f.kind === 'body').map((f) => f.rule);
+
+test('a hedge before a number we print fails on tangle.tools', () => {
+  for (const line of [
+    'Start with $5. That buys about 100 hours of an agent’s computer.',
+    'About 5¢ an hour for an agent’s computer.',
+    'On Pay as you go, run up to 100 sandboxes at once.',
+    'Run your agent for about a third of E2B’s hourly rate.',
+    'Compute for 1,000 jobs comes to roughly $4.21.',
+  ]) assert.deepEqual(fails(page(`<p>${line}</p>`)), ['hedged number'], line);
+  for (const line of ['Your agent gets its own computer for 98 hours.', 'Run it for under a third of E2B’s hourly rate.', 'Read about agent spending caps.']) {
+    assert.deepEqual(fails(page(`<p>${line}</p>`)), [], line);
+  }
+  assert.match(HEDGED_NUMBER.source, /up to/);
+  // A dated post quotes its sources and is reported, not failed; the docs keep measured ranges.
+  const quote = page('<p>OpenAI and Thrive report about a third of preparation time saved.</p>');
+  assert.deepEqual(fails(quote, '/blog/ai-accountant-complex-tax-returns/'), []);
+  assert.equal(lintCopy(quote, { voice: true, route: '/blog/ai-accountant-complex-tax-returns/' }).body.some((b) => b.rule === 'hedged number'), true);
+  assert.deepEqual(lintCopy(quote, { voice: false, route: '/sandbox/cost' }).failures, []);
+});
+
+test('the same sentence twice on one page fails', () => {
+  const note = 'The models ran on Claude, ChatGPT and Kimi Code plans, so Tangle billed only the sandboxes.';
+  assert.deepEqual(fails(page(`<p>${note}</p><table><tr><td>Claude plan</td></tr></table><p class="note">${note}</p>`)), ['repeated sentence']);
+  const run = 'Each coding agent can run for 48 hours.';
+  assert.deepEqual(repeatedSentences(`${run} You pay by the second.\nPlans. ${run}`), [run]);
+  // Labels, table cells, chart rows and code repeat by design.
+  assert.deepEqual(repeatedSentences('Copy\nCopy\nNo plan limit on sandboxes at a time\nNo plan limit on sandboxes at a time\nYes.\nYes.'), []);
+  const sample = '<pre><code>const client = new Sandbox({ apiKey, baseUrl: "https://sandbox.tangle.tools" });</code></pre>';
+  assert.deepEqual(fails(page(sample + sample)), []);
+  assert.deepEqual(repeatedSentences('Read the guide [/guides/a/] before you start the run.\nRead the guide [/guides/b/] before you start the run.'), ['Read the guide before you start the run.']);
 });

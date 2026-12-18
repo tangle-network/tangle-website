@@ -180,7 +180,7 @@ RUBRIC:
 
 2. CONCRETE MECHANISMS: Important claims name the product surface, artifact, boundary, number, or process that makes them true. Penalize unsupported superlatives and generic claims such as "built for scale" or "enterprise-ready."
 
-3. EVIDENCE AND LINKS: Reward measured conditions, explicit limitations, public sources, inspectable examples, and links whose destinations appear in brackets. Do not demand unpublished metrics, customer data, internal security configuration, or invented service levels.
+3. EVIDENCE: Reward measured numbers stated plainly, public sources and inspectable examples. Penalize a hedge before a number ("about", "roughly", "up to", "usually"), a sentence that restates a heading, a table column or an earlier sentence on the same page, a run of text links where one action would do, and lines about who pays, what is refused or what is excluded outside an FAQ answer. Do not demand unpublished metrics, customer data, internal security configuration, or invented service levels.
 
 4. HUMAN PROSE: Penalize hollow adjectives, generic developer-tool clichés, decorative labels, repeated slogans, canned contrasts, excessive fragments, headings about Tangle's own process or proof instead of what the reader gets ("ran on production", "built with"), sublines that restate their heading, and counts offered as quality. An occasional short sentence or em dash is not an automatic deduction.
 
@@ -188,7 +188,7 @@ RUBRIC:
 
 6. BRAND HEADLINE: One memorable headline is allowed when its nearby supporting copy supplies the concrete meaning. In particular, "Run agents. Make them better." is an approved Tangle headline; judge the product explanation immediately around it rather than treating each fragment as a standalone technical claim.
 
-7. SEARCH AND BOUNDARIES: The likely query is answered naturally. The page distinguishes execution, model routing, traces, evaluations, payment, attestation, and result quality whenever those distinctions matter.
+7. SEARCH: The likely query is answered naturally, and each fact appears once, in the element that owns it.
 
 OUTPUT (JSON only):
 {
@@ -214,7 +214,7 @@ RUBRIC:
 
 4. HUMAN PROSE: Reward concise, natural orientation. Penalize keyword stuffing, decorative labels, hollow claims, generic calls to action, and raw post totals used as marketing proof.
 
-5. SEARCH AND BOUNDARIES: The likely collection query is answered naturally. Product claims distinguish execution, evidence, payment, attestation, and correctness where relevant. Links shown in brackets count as visible proof paths.
+5. SEARCH: The likely collection query is answered naturally.
 
 OUTPUT (JSON only):
 {
