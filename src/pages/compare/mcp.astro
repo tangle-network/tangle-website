@@ -12,6 +12,7 @@ const { run, atOnce } = payGoLimits(limits);
 const topup = formatUsdCents(Math.round(rates.firstTopupMinUsd * 100));
 const fiveMinutes = (standardHour(rates) / 12).toFixed(4);
 const packageName = '@tangle-network/agent-provider-tangle';
+const version = '5.0.42';
 const toolSource = 'https://github.com/tangle-network/agent-sdk/blob/main/packages/agent-provider-tangle/src/mcp-server.ts';
 const title = 'Tangle Sandbox MCP server for code execution';
 const description = 'Connect Claude Code, Cursor or Codex to a Linux sandbox, run shell commands across project files and set a dollar cap for each workspace.';
@@ -37,15 +38,15 @@ Always call sandbox_delete, even after an error. If deletion times out, retry wi
       <div>
         <h1>Give your coding agent a sandbox over MCP</h1>
         <p class="intro">Claude Code, Cursor or Codex can edit a file, run tests and read the result on the same Linux machine. Tangle requires a dollar cap for each sandbox your agent creates over MCP.</p>
-        <p>Launch the server with Node.js 22 and npm.</p>
+        <p>Your client starts the server for you. This npm command selects the latest release.</p>
         <pre><code>npx -y {packageName}</code></pre>
         <p>Use a <a href="https://id.tangle.tools/app/keys">Tangle API key</a> on a funded account. New accounts have no free credit. The minimum first top-up is {topup}.</p>
         <p><a href="#first-run">Try a failing test ↓</a></p>
       </div>
       <div class="setup" id="setup">
-        <McpConfig packageName={packageName + '@5.0.42'} />
+        <McpConfig packageName={packageName + '@' + version} />
         <p>Give your client <code>TANGLE_API_KEY</code> through its environment. Keep the key out of the file and chat.</p>
-        <p>Merge the entry into the file shown above. The config pins version 5.0.42. Your client launches it locally over stdio. Restart the client, approve the server and look for <code>sandbox_create</code> in its MCP tools.</p>
+        <p>Merge the entry into the file shown above. The config pins version {version}, checked with Node.js 22. The server runs locally over stdio. Restart the client, approve the server and look for <code>sandbox_create</code> in its MCP tools.</p>
       </div>
     </header>
     <section id="compare">
@@ -56,7 +57,7 @@ Always call sandbox_delete, even after an error. If deletion times out, retry wi
         <tbody>
           <tr>
             <th scope="row">Create a sandbox</th>
-            <td>Pass a unique request ID and <code>maxSpendUsd</code> to <code>sandbox_create</code>. The <a href="https://docs.tangle.tools/sandbox/cost">lifetime cap</a> covers compute and Tangle Router calls together. Your local agent and other services can bill separately.</td>
+            <td>Pass a UUID as <code>requestId</code> and <code>maxSpendUsd</code> to <code>sandbox_create</code>. The <a href="https://docs.tangle.tools/sandbox/cost">lifetime cap</a> covers compute and Tangle Router calls together. Your local agent, network overages and third-party services can incur separate charges.</td>
           </tr>
           <tr>
             <th scope="row">Run a shell command</th>
@@ -84,16 +85,17 @@ Always call sandbox_delete, even after an error. If deletion times out, retry wi
           </tr>
         </tbody>
       </table>
-      <p>Moving from E2B? Its <a href="https://github.com/e2b-dev/mcp-server">original MCP server is deprecated</a>. The JavaScript package exposed <a href="https://github.com/e2b-dev/mcp-server/blob/main/packages/js/src/index.ts">one Python tool, <code>run_code</code></a>. The separate MCP Gateway runs inside a sandbox.</p>
+      <p>The default is a <a href="https://sandbox.tangle.tools/docs/sdk/typescript">Firecracker microVM with Docker as the fallback</a>. Unless you or your team set a policy, the shell example below has <a href="https://docs.tangle.tools/sandbox/egress">open outbound access</a>. Sandboxes with a coding agent use a strict allowlist by default.</p>
+      <p>Moving from E2B? Its <a href="https://github.com/e2b-dev/mcp-server">original MCP server is deprecated</a>. The JavaScript package exposed <a href="https://github.com/e2b-dev/mcp-server/blob/main/packages/js/src/index.ts">one Python tool, <code>run_code</code></a>. The separate <a href="https://e2b.dev/integrations/mcp">MCP Gateway</a> runs inside a sandbox.</p>
       <p>Moving from Daytona? Its <a href="https://www.daytona.com/docs/mcp">MCP guide</a> lists no dollar cap per sandbox. With Tangle, the agent supplies the approved amount on every call.</p>
     </section>
     <section class="task" id="first-run">
       <div>
         <h2>Fix a failing test</h2>
         <p>Ask your agent to fix a subtraction bug. The first test should exit with <code>1</code>. After the fix, it should exit with <code>0</code>.</p>
-        <p>Five minutes on the default sandbox costs about <a href="/pricing/">${fiveMinutes} in compute</a>. The agent will ask how much it can spend before it creates the sandbox.</p>
+        <p>Five minutes on the default sandbox costs about <a href="/pricing/">${fiveMinutes} in compute</a>. Approve the budget before your agent creates the sandbox.</p>
         <p>After the run, check that the sandbox is gone. If cleanup fails, use its ID to delete it in the <a href="https://sandbox.tangle.tools/">dashboard</a>.</p>
-        <Button type="button" data-track="copy-mcp-test" id="copy-task" hidden>
+        <Button type="button" data-mcp-copy="task-prompt" data-track="copy-mcp-test" id="copy-task" hidden>
           <span aria-live="polite">Copy test prompt</span>
         </Button>
       </div>
@@ -103,22 +105,24 @@ Always call sandbox_delete, even after an error. If deletion times out, retry wi
 </BaseLayout>
 
 <script>
-  const button = document.querySelector<HTMLButtonElement>('#copy-task')!;
-  const prompt = document.querySelector('#task-prompt code')!;
-  const label = button.querySelector('span')!;
-  button.hidden = false;
-  let timer: number;
-  button.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(prompt.textContent ?? '');
-      label.textContent = 'Copied';
-    } catch {
-      window.getSelection()?.selectAllChildren(prompt);
-      label.textContent = 'Copy selection';
-    }
-    window.clearTimeout(timer);
-    timer = window.setTimeout(() => label.textContent = 'Copy test prompt', 2400);
-  });
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-mcp-copy]')) {
+    const code = document.getElementById(button.dataset.mcpCopy!)!;
+    const label = button.querySelector('span')!;
+    const original = label.textContent;
+    button.hidden = false;
+    let timer: number;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? '');
+        label.textContent = 'Copied';
+      } catch {
+        window.getSelection()?.selectAllChildren(code);
+        label.textContent = 'Copy selection';
+      }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => label.textContent = original, 2400);
+    });
+  }
 </script>
 
 <style>
