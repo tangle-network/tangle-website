@@ -18,6 +18,7 @@
 // so a published snapshot can be pulled again from a later feed.
 // SANDBOX_OUT=<path> writes the snapshot there instead of over the committed one, which stays the previous pull.
 import { createHash } from 'node:crypto';
+import { history } from './benchmark-history.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const FACTS_URL = 'https://facts.tangle.tools/sandbox.json';
@@ -94,7 +95,7 @@ for (const run of members(field(members(field(top, 'daily_matrix')[1]), 'runs')[
       if (!seen.has(key)) { seen.add(key); both.push(r); }
     } else if (r.host_agent_runtime_backend === RUNTIME) {
       const own = r.tags?.filter((t) => t.startsWith('sample')) ?? [];
-      const key = measurement(r), copy = { timestamp: r.timestamp, tags: marked ? [...own.filter((t) => t !== 'sample:CLEAN'), HELD] : own };
+      const key = measurement(r), copy = { journey: r.journey, sandbox_profile: r.sandbox_profile, benchmark_preset: r.benchmark_preset, timestamp: r.timestamp, tags: marked ? [...own.filter((t) => t !== 'sample:CLEAN'), HELD] : own };
       const had = leftOut.get(key);
       if (!had || finality(copy.tags) > finality(had.tags)) leftOut.set(key, copy);
       const whole = marked && JSON.stringify(r);
@@ -353,26 +354,17 @@ const passed = fromFeed
 const suiteFirst = suiteRows.map((r) => r.timestamp).filter((t) => t >= suiteFrom).sort()[0];
 const passedWindow = { ...(fromFeed ? { from: published.from, to: published.to } : { from: suiteFrom, first: suiteFirst, to: suiteTo }), target: floor, runtime: RUNTIME };
 
-// Daily trends: every day with at least 5 samples since the runtime's first record, under 20 a day's max in place of its p95.
-// A line breaks at the first day with no sample at all between two drawn days; a day with 1 to 4 samples does not break it.
-const days = [...new Set(clean.map((r) => r.timestamp.slice(0, 10)))].sort();
-const DAY_MIN = 5;
-const calendar = (a, b) => { const out = []; for (let t = Date.parse(a) + 864e5; t < Date.parse(b); t += 864e5) out.push(new Date(t).toISOString().slice(0, 10)); return out; };
-const line = (label, records, field) => {
-  const byDay = Object.groupBy(records.filter((r) => r[field] > 0), (r) => r.timestamp.slice(0, 10));
-  const points = days.flatMap((day) => { const s = stats((byDay[day] ?? []).map((r) => r[field])); return s && s.n >= DAY_MIN ? [{ day, n: s.n, p50: s.p50, p95: s.p95, max: s.max }] : []; });
-  const breaks = points.slice(1).flatMap((p, i) => { const empty = calendar(points[i].day, p.day).find((day) => !byDay[day]); return empty ? [empty] : []; });
-  const out = { label, days: points, breaks };
-  drawn.set(out, points.flatMap((p) => byDay[p.day]));
-  return out;
-};
-const trend = (title, lines) => ({ title, lines, ...chartLabels(lines) });
-const everyDay = (name, where = () => true) => clean.filter((r) => r.journey === name && where(r));
+// A shortfall in an unrelated headline or the memory floor must not freeze any trend.
+// A checkpoint that also has a final, kept timing is a single measurement.
+const measured = new Set(clean.map(measurement));
+const excluded = [...leftOut].filter(([key]) => !measured.has(key)).map(([, r]) => r);
+const through = end && end < facts.published_at ? end : facts.published_at;
+const trends = history({ clean, excluded, through, stats, withLabels });
 
 const rateCard = facts.rate_card.find((r) => r.route === '/v1/pricing/sandboxes');
 if (rateCard?.status !== 200) throw new Error('facts feed carries no sandbox rate card');
 
-// Pass rates carry their own window and refresh on every pull. The latency block (headline, panels, memory, trends) needs
+// Pass rates carry their own window and refresh on every pull. The weekly block (headline, panels and memory) needs
 // each headline row and the empty-sandbox memory row measured in this window; when one is not, the latency block stays
 // as last published, under its own window, instead of the whole pull failing: on 16 Dec 2026 one missing row (First
 // command, 1 sample in 7 days) had kept the pass rates 13 days old.
@@ -418,7 +410,7 @@ const previous = JSON.parse(readFileSync(OUT, 'utf8'));
 // Panel rows the last pull printed that this one leaves out for want of 3 samples, so a refresh says what the page lost.
 const dropped = previous.panels.flatMap((p) => p.rows.filter((r) => !panels.find((q) => q.title === p.title)?.rows.some((x) => x.label === r.label)).map((r) => `${p.title}: ${r.label}`));
 const latency = unmeasured.length
-  ? (({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window, trends }) => ({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window, trends }))(previous)
+  ? (({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window }) => ({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window }))(previous)
   : {
       window: { from, first: recent.map((r) => r.timestamp).sort()[0], to, samples: recent.length, runs: suiteRuns, cells, runtime: RUNTIME, host_groups: hostGroups, ...(end ? { end } : {}), ...withLabels(recent) },
       left_out: { measurements: kept.size + unclean.length, reasons },
@@ -431,17 +423,14 @@ const latency = unmeasured.length
       memory_empty: { n: emptyMemory.n, p50: emptyMemory.p50 },
       memory_runtime: memoryRuntime,
       memory_window: { first: memoryTimes[0], to: memoryTimes.at(-1) },
-      trends: [
-        trend('New sandbox, daily', [line('New sandbox', everyDay('sandbox_create'), 'provision_ms'), line('Desktop image', everyDay('lifecycle_waterfall', (r) => r.sandbox_profile === 'desktop'), 'create_ms')]),
-        trend('First reply, daily', [line('First reply, all agents', everyDay('sandbox_run_stream', (r) => r.benchmark_preset === 'first-text'), 'create_to_first_text_ms')]),
-        trend('Fork a snapshot, daily', [line('Fork a snapshot', everyDay('snapshot_fork'), 'provision_ms')]),
-      ],
     };
 
 const out = {
   rate_card: { ...rateCard.body.pools.general, source: rateCard.url, fetched_at: rateCard.fetched_at },
   source: FACTS_URL,
   ...latency,
+  trends,
+  history_window: { through, runtime: RUNTIME },
   passed,
   passed_window: passedWindow,
 };

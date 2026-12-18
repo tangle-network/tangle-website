@@ -1,0 +1,195 @@
+---
+import { formatSpanDuration as time, timeSeries } from '@tangle-network/charts';
+import Figure from './Figure.astro';
+import { drawnWidth } from '../data/benchmarks/grid';
+
+type Labels = { of: number; contended?: number; fleet_unread?: number; client_hold?: number };
+type Period = { day: string; n: number; p50: number; p95: number | null; max: number; measured: number; failed: number };
+type Gap = { day: string; ms: number[]; failed: number; untimed: number; disturbed: number; unverified: number };
+type Line = { label: string; days: Period[]; weeks: Period[]; gaps: Gap[]; breaks: string[]; weekBreaks: string[] };
+export type Trend = {
+  title: string; first: string; last: string; min: number; lines: Line[];
+  labels?: Labels; weekly: { labels?: Labels };
+};
+type Props = {
+  trends: Trend[]; runtime: string; through: string;
+  labelLines: (labels: Labels | undefined, what: string) => string[];
+};
+const { trends, runtime, through, labelLines } = Astro.props;
+const DAY = 86_400_000;
+const fmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const date = (day: string) => fmt.format(new Date(day));
+const dayOf = (s: string) => Date.parse(s) / DAY;
+const id = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const { first, last, min } = trends[0];
+const count = dayOf(last) - dayOf(first) + 1;
+const byWeek = (day: string) => dayOf(day) - (new Date(day).getUTCDay() + 6) % 7;
+const updated = new Date(through).toISOString().slice(0, 16).replace('T', ' ');
+const titleFor = (trend: Trend, weekly: boolean) => weekly ? trend.title.replace(/, daily$/, ', weekly') : trend.title;
+
+function plot(trend: Trend, weekly: boolean) {
+  const { lines } = trend;
+  const start = weekly ? byWeek(first) : dayOf(first);
+  const step = weekly ? 7 : 1;
+  const at = (day: string) => (dayOf(day) - start) / step;
+  const periods = (line: Line) => weekly ? line.weeks : line.days;
+  const values = lines.flatMap(periods).flatMap((d) => [d.p50, d.p95 ?? d.max]);
+  if (!values.length) return null;
+  const series = lines.flatMap((line, i) => {
+    const name = lines.length > 1 ? `${line.label} · ` : '';
+    const breaks = weekly ? line.weekBreaks : line.breaks;
+    if (!periods(line).length) return [];
+    const points = (tail: boolean) => [
+      ...periods(line).map((d) => ({
+        x: at(d.day), y: tail ? d.p95 ?? d.max : d.p50,
+        observations: { count: d.n, label: 'samples' },
+        annotation: [
+          ...(tail ? [d.p95 === null ? `max of ${d.n} samples, too few for a p95` : `p95 of ${d.n} samples`] : []),
+          ...(weekly ? [`${d.measured} ${d.measured === 1 ? 'day' : 'days'} sampled`] : []),
+          `${d.failed} failed`,
+        ].join(' · '),
+      })),
+      ...breaks.map((b) => ({ x: at(b), y: null })),
+    ].sort((a, b) => a.x - b.x);
+    return [
+      { id: `${id(line.label)}-p50`, label: `${name}p50`, colorIndex: i, points: points(false) },
+      { id: `${id(line.label)}-tail`, label: `${name}p95 or max`, colorIndex: i, secondary: true, points: points(true) },
+    ];
+  });
+  const end = weekly ? byWeek(last) : dayOf(last);
+  return timeSeries(series, {
+    legend: lines.length === 1, id: id(titleFor(trend, weekly)),
+    width: drawnWidth(12), dense: true, crosshair: true, formatY: time,
+    formatX: (x) => fmt.format(new Date((start + x * step) * DAY)),
+    x: { label: weekly ? 'Week of' : 'Day', domain: [0, Math.max(1, (end - start) / step)] },
+    y: { label: 'Time', unit: '', scale: 'log', domain: [Math.min(...values) / 1.3, Math.max(...values) * 1.3] },
+  });
+}
+
+const reason = (gap: Gap) => [
+  ...(gap.ms.length ? [`${gap.ms.length} of ${min} timings (${gap.ms.map((ms) => time(ms)).join(', ')})`] : []),
+  ...(gap.failed ? [`${gap.failed} failed`] : []),
+  ...(gap.untimed ? [`${gap.untimed} without a duration`] : []),
+  ...(gap.disturbed ? [`${gap.disturbed} interrupted`] : []),
+  ...(gap.unverified ? [`${gap.unverified} unverified`] : []),
+].join(' · ');
+
+// Keep long stretches without tests readable on a phone.
+function ranges(days: string[]) {
+  const runs: string[][] = [];
+  for (const day of days) {
+    const run = runs.at(-1);
+    if (run && dayOf(day) === dayOf(run.at(-1)!) + 1) run.push(day);
+    else runs.push([day]);
+  }
+  return runs.map((run) => run.length === 1 ? date(run[0]) : `${date(run[0])}–${date(run.at(-1)!)}`).join(', ');
+}
+const views = [true, false].map((weekly) => ({
+  weekly,
+  charts: trends.map((trend) => ({
+    title: titleFor(trend, weekly), lines: trend.lines, figure: plot(trend, weekly),
+    note: [
+      ...(trend.title.startsWith('First reply') ? ['A synthetic model replies immediately so the test measures startup and delivery.'] : []),
+      ...labelLines(weekly ? trend.weekly.labels : trend.labels, 'timings'),
+    ].join(' '),
+  })),
+}));
+---
+<section class="history" aria-labelledby="history-title" id="history">
+  <header id="daily">
+    <h2 id="history-title">Performance over time</h2>
+    <nav aria-label="Group timings by">
+      <a href="#history" class="by-week">Weekly</a>
+      <a href="#daily" class="by-day">Daily</a>
+    </nav>
+  </header>
+  <p>{runtime} · {date(first)} to <time datetime={through}>{updated} UTC</time> · <a href="/benchmarks/history.json">Download history (JSON)</a></p>
+  <p>Each point needs {min} timings. We include slow runs and failures with a recorded time.
+    The lines show the median (p50) and 95th percentile (p95). Below 20 timings we show the maximum in place of p95.</p>
+  {views.map(({ weekly, charts }) => (
+    <div class={weekly ? 'weekly' : 'daily'}>
+      {weekly && <p>Weeks start on Monday UTC. Each week pools the individual timings we have. The first and last weeks may be partial.</p>}
+      {charts.map(({ title, figure, lines, note }) => (
+        <div class="plot">
+          {figure ? (
+            <Figure title={title} span={12} figure={figure} note={note || undefined}>
+              {lines.length > 1 && (
+                <div class="daily-key">
+                  {lines.map(({ label }, i) => (
+                    <div class={`tgc-checker-${i}`}>
+                      <span>{label}</span>
+                      {['p50', 'p95 or max'].map((stat, j) => (
+                        <span>
+                          <svg class:list={{ 'tgc-series-secondary': j === 1 }} width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
+                            <path class="tgc-series-line" d="M0 6h24" stroke-dasharray={i ? '4 3' : undefined} />
+                            {i ? <rect class="tgc-series-key" x="8" y="2" width="8" height="8" /> : <circle class="tgc-series-key" cx="12" cy="6" r="4" />}
+                          </svg>
+                          {stat}
+                        </span>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Figure>
+          ) : <p>{title} · No period had {min} timings.</p>}
+          {lines.map((line) => {
+            const missing = ranges(line.gaps.filter((g) => !reason(g)).map((g) => g.day));
+            const other = line.gaps.filter((g) => reason(g));
+            const summary = `${lines.length > 1 ? line.label + ' · ' : ''}${line.days.length} of ${count} days had at least ${min} timings`;
+            return line.gaps.length ? (
+              <details>
+                <summary>{summary} <span>View missing dates</span></summary>
+                {missing && <p>No matching test in the feed on {missing}.</p>}
+                {other.map((gap) => <p><time datetime={gap.day}>{date(gap.day)}</time> · {reason(gap)}</p>)}
+              </details>
+            ) : <p>{summary}</p>;
+          })}
+        </div>
+      ))}
+    </div>
+  ))}
+</section>
+
+<script>
+  const history = document.querySelector('#history')!;
+  function markPeriod() {
+    const day = location.hash === '#daily' || !!history.querySelector('.daily :target');
+    for (const link of history.querySelectorAll('nav a')) {
+      if (link.classList.contains(day ? 'by-day' : 'by-week')) link.setAttribute('aria-current', 'true');
+      else link.removeAttribute('aria-current');
+    }
+  }
+  markPeriod();
+  window.addEventListener('hashchange', markPeriod);
+</script>
+
+<style>
+  .history { grid-column: 1 / -1; min-width: 0; margin: 1rem 0 .5rem; scroll-margin-top: 5.25rem; }
+  header { scroll-margin-top: 5.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+  h2 { margin: 0; font-size: var(--font-size-lg); }
+  p, details { color: var(--text-secondary); font-size: var(--font-size-sm); line-height: 1.5; margin: .35rem 0; }
+  header + p { color: var(--text-muted); }
+  nav {
+    display: flex; gap: .25rem; padding: .1875rem; border: 1px solid var(--border-default);
+    border-radius: .65rem; background: var(--bg-card); scroll-margin-top: 5.25rem;
+  }
+  nav a { padding: .55rem 1rem; border-radius: .45rem; font-size: var(--font-size-sm); font-weight: 600; text-decoration: none; }
+  nav a:hover { background: var(--iris-4); }
+  nav a:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+  .history:not(:has(#daily:target, .daily :target)) .by-week,
+  .history:has(#daily:target, .daily :target) .by-day { color: var(--bg-card); background: var(--accent-text); }
+  .history:not(:has(#daily:target, .daily :target)) .daily,
+  .history:has(#daily:target, .daily :target) .weekly { display: none; }
+  .plot { margin-top: .875rem; }
+  details { margin: 0 .125rem; border-bottom: 1px solid var(--border-default); }
+  summary { padding: .55rem .4rem; cursor: pointer; }
+  summary span { color: var(--accent-text); padding-left: .35rem; }
+  summary:hover span { text-decoration: underline; }
+  details p { margin: 0 .5rem .55rem 1.25rem; }
+  time { font-variant-numeric: tabular-nums; }
+  .daily-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.25rem 2rem; font-size: var(--font-size-xs); }
+  .daily-key div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+  .daily-key span { display: flex; align-items: center; gap: 0.25rem; }
+  .daily-key span:first-child { min-width: 7.5em; }
+</style>
