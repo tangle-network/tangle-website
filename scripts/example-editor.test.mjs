@@ -48,6 +48,19 @@ async function visit(page, url) {
     await wait(5000);
   }
 }
+// A just-deployed document can name a script that the edge answering the next request does not hold yet: the island
+// then never hydrates on that load (13d0499, 18 Dec: desktop, the first case, lost CompanyExamples.js and waited out
+// its 30 s; the three cases after it and a rerun twelve minutes later all passed). Reload within visit's bound.
+async function hydrated(page, url, show, ready) {
+  const deadline = Date.now() + (expectedRevision ? 150_000 : 0);
+  for (;;) {
+    const late = Date.now() >= deadline;
+    await show();
+    try { await page.waitForFunction(ready, null, { timeout: late ? 30_000 : 15_000 }); return; }
+    catch (error) { if (late) throw error; }
+    await visit(page, url);
+  }
+}
 const read = async key => JSON.parse(await fs.readFile(`${ROOT}src/data/runs/${key}.json`, 'utf8'));
 const source = await fs.readFile(join(ROOT, 'src/examples/sandboxes/fix-a-test.mts'), 'utf8');
 const record = await read('sandboxes/fix-a-test');
@@ -69,9 +82,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const editor = page.locator('#quickstart .qs-editor'), main = editor.locator('.qs-main'), output = editor.locator('.qs-feed');
     // Keep the replay visible after a click retries with scrollIntoView and smooth page scrolling.
     const settle = () => editor.evaluate(root => root.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await editor.waitFor();
-    await editor.scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => !document.querySelector('.qs-editor')?.closest('astro-island')?.hasAttribute('ssr'));
+    await hydrated(page, library, async () => { await editor.waitFor(); await editor.scrollIntoViewIfNeeded(); },
+      () => !document.querySelector('.qs-editor')?.closest('astro-island')?.hasAttribute('ssr'));
     check(await editor.getByRole('button', { name: /^Example,/ }).count() === 1, 'One example picker in the shared workbench', item);
     item.initial = await editor.evaluate(root => ({ overflow: document.documentElement.scrollWidth - innerWidth, codeSize: getComputedStyle(root.querySelector('.qs-code code')).fontSize }));
     check(item.initial.overflow <= 1, 'The editor must not widen the page', item);
