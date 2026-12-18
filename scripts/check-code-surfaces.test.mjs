@@ -22,14 +22,14 @@ import { Code } from 'astro:components';
   :root { --code-surface: #0d1117; }
 </style>`;
   assert.deepEqual(scanFile('src/pages/fixture.astro', page), { clipboard: 1, theme: 3, codeRule: 1, block: 0, role: 1 });
-  const problems = compare(scan([{ path: 'src/pages/fixture.astro', text: page }]), {});
+  const { problems } = compare(scan([{ path: 'src/pages/fixture.astro', text: page }]), {});
   assert.equal(problems.length, 4);
   assert.match(problems.join('\n'), /fixture\.astro: 1 clipboard \(0 allowed\)/);
 });
 
 test('removing the three plants turns it green', () => {
   const page = `<CommandRow command="ls" />\n<style>\n  .note { color: var(--text-secondary); }\n</style>`;
-  assert.deepEqual(compare(scan([{ path: 'src/pages/fixture.astro', text: page }]), {}), []);
+  assert.deepEqual(compare(scan([{ path: 'src/pages/fixture.astro', text: page }]), {}), { problems: [], notes: [] });
 });
 
 test('code selectors are told apart from class names, and media blocks are read', () => {
