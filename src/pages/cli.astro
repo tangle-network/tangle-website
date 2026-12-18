@@ -4,6 +4,14 @@ import PageTitle from '../components/PageTitle.astro';
 import { Button } from '@tangle-network/ui/primitives';
 import { help, version } from '../data/cli-help.json';
 
+import { fetchRates, RATE_CARD_URL } from '../data/llms-full.mjs';
+import { standardHour, MODEL_BILLING } from '../components/home/price';
+import { formatUsdCents } from '../data/plans.mjs';
+
+const rates = await fetchRates();
+const firstTopup = formatUsdCents(Math.round(rates.firstTopupMinUsd * 100));
+const fiveMinutes = (standardHour(rates) * 5 / 60).toFixed(4);
+const billing = 'https://id.tangle.tools/app/billing';
 const installer = 'https://sandbox.tangle.tools/install.sh';
 const install = `curl -fsSL ${installer} | sh`;
 const setup = [
@@ -49,9 +57,47 @@ const topics = Object.entries(help).map(([topic, body]) => ({
           </div>
         </div>
       ))}
-      <p>Running a sandbox uses <a href="/pricing/">prepaid credit</a>. Model calls through the Tangle Router are billed separately. With your own key, Claude plan or ChatGPT plan for Codex, Tangle adds no model charge.</p>
+      <section id="first-run" aria-labelledby="first-heading">
+        <h2 id="first-heading">Run your first command</h2>
+        <p>
+          Five minutes of compute on the default sandbox costs about <a href={RATE_CARD_URL}>${fiveMinutes}</a>.
+          New accounts have no free credit. The minimum first top-up is&nbsp;{firstTopup}.{' '}
+          <a href={billing} target="_blank" rel="noopener" data-track="cli-billing">Add credit in Billing<span aria-hidden="true">&nbsp;↗</span></a> if needed.
+        </p>
+        <div class="step">
+          <div>
+            <h3>Create a sandbox</h3>
+            <p>Save the ID it prints. If creation fails, stop here.</p>
+          </div>
+          <div class="command">
+            <code id="create-box">tangle sandbox create --lifetime 300</code>
+            <Button type="button" variant="outline" data-cli-copy="create-box" data-track="cli-create-box" aria-label="Copy the create command">
+              <span aria-live="polite">Copy</span>
+            </Button>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <h3>Check the operating system</h3>
+            <p>Replace <code>YOUR_ID</code> in both commands with the new ID. Expect <samp>Linux</samp>.</p>
+          </div>
+          <div class="command">
+            <code>tangle exec <var>YOUR_ID</var> -- uname -s</code>
+          </div>
+        </div>
+        <div class="step">
+          <div>
+            <h3>Delete the sandbox</h3>
+            <p>The five-minute limit stops the sandbox but keeps its files. Check the same ID before confirming deletion.</p>
+          </div>
+          <div class="command">
+            <code>tangle sandbox delete <var>YOUR_ID</var></code>
+          </div>
+        </div>
+      </section>
+      <p>{MODEL_BILLING} <a href="/pricing/">See prices</a>.</p>
       <div class="paths">
-        <a href="https://docs.tangle.tools/sandbox/cli/sandboxes" data-track="cli-guide">Run your first command →</a>
+        <a href="https://docs.tangle.tools/sandbox/cli/sandboxes" data-track="cli-guide">Sandbox command reference →</a>
         <a href="/agent/" data-track="cli-agent">Try Claude Code or Codex →</a>
       </div>
     </section>
@@ -191,6 +237,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     .terminal pre { padding: 1rem; }
   }
   .command {
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -207,8 +254,14 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   @media (max-width: 32rem) {
     .command { padding-left: 0.75rem; }
     .command code { font-size: var(--font-size-xs); }
-    .command:has(#install) { flex-wrap: wrap; padding-top: 0.75rem; }
+    .command:has(#install, #create-box) { flex-wrap: wrap; padding-top: 0.75rem; }
   }
+  #first-run { padding-top: 1.5rem; border-top: 1px solid var(--border-default); scroll-margin-top: 5rem; }
+  #first-run > p { margin: .75rem 0 1.5rem; text-wrap: pretty; }
+  #first-run .command { min-height: 3.625rem; }
+  #first-run .command code, .step p :is(samp, code) { font: var(--font-size-sm)/1.5 var(--font-mono); }
+  #first-run :global(button) { min-width: 6rem; }
+  #first-run var { color: var(--accent-text); font-style: normal; font-weight: 600; }
   .step {
     display: grid;
     align-items: center;
@@ -218,7 +271,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     border-top: 1px solid var(--border-default);
   }
   .step p { margin: 0.25rem 0 0; color: var(--text-secondary); line-height: 1.5; }
-  .cli .step h2 { font-size: var(--font-size-lg); }
+  .cli .step :is(h2, h3) { margin: 0; font-size: var(--font-size-lg); line-height: 1.2; letter-spacing: -.025em; font-weight: 600; }
   @media (max-width: 64rem) {
     .step { grid-template-columns: 1fr; padding: 1rem 0; gap: 0.5rem; }
   }
