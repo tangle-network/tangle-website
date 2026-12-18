@@ -55,7 +55,7 @@ test('the baseline only shrinks: above it fails, a fall must be recorded, and --
   assert.deepEqual(compare({ 'src/a.astro': { clipboard: 2 } }, baseline), []);
   assert.match(compare({ 'src/a.astro': { clipboard: 3 } }, baseline)[0], /3 clipboard \(2 allowed\)/);
   assert.match(compare({ 'src/a.astro': { clipboard: 1 } }, baseline)[0], /fell from 2 to 1/);
-  assert.match(compare({ 'src/b.astro': { theme: 1 } }, baseline)[0], /b\.astro: 1 theme \(0 allowed\)/);
+  assert.match(compare({ 'src/a.astro': { clipboard: 2 }, 'src/b.astro': { theme: 1 } }, baseline).join('\n'), /b\.astro: 1 theme \(0 allowed\)/);
   assert.deepEqual(lowered({ 'src/a.astro': { clipboard: 5 }, 'src/b.astro': { theme: 1 } }, baseline), baseline);
   assert.deepEqual(lowered({}, baseline), {});
 });
