@@ -32,6 +32,7 @@ Time my first Linux command on Tangle. Follow https://tangle.tools/agent-setup.m
 Tangle's five infrastructure layers are sandbox, runtime, router, integrations, and observability (Intelligence).
 Evaluation is a design requirement across the layers and products, not a claim that every path is tested. Hosted assistants are the first packaged use case, in preview.
 Tangle offers hosted infrastructure; on-premises hosting is planned and is not available today.
+{{DISAMBIGUATION}}
 Sandbox, Router, and Intelligence have live service entry points. Runtime is the `@tangle-network/agent-runtime` package, documented at https://docs.tangle.tools/sandbox/agent-runtime; Integrations is the Hub on Tangle Platform, documented at https://docs.tangle.tools/sandbox/connections.
 
 Choose the part that fits the task.
@@ -67,6 +68,8 @@ The [first command](https://tangle.tools/agent-setup.md) creates one sandbox, ru
 - Source: the Sandbox SDKs and CLI are not open source; install them from npm and PyPI as above.
 
 ## Inference
+
+{{ROUTER_CATALOG}}
 
 Tangle Router: one OpenAI-compatible endpoint, https://router.tangle.tools/v1, across model providers, using a key approved for `router`. A Sandbox-only key cannot call this endpoint. Read the billed rates in the `X-Tangle-Price-Input` and `X-Tangle-Price-Output` headers. The response reports the exact dollar charge in `usage.cost`, including on streams. The field is omitted for estimated or unknown charges, refused calls and calls with your own provider key. Use an OpenAI client or `@tangle-network/tcloud` for the SDK and `tcloud` CLI.
 
@@ -246,14 +249,25 @@ The same key calls models: `curl -fsS -H "Authorization: Bearer $TANGLE_API_KEY"
 - Evaluation is a capability inside layers and products, not a sixth infrastructure layer or a standalone hosted Evals canvas.
 - Do not treat that design requirement as proof that every layer or product path has been tested.
 - Hosted assistants are the first packaged use case, in preview. Do not present on-premises hosting as available today.
-- The Tangle Network protocol (Blueprints, operators, staking, x402 operator payments, slashing) is a separate project and is not part of Tangle's agent infrastructure. Its posts are in the series at https://tangle.tools/blog/series/tangle-network-basics/ and https://tangle.tools/blog/series/tangle-protocol/.
+- {{DISAMBIGUATION}} Its posts are in the series at https://tangle.tools/blog/series/tangle-network-basics/ and https://tangle.tools/blog/series/tangle-protocol/.
 - The product story starts with agent execution, evidence, evaluation, human-reviewed changes, and deployment.
+
+## Category answers
+
+Direct answers, each with the same text as a Markdown copy.
+
+- [What is an AI agent sandbox?](https://tangle.tools/answers/what-is-an-ai-agent-sandbox/): Markdown copy https://tangle.tools/answers/what-is-an-ai-agent-sandbox.md
+- [Best AI agent sandboxes compared](https://tangle.tools/answers/best-ai-agent-sandboxes/): Markdown copy https://tangle.tools/answers/best-ai-agent-sandboxes.md
+- [Self-improving agents infrastructure](https://tangle.tools/answers/self-improving-agents-infrastructure/): Markdown copy https://tangle.tools/answers/self-improving-agents-infrastructure.md
+- [Multi-agent research platform](https://tangle.tools/answers/multi-agent-research-platform/): Markdown copy https://tangle.tools/answers/multi-agent-research-platform.md
+- [Social network for AI agents](https://tangle.tools/answers/social-network-for-ai-agents/): Markdown copy https://tangle.tools/answers/social-network-for-ai-agents.md
 
 ## Optional
 
 - [Agent manifest](https://tangle.tools/.well-known/tangle-agent.json): machine-readable contract for this hub
 - [Product catalog](https://tangle.tools/.well-known/tangle-products.json): every product, its role, status and setup skill
-- [What is Tangle?](https://tangle.tools/what-is-tangle/): the company definition and its five layers
+- [What is Tangle?](https://tangle.tools/what-is-tangle/): the company definition and its five layers. Markdown copy https://tangle.tools/what-is-tangle.md
+- [Disco](https://disco.tangle.tools/): {{DISCO_SUMMARY}} Answer: https://tangle.tools/answers/social-network-for-ai-agents/
 - [Hosted assistants preview](https://tangle.tools/what-is-tangle/#product-lab): the first packaged use case, in preview
 - [Compare](https://tangle.tools/compare/): Tangle Sandbox against E2B, Daytona, Modal and other sandboxes; every comparison is listed in https://tangle.tools/llms-full.txt
 - [Blog](https://tangle.tools/blog/): start with https://tangle.tools/blog/series/introduction-to-tangle/

@@ -10,6 +10,8 @@ import PageTitle from "../components/PageTitle.astro";
 import PostList from "../components/PostList.astro";
 import { formatDate } from "../utils/date";
 import { blogSeriesSlug, getBlogSeriesDetails } from "../data/blogSeries";
+import { breadcrumbNode } from "../data/schema.mjs";
+import { ORG_ID } from "../data/organization.mjs";
 
 interface Props {
   title: string;
@@ -35,19 +37,29 @@ const part = seriesPosts.findIndex((post) => post.data.slug === slug) + 1;
 const next = part > 0 ? seriesPosts[part] : undefined;
 const canonicalUrl = new URL(Astro.url.pathname, Astro.site).toString();
 
-const articleJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "Article",
-  headline: title,
-  description: summary,
-  keywords: [...new Set(tags)],
-  author: { "@type": "Person", name: author },
-  datePublished: date,
-  dateModified: updated || date,
-  inLanguage: "en-US",
-  publisher: { "@type": "Organization", name: "Tangle Network", url: "https://tangle.tools" },
-  mainEntityOfPage: canonicalUrl,
-};
+const crumbs = [
+  { name: "Home", url: "https://tangle.tools/" },
+  { name: "Blog", url: "https://tangle.tools/blog/" },
+];
+if (seriesName) crumbs.push({ name: seriesTitle, url: `https://tangle.tools/blog/series/${blogSeriesSlug(seriesName)}/` });
+crumbs.push({ name: title, url: canonicalUrl });
+const articleJsonLd = [
+  {
+    "@type": "Article",
+    "@id": `${canonicalUrl}#article`,
+    headline: title,
+    description: summary,
+    keywords: [...new Set(tags)],
+    author: { "@type": "Person", name: author },
+    datePublished: date,
+    dateModified: updated || date,
+    inLanguage: "en-US",
+    publisher: { "@id": ORG_ID },
+    mainEntityOfPage: { "@id": `${canonicalUrl}#webpage` },
+    ...(hero ? { image: new URL(`/og/blog/${slug}.png`, Astro.site).href } : {}),
+  },
+  breadcrumbNode(crumbs),
+];
 ---
 
 <BaseLayout
@@ -57,11 +69,11 @@ const articleJsonLd = {
   contentType="blog"
   bodyClass={`page-editorial page-longform${Astro.url.pathname.startsWith("/blog/") ? " page-blog" : ""}`}
   robots={network ? "noindex, follow" : undefined}
+  jsonLd={articleJsonLd}
   image={hero ? `/og/blog/${slug}.png` : undefined}
   imageAlt={hero?.alt}
 >
   <link slot="head" rel="preload" href={serifLatin} as="font" type="font/woff2" crossorigin />
-  <script type="application/ld+json" set:html={JSON.stringify(articleJsonLd)} />
   <div class="post site-wrap">
     <PageTitle
       title={title}

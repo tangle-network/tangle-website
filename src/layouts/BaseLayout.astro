@@ -6,7 +6,9 @@ import { PRODUCT_LINKS } from '../data/nav.mjs';
 import Footer from '../components/Footer.astro';
 import { SiteFooter } from '@tangle-network/ui/marketing';
 import { COMPLIANCE_BADGES } from '../data/compliance';
-import { ORGANIZATION } from '../data/organization.mjs';
+import { sandboxRates } from '../components/home/price';
+import { fetchRouterCatalog } from '../data/router-catalog.mjs';
+import { entityGraph } from '../data/schema.mjs';
 import statusHistory from '../../public/status/history.json';
 import { socialMetadata, type SocialVideo } from '@tangle-network/brand/social';
 
@@ -22,6 +24,8 @@ interface Props {
   bodyClass?: string;
   /** The robots meta; a page that says noindex is also left out of the sitemap (astro.config.mjs). */
   robots?: string;
+  /** Extra schema.org nodes (FAQPage, Article, BreadcrumbList) merged into the page graph. */
+  jsonLd?: object[];
 }
 
 const {
@@ -35,6 +39,7 @@ const {
   contentType = 'page',
   bodyClass = '',
   robots = 'index,follow',
+  jsonLd = [],
 } = Astro.props;
 
 const companyHome = Astro.url.pathname === '/';
@@ -56,6 +61,7 @@ const footerColumns = [
   ] },
   { heading: 'Company', links: [
     { label: 'Blog', href: '/blog/' }, { label: 'Compare', href: '/compare/' }, { label: 'Guides', href: '/guides/' },
+    { label: 'Answers', href: '/answers/' },
     { label: 'Security', href: '/security/' }, { label: 'Status', href: '/status/' },
     { label: 'Release notes', href: '/releases/' }, { label: 'Brand kit', href: '/brand-kit' },
   ] },
@@ -71,6 +77,14 @@ const legal = [
   })),
 ];
 const badges = COMPLIANCE_BADGES.filter(badge => badge.product !== 'soc2');
+const rates = await sandboxRates();
+const router = await fetchRouterCatalog();
+const graph = entityGraph({
+  rates,
+  router,
+  page: { url: canonicalUrl.href, title, description },
+  extra: jsonLd,
+});
 const imageUrl = new URL(image, Astro.site);
 const imageType = image.toLowerCase().endsWith('.webp') ? 'image/webp' : image.toLowerCase().endsWith('.jpg') || image.toLowerCase().endsWith('.jpeg') ? 'image/jpeg' : 'image/png';
 const social = socialMetadata({
@@ -101,7 +115,7 @@ const social = socialMetadata({
     <link rel="alternate" type="text/markdown" href="/agent-setup.md" title="Agent setup skill" />
     <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLMs.txt" />
     <link rel="alternate" type="text/plain" href="/llms-full.txt" title="LLMs full text" />
-    {!companyHome && <script type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', ...ORGANIZATION })} />}
+    <script type="application/ld+json" set:html={JSON.stringify(graph).replace(/</g, '\\u003c')} />
     <link rel="alternate" type="text/plain" href="/ai.txt" title="AI agent instructions" />
     <link rel="agent-manifest" type="application/json" href="/.well-known/tangle-agent.json" />
     <link rel="product-catalog" type="application/json" href="/.well-known/tangle-products.json" />

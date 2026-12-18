@@ -4,17 +4,19 @@ import { test } from 'node:test';
 import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems, signupProblems, typedSizeProblems } from './check-llms.mjs';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { demote, factLines, renderLlms } from '../src/data/llms-full.mjs';
+import { DISAMBIGUATION, DISCO_SUMMARY } from '../src/data/organization.mjs';
 import { recordDates, timing } from '../src/data/benchmarks/timing.mjs';
 import { e2bBill, e2bMarkdown } from '../src/data/e2b-bill.mjs';
 import { limitsLine } from '../src/data/plan-limits.mjs';
 
 const rates = { cpuCoreHourUsd: 0.01, memoryGBHourUsd: 0.007, diskGBHourUsd: 0.0007, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
+const router = { models: 2, providers: 3, url: 'https://router.tangle.tools/models' };
 const limits = [
   { id: 'free', name: 'Pay as you go', cpuCores: 2, memoryGB: 2, diskGB: 50, maxAgentRunSeconds: 172800, concurrent: 100 },
   { id: 'pro', name: 'Pro', cpuCores: 8, memoryGB: 16, diskGB: 256, maxAgentRunSeconds: 172800, concurrent: -1 },
   { id: 'enterprise', name: 'Team', cpuCores: 12, memoryGB: 32, diskGB: 512, maxAgentRunSeconds: 172800, concurrent: -1 },
 ];
-const llms = renderLlms({ root: '.', rates, limits });
+const llms = renderLlms({ root: '.', rates, limits, router });
 
 test('benchmark dates stay in UTC and collapse a single day', () => {
   const day = { from: '2026-01-10T00:02:00Z', to: '2026-01-10T23:58:00Z' };
@@ -51,6 +53,16 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
   assert.match(unlimited, /A coding-agent run has no time limit: it stops when it finishes, at your dollar cap or when your balance runs out\./);
   assert.match(llms, /\$0\.0100 per vCPU-hour/);
   assert.match(llms, /never below \$0\.04 an hour/);
+  assert.match(llms, /A 2 vCPU, 4 GB memory, 2 GB disk machine is 5¢ an hour on shared cores\. The minimum charge is \$0\.04 an hour\./);
+  assert.ok(llms.includes(DISAMBIGUATION));
+  assert.ok(llms.includes(DISCO_SUMMARY));
+  assert.match(llms, /lists 2 models from 3 providers/);
+  assert.ok(!llms.includes('{{DISAMBIGUATION}}'));
+  assert.ok(!llms.includes('{{ROUTER_CATALOG}}'));
+  assert.ok(!llms.includes('{{DISCO_SUMMARY}}'));
+  const disco = JSON.parse(readFileSync('public/.well-known/tangle-products.json', 'utf8')).products.find((product) => product.id === 'disco-agent');
+  assert.ok(disco.does.startsWith(DISCO_SUMMARY));
+  assert.ok(readFileSync('public/ai.txt', 'utf8').includes(DISAMBIGUATION));
 });
 
 test('a summary that is not a blockquote, or a missing Optional section, fails', () => {
