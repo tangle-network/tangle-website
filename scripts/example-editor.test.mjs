@@ -364,7 +364,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         check(await template.getAttribute('aria-pressed') === 'true' && lit.join(',') === apps, 'Highlight only the apps for ' + id, item);
         check(await hub.locator('[data-panel]:visible').getAttribute('data-panel') === id &&
           await hub.locator('[data-panel]:visible li').count() === 3, 'Show the selected workflow steps for ' + id, item);
-        check(await hub.locator('#tpl-go').getAttribute('href') === 'https://cloud.tangle.tools/workflows/new?template=' + id,
+        check(await hub.locator('#tpl-go').getAttribute('href') === 'https://id.tangle.tools/app/workflows/new?template=' + id,
           'Open the selected template in the editor for ' + id, item);
       }
 
