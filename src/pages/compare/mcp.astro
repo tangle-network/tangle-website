@@ -1,0 +1,170 @@
+---
+import { Button } from '@tangle-network/ui/primitives';
+import McpConfig from '../../components/McpConfig.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { standardHour } from '../../components/home/price';
+import { fetchRates } from '../../data/llms-full.mjs';
+import { fetchPlanLimits, payGoLimits } from '../../data/plan-limits.mjs';
+import { formatUsdCents } from '../../data/plans.mjs';
+
+const [rates, limits] = await Promise.all([fetchRates(), fetchPlanLimits()]);
+const { run, atOnce } = payGoLimits(limits);
+const topup = formatUsdCents(Math.round(rates.firstTopupMinUsd * 100));
+const fiveMinutes = (standardHour(rates) / 12).toFixed(4);
+const packageName = '@tangle-network/agent-provider-tangle';
+const toolSource = 'https://github.com/tangle-network/agent-sdk/blob/main/packages/agent-provider-tangle/src/mcp-server.ts';
+const title = 'Tangle Sandbox MCP server for code execution';
+const description = 'Connect Claude Code, Cursor or Codex to a Linux sandbox, run shell commands across project files and set a dollar cap for each workspace.';
+const prompt = `Use Tangle MCP. Ask me to approve a dollar limit for one sandbox before spending anything.
+
+Call sandbox_create with that maxSpendUsd and a fresh UUID as requestId. Retry a timeout with the same arguments. Save the sandboxId and use it with the same cap on every call.
+
+Use sandbox_write to put this line in /tmp/add.sh:
+echo $(($1 - $2))
+
+Use sandbox_exec to run this test:
+test "$(sh /tmp/add.sh 2 3)" = 5
+
+Confirm it fails. Fix the script without changing the test. Run the test again and show me the exit code and the corrected file from sandbox_read.
+
+Always call sandbox_delete, even after an error. If deletion times out, retry with the same ID. Report the ID if you cannot confirm deletion.`;
+---
+
+<BaseLayout title={title} description={description}>
+  <article class="mcp site-wrap">
+    <a class="back" href="/compare/">← Compare sandboxes</a>
+    <header>
+      <div>
+        <h1>Give your coding agent a sandbox over MCP</h1>
+        <p class="intro">Claude Code, Cursor or Codex can edit a file, run tests and read the result on the same Linux machine. Tangle requires a dollar cap for each sandbox your agent creates over MCP.</p>
+        <p>Launch the server with Node.js 22 and npm.</p>
+        <pre><code>npx -y {packageName}</code></pre>
+        <p>Use a <a href="https://id.tangle.tools/app/keys">Tangle API key</a> on a funded account. New accounts have no free credit. The minimum first top-up is {topup}.</p>
+        <p><a href="#first-run">Try a failing test ↓</a></p>
+      </div>
+      <div class="setup" id="setup">
+        <McpConfig packageName={packageName + '@5.0.42'} />
+        <p>Give your client <code>TANGLE_API_KEY</code> through its environment. Keep the key out of the file and chat.</p>
+        <p>Merge the entry into the file shown above. The config pins version 5.0.42. Your client launches it locally over stdio. Restart the client, approve the server and look for <code>sandbox_create</code> in its MCP tools.</p>
+      </div>
+    </header>
+    <section id="compare">
+      <h2>What can my agent do over MCP?</h2>
+      <p>The <a href={toolSource}>Tangle Sandbox MCP server</a> creates a remote workspace and gives your agent its ID. Reuse that ID and the same dollar cap across calls.</p>
+      <table aria-label="Tangle Sandbox MCP tools and plan limits">
+        <thead><tr><th scope="col">Task</th><th scope="col">Tangle Sandbox</th></tr></thead>
+        <tbody>
+          <tr>
+            <th scope="row">Create a sandbox</th>
+            <td>Pass a unique request ID and <code>maxSpendUsd</code> to <code>sandbox_create</code>. The <a href="https://docs.tangle.tools/sandbox/cost">lifetime cap</a> covers compute and Tangle Router calls together. Your local agent and other services can bill separately.</td>
+          </tr>
+          <tr>
+            <th scope="row">Run a shell command</th>
+            <td><code>sandbox_exec</code> runs your command inside the sandbox. Check the exit code and output.</td>
+          </tr>
+          <tr>
+            <th scope="row">Keep files across calls</th>
+            <td>Save a text file with <code>sandbox_write</code>. Run a test, then read its report with <code>sandbox_read</code> in the same sandbox.</td>
+          </tr>
+          <tr>
+            <th scope="row">Delegate a task</th>
+            <td>Set <code>agent</code> to <code>claude-code</code>, <code>codex</code>, <code>opencode</code> or <code>pi</code> at creation. Send that agent a prompt with <code>sandbox_run_agent</code>.</td>
+          </tr>
+          <tr>
+            <th scope="row">Clean up</th>
+            <td>Save your work first. <code>sandbox_delete</code> permanently removes the workspace, even after you reach the cap.</td>
+          </tr>
+          <tr>
+            <th scope="row">Run in parallel</th>
+            <td><a href="/pricing/">Pay as you go</a> allows up to {atOnce} sandboxes at once. Each has its own budget.</td>
+          </tr>
+          <tr>
+            <th scope="row">Run longer jobs</th>
+            <td>The default coding-agent run is one hour. For <a href="https://docs.tangle.tools/sandbox/limits#coding-agent-runs">up to {run} on Pay as you go</a>, use the SDK to raise <code>ttlMs</code> and stream the turn or use session messages. The MCP tool uses a blocking call with a one-hour wait. Set sandbox lifetime separately.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>Moving from E2B? Its <a href="https://github.com/e2b-dev/mcp-server">original MCP server is deprecated</a>. The JavaScript package exposed <a href="https://github.com/e2b-dev/mcp-server/blob/main/packages/js/src/index.ts">one Python tool, <code>run_code</code></a>. The separate MCP Gateway runs inside a sandbox.</p>
+      <p>Moving from Daytona? Its <a href="https://www.daytona.com/docs/mcp">MCP guide</a> lists no dollar cap per sandbox. With Tangle, the agent supplies the approved amount on every call.</p>
+    </section>
+    <section class="task" id="first-run">
+      <div>
+        <h2>Fix a failing test</h2>
+        <p>Ask your agent to fix a subtraction bug. The first test should exit with <code>1</code>. After the fix, it should exit with <code>0</code>.</p>
+        <p>Five minutes on the default sandbox costs about <a href="/pricing/">${fiveMinutes} in compute</a>. The agent will ask how much it can spend before it creates the sandbox.</p>
+        <p>After the run, check that the sandbox is gone. If cleanup fails, use its ID to delete it in the <a href="https://sandbox.tangle.tools/">dashboard</a>.</p>
+        <Button type="button" data-track="copy-mcp-test" id="copy-task" hidden>
+          <span aria-live="polite">Copy test prompt</span>
+        </Button>
+      </div>
+      <pre id="task-prompt"><code>{prompt}</code></pre>
+    </section>
+  </article>
+</BaseLayout>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>('#copy-task')!;
+  const prompt = document.querySelector('#task-prompt code')!;
+  const label = button.querySelector('span')!;
+  button.hidden = false;
+  let timer: number;
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(prompt.textContent ?? '');
+      label.textContent = 'Copied';
+    } catch {
+      window.getSelection()?.selectAllChildren(prompt);
+      label.textContent = 'Copy selection';
+    }
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => label.textContent = 'Copy test prompt', 2400);
+  });
+</script>
+
+<style>
+  .mcp { color: var(--text-secondary); padding-block: clamp(1.25rem, 3vw, 3rem) 4rem; font-size: var(--font-size-base); line-height: 1.52; overflow-wrap: anywhere; }
+  a, code { color: var(--accent-text); }
+  a { text-decoration: underline; text-underline-offset: .2em; }
+  .back { text-decoration: none; color: var(--text-secondary); }
+  a:hover, th { color: var(--text-primary); }
+  h1, h2, p, pre { margin: 0; }
+  h1, h2 { color: var(--text-primary); font-family: var(--font-display); font-weight: 600; text-wrap: balance; letter-spacing: -.04em; line-height: 1.1; }
+  h1 { font-size: clamp(var(--font-size-4xl), 4.6vw, var(--font-size-display)); letter-spacing: -.05em; line-height: 1.04; }
+  h2 { font-size: var(--font-size-3xl); }
+  header, .task { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.5rem, 5vw, 5rem); }
+  header { margin-block: 2rem 3rem; }
+  .setup, section { scroll-margin-top: 6rem; }
+  section { border-top: 1px solid var(--border-default); padding-block: 2.25rem; }
+  p { margin-top: .9rem; max-width: 72ch; text-wrap: pretty; }
+  .intro { margin-top: 1.5rem; font-size: var(--font-size-xl); line-height: 1.45; max-width: 39ch; }
+  table { margin-top: 1.5rem; width: 100%; text-align: left; border-collapse: collapse; }
+  th, td { padding-block: 1rem; vertical-align: top; border-bottom: 1px solid var(--border-default); }
+  th { font-weight: 550; }
+  th:first-child { width: 32%; padding-right: 1rem; }
+  thead th { color: var(--text-secondary); font-size: var(--font-size-sm); padding-block: .4rem; }
+  code { font: 400 var(--font-size-sm)/1.55 var(--font-mono); white-space: normal; }
+  pre { background: var(--depth-2); padding: 1rem; border-radius: var(--radius-lg); white-space: pre-wrap; overflow-wrap: anywhere; }
+  header pre { margin-top: .55rem; }
+  pre code { white-space: pre-wrap; }
+  #task-prompt code { color: var(--text-primary); }
+  .task :global(button) { margin-top: 1.5rem; }
+  .task :global([hidden]) { display: none; }
+  @media (max-width: 820px) {
+    header, .task { grid-template-columns: minmax(0, 1fr); }
+    header { margin-block: 1.25rem 2rem; }
+    h1 { letter-spacing: -.04em; line-height: 1.08; }
+    .intro { margin-top: .85rem; font-size: var(--font-size-lg); }
+    section { padding-block: 1.65rem; }
+    header pre { padding: .7rem; }
+    header pre code { font-size: var(--font-size-xs); }
+  }
+  @media (max-width: 650px) {
+    table, tbody, tr, th, td { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+    th:first-child { width: auto; }
+    th, td { padding: 0; border: 0; }
+    tbody th { font-size: var(--font-size-lg); }
+    tr { padding-block: .85rem; border-top: 1px solid var(--border-default); }
+    td { margin-top: .4rem; }
+  }
+</style>

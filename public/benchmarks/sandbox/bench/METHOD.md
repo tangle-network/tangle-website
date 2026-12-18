@@ -62,4 +62,4 @@ Compare the output on the client. The original prints `2026-01-01`. Require `202
 
 ## Bring your own keys
 
-The [optional customer harness](rivals/README.md) supports separate lifecycle trials and a cost ledger. It defaults to offline checks. Run it only where your account terms and authorization allow the work. No customer keys or private results are needed for the historical replay.
+The [optional customer harness](harness/README.md) supports separate lifecycle trials and a cost ledger. It defaults to offline checks. Run it only where your account terms and authorization allow the work. No customer keys or private results are needed for the historical replay.

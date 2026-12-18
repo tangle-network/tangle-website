@@ -17,6 +17,8 @@ export const GET: APIRoute = async () => {
     '',
     'Page: https://tangle.tools/compare/',
     '',
+    '[Tangle Sandbox MCP server](https://tangle.tools/compare/mcp/) for Claude Code, Cursor and Codex. Launch `npx -y @tangle-network/agent-provider-tangle` over stdio. Set a lifetime dollar cap on each sandbox for compute and Tangle Router calls.',
+    '',
     ...e2bMarkdown(e2bBill(f.rate, FIRST_TOPUP_MIN_USD)),
     '## Sandbox plans and limits',
     '',
