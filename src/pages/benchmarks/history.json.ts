@@ -8,7 +8,7 @@ export const GET: APIRoute = () => Response.json({
   unit: 'ms',
   time_zone: 'UTC',
   week_start: 'Monday',
-  aggregation: 'Each point pools individual recorded durations, including timed failures. Under 20 timings p95 is null and the upper line shows max.',
+  aggregation: 'For each point, n counts recorded durations and failed counts failures with a duration. Add untimed to n for total attempts and untimedFailed to failed for total failures. Both optional counts default to zero. Under 20 timings p95 is null and the upper line shows max.',
   missing: 'Periods below min have no point. Gaps list available timings and counts excluded by reason. An empty list and zero counts mean no matching test.',
   trends: snapshot.trends,
 });

@@ -35,22 +35,31 @@ export function history({ clean, excluded, through, stats, withLabels }) {
     const lines = specs.map(([label, field, include]) => {
       const attempts = clean.filter(include);
       const usable = attempts.filter((r) => r[field] > 0);
-      const missing = Object.groupBy(attempts.filter((r) => !(r[field] > 0)), dayOf);
+      const untimed = attempts.filter((r) => !(r[field] > 0));
       const rejected = Object.groupBy(excluded.filter(include), dayOf);
       // Group raw timings each time. Taking a median of daily medians would give
       // the same weight to one test on Monday and a hundred tests on Tuesday.
       const group = (calendar, key, drawn) => {
         const byPeriod = Object.groupBy(usable, key);
+        const missing = Object.groupBy(untimed, key);
         const points = [], breaks = [];
         for (const day of calendar) {
           const group = byPeriod[day] ?? [];
           if (group.length < min) { breaks.push(day); continue; }
           const { n, p50, p95, max } = stats(group.map((r) => r[field]));
           const measured = new Set(group.map(dayOf)).size;
-          points.push({ day, n, p50, p95, max, measured, failed: group.filter((r) => !r.pass).length });
+          // Keep n and failed scoped to the durations used for the percentile.
+          // An attempt that failed before the first reply still counts as a failure.
+          const withoutDuration = missing[day] ?? [];
+          points.push({
+            day, n, p50, p95, max, measured, failed: group.filter((r) => !r.pass).length,
+            ...(withoutDuration.length ? {
+              untimed: withoutDuration.length, untimedFailed: withoutDuration.filter((r) => !r.pass).length,
+            } : {}),
+          });
           drawn.push(...group);
         }
-        return { points, breaks, byPeriod };
+        return { points, breaks, byPeriod, missing };
       };
       const daily = group(days, dayOf, dailySamples);
       const weekly = group(weeks, (r) => monday(dayOf(r)), weeklySamples);
@@ -59,7 +68,7 @@ export function history({ clean, excluded, through, stats, withLabels }) {
         const withheld = rejected[day] ?? [];
         const disturbed = withheld.filter((r) => r.tags.includes('sample:DISTURBED') || r.tags.includes('sample:CLIENT_HELD')).length;
         return { day, ms: sparse.map((r) => Math.round(r[field])).sort((a, b) => a - b),
-          failed: sparse.filter((r) => !r.pass).length, untimed: missing[day]?.length ?? 0,
+          failed: sparse.filter((r) => !r.pass).length, untimed: daily.missing[day]?.length ?? 0,
           disturbed, unverified: withheld.length - disturbed };
       });
       return { label, days: daily.points, breaks: daily.breaks, gaps, weeks: weekly.points, weekBreaks: weekly.breaks };
