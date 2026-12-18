@@ -96,16 +96,16 @@ const views = [true, false].map((weekly) => ({
 }));
 ---
 <section class="history" aria-labelledby="history-title" id="history">
-  <header>
+  <header id="daily">
     <h2 id="history-title">Performance over time</h2>
-    <fieldset>
-      <legend>Group timings by</legend>
-      <label><input type="radio" name="history" value="weekly" checked />Weekly</label>
-      <label><input type="radio" name="history" value="daily" />Daily</label>
-    </fieldset>
+    <nav aria-label="Group timings by">
+      <a href="#history" class="by-week">Weekly</a>
+      <a href="#daily" class="by-day">Daily</a>
+    </nav>
   </header>
   <p>{runtime} · {date(first)} to <time datetime={through}>{updated} UTC</time> · <a href="/benchmarks/history.json">Download history (JSON)</a></p>
-  <p>Each point needs {min} timings. The median (p50) is the middle time. The upper line shows the slowest time until there are 20 timings, then the 95th percentile (p95). Failed tests with a recorded duration count.</p>
+  <p>Each point needs {min} timings. We include slow runs and failures with a recorded time.
+    The lines show the median (p50) and 95th percentile (p95). Below 20 timings we show the maximum in place of p95.</p>
   {views.map(({ weekly, charts }) => (
     <div class={weekly ? 'weekly' : 'daily'}>
       {weekly && <p>Weeks start on Monday UTC. Each week pools the individual timings we have. The first and last weeks may be partial.</p>}
@@ -151,19 +151,36 @@ const views = [true, false].map((weekly) => ({
   ))}
 </section>
 
+<script>
+  const history = document.querySelector('#history')!;
+  function markPeriod() {
+    const day = location.hash === '#daily' || !!history.querySelector('.daily :target');
+    for (const link of history.querySelectorAll('nav a')) {
+      if (link.classList.contains(day ? 'by-day' : 'by-week')) link.setAttribute('aria-current', 'true');
+      else link.removeAttribute('aria-current');
+    }
+  }
+  markPeriod();
+  window.addEventListener('hashchange', markPeriod);
+</script>
+
 <style>
   .history { grid-column: 1 / -1; min-width: 0; margin: 1rem 0 .5rem; scroll-margin-top: 5.25rem; }
-  header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+  header { scroll-margin-top: 5.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
   h2 { margin: 0; font-size: var(--font-size-lg); }
   p, details { color: var(--text-secondary); font-size: var(--font-size-sm); line-height: 1.5; margin: .35rem 0; }
   header + p { color: var(--text-muted); }
-  fieldset { display: flex; gap: .25rem; padding: .1875rem; margin: 0; border: 1px solid var(--border-default); border-radius: .65rem; background: var(--bg-card); }
-  legend, input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  label { cursor: pointer; padding: .45rem 1rem; border-radius: .45rem; font-size: var(--font-size-sm); font-weight: 600; }
-  label:hover { background: var(--iris-4); }
-  label:has(:checked) { color: var(--bg-card); background: var(--accent-text); }
-  label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 3px; }
-  .history:has([value=weekly]:checked) .daily, .history:has([value=daily]:checked) .weekly { display: none; }
+  nav {
+    display: flex; gap: .25rem; padding: .1875rem; border: 1px solid var(--border-default);
+    border-radius: .65rem; background: var(--bg-card); scroll-margin-top: 5.25rem;
+  }
+  nav a { padding: .55rem 1rem; border-radius: .45rem; font-size: var(--font-size-sm); font-weight: 600; text-decoration: none; }
+  nav a:hover { background: var(--iris-4); }
+  nav a:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+  .history:not(:has(#daily:target, .daily :target)) .by-week,
+  .history:has(#daily:target, .daily :target) .by-day { color: var(--bg-card); background: var(--accent-text); }
+  .history:not(:has(#daily:target, .daily :target)) .daily,
+  .history:has(#daily:target, .daily :target) .weekly { display: none; }
   .plot { margin-top: .875rem; }
   details { margin: 0 .125rem; border-bottom: 1px solid var(--border-default); }
   summary { padding: .55rem .4rem; cursor: pointer; }
