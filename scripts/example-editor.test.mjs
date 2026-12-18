@@ -334,18 +334,23 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
       'Switching from Codex to a shorter recording starts a fresh terminal', item);
 
+    // The prompt dialog is a client:load island; before it hydrates, the closer link is a plain link to /agent/.
     const sheet = page.locator('#quick-start');
+    await page.waitForFunction(() => !document.querySelector('[data-quick-start-root] astro-island')?.hasAttribute('ssr'));
     await page.locator('#start [data-open-start]').click();
     await sheet.waitFor();
-    check(await sheet.locator('pre:visible').innerText().then(text => text.includes('saved note')), 'Start with a sandbox the user can resume', item);
-    await sheet.locator('select').selectOption('router');
-    check((await sheet.locator('pre:visible').innerText()).includes('Tangle Router'), 'A model request can replace the sandbox prompt', item);
-    await sheet.getByRole('button', { name: 'Close quick start' }).click();
+    check(await sheet.locator('pre').innerText().then(text => text.includes('saved note')), 'Start with a sandbox the user can resume', item);
+    check(await sheet.getByRole('radio').count() === 5 && await sheet.locator('select, a:not([data-cta])').count() === 0,
+      'Five prompt rows and no dropdown or text links', item);
+    check(await sheet.locator('label', { hasText: 'Draft release notes' }).locator('img').count() === 2, 'A project row shows the logos of its apps', item);
+    await sheet.getByRole('radio', { name: /Try a model with Router/ }).click();
+    check((await sheet.locator('pre').innerText()).includes('Tangle Router'), 'A model request can replace the sandbox prompt', item);
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
     if (name === 'desktop' || name === 'phone') {
       await page.locator('#start [data-open-start]').click();
-      await sheet.locator('select').selectOption('feedback');
-      const brief = await sheet.locator('pre:visible').innerText();
+      await sheet.getByRole('radio', { name: /Turn design feedback into tickets/ }).click();
+      const brief = await sheet.locator('pre').innerText();
       check(brief.includes('Figma') && brief.includes('Linear') && !brief.includes('Tangle Router'), 'The project opens its own prompt', item);
       if (engine === chromium) {
         await sheet.locator('[data-start-now-copy]').click();
