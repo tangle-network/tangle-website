@@ -183,7 +183,7 @@ Read the sources below for the rest; prices on every side change.
 - [Limits and timeouts](https://docs.tangle.tools/sandbox/limits): account limits, the API rate limit, and fixed size and time limits ({{UPLOAD_LIMITS}})
 - [Isolation and compliance](https://docs.tangle.tools/sandbox/security): the sandbox security boundary
 - [Tangle Sandbox MCP server](https://tangle.tools/compare/mcp/) — Claude Code, Cursor and Codex configuration for `npx -y @tangle-network/agent-provider-tangle`. Pass a funded Tangle key via `TANGLE_API_KEY`. Confirm a dollar cap for each sandbox before creating it.
-- [Tangle vs E2B for coding agents](https://tangle.tools/compare/e2b/) — {{E2B_BILL}}
+- [Tangle vs E2B for coding agents](https://tangle.tools/compare/e2b/) — {{E2B_BILL}} [Switch from the E2B MCP server](https://tangle.tools/compare/e2b/#mcp) to run shell commands across files in the same sandbox.
 - [Compare](https://tangle.tools/compare/): sandbox rates, run limits and migration examples (Markdown: https://tangle.tools/compare.md); one page per provider, for example https://tangle.tools/compare/daytona/
 - [Benchmarks](https://tangle.tools/benchmarks/): sandbox start and first-reply times measured against production
 - [Status](https://tangle.tools/status/): live health of each service
