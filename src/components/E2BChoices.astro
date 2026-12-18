@@ -1,0 +1,68 @@
+---
+import { stoppedCompute, stoppedFiles } from '../data/billing';
+import { DAYTONA_PRICING } from '../data/rival-facts';
+import { rivalCell } from '../data/price-chart';
+import { duration, fetchPlanLimits } from '../data/plan-limits.mjs';
+const payGo = (await fetchPlanLimits()).find((l) => l.id === 'free');
+if (!payGo) throw new Error('Missing Pay as you go run limit');
+---
+<section aria-labelledby="alternatives" id="workloads">
+  <h2 id="alternatives">Which E2B alternative fits your agent?</h2>
+  <p>Start with the part of your job that would be hardest to move. If a Python process has to wake up with its variables intact, <a href="https://docs.e2b.dev/sandbox/persistence">stay on E2B</a>. Its default pause saves both memory and files.</p>
+  <table aria-labelledby="alternatives">
+    <thead><tr><th scope="col">Workload</th><th scope="col">Where to start</th><th scope="col">What to check</th></tr></thead>
+    <tbody>
+      <tr>
+        <th scope="row">Claude Code or Codex fixing a repo</th>
+        <td><a href="/agent/">Tangle</a> can cap compute and Router calls together. A coding-agent run can last up to <a href="/pricing/">{duration(payGo.maxAgentRunSeconds)}</a>.</td>
+        <td>Save progress to disk before stopping. For untrusted code, request <a href="https://docs.tangle.tools/sandbox/security">Firecracker</a> explicitly to exclude the Docker fallback.</td>
+      </tr>
+      <tr>
+        <th scope="row">Tests waiting on model calls</th>
+        <td><a href={rivalCell('vercel','cpu').src}>Vercel Sandbox</a> meters CPU while your code runs. Waiting on network I/O adds no active CPU time.</td>
+        <td>Provisioned memory still counts. At 25% average use, two vCPUs over 100 hours consume 50 CPU-hours. At full use they consume 200. Both cases reserve 400 GB-hours with 4 GB of memory.</td>
+      </tr>
+      <tr>
+        <th scope="row">Python jobs that need a GPU</th>
+        <td><a href="https://modal.com/products/sandboxes">Modal</a> offers GPU sandboxes. Use a CPU-only sandbox for setup if the job allows it.</td>
+        <td>For CPU and memory, Modal bills the <a href="https://modal.com/docs/guide/sandbox-resources">higher of request and actual use</a> separately. A large request can cost you even while the agent waits.</td>
+      </tr>
+      <tr>
+        <th scope="row">Testing a Windows or macOS app</th>
+        <td><a href="https://www.daytona.com/docs/sandboxes">Daytona v2</a> offers Windows, macOS and Linux virtual machines.</td>
+        <td>Plan around the <a href={DAYTONA_PRICING}>sandbox session limit</a>. {rivalCell('daytona','session').v}.</td>
+      </tr>
+      <tr>
+        <th scope="row">Choosing an isolation boundary</th>
+        <td><a href="https://northflank.com/product/sandboxes">Northflank</a> uses Cloud Hypervisor microVMs for CPU sandboxes and gVisor for GPU sandboxes.</td>
+        <td>If the job requires its own guest kernel, check the exact hardware path. <a href={rivalCell('e2b','isolation').src}>E2B</a> uses Firecracker microVMs.</td>
+      </tr>
+    </tbody>
+  </table>
+  <p><a href="https://docs.tangle.tools/sandbox/cost">Stopping on Tangle</a> saves the workspace. {stoppedCompute} {stoppedFiles}</p>
+  <p>Before switching, <a href="/compare/">compare all providers</a> on the same task. Run your test command, stop and resume the workspace, check which files and processes survived, then delete it. Record the usage charge separately from any introductory credit.</p>
+</section>
+
+<style>
+  section { border-top: 1px solid var(--border-default); padding-block: 2rem; }
+  h2 { font-size: var(--font-size-3xl); line-height: 1.15; letter-spacing: -.04em; text-wrap: balance; margin: 0 0 1rem; }
+  p, table { color: var(--text-secondary); line-height: 1.5; font-size: var(--font-size-base); }
+  p { max-width: 75ch; margin: 0; text-wrap: pretty; }
+  p + p { margin-top: 1rem; }
+  a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2em; }
+  table { border-collapse: collapse; width: 100%; margin-block: 1.25rem; }
+  tr { border-bottom: 1px solid var(--border-default); }
+  th, td { text-align: left; vertical-align: top; padding: 1rem 1.5rem 1rem 0; }
+  tr > :last-child { padding-right: 0; }
+  th { color: var(--text-primary); font-weight: 550; }
+  tr > :first-child { width: 22%; }
+  tr > :nth-child(2) { width: 36%; }
+  @media (max-width: 760px) {
+    table, tbody, tr, tbody th, td { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr { padding-block: 1rem; }
+    tr > :first-child, tr > :nth-child(2) { width: auto; }
+    th, td { padding: 0; }
+    td { margin-top: .45rem; }
+  }
+</style>
