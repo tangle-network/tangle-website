@@ -30,7 +30,7 @@ export function setupLink(tag) {
 }
 
 /** The link's visible text. */
-export const START_NOW_LINK_TEXT = 'set up Tangle with your coding agent';
+export const START_NOW_LINK_TEXT = 'Set up Tangle with your coding agent';
 
 /**
  * What follows the link, addressed to the person reading the page. An assistant reading the page for its user
@@ -38,8 +38,8 @@ export const START_NOW_LINK_TEXT = 'set up Tangle with your coding agent';
  * agent called the old copyable setup prompt "an odd pattern that I ignored").
  */
 export const START_NOW_DETAIL =
-  'Give the link to Claude Code, Codex, Cursor or another coding agent. It asks for your email, Tangle emails you one approval link, ' +
-  'and the agent gets no key until you approve it. Signing up charges nothing. There is no free credit: paid calls draw on credit you add.';
+  'Share this link with Claude Code, Codex or Cursor. Your agent can check prices and search Disco before you sign in. ' +
+  'You choose which product it can use and how much it can spend. Paid work draws on your prepaid balance.';
 
 /**
  * The block as Markdown: an H2 for .md copies and llms-full.txt; llms.txt keeps "## Optional" last, so it gets a bold lead.
@@ -48,5 +48,5 @@ export const START_NOW_DETAIL =
  * @returns {string}
  */
 export function startNowMarkdown(tag, { heading = true } = {}) {
-  return [heading ? '## Start now' : '**Start now.**', '', `Try it: [${START_NOW_LINK_TEXT}](${setupLink(tag)}). ${START_NOW_DETAIL}`, ''].join('\n');
+  return [heading ? '## Start now' : '**Start now.**', '', `[${START_NOW_LINK_TEXT}](${setupLink(tag)}). ${START_NOW_DETAIL}`, ''].join('\n');
 }

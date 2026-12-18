@@ -156,7 +156,9 @@ export function signupProblems(signup, setup) {
   }
   const command = setup.split('\n').find(line => line.startsWith('node tangle-signup.mjs start '));
   const flags = `--products ${Array.isArray(products) ? products.join(',') : ''} --budget-usd ${cap}`;
-  if (!Array.isArray(products) || products.length !== 1 || products[0] !== 'sandbox' || cap !== 1 || !command?.endsWith(flags) || !AGENT_PROMPT.includes(flags)) {
+  const cliCommand = 'tangle signup sandbox --budget-usd 1 --json';
+  if (!Array.isArray(products) || products.length !== 1 || products[0] !== 'sandbox' || cap !== 1
+      || !command?.endsWith(flags) || !AGENT_PROMPT.includes(cliCommand) || !setup.split('\n').includes(cliCommand)) {
     problems.push('The trial prompt, command and manifest must all request Sandbox alone with a $1 lifetime cap.');
   }
   if (setup.includes('/cross-site/device/poll')) problems.push('Link to the Tangle ID client instead of embedding a polling script.');
@@ -316,7 +318,20 @@ async function distMode() {
   }
   problems.push(...llmsFormatProblems(llms).map((p) => `llms.txt: ${p}`));
   problems.push(...catalogProblems(catalog, llms, setup));
-  problems.push(...signupProblems(JSON.parse(source('.well-known/tangle-agent.json')).signup, setup));
+  const { signup, cli } = JSON.parse(source('.well-known/tangle-agent.json'));
+  problems.push(...signupProblems(signup, setup));
+  for (const command of [cli.install, cli.discover, cli.public_research, cli.sandbox_access, cli.sandbox_estimate, cli.personal_credit, cli.sandbox_paid_test?.command]) {
+    if (!setup.includes(command) || !llms.includes(command)) problems.push('The manifest and both agent guides must agree on ' + command);
+  }
+  const topics = JSON.parse(readFileSync('src/data/cli-help.json', 'utf8')).help;
+  if (!topics?.['sandbox try']?.includes('--run') || !topics.usage?.includes('--balance')
+      || cli.sandbox_paid_test?.requires_owner_approval !== true) {
+    problems.push('Use released help for the personal credit check and approved Sandbox test.');
+  }
+  const help = built('cli.txt');
+  for (const verb of ['explore', 'signup']) {
+    if (!help.split('\n').some(line => line.trimStart().startsWith(verb + ' '))) problems.push('The published CLI help must include ' + verb);
+  }
   problems.push(...headerProblems(source('_headers')));
   const agentPage = join(DIST, 'agent/index.html');
   problems.push(...promptProblems({
