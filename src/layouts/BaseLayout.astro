@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import '../styles/code-roles.css';
 import Header from '../components/Header.astro';
 import { PRODUCT_LINKS } from '../data/nav.mjs';
 import Footer from '../components/Footer.astro';
@@ -19,8 +20,6 @@ interface Props {
   ogType?: 'website' | 'article';
   contentType?: 'page' | 'blog';
   bodyClass?: string;
-  /** Render the page body as paper: the Brand website theme without .dark, on a full-bleed surface. */
-  paper?: boolean;
   /** The robots meta; a page that says noindex is also left out of the sitemap (astro.config.mjs). */
   robots?: string;
 }
@@ -35,11 +34,13 @@ const {
   ogType = 'website',
   contentType = 'page',
   bodyClass = '',
-  paper = false,
   robots = 'index,follow',
 } = Astro.props;
 
 const companyHome = Astro.url.pathname === '/';
+// A page that fills the title slot reads as paper: its title stays on home's dark band (scripts/check-frame.mjs), and
+// everything below it sits on a full-width light band (global.css .site-paper). Pages without the slot are unchanged.
+const titled = Astro.slots.has('title');
 // The home page, /pricing and the run page they link to are one marketing site, so they share one footer (components/Footer.astro).
 const ownFooter = companyHome || /^\/(pricing|runs\/five-agents)\/?$/.test(Astro.url.pathname);
 const buildRevision = import.meta.env.TANGLE_BUILD_REVISION?.trim().toLowerCase() || undefined;
@@ -132,13 +133,20 @@ const social = socialMetadata({
   </head>
   <body class:list={['bg-bg-dark text-text-primary min-h-screen flex flex-col', bodyClass]} data-content-type={contentType}>
     <Header />
-    <main class="flex-1" data-theme={paper ? 'website' : undefined}>
-      <slot />
+    <main class:list={['flex-1', titled && 'flex flex-col']}>
+      {titled ? (
+        <Fragment>
+          <div class="site-wrap"><slot name="title" /></div>
+          <div class="site-paper" data-theme="website"><slot /></div>
+        </Fragment>
+      ) : <slot />}
     </main>
     {ownFooter ? <Footer statusUp={statusHistory.services.every(service => service.current.status === 'operational')} /> : <SiteFooter status={{ up: statusHistory.services.every(service => service.current.status === 'operational'), href: '/status/' }} email="hello@tangle.tools" columns={footerColumns} legal={legal} badges={badges} github="https://github.com/tangle-network" />}
     <script>
       import '../scripts/cta-observability.mjs'
       import { bindCopyButton, highlightCode } from '@tangle-network/ui/code-presentation';
+      import { bindCodeSurfaces } from '../scripts/code-surfaces';
+      bindCodeSurfaces();
       document.querySelectorAll<HTMLButtonElement>('[data-marketing-copy]').forEach(button => {
         const status = button.nextElementSibling as HTMLElement;
         bindCopyButton(button, status, () => button.dataset.marketingCopy ?? '');
