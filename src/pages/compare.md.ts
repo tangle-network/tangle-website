@@ -1,5 +1,7 @@
 // /compare.md: the compare tables as Markdown, with every rival cell's source, for agents that fetch .md copies.
 import type { APIRoute } from 'astro';
+import { e2bBill, e2bMarkdown } from '../data/e2b-bill.mjs';
+import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
 import { tangleFacts } from '../data/facts';
 import { checkedLine, tableMarkdown, tangleRouterCells, tangleSandboxCells } from '../data/compare-table';
 import { DAYTONA_CHECKED, ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../data/rival-facts';
@@ -18,6 +20,7 @@ export const GET: APIRoute = async () => {
     '',
     'Page: https://tangle.tools/compare/',
     '',
+    ...e2bMarkdown(e2bBill(f.rate, FIRST_TOPUP_MIN_USD)),
     '## Sandboxes',
     '',
     tableMarkdown(SANDBOX_ROWS, sandbox),

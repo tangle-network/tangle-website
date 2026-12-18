@@ -1,3 +1,6 @@
+import { hourlyPrice } from '../../data/sandbox-hour.mjs';
+export { hourlyPrice };
+
 // Keep all estimates on the same rate card as the pricing page.
 // https://sandbox.tangle.tools/v1/pricing/sandboxes publishes the meter's USD hourly rates.
 export type Rates = {
@@ -23,12 +26,6 @@ async function readRates(): Promise<Rates> {
     throw new Error('Incomplete sandbox rate card');
   }
   return pool;
-}
-
-// A machine pays the hourly minimum or the sum of its resources, whichever is higher.
-export function hourlyPrice(rate: Rates, cpu: number, memoryGB: number, diskGB: number, dedicated = false) {
-  return Math.max(rate.minChargeHourUsd,
-    cpu * (dedicated ? rate.dedicatedCpuCoreHourUsd : rate.cpuCoreHourUsd) + memoryGB * rate.memoryGBHourUsd + diskGB * rate.diskGBHourUsd);
 }
 
 /** The standard machine every price on the site is quoted for: 2 vCPU, 4 GB of memory, 2 GB of disk. */
