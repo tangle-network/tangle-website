@@ -1,0 +1,173 @@
+/* The shared code surfaces: the command row (CommandRow.astro) and the terminal (Terminal.astro). Every colour is a
+   code role (src/styles/code-roles.css until Brand releases them); every rule for a code surface on this site lives in
+   this folder, and the components hold no style or script block (scripts/check-code-surfaces.mjs).
+
+   TEMPORARY in its turn: Brand finishes InstallRow as CommandRow and gives the terminal frame in @tangle-network/ui
+   (slice 1). When the site moves its pin to that release, these rules move there and this file goes. */
+
+/* Ink: a command row and a terminal are the one near-black object on any page. */
+.code-ink { color-scheme: dark; }
+.code-ink ::selection { background: var(--code-selection); }
+
+/* The command row: one line you paste into a terminal. */
+.code-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 7px 7px 7px 15px;
+  background: var(--code-surface);
+  border: 1px solid var(--code-edge);
+  border-radius: var(--radius-xl);
+  color: var(--code-text);
+  text-align: left;
+  transition: border-color var(--transition-default);
+}
+.code-command:hover, .code-command:focus-within { border-color: var(--code-edge-active); }
+
+/* The command wraps under its own first letter and is never cut or shrunk. The "$" cannot be selected or copied. */
+.code-command-text {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 0 5px 2ch;
+  text-indent: -2ch;
+  background: none;
+  border: 0;
+  color: var(--code-text);
+  font: 500 14px/22px var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+/* A word, or one step of a path, stays whole: the command wraps at a space or after a slash, never after a hyphen. */
+.code-word { white-space: nowrap; }
+.code-command-text::before {
+  content: "$";
+  display: inline-block;
+  width: 2ch;
+  text-indent: 0;
+  color: var(--code-prompt);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.code-command:has(.code-copy[data-copy-state="done"]) .code-command-text::before { content: "\2713"; color: var(--code-done); }
+
+/* Copy: 80 px with the word on a command row and a terminal's top row. "Copied" shares the word's grid cell, so the
+   width never changes. 32 px tall with a 44 px touch area. */
+.code-copy {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 80px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--code-copy-fill);
+  color: var(--code-copy-text);
+  font: 600 14px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background-color var(--transition-default);
+}
+.code-copy::before { content: ""; position: absolute; inset: -6px 0; }
+.code-copy > span, .code-copy::after { grid-area: 1 / 1; }
+.code-copy::after { content: "Copied"; visibility: hidden; }
+.code-copy[data-copy-state="done"] > span { visibility: hidden; }
+.code-copy[data-copy-state="done"]::after { visibility: visible; }
+.code-copy[data-copy-state="pending"] { cursor: progress; }
+.code-command:hover .code-copy, .code-copy:focus-visible { background: var(--code-copy-fill-active); }
+.code-copy:focus-visible { outline: 2px solid var(--code-edge-active); outline-offset: 2px; }
+
+/* Read aloud on every copy; shown only when copying failed and the text was selected instead. */
+.code-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.code-copy[data-copy-state="failed"] ~ .code-status {
+  position: static;
+  flex-basis: 100%;
+  width: auto;
+  height: auto;
+  padding: 2px 0 4px 2ch;
+  clip-path: none;
+  color: var(--code-dim);
+  font: 400 14px/22px var(--font-sans);
+  white-space: normal;
+}
+
+/* The terminal: the command row's frame, a command row on top and printed output below it. */
+.code-terminal {
+  min-width: 0;
+  background: var(--code-surface);
+  border: 1px solid var(--code-edge);
+  border-radius: var(--radius-xl);
+  color: var(--code-output);
+  transition: border-color var(--transition-default);
+}
+.code-terminal:has(> .code-command:hover, > .code-command:focus-within) { border-color: var(--code-edge-active); }
+.code-terminal > .code-command {
+  position: relative;
+  border: 0;
+  border-bottom: 1px solid var(--code-rule);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+}
+/* Output sits two characters in, under the command's first letter. */
+.code-terminal-body pre {
+  margin: 0;
+  padding: 14px 16px 18px calc(16px + 2ch);
+  background: none;
+  color: var(--code-output);
+  font: 400 14px/22px var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+/* Twenty whole 22 px lines under the 14 px top padding, plus the 4 px above the next line's letters, so the scroll edge never cuts a line in half. */
+.code-terminal-scroll pre { height: calc(18px + 20 * 22px); overflow: auto; }
+.code-terminal-body pre:focus-visible { outline: 2px solid var(--code-edge-active); outline-offset: -4px; }
+.code-out-line { display: block; min-height: 22px; }
+.code-out-pair { display: grid; grid-template-columns: 2fr 3fr; column-gap: 24px; }
+.code-out-pair > :last-child { color: var(--code-dim); }
+
+/* A command picker in a terminal's top row: the command is the menu button, its list drops over the output. */
+.code-picker { flex: 1 1 0; min-width: 0; }
+.code-picker > summary { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; list-style: none; cursor: pointer; border-radius: var(--radius-sm); }
+.code-picker > summary::-webkit-details-marker { display: none; }
+.code-picker > summary .code-command-text { flex: 0 1 auto; }
+.code-picker > summary:focus-visible { outline: 2px solid var(--code-edge-active); outline-offset: 2px; }
+.code-picker-mark { flex: none; padding-top: 5px; color: var(--code-dim); font: 400 14px/22px var(--font-mono); transition: transform var(--transition-default); }
+.code-picker[open] .code-picker-mark { transform: rotate(180deg); }
+.code-picker nav {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  left: 8px;
+  display: grid;
+  width: min(25rem, calc(100% - 16px));
+  max-height: 17rem;
+  overflow: auto;
+  padding: 4px;
+  background: var(--code-surface);
+  border: 1px solid var(--code-edge-active);
+  border-radius: var(--radius-xl);
+}
+.code-picker nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  color: var(--code-text);
+  font: 400 14px/22px var(--font-mono);
+  text-decoration: none;
+}
+.code-picker nav a:hover, .code-picker nav a:focus-visible, .code-picker nav a[aria-current] { background: var(--code-copy-fill); }
+.code-picker nav a[aria-current] { color: var(--code-prompt); }
+
+@media (max-width: 44rem) {
+  .code-terminal-body pre { padding-left: 16px; }
+  .code-out-pair { grid-template-columns: 1fr; padding-block: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .code-command, .code-copy, .code-terminal, .code-picker-mark { transition: none; }
+}
