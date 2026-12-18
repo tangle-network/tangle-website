@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { featureCells, firstTopupProblems, renderedLimitProblems, renderedPlanProblems } from './check-plans.mjs';
+import { comparePlans, featureCells, firstTopupProblems, renderedLimitProblems, renderedPlanProblems } from './check-plans.mjs';
 import { SHARED_LIMIT_ROWS, planLimits } from '../src/data/plan-limits.mjs';
 import { FEATURE_WORDING, PLANS, planPrice, shownFeatures } from '../src/data/plans.mjs';
 
@@ -45,20 +45,27 @@ test('a concurrency line is worded "at a time", and the served words or "unlimit
   assert.equal(renderedPlanProblems(page().replace('</ol>', '<p>Run unlimited agents</p></ol>')).some((p) => p.includes('unlimited')), true);
 });
 
+test('a matching feature line cannot hide a different numeric limit', () => {
+  const data = PLANS.map((p) => ({ ...p, isPopular: p.popular, limits: { concurrent: p.id === 'free' ? 100 : -1 } }));
+  assert.deepEqual(comparePlans({ data }), []);
+  data.find((p) => p.id === 'free').limits.concurrent = 1;
+  assert.match(comparePlans({ data })[0], /free\.limits\.concurrent/);
+});
+
 test('the shared limits print once and must match what the served limits say', () => {
   const sandbox = { plans: {
-    free: { cpuCores: 2, memoryGB: 2, diskGB: 50, maxSnapshots: 3, maxAgentRunSeconds: 21600 },
-    pro: { cpuCores: 8, memoryGB: 16, diskGB: 256, maxSnapshots: 10, maxAgentRunSeconds: 21600 },
-    enterprise: { cpuCores: 12, memoryGB: 32, diskGB: 512, maxSnapshots: 25, maxAgentRunSeconds: 21600 },
+    free: { cpuCores: 2, memoryGB: 2, diskGB: 50, maxSnapshots: 3, maxAgentRunSeconds: 172800 },
+    pro: { cpuCores: 8, memoryGB: 16, diskGB: 256, maxSnapshots: 10, maxAgentRunSeconds: 172800 },
+    enterprise: { cpuCores: 12, memoryGB: 32, diskGB: 512, maxSnapshots: 25, maxAgentRunSeconds: 172800 },
   } };
-  const platform = { data: [{ id: 'free', limits: { concurrent: 1 } }, { id: 'pro', limits: { concurrent: -1 } }, { id: 'enterprise', limits: { concurrent: -1 } }] };
+  const platform = { data: [{ id: 'free', limits: { concurrent: 100 } }, { id: 'pro', limits: { concurrent: -1 } }, { id: 'enterprise', limits: { concurrent: -1 } }] };
   const limits = planLimits(sandbox, platform);
   const shown = (edit = (t) => t) => edit(SHARED_LIMIT_ROWS.map(([row, , cell]) => `<b data-limit="${row}">${cell(limits[0])}</b>`).join('\n'));
   assert.deepEqual(renderedLimitProblems(shown(), limits), []);
-  assert.equal(shown().includes('>6 hours<'), true);
-  assert.equal(renderedLimitProblems(shown((t) => t.replace('>6 hours<', '>24 hours<')), limits).length, 1);
+  assert.equal(shown().includes('>48 hours<'), true);
+  assert.equal(renderedLimitProblems(shown((t) => t.replace('>48 hours<', '>24 hours<')), limits).length, 1);
   assert.equal(renderedLimitProblems('', limits).length, 1);
-  assert.equal(renderedLimitProblems(`${shown()}<b data-limit="agent-run">6 hours</b>`, limits).length, 1);
+  assert.equal(renderedLimitProblems(`${shown()}<b data-limit="agent-run">48 hours</b>`, limits).length, 1);
   assert.equal(renderedLimitProblems(`${shown()}<b data-limit="vcpu">2</b>`, limits).length, 1);
   const differing = limits.map((l, i) => (i === 0 ? { ...l, maxAgentRunSeconds: 3600 } : l));
   assert.equal(renderedLimitProblems(shown(), differing).length, 1);

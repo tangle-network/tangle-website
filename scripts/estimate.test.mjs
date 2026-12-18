@@ -34,7 +34,12 @@ test('the uncapped month is never below the plan fee', () => {
   assert.equal(small.full, many.fee);
 });
 
-test('the $0 plan serves as many agents as it runs at once, and a paid plan the rest', () => {
-  assert.equal(estimate({ agents: 100, hours: 1, shape, cores: 'shared', cap: null, single, many }).plan, single);
-  assert.equal(estimate({ agents: 101, hours: 1, shape, cores: 'shared', cap: null, single, many }).plan, many);
+test('the monthly fee first applies above the Pay as you go limit, even with a smaller usage cap', () => {
+  for (const cap of [1, null]) {
+    const quote = (agents) => estimate({ agents, hours: 1, shape, cores: 'shared', cap, single, many });
+    assert.equal(quote(100).plan, single);
+    assert.equal(quote(101).plan, many);
+    assert.equal(quote(100).expected, cap ?? quote(100).full);
+    assert.equal(quote(101).expected, cap === null ? quote(101).full : many.fee);
+  }
 });

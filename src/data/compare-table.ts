@@ -6,7 +6,6 @@ import { PRICE_LIST, SANDBOX_SPEND_CAP } from './facts';
 import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
 import { CHECKED, ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type SandboxRow } from './rival-facts';
-import { sandboxesAtOnce } from './plans.mjs';
 
 const PRICING = 'https://tangle.tools/pricing/';
 const BENCHMARKS = 'https://tangle.tools/benchmarks/';
@@ -26,8 +25,8 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     plan: { v: `${plans.payGo.name} ${plans.payGo.price}; ${plans.pro.name} ${plans.pro.price} and ${plans.team.name} ${plans.team.price} a month, each including that much usage credit`, src: PRICING },
     // The amount is the rate card's firstTopupMinUsd, so the cell links there.
     credit: { v: NO_FREE_CREDIT.replace(/^No\./, 'None.'), src: PRICE_LIST },
-    concurrency: { v: `${plans.payGo.name}: ${sandboxesAtOnce(plans.payGo.concurrency)} at a time; ${plans.pro.name} and ${plans.team.name}: no plan limit`, src: PRICING },
-    session: { v: 'You set it per sandbox (`maxLifetimeSeconds`, `idleTimeoutSeconds`); a stopped sandbox keeps its files and resumes', src: 'https://docs.tangle.tools/sandbox/cost' },
+    concurrency: { v: `Up to ${plans.payGo.atOnce} on ${plans.payGo.name}. No plan limit on ${plans.pro.name} or ${plans.team.name}.`, src: PRICING },
+    session: { v: `You set the sandbox lifetime (\`maxLifetimeSeconds\`) and idle timeout (\`idleTimeoutSeconds\`). A coding agent can run for up to ${plans.payGo.run} on ${plans.payGo.name}.`, src: PRICING },
     isolation: { v: 'Firecracker microVM by default, with Docker as the fallback; name `runtime: "firecracker"` to rule the fallback out', src: RUNTIME_DOCS },
     egress: { v: `${DEFAULT_EGRESS} ${BLOCKED_EGRESS}`, src: EGRESS_DOCS },
     cap: { v: `${SANDBOX_SPEND_CAP} You can also budget a fleet.`, src: PRICING },

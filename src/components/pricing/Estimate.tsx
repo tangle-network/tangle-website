@@ -44,7 +44,7 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
       <div className="est-inputs">
         <div className="est-field">
           <label id={ids.agents}>Agents at once <output>{agents}</output></label>
-          <Slider min={1} max={100} step={1} value={[agents]} onValueChange={([v]) => setAgents(v)} aria-labelledby={ids.agents} />
+          <Slider min={1} max={200} step={1} value={[agents]} onValueChange={([v]) => setAgents(v)} aria-labelledby={ids.agents} />
         </div>
         <div className="est-field">
           <label id={ids.hours}>Hours a day, each <output>{hours}</output></label>
@@ -83,7 +83,9 @@ export default function Estimate({ shapes, single, many, rival }: Props) {
             {result.stopped && ' Your agents would hit the cap before the month ends.'}
           </p>
         )}
-        <p>{result.plan === single ? `${single.name} runs ${agents} at a time.` : `You need ${result.plan.name} to run more than ${single.atOnce} at a time.`}</p>
+        <p>{result.plan === single
+          ? `${single.name} covers ${single.atOnce === null ? 'this many' : `up to ${single.atOnce}`} sandboxes at once.`
+          : `Above ${single.atOnce} sandboxes at once, the estimate includes the ${result.plan.name} fee.`}</p>
         <p>{beforeRival}<a href={rival.src} rel="noopener">{rival.name}</a>{afterRival}</p>
       </div>
     </div>
