@@ -12,7 +12,7 @@ import FirstTopup from '../components/pricing/FirstTopup.astro';
 import Estimate from '../components/pricing/Estimate';
 import cap from '../components/home/runs/cap-receipt.json';
 import { MODEL_BILLING, STANDARD, hourText, hourlyPrice, rateCents, sandboxRates } from '../components/home/price';
-import { CHECKED, priceBars, rivalCell, rivalHourly, rivalSource } from '../data/price-chart';
+import { priceBars, rivalCell, rivalHourly, rivalSource } from '../data/price-chart';
 import { PLANS, planPrice, shownFeatures } from '../data/plans.mjs';
 import {
   EGRESS_CARD, SANDBOX_CARD, allowance, egressFeature, loadBilling, perGb,
@@ -83,11 +83,10 @@ const freeCredit = `No free credit, but ${usd(FIRST_TOPUP_MIN_USD, 0)} buys abou
 
 // The rows a buyer checks, the ones where others are ahead included, each rival cell linked to the page it was read from.
 type CheckRow = 'session' | 'concurrency' | 'credit';
-const checkRivals = [{ name: 'E2B', slug: 'e2b' }, { name: 'Daytona', slug: 'daytona' }];
-const checkRows: { label: string; tangle: string; rivals: [string, CheckRow][] }[] = [
-  { label: 'Longest run', tangle: `${runs[0]} for a coding agent`, rivals: [['24 hours on Pro, 1 hour on Hobby', 'session'], ['No cap published', 'session']] },
-  { label: 'Sandboxes at once', tangle: `One on ${single.name}; more on ${paidNames}`, rivals: [['100 on Pro, 10 on Hobby', 'concurrency'], ['Capped by vCPU, from 10 to 500', 'concurrency']] },
-  { label: 'Free credit', tangle: `None. Start with ${usd(FIRST_TOPUP_MIN_USD, 0)}.`, rivals: [['$100 once, on Hobby', 'credit'], ['$200 of compute', 'credit']] },
+const checkRows: { label: string; tangle: string; e2b: string; key: CheckRow }[] = [
+  { label: 'Longest run', tangle: `${runs[0]} for a coding agent`, e2b: '24 hours on Pro, 1 hour on Hobby', key: 'session' },
+  { label: 'Sandboxes at once', tangle: `One on ${single.name}; more on ${paidNames}`, e2b: '100 on Pro, 10 on Hobby', key: 'concurrency' },
+  { label: 'Free credit', tangle: `None. Start with ${usd(FIRST_TOPUP_MIN_USD, 0)}.`, e2b: '$100 once, on Hobby', key: 'credit' },
 ];
 
 const gpuBilling = [
@@ -171,15 +170,19 @@ const productJsonLd = {
           </div>
           <PriceBars bars={bars} label="Price of an hour of a 2-core, 4 GB machine" />
           <table class="checks" aria-label="Tangle, E2B and Daytona side by side">
-            <thead><tr><th scope="col"><span class="sr-only">Row</span></th><th scope="col">Tangle</th>{checkRivals.map((rival) => <th scope="col">{rival.name}</th>)}</tr></thead>
+            <thead><tr><th scope="col"><span class="sr-only">Row</span></th><th scope="col">Tangle</th><th scope="col">E2B</th><th scope="col">Daytona v2</th></tr></thead>
             <tbody>
-              {checkRows.map((row) => (
-                <tr>
-                  <th scope="row">{row.label}</th>
-                  <td>{row.tangle}</td>
-                  {row.rivals.map(([text, cell], i) => <td><a href={rivalCell(checkRivals[i].slug, cell).src} rel="noopener">{text}</a></td>)}
-                </tr>
-              ))}
+              {checkRows.map((row) => {
+                const daytona = rivalCell('daytona', row.key);
+                return (
+                  <tr>
+                    <th scope="row">{row.label}</th>
+                    <td data-provider="Tangle">{row.tangle}</td>
+                    <td data-provider="E2B"><a href={rivalCell('e2b', row.key).src} rel="noopener">{row.e2b}</a></td>
+                    <td data-provider="Daytona v2"><a href={daytona.src} rel="noopener">{daytona.v}</a></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           <div class="more">

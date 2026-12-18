@@ -1,6 +1,6 @@
 ---
 // Home section 5: why run agents on Tangle. Three equal cards, each led by words with one number: the price of an hour
-// beside E2B's and Daytona's, what the model cost on a customer's own Claude plan in our recorded run, and what a hard cap
+// beside E2B's, what the model cost on a customer's own Claude plan in our recorded run, and what a hard cap
 // did in the production test. The link sits on the claim it backs. Every number is read from a record this site keeps,
 // never typed; the words around a number ("a third", "a fifth of a cent") are checked against it at build time.
 import PriceBars from './PriceBars.astro';
@@ -16,12 +16,9 @@ const own = grid.harnesses.find((h) => h.id === 'claude-code-2')!;
 const usd = (n: number, digits: number) => `$${n.toFixed(digits)}`;
 const cents = (n: number) => `${Math.round(n * 100)}¢`;
 const share = Math.min(100, (cap.chargedUsd / cap.capUsd) * 100);
-const [tangle, ...rivals] = bars;
-const names = rivals.map((bar) => bar.label);
-const prices = [...new Set(rivals.map((bar) => cents(bar.hourly)))];
-const rivalPrice = prices.length === 1 ? `${prices[0]} on ${names.join(' or ')}` : rivals.map((bar) => `${cents(bar.hourly)} on ${bar.label}`).join(' and ');
-const ratio = tangle.hourly / Math.min(...rivals.map((bar) => bar.hourly));
-if (ratio < 0.25 || ratio > 0.4) throw new Error(`WhyTangle: Tangle is ${ratio.toFixed(2)} of the cheapest rival, so "A third of the price" is not true`);
+const [tangle, e2b] = bars;
+const ratio = tangle.hourly / e2b.hourly;
+if (ratio < 0.25 || ratio > 0.4) throw new Error(`WhyTangle: Tangle is ${ratio.toFixed(2)} of E2B, so "A third of the price" is not true`);
 const taskCents = own.computeUsd * 100 + own.modelUsd * 100;
 if (own.modelUsd !== 0 || taskCents < 0.15 || taskCents > 0.25) throw new Error(`WhyTangle: the Claude Code task cost ${taskCents.toFixed(3)}¢, so "a fifth of a cent" is not true`);
 ---
@@ -34,7 +31,7 @@ if (own.modelUsd !== 0 || taskCents < 0.15 || taskCents > 0.25) throw new Error(
       <article class="card">
         <h3>A third of the price</h3>
         <PriceBars bars={bars} label="Price of an hour of a 2-core, 4 GB machine" compact caption={false} />
-        <p>An hour of a {STANDARD.cpu}-core, {STANDARD.memoryGB} GB machine costs {cents(tangle.hourly)} here and {rivalPrice}.</p>
+        <p>An hour of a {STANDARD.cpu}-core, {STANDARD.memoryGB} GB machine costs {cents(tangle.hourly)} here and {cents(e2b.hourly)} on {e2b.label}.</p>
         <a class="link" href="/pricing/#compare" data-cta="why-price" data-track="why-price">Compare prices <span aria-hidden="true">→</span></a>
       </article>
       <article class="card">
