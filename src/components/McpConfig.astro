@@ -1,0 +1,92 @@
+---
+import NpmSnippet from './NpmSnippet.astro';
+import { Button } from '@tangle-network/ui/primitives';
+
+interface Props { packageName: string }
+const args = ['-y', Astro.props.packageName];
+const jsonConfig = (key: string) => JSON.stringify({
+  mcpServers: {
+    tangle: { type: 'stdio', command: 'npx', args, env: { TANGLE_API_KEY: key } },
+  },
+}, null, 2);
+const clients = [
+  {
+    name: 'Claude Code',
+    path: '.mcp.json',
+    href: 'https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json',
+    code: jsonConfig('${TANGLE_API_KEY}'),
+  }, {
+    name: 'Cursor',
+    path: '.cursor/mcp.json',
+    href: 'https://cursor.com/docs/context/mcp',
+    code: jsonConfig('${env:TANGLE_API_KEY}'),
+  }, {
+    name: 'Codex',
+    path: '~/.codex/config.toml',
+    href: 'https://learn.chatgpt.com/docs/extend/mcp?surface=cli',
+    code: [
+      '[mcp_servers.tangle]',
+      'command = "npx"',
+      'args = ' + JSON.stringify(args),
+      'env_vars = ["TANGLE_API_KEY"]',
+    ].join('\n'),
+  },
+];
+---
+
+<div data-mcp-settings>
+  <div class="switcher" role="group" aria-label="MCP client" hidden>
+    {clients.map(({ name }, i) => (
+      <Button type="button" variant="ghost" data-client={i} aria-pressed={i === 0}>{name}</Button>
+    ))}
+  </div>
+  {clients.map(({ name, path, href, code }, i) => (
+    <div data-config>
+      <strong>{name}</strong>
+      <div class="file">
+        <a href={href} aria-label={`${name} configuration guide`}>{path} ↗</a>
+        <Button variant="ghost" type="button" data-copy-config data-mcp-copy={`mcp-${i}`} data-track={`copy-mcp-${name.split(' ')[0].toLowerCase()}`} hidden>
+          <span aria-live="polite">Copy config</span>
+        </Button>
+      </div>
+      <pre><code id={`mcp-${i}`}><NpmSnippet>{code}</NpmSnippet></code></pre>
+    </div>
+  ))}
+</div>
+
+<script>
+  for (const settings of document.querySelectorAll<HTMLElement>('[data-mcp-settings]')) {
+    const choices = settings.querySelectorAll<HTMLButtonElement>('[data-client]');
+    const configs = settings.querySelectorAll<HTMLElement>('[data-config]');
+    const select = (index: number) => {
+      choices.forEach((button, i) => button.setAttribute('aria-pressed', String(index === i)));
+      configs.forEach((config, i) => config.hidden = index !== i);
+    };
+    select(0);
+    settings.querySelector<HTMLElement>('.switcher')!.hidden = false;
+    choices.forEach((button, i) => button.addEventListener('click', () => select(i)));
+  }
+</script>
+
+<style>
+  [data-mcp-settings] { min-width: 0; color: var(--text-primary); }
+  [data-mcp-settings] :global([hidden]) { display: none; }
+  .switcher:not([hidden]), .file { display: flex; align-items: baseline; gap: .45rem; }
+  .switcher:not([hidden]) ~ [data-config] strong { display: none; }
+  .switcher { border-bottom: 1px solid var(--border-default); }
+  .switcher :global(button) { padding: .7rem .7rem; border-radius: 0; border: none; box-shadow: none; border-bottom: 2px solid transparent; color: var(--text-secondary); font-weight: 550; }
+  .switcher :global(button[aria-pressed="true"]) { border-bottom-color: var(--accent-text); color: var(--accent-text); background: transparent; box-shadow: none; }
+  .file { justify-content: space-between; padding-left: 1rem; flex-wrap: wrap; }
+  .file a, pre { font: 400 var(--font-size-sm)/1.55 var(--font-mono); }
+  .file a { color: var(--text-secondary); text-decoration: none; }
+  .file a:hover { text-decoration: underline; }
+  .file :global(button) { color: var(--accent-text); font-size: var(--font-size-sm); }
+  [data-config] { background: var(--depth-2); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: .75rem 1rem 1.1rem; border-top: 1px solid var(--border-default); }
+  code { font: inherit; }
+  @media (max-width: 430px) {
+    .switcher :global(button) { padding-inline: .5rem; font-size: var(--font-size-sm); }
+    pre { font-size: var(--font-size-xs); padding-inline: .65rem; }
+    .file { padding-left: .65rem; }
+  }
+</style>

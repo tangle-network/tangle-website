@@ -1,11 +1,10 @@
 // Tangle's column of the compare tables, built from facts.ts, and the Markdown form of any table.
-// The rivals' columns are rival-facts.ts; a cell with a source links to the page it came from.
 import { inlineText, mdCell, where } from './inline';
 import type { TangleFacts } from './facts';
 import { PRICE_LIST, SANDBOX_SPEND_CAP } from './facts';
 import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
-import { CHECKED, ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type SandboxRow } from './rival-facts';
+import { ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type SandboxRow } from './rival-facts';
 
 const PRICING = 'https://tangle.tools/pricing/';
 const BENCHMARKS = 'https://tangle.tools/benchmarks/';
@@ -25,8 +24,8 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     plan: { v: `${plans.payGo.name} ${plans.payGo.price}; ${plans.pro.name} ${plans.pro.price} and ${plans.team.name} ${plans.team.price} a month, each including that much usage credit`, src: PRICING },
     // The amount is the rate card's firstTopupMinUsd, so the cell links there.
     credit: { v: NO_FREE_CREDIT.replace(/^No\./, 'None.'), src: PRICE_LIST },
-    concurrency: { v: `${plans.payGo.name}: ${plans.payGo.concurrency.replace(/ concurrent sandbox$/, '')} at a time; ${plans.pro.name} and ${plans.team.name}: more than one at a time`, src: PRICING },
-    session: { v: 'You set it per sandbox (`maxLifetimeSeconds`, `idleTimeoutSeconds`); a stopped sandbox keeps its files and resumes', src: 'https://docs.tangle.tools/sandbox/cost' },
+    concurrency: { v: `Up to ${plans.payGo.atOnce} on ${plans.payGo.name}. No plan limit on ${plans.pro.name} or ${plans.team.name}.`, src: PRICING },
+    session: { v: `You set the sandbox lifetime (\`maxLifetimeSeconds\`) and idle timeout (\`idleTimeoutSeconds\`). A coding agent can run for up to ${plans.payGo.run} on ${plans.payGo.name}.`, src: PRICING },
     isolation: { v: 'Firecracker microVM by default, with Docker as the fallback; name `runtime: "firecracker"` to rule the fallback out', src: RUNTIME_DOCS },
     egress: { v: `${DEFAULT_EGRESS} ${BLOCKED_EGRESS}`, src: EGRESS_DOCS },
     cap: { v: `${SANDBOX_SPEND_CAP} You can also budget a fleet.`, src: PRICING },
@@ -66,5 +65,4 @@ export function tableMarkdown<R extends string>(rows: readonly (readonly [R, str
   ].join('\n');
 }
 
-export const checkedLine = `Rival figures were read from each rival’s own pricing page or docs on ${CHECKED}; “Not published” means we could not find it there. Tangle figures come from the live price list, the published plans and tangle.tools/benchmarks.`;
-export { SANDBOX_ROWS, ROUTER_ROWS, CHECKED, inlineText };
+export { SANDBOX_ROWS, ROUTER_ROWS, inlineText };

@@ -1,37 +1,35 @@
-// /compare.md: the compare tables as Markdown, with every rival cell's source, for agents that fetch .md copies.
+// /compare.md: the compare tables as Markdown, with links to Tangle sources, for agents that fetch .md copies.
 import type { APIRoute } from 'astro';
+import { e2bBill, e2bMarkdown } from '../data/e2b-bill.mjs';
+import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
 import { tangleFacts } from '../data/facts';
-import { checkedLine, tableMarkdown, tangleRouterCells, tangleSandboxCells } from '../data/compare-table';
-import { DAYTONA_CHECKED, ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../data/rival-facts';
+import { tableMarkdown, tangleRouterCells, tangleSandboxCells } from '../data/compare-table';
+import { DAYTONA_SESSION, ROUTER_ROWS, SANDBOX_ROWS } from '../data/rival-facts';
 import { GUIDE_SLUGS, guideMdPath } from '../data/guides';
 import { startNowMarkdown } from '../data/start-now.mjs';
 
 export const GET: APIRoute = async () => {
   const f = await tangleFacts();
-  const sandbox = [{ name: 'Tangle', cells: tangleSandboxCells(f) }, ...SANDBOX_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
-  const router = [{ name: 'Tangle Router', cells: tangleRouterCells(f) }, ...ROUTER_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
-  const wins = (rs: { name: string; wins: string[] }[]) => rs.flatMap((r) => [`### ${r.name}`, '', ...r.wins.map((w) => `- ${w}`), '']);
+  const sandbox = [{ name: 'Tangle', cells: tangleSandboxCells(f) }];
+  const router = [{ name: 'Tangle Router', cells: tangleRouterCells(f) }];
   const body = [
-    '# Tangle compared with E2B, Modal, Daytona, Northflank, Fly.io Sprites, Vercel Sandbox, Cloudflare Sandbox, OpenRouter and LiteLLM',
-    '',
-    checkedLine + ` Daytona figures updated ${DAYTONA_CHECKED}.`,
+    '# Tangle Sandbox prices, run limits and migration',
     '',
     'Page: https://tangle.tools/compare/',
     '',
-    '## Sandboxes',
+    '[Tangle Sandbox MCP server](https://tangle.tools/compare/mcp/) for Claude Code, Cursor and Codex. Launch `npx -y @tangle-network/agent-provider-tangle` over stdio. Set a lifetime dollar cap on each sandbox for compute and Tangle Router calls.',
+    '',
+    ...e2bMarkdown(e2bBill(f.rate, FIRST_TOPUP_MIN_USD)),
+    '## Sandbox plans and limits',
+    '',
+    `A [Tangle coding-agent run](https://tangle.tools/compare/daytona/) can last up to ${f.plans.payGo.run} on Pay as you go. You set sandbox lifetime separately. Daytona v2 allows ${DAYTONA_SESSION}.`,
     '',
     tableMarkdown(SANDBOX_ROWS, sandbox),
     '',
-    '## Where each sandbox rival is the better pick',
-    '',
-    ...wins(SANDBOX_RIVALS),
-    '## Model routers',
+    '## Tangle Router',
     '',
     tableMarkdown(ROUTER_ROWS, router),
     '',
-    '## Where each router rival is the better pick',
-    '',
-    ...wins(ROUTER_RIVALS),
     '## Guides',
     '',
     ...GUIDE_SLUGS.map((s) => `- https://tangle.tools${guideMdPath(s)}`),

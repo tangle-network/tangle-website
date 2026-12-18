@@ -1,0 +1,167 @@
+---
+import { Button } from '@tangle-network/ui/primitives';
+import NpmSnippet from './NpmSnippet.astro';
+import { Code } from 'astro:components';
+import sample from '../../scripts/examples-typecheck/compare/from-e2b.mts?raw';
+import { dependencies } from '../../scripts/examples-typecheck/package.json';
+import type { Rates } from './home/price';
+import { E2B_CHECKED, E2B_HTTP, E2B_SAMPLE, e2bBill } from '../data/e2b-bill.mjs';
+import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
+import E2BChoices from './E2BChoices.astro';
+import { PRICE_LIST } from '../data/facts';
+
+interface Props { rate: Rates }
+const { rate } = Astro.props;
+const bill = e2bBill(rate, FIRST_TOPUP_MIN_USD);
+const date = new Date(E2B_CHECKED).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+---
+
+<section class="opening" aria-labelledby="cost">
+  <a class="back" href="/compare/">← Compare sandboxes</a>
+  <h1 id="cost">Tangle vs E2B for coding agents</h1>
+  <section class="mcp" id="mcp" aria-labelledby="mcp-heading">
+    <div>
+      <h2 id="mcp-heading">Switch from the E2B MCP server</h2>
+      <p>With Tangle, your agent can write a Python file, run it in a Linux shell and edit it between tests in the same sandbox. Set a per-sandbox dollar cap for compute and Tangle Router calls together.</p>
+      <p>E2B’s <a href="https://github.com/e2b-dev/mcp-server">deprecated JavaScript server</a> exposed <a href="https://github.com/e2b-dev/mcp-server/blob/main/packages/js/src/index.ts">one Python tool, <code>run_code</code></a>.</p>
+    </div>
+    <div>
+      <div class="launch">
+        <pre><code id="mcp-command">npx -y @tangle-network/agent-provider-tangle</code></pre>
+        <Button type="button" variant="ghost" data-mcp-copy="mcp-command" data-track="copy-e2b-mcp" hidden>
+          <span aria-live="polite">Copy</span>
+        </Button>
+      </div>
+      <p>Your client starts Tangle’s MCP server locally over stdio. Give the client a funded account’s <code>TANGLE_API_KEY</code> through its environment.</p>
+      <p><a href="/compare/mcp/#setup">Configure Claude Code, Cursor or Codex →</a></p>
+    </div>
+  </section>
+  <div class="pair">
+    <div class="total">
+      <p>Before credits, 100 sandbox hours cost <strong>{bill.price} on Tangle</strong> and <strong>{bill.hobby} on E2B.</strong>{bill.ratio}</p>
+      <p>{bill.credits}</p>
+      <p>{bill.workload} {bill.terms}</p>
+      <p>These prices cover the same running time. How much code an agent finishes depends on the task and the machine.</p>
+    </div>
+    <div>
+      <table aria-label="Compute charges for 100 hours">
+        <thead><tr><th scope="col">Sandbox</th><th scope="col">100 hours</th></tr></thead>
+        <tbody>
+          <tr>
+            <th scope="row"><a href={PRICE_LIST}>Tangle Pay as you go</a><span>2 shared cores · 4 GB memory · 2 GB disk</span></th>
+            <td>{bill.price}</td>
+          </tr>
+          <tr>
+            <th scope="row">E2B Hobby<span>2 vCPU · 4 GiB memory · 10 GiB disk included</span></th>
+            <td>{bill.hobby}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>With 10 GB of disk, Tangle costs <b>{bill.larger}</b>. A GiB is larger than a GB.</p>
+      <details>
+        <summary>Check the math · {date}</summary>
+        <p>{bill.tangleMath}</p>
+        <p>{bill.e2bMath}</p>
+      </details>
+    </div>
+  </div>
+  <E2BChoices />
+  <div class="port" id="from-e2b">
+    <div>
+      <h2 id="migration">Moving from E2B</h2>
+      <p>Start with a single file and command. Set <code>TANGLE_API_KEY</code> in your terminal and verify the exit code and output before you move the rest of the job.</p>
+    </div>
+    <div>
+      <p>Using MCP? Ask your agent to call <code>sandbox_create</code> with a fresh UUID as <code>requestId</code> and a dollar cap as <code>maxSpendUsd</code>. Retry a timeout with the same arguments. Use the same sandbox ID and cap for <code>sandbox_write</code> and <code>sandbox_exec</code>. Save the results, then call <code>sandbox_delete</code> with that ID and cap. <a href="/compare/mcp/#first-run">Try a failing test →</a></p>
+      <p>Using the TypeScript SDK? Replace <code>files.write()</code> with <code>write()</code>, <code>commands.run()</code> with <code>exec()</code> and <code>kill()</code> with <code>delete()</code>. The <a href={E2B_SAMPLE}>full guide</a> also shows how to get a preview URL.</p>
+      <p>Using HTTP? Point <a href={E2B_HTTP}>supported requests</a> at <code>https://sandbox.tangle.tools/e2b</code> and send your Tangle key in <code>X-API-Key</code>. Set the timeout when you create the sandbox. Updating it later returns 501.</p>
+    </div>
+  </div>
+  <details class="snippet">
+    <summary>Run the file and command example in TypeScript</summary>
+    <p>This uses paid compute. Use a key from a <a href="https://id.tangle.tools/app/keys">funded Tangle account</a>. Use Node.js 24 and
+      <code><NpmSnippet>npm install @tangle-network/sandbox@{dependencies['@tangle-network/sandbox']}</NpmSnippet></code>.</p>
+    <p><a download="from-e2b.mts" href={`data:text/plain;charset=utf-8,${encodeURIComponent(sample)}`}>Download from-e2b.mts</a> and run <code>node from-e2b.mts</code>. Expect <code>0 hello from Tangle</code>.</p>
+    <Code code={sample.trim()} lang="ts" theme="github-dark" />
+  </details>
+</section>
+
+<script>
+  import '../scripts/copy-mcp';
+</script>
+
+<style>
+  .mcp {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    gap: clamp(2rem, 6vw, 6rem);
+    margin-top: 1.55rem;
+    padding-block: 1.75rem;
+    border-block: 1px solid var(--border-default);
+    scroll-margin-top: 5rem;
+  }
+  .mcp > div, .launch pre { min-width: 0; }
+  .mcp code { white-space: normal; overflow-wrap: anywhere; }
+  .mcp p:last-child > a:only-child { color: var(--accent-text); }
+  .launch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .25rem;
+    background: var(--depth-2);
+    border-radius: var(--radius-lg);
+    padding: .5rem .25rem .5rem 1rem;
+    margin-bottom: .9rem;
+  }
+  .launch pre { margin: 0; white-space: normal; font-size: var(--font-size-sm); line-height: 1.55; }
+  .launch code { font: inherit; }
+  .launch :global(button) { color: var(--accent-text); font-size: var(--font-size-sm); }
+  .launch :global([hidden]) { display: none; }
+  @media (max-width: 820px) {
+    .mcp { grid-template-columns: 1fr; gap: 1rem; padding-block: 1.25rem; }
+  }
+  @media (max-width: 490px) {
+    .launch { flex-wrap: wrap; padding: .75rem; }
+    .launch pre { font-size: var(--font-size-xs); }
+    .launch :global(button) { padding: .35rem 0; }
+  }
+  .opening { padding-block: clamp(1rem, 3vw, 3rem) 0; }
+  .back, p { color: var(--text-secondary); }
+  .back { display: inline-block; font-size: var(--font-size-base); margin-block: .4rem 1.35rem; }
+  h1, h2, p { margin: 0; }
+  h1 { font: 600 clamp(var(--font-size-4xl), 5.2vw, var(--font-size-display))/1.04 var(--font-display); letter-spacing: -.06em; text-wrap: balance; }
+  h2 { font-size: var(--font-size-2xl); line-height: 1.18; letter-spacing: -.04em; margin-bottom: .55rem; }
+  p { line-height: 1.48; font-size: var(--font-size-base); text-wrap: pretty; }
+  p + p { margin-top: .72rem; }
+  p a, th a { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--border-default); text-underline-offset: .18em; }
+  a:hover { color: var(--accent-text); text-decoration-color: currentColor; }
+  .port { display: grid; grid-template-columns: 1fr 1.35fr; gap: clamp(1rem, 5vw, 5rem); border-top: 1px solid var(--border-default); padding-block: 2rem 1rem; }
+  details { margin-top: 1rem; }
+  summary { cursor: pointer; color: var(--accent-text); font-weight: 550; }
+  summary + p { margin-top: .8rem; }
+  .snippet { margin: 0 0 1.75rem; }
+  .snippet p { max-width: 68ch; overflow-wrap: anywhere; }
+  .snippet :global(pre) { padding: 1rem; border-radius: var(--radius-lg); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-sm); }
+  .port code { overflow-wrap: anywhere; color: var(--accent-text); white-space: normal; }
+  @media (max-width: 719px) {
+    .port { grid-template-columns: 1fr; padding-block: 1.5rem 1rem; }
+    .back { margin-bottom: 1rem; }
+  }
+  .pair { display: grid; grid-template-columns: 1fr 1.1fr; gap: clamp(2rem, 6vw, 6rem); margin-block: 2.25rem; }
+  .total p:first-child { color: var(--text-primary); font-size: var(--font-size-3xl); letter-spacing: -.04em; line-height: 1.2; }
+  .total strong { font-weight: 550; }
+  .total strong:first-child, tbody tr:first-child td { color: var(--accent-text); }
+  .total p:nth-child(2) { margin-top: 1.25rem; font-size: var(--font-size-lg); }
+  table { width: 100%; border-collapse: collapse; text-align: left; margin-bottom: 1rem; }
+  th, td { font-weight: 550; border-bottom: 1px solid var(--border-default); padding-block: 1rem; }
+  thead th { font-size: var(--font-size-sm); padding-top: 0; color: var(--text-secondary); }
+  thead th:last-child, td { text-align: right; white-space: nowrap; }
+  td { font-size: var(--font-size-3xl); letter-spacing: -.05em; font-variant-numeric: tabular-nums; padding-left: 1rem; }
+  th span { display: block; color: var(--text-secondary); font-size: var(--font-size-sm); font-weight: 400; margin-top: .35rem; text-wrap: balance; }
+  @media (max-width: 820px) {
+    .pair { grid-template-columns: 1fr; margin-top: 1rem; gap: 1.5rem; }
+    .total p:first-child, td { font-size: var(--font-size-2xl); }
+    .total p:nth-child(2) { margin-top: .8rem; font-size: var(--font-size-base); }
+    tbody th, td { padding-block: .72rem; }
+  }
+</style>

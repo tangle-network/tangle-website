@@ -5,7 +5,7 @@ export const DAYS = 30;
 /** @param {number} n */
 export const money = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n < 100 ? 2 : 0 }).format(n);
 
-/** @typedef {{ name: string, fee: number }} PlanFacts */
+/** @typedef {{ name: string, fee: number, atOnce: number | null }} PlanFacts `atOnce` is null for no plan limit. */
 
 /**
  * @param {{ agents: number, hours: number, shape: { shared: number, dedicated: number, rival: number }, cores: 'shared' | 'dedicated', cap: number | null, single: PlanFacts, many: PlanFacts }} input
@@ -14,7 +14,7 @@ export const money = (n) => new Intl.NumberFormat('en-US', { style: 'currency', 
 export function estimate({ agents, hours, shape, cores, cap, single, many }) {
   const machineHours = agents * hours * DAYS;
   const usage = machineHours * shape[cores];
-  const plan = agents > 1 ? many : single;
+  const plan = single.atOnce === null || agents <= single.atOnce ? single : many;
   const capped = cap !== null;
   // A paid plan's fee is also its usage credit, so a month costs the larger of the fee and the usage. A cap stops usage
   // at the cap: the worst case is the larger of the fee and the cap, and the expected month never passes it.
@@ -33,13 +33,13 @@ export function estimate({ agents, hours, shape, cores, cap, single, many }) {
 
 /**
  * The last line, split around the rival's name (the component links the name). When a cap stopped usage the line first says
- * what the whole month costs here, so both prices are for the same work.
+ * what the whole month costs here, so both prices are for the same running time.
  * @param {{ stopped: boolean, full: number, rival: number }} result
  * @returns {[string, string]}
  */
 export function rivalLine(result) {
   return [
     result.stopped ? `Uncapped, this month costs ${money(result.full)} here. ` : '',
-    ` would charge ${money(result.rival)} for the same.`,
+    ` CPU and memory cost ${money(result.rival)} for the same hours, before plan fees, add-ons or credits.`,
   ];
 }

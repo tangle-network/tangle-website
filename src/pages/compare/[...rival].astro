@@ -1,8 +1,8 @@
 ---
 import { Code } from 'astro:components';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import E2BOpening from '../../components/E2BOpening.astro';
 import CompareHero from '../../components/CompareHero.astro';
-import CompareRates from '../../components/CompareRates.astro';
 import ComparePatch from '../../components/ComparePatch.astro';
 import CompareFacts from '../../components/CompareFacts.astro';
 import compare from '../../data/compare.json';
@@ -10,9 +10,9 @@ import ts from '../../../scripts/examples-typecheck/compare/fix.mts?raw';
 import python from '../../../scripts/examples-typecheck/compare/fix.py?raw';
 import bash from '../../../scripts/examples-typecheck/compare/fix.sh?raw';
 import StartNow from '../../components/StartNow.astro';
-import { firstReplyTiming, SANDBOX_SPEND_CAP, tangleFacts } from '../../data/facts';
+import { firstReplyTiming, tangleFacts } from '../../data/facts';
 import { tangleSandboxCells, tangleRouterCells } from '../../data/compare-table';
-import { ROUTER_RIVALS, ROUTER_ROWS, SANDBOX_RIVALS, SANDBOX_ROWS } from '../../data/rival-facts';
+import { ROUTER_ROWS, SANDBOX_ROWS, DAYTONA_SESSION, E2B_SESSION } from '../../data/rival-facts';
 import { guidePath, GUIDE_SLUGS } from '../../data/guides';
 
 interface Claim { text: string; src: string }
@@ -27,7 +27,7 @@ interface Sell {
   rows: (keyof typeof compare.tangle)[];
   cta: { label: string; href: string };
 }
-const rivals = compare.rivals as { slug: string; name: string; choice: { tangle: string; other: string; src: string; calls?: string[] }; sell: Sell }[];
+const rivals = compare.rivals as { slug: string; name: string; choice: { tangle: string; calls?: string[] }; sell: Sell }[];
 const { tangle } = compare;
 
 export const getStaticPaths = () => [undefined, ...compare.rivals.map((r) => r.slug)].map((rival) => ({ params: { rival } }));
@@ -50,11 +50,9 @@ const examples = {
 const example = examples[code.lang];
 const snippet = 'text' in code ? code.text
   : example.source.replace('"claude-code"', JSON.stringify(code.backend)).trimEnd();
-// The dated fact table: Tangle's column from its own records, each rival's from its own pages.
 const facts = await tangleFacts();
-const tangleColumn = { name: 'Tangle', cells: tangleSandboxCells(facts) };
-const facted = rival && SANDBOX_RIVALS.find((r) => r.slug === rival.slug);
-const routerColumns = [{ name: 'Tangle Router', cells: tangleRouterCells(facts) }, ...ROUTER_RIVALS.map(({ name, cells, wins }) => ({ name, cells, wins }))];
+const daytona = rival?.slug === 'daytona';
+const e2b = rival?.slug === 'e2b';
 const calls = rival?.choice.calls;
 if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
   throw new Error(`Review the command comparison for ${name} against the migration example`);
@@ -64,15 +62,29 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
 <BaseLayout title={title} description={page.alternativeSummary ?? page.summary}>
   <div class="comparison">
     <div class="site-wrap product-body">
-      <CompareHero rival={rival} cta={page.cta} replay={replay} migration={page.alternativeSummary && move?.guide.href} />
+      {e2b ? (
+        <E2BOpening rate={facts.rate} />
+      ) : (
+        <CompareHero rival={rival} cta={page.cta} replay={replay} migration={page.alternativeSummary && move?.guide.href} />
+      )}
       {!rival && (
         <nav id="providers" aria-label="Compare Tangle with a provider">
+          <a href="/compare/mcp/">MCP servers<span aria-hidden="true">→</span></a>
           {rivals.map(r => (
             <a href={`/compare/${r.slug}/`}>{r.name}<span aria-hidden="true">→</span></a>
           ))}
         </nav>
       )}
-      {facted && <CompareRates facts={facts} rival={facted} />}
+      {(!rival || daytona) && (
+        <section class="calls">
+          <h2>How long can my agent run?</h2>
+          <p>On <a href="/pricing/">Tangle Pay as you go</a> a coding-agent run can last up to {facts.plans.payGo.run}. You set the sandbox lifetime separately.</p>
+          <div>
+            <p>Daytona v2 allows {DAYTONA_SESSION}.</p>
+            {!rival && <p>E2B allows {E2B_SESSION}.</p>}
+          </div>
+        </section>
+      )}
       {rival && calls && (
         <section class="calls">
           <h2>Run a command</h2>
@@ -80,17 +92,17 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
           <p>{rival.name} <code>{calls[1]}</code></p>
         </section>
       )}
-      {(!rival || facted) && (
+      {!e2b && (
         <details class="more">
-          <summary>Compare plans, limits and isolation</summary>
-          <CompareFacts rows={SANDBOX_ROWS} columns={[tangleColumn, ...(facted ? [facted] : SANDBOX_RIVALS)]} />
+          <summary>Tangle plans, limits and isolation</summary>
+          <CompareFacts rows={SANDBOX_ROWS} cells={tangleSandboxCells(facts)} />
           <p class="reading">Read about <a href={guidePath(GUIDE_SLUGS[0])}>agent spending caps</a>, <a href={guidePath(GUIDE_SLUGS[1])}>untrusted code</a>, <a href={guidePath(GUIDE_SLUGS[2])}>CPU pricing</a> and <a href={guidePath(GUIDE_SLUGS[3])}>billing per customer</a>.</p>
         </details>
       )}
       {!rival && (
         <details class="more">
-          <summary>Compare model routers</summary>
-          <CompareFacts rows={ROUTER_ROWS} columns={routerColumns} />
+          <summary>Tangle Router prices and spending caps</summary>
+          <CompareFacts rows={ROUTER_ROWS} cells={tangleRouterCells(facts)} />
           <p class="reading"><a href={guidePath(GUIDE_SLUGS[4])}>See the cost of a model request →</a></p>
         </details>
       )}
@@ -106,7 +118,7 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
                 <ol>
                   <li>Start in a new folder{code.lang === 'ts' ? ' with Node 24' : code.lang === 'python' ? ' with a Python virtual environment' : ' with Node, Bash and jq'}.</li>
                   <li>Run <code>{example.install}</code> and set <a href="https://docs.tangle.tools/sandbox/quickstart">TANGLE_API_KEY</a> in your shell.</li>
-                  <li>Run <code>{example.run}</code> and review <code>fix.patch</code>.</li>
+                  <li>Run <code>{example.run}</code> and review <code>fix-&lt;sandbox-id&gt;.patch</code>.</li>
                 </ol>
               </>
             ) : <p>{page.summary}</p>}
@@ -137,7 +149,6 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
       <details class="more">
         <summary>What comes with a Tangle sandbox</summary>
         <div class="features">
-          {rival && !facted && <p><a href="/pricing/#cap">Sandbox spend cap ↗</a>{SANDBOX_SPEND_CAP}</p>}
           {page.reasons.map(c => <p><a href={c.src}>{c.text} ↗</a></p>)}
           {page.rows.map(id => <p><a href={tangle[id].src}>{tangle[id].label} ↗</a>{tangle[id].text}</p>)}
         </div>
@@ -157,6 +168,7 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
   h2 { font: 600 var(--font-size-3xl)/1.2 var(--font-display); letter-spacing: -.04em; }
   .calls { display: grid; grid-template-columns: .8fr 1fr 1fr; gap: 2rem; align-items: center; border-block: 1px solid var(--border-default); padding-block: 2.25rem; }
   .calls p { font-size: var(--font-size-xl); color: var(--text-secondary); }
+  .calls p + p { margin-top: 1rem; }
   .calls code { display: block; font-size: var(--font-size-2xl); margin-top: .5rem; color: var(--text-primary); letter-spacing: -.035em; overflow-wrap: anywhere; }
   .calls p:first-of-type code { color: var(--accent-text); }
   .more { border-bottom: 1px solid var(--border-default); }

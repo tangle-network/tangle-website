@@ -60,6 +60,16 @@ export const duration = (s) => (s % 3600 === 0 ? `${s / 3600} hours` : s % 60 ==
 /** @param {number} n */
 const atOnce = (n) => (n < 0 ? 'No limit' : `${n}`);
 
+/** The two Pay as you go limits, for pages that describe a run alongside a sandbox count.
+ * @param {PlanLimit[]} limits
+ */
+export function payGoLimits(limits) {
+  const plan = limits.find((l) => l.id === 'free');
+  if (!plan || !Number.isInteger(plan.concurrent) || plan.concurrent < 1) throw new Error(`${PLANS_URL} must give Pay as you go a positive sandbox count`);
+  const capacity = plan.concurrent === 1 ? 'one sandbox' : `up to ${plan.concurrent} sandboxes`;
+  return { name: plan.name, atOnce: plan.concurrent, capacity, run: duration(plan.maxAgentRunSeconds) };
+}
+
 /**
  * The /pricing table: [row id, label, the cell text for one plan].
  * @type {[string, string, (l: PlanLimit) => string][]}
@@ -82,13 +92,14 @@ export const LIMIT_ROWS = [
 export const SHARED_LIMIT_ROWS = LIMIT_ROWS.filter(([row]) => row === 'agent-run');
 
 /**
- * The one sentence llms.txt and llms-full.txt print. It names no machine size and no concurrency for a paid plan.
+ * The plan limits llms.txt and llms-full.txt print. It names no machine size and no concurrency for a paid plan.
  * @param {PlanLimit[]} limits
  */
 export function limitsLine(limits) {
+  const { name, capacity } = payGoLimits(limits);
   const runs = [...new Set(limits.map((l) => duration(l.maxAgentRunSeconds)))];
   const run = runs.length === 1
-    ? `coding-agent runs stop after ${runs[0]} on every plan`
-    : `coding-agent runs stop after ${limits.map((l) => `${duration(l.maxAgentRunSeconds)} on ${l.name}`).join(', ')}`;
-  return `- Plan limits: ${run}. A sandbox runs as long as the \`maxLifetimeSeconds\` you set; no plan caps it. Served at ${LIMITS_URL} and ${PLANS_URL}.`;
+    ? `coding-agent runs can last up to ${runs[0]} on every plan`
+    : `coding-agent runs can last up to ${limits.map((l) => `${duration(l.maxAgentRunSeconds)} on ${l.name}`).join(', ')}`;
+  return `- On ${name}, you can run ${capacity} at once. Individual ${run}. You set the sandbox lifetime separately with \`maxLifetimeSeconds\`. No plan caps it. Served at ${LIMITS_URL} and ${PLANS_URL}.`;
 }

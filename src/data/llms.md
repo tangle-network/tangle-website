@@ -167,6 +167,7 @@ Our public repositories for building on Tangle, most useful first, each with its
 The facts that decide a sandbox purchase. The figures are filled in from the site's own sources each deploy: plans from https://id.tangle.tools/v1/plans, rates from https://sandbox.tangle.tools/v1/pricing/sandboxes, timings from https://tangle.tools/benchmarks/.
 
 {{FACTS}}
+- [Tangle Sandbox first-command benchmark](https://tangle.tools/benchmarks/sandbox/) — December 15–17, 2026. Median 720 ms from create to a successful command across ten verified Firecracker starts. Includes every timing, the CSV and an offline replay.
 - [Time your first command](https://tangle.tools/benchmarks/first-command.md). Estimate compute before signup. With permission, time sandbox startup and a Linux command from your network, then confirm deletion.
 - Credit: there is no free credit on a normal signup. {{FIRST_TOPUP}}. Paid calls draw on the owner's prepaid balance, added at https://id.tangle.tools/app/billing or claimed from an invitation credit link.
 - [Spend caps](https://tangle.tools/pricing/#cap). Set `maxSpendUsd` when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops, usually within 2 to 4 minutes, and keeps its workspace. Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way. A key’s budget is shared across its products.
@@ -182,7 +183,9 @@ Read the sources below for the rest; prices on every side change.
 - [Network access](https://sandbox.tangle.tools/docs/egress) explains how to change egress modes and inspect allowed and refused requests.
 - [Limits and timeouts](https://docs.tangle.tools/sandbox/limits): account limits, the API rate limit, and fixed size and time limits ({{UPLOAD_LIMITS}})
 - [Isolation and compliance](https://docs.tangle.tools/sandbox/security): the sandbox security boundary
-- [Compare](https://tangle.tools/compare/): dated fact tables for every rival, each cell linked to the rival's own page (Markdown: https://tangle.tools/compare.md); one page per provider, for example https://tangle.tools/compare/daytona/
+- [Tangle Sandbox MCP server](https://tangle.tools/compare/mcp/) — Claude Code, Cursor and Codex configuration for `npx -y @tangle-network/agent-provider-tangle`. Pass a funded Tangle key via `TANGLE_API_KEY`. Confirm a dollar cap for each sandbox before creating it.
+- [Tangle vs E2B for coding agents](https://tangle.tools/compare/e2b/) — {{E2B_BILL}} [Switch from the E2B MCP server](https://tangle.tools/compare/e2b/#mcp) to run shell commands across files in the same sandbox.
+- [Compare](https://tangle.tools/compare/): sandbox rates, run limits and migration examples (Markdown: https://tangle.tools/compare.md); one page per provider, for example https://tangle.tools/compare/daytona/
 - [Benchmarks](https://tangle.tools/benchmarks/): sandbox start and first-reply times measured against production
 - [Status](https://tangle.tools/status/): live health of each service
 
@@ -191,7 +194,7 @@ Read the sources below for the rest; prices on every side change.
 Each answer has a plain Markdown copy (.md) with the same numbers, code and sources.
 
 - [Run Claude Code or Codex in the cloud with a spending cap](https://tangle.tools/guides/claude-code-codex-cloud-spend-cap/): Markdown copy https://tangle.tools/guides/claude-code-codex-cloud-spend-cap.md
-- [Run untrusted AI-generated code in a sandbox with a network policy](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/): Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
+- [How to sandbox AI agents running untrusted code](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/) — gVisor, Firecracker microVMs and hosted sandboxes. Check credential isolation and blocked egress in TypeScript. Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
 - [How much does a batch of sandbox jobs cost?](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md
 - [One sandbox per customer, with a spend cap and a bill for each](https://tangle.tools/guides/sandbox-per-customer-billing/): Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md
 - [Check the cost of a model call with Tangle Router](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md

@@ -33,7 +33,7 @@ Help me try Tangle Sandbox. Use the commands in https://sandbox.tangle.tools/age
 
 ## 1. Request access for the chosen task
 
-For the trial above, request a fresh Sandbox-only key with a $1 lifetime cap. For another task, check its guide in step 3 first. Ask only for the product IDs the first call requires. Never omit the product list. An omitted list requests every product in the [Tangle ID contract](https://id.tangle.tools/.well-known/tangle-agent.json).
+For the trial above, request a fresh Sandbox-only key with a $1 lifetime cap. For another task, check its guide in step 3 first. Use the IDs in `signup.products` from [Tangle ID](https://id.tangle.tools/.well-known/tangle-agent.json). The catalog lists `sandbox-sdk` and `tangle-router`. Their approval IDs are `sandbox` and `router`. List only the products the task requires. Omitting the list requests every product.
 
 For repeat work, reuse a key only if the owner confirms the account, agent, exact products and cap. If the cap is spent, stop for owner review. Do not request another key to continue.
 

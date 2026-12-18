@@ -7,7 +7,7 @@
 // the Sandbox rate card serves.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, RATE_CARD_URL, fetchFirstTopupMinUsd, formatUsdCents, planPrice, shownFeatures } from '../src/data/plans.mjs';
+import { PLANS, PLANS_URL, RATE_CARD_URL, fetchFirstTopupMinUsd, formatUsdCents, planPrice, sandboxesAtOnce, shownFeatures } from '../src/data/plans.mjs';
 import { LIMITS_URL, SHARED_LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
 export function comparePlans(served) {
@@ -21,6 +21,9 @@ export function comparePlans(served) {
       if (live[key] !== plan[key]) problems.push(`${plan.id}.${key}: the catalog serves ${JSON.stringify(live[key])}, the website states ${JSON.stringify(plan[key])}`);
     }
     if (JSON.stringify(live.features) !== JSON.stringify(plan.features)) problems.push(`${plan.id}.features: the catalog serves ${JSON.stringify(live.features)}, the website states ${JSON.stringify(plan.features)}`);
+    if (live.limits?.concurrent !== (sandboxesAtOnce(plan.features[0]) ?? -1)) {
+      problems.push(`${plan.id}.limits.concurrent: the numeric catalog limit disagrees with "${plan.features[0]}"`);
+    }
     if (Boolean(live.isPopular) !== plan.popular) problems.push(`${plan.id}.isPopular: the catalog serves ${Boolean(live.isPopular)}, the website states ${plan.popular}`);
   }
   for (const live of list) {
