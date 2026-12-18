@@ -294,7 +294,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       .evaluateAll(nodes => nodes.map(node => node.id || (node.matches('.hero') && 'hero')));
     check(sections.join(',') === 'hero,agents,use-cases,integrations,why,pricing,start', 'Home sections in reading order', item);
     for (const section of ['.hero', '#start']) {
-      const signup = page.locator(section + ' .cta a');
+      const signup = page.locator(section + ' .cta a[data-cta$="create-account"]');
       const target = new URL(await signup.getAttribute('href'));
       check(await signup.isVisible() && target.origin === 'https://sandbox.tangle.tools' && target.pathname === '/login' &&
         target.searchParams.get('mode') === 'signup' && target.searchParams.get('returnTo') === '/dashboard/new',
