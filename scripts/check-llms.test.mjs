@@ -9,9 +9,9 @@ import { e2bBill, e2bMarkdown } from '../src/data/e2b-bill.mjs';
 
 const rates = { cpuCoreHourUsd: 0.01, memoryGBHourUsd: 0.007, diskGBHourUsd: 0.0007, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
 const limits = [
-  { id: 'free', name: 'Pay as you go', cpuCores: 2, memoryGB: 2, diskGB: 50, maxAgentRunSeconds: 21600, concurrent: 1 },
-  { id: 'pro', name: 'Pro', cpuCores: 8, memoryGB: 16, diskGB: 256, maxAgentRunSeconds: 21600, concurrent: -1 },
-  { id: 'enterprise', name: 'Team', cpuCores: 12, memoryGB: 32, diskGB: 512, maxAgentRunSeconds: 21600, concurrent: -1 },
+  { id: 'free', name: 'Pay as you go', cpuCores: 2, memoryGB: 2, diskGB: 50, maxAgentRunSeconds: 172800, concurrent: 100 },
+  { id: 'pro', name: 'Pro', cpuCores: 8, memoryGB: 16, diskGB: 256, maxAgentRunSeconds: 172800, concurrent: -1 },
+  { id: 'enterprise', name: 'Team', cpuCores: 12, memoryGB: 32, diskGB: 512, maxAgentRunSeconds: 172800, concurrent: -1 },
 ];
 const llms = renderLlms({ root: '.', rates, limits });
 
@@ -45,6 +45,7 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
   assert.ok(!llms.includes('{{FIRST_TOPUP}}'));
   assert.match(llms, /refused until you add prepaid credit, from \$5\./);
   assert.match(llms, /Pro \$29\.99 a month/);
+  assert.match(llms, /On Pay as you go, you can run up to 100 sandboxes at once\. Individual coding-agent runs can last up to 48 hours on every plan\./);
   assert.match(llms, /\$0\.0100 per vCPU-hour/);
   assert.match(llms, /never below \$0\.04 an hour/);
 });
