@@ -16,7 +16,7 @@ export interface CommandPiece {
 }
 
 export function commandPieces(command: string): CommandPiece[] {
-  return command.split(/(\s+)/).filter(Boolean).flatMap((word) =>
+  return command.split(/(\s+)/).filter(Boolean).flatMap((word): CommandPiece[] =>
     /^\s+$/.test(word)
       ? [{ text: word, space: true, afterSlash: false, whole: false }]
       : word.split(/(?<=\/)(?!\/)/).map((text, index) => ({ text, space: false, afterSlash: index > 0, whole: text.length <= LONGEST_WHOLE_PIECE })),
