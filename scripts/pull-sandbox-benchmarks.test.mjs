@@ -147,6 +147,8 @@ test('daily history advances through partial releases, preserves failures and po
   });
   rows.push(timed(17, 10), timed(17, 20));
   rows.push(...[100, 110, 120, 130].map((ms) => timed(19, ms)), timed(19, 45000, false));
+  // Include both kinds of untimed outcome and a failure on a day below the daily minimum.
+  rows.push(timed(19, undefined, false), timed(19, 0), timed(17, null, false));
   rows.push({ ...unverified('sample execution window unavailable'), timestamp: '2026-12-20T01:00:00.000Z' });
   const { status, stderr, out } = pull(lane(2), rows, '2026-12-21T02:00:00.000Z');
   assert.equal(status, 0, stderr);
@@ -154,9 +156,12 @@ test('daily history advances through partial releases, preserves failures and po
   const line = trend.lines[0];
   assert.equal(out.history_window.through, '2026-12-21T02:00:00.000Z');
   assert.deepEqual(line.days.map((d) => d.day), ['2026-12-16', '2026-12-19']);
-  assert.deepEqual(line.days[1], { day: '2026-12-19', n: 5, p50: 120, p95: null, max: 45000, measured: 1, failed: 1 });
+  assert.deepEqual(line.days[1], {
+    day: '2026-12-19', n: 5, p50: 120, p95: null, max: 45000, measured: 1, failed: 1, untimed: 2, untimedFailed: 1,
+  });
   assert.deepEqual(line.gaps.map((d) => d.day), line.breaks);
   assert.deepEqual(line.gaps.map((d) => d.ms), [[10, 20], [], [], []]);
+  assert.equal(line.gaps[0].untimed, 1);
   assert.equal(line.gaps[2].unverified, 1);
   assert.deepEqual(line.weekBreaks, ['2026-12-21']);
   assert.equal(line.weeks.length, 1);
@@ -164,5 +169,7 @@ test('daily history advances through partial releases, preserves failures and po
   assert.equal(line.weeks[0].measured, 3);
   assert.equal(line.weeks[0].n, 12);
   assert.equal(line.weeks[0].failed, 1);
+  assert.equal(line.weeks[0].untimed, 3);
+  assert.equal(line.weeks[0].untimedFailed, 2);
   assert.equal(line.weeks[0].max, 45000);
 });

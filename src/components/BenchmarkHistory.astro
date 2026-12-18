@@ -4,7 +4,10 @@ import Figure from './Figure.astro';
 import { drawnWidth } from '../data/benchmarks/grid';
 
 type Labels = { of: number; contended?: number; fleet_unread?: number; client_hold?: number };
-type Period = { day: string; n: number; p50: number; p95: number | null; max: number; measured: number; failed: number };
+type Period = {
+  day: string; n: number; p50: number; p95: number | null; max: number; measured: number;
+  failed: number; untimed?: number; untimedFailed?: number;
+};
 type Gap = { day: string; ms: number[]; failed: number; untimed: number; disturbed: number; unverified: number };
 type Line = { label: string; days: Period[]; weeks: Period[]; gaps: Gap[]; breaks: string[]; weekBreaks: string[] };
 export type Trend = {
@@ -42,11 +45,11 @@ function plot(trend: Trend, weekly: boolean) {
     const points = (tail: boolean) => [
       ...periods(line).map((d) => ({
         x: at(d.day), y: tail ? d.p95 ?? d.max : d.p50,
-        observations: { count: d.n, label: 'samples' },
+        observations: { count: d.n, label: d.untimed ? `timings from ${d.n + d.untimed} attempts` : 'timed attempts' },
         annotation: [
-          ...(tail ? [d.p95 === null ? `max of ${d.n} samples, too few for a p95` : `p95 of ${d.n} samples`] : []),
+          ...(tail ? [d.p95 === null ? 'max (under 20 timings)' : 'p95'] : []),
           ...(weekly ? [`${d.measured} ${d.measured === 1 ? 'day' : 'days'} sampled`] : []),
-          `${d.failed} failed`,
+          d.untimedFailed ? `${d.failed + d.untimedFailed} failed (${d.untimedFailed} untimed)` : `${d.failed} failed`,
         ].join(' · '),
       })),
       ...breaks.map((b) => ({ x: at(b), y: null })),
