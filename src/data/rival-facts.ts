@@ -66,7 +66,7 @@ export const SANDBOX_RIVALS: Rival<SandboxRow>[] = [
     },
     wins: [
       'Every sandbox runs in a Firecracker microVM. Tangle defaults to Firecracker with a Docker fallback.',
-      '$100 of credit to try it and 10 sandboxes at once on the free plan; Tangle has no free credit and runs one sandbox at a time without a plan.',
+      '$100 of credit to try it on the free plan; Tangle has no free credit.',
       'Bring your own cloud on AWS, Google Cloud and Azure, and an open-source runtime you can host.',
       'Three regions, including APAC.',
     ],

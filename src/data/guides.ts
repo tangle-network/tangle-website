@@ -11,6 +11,7 @@ import { rivalCell } from './price-chart';
 import { firstReplyTiming, tangleFacts, usd, PRICE_LIST, SANDBOX_CAP_BEHAVIOR, type TangleFacts } from './facts';
 import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
 import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
+import { sandboxesAtOnce } from './plans.mjs';
 import { PROVIDER_KEY } from './router-billing.mjs';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
 
@@ -268,7 +269,7 @@ console.log(result.stdout);`,
       { h2: 'Limits to plan around' },
       {
         list: [
-          `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time (${src('pricing', PRICING)}).`,
+          `${f.plans.payGo.name} runs up to ${sandboxesAtOnce(f.plans.payGo.concurrency)} sandboxes at a time; ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit (${src('pricing', PRICING)}).`,
           `Sandbox creation succeeded in ${f.bench.createRate.rate} of our ${src('benchmark runs', BENCH)} (${f.bench.passWindow}).`,
           '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts.',
           `Sandbox creation had ${f.bench.create} (${src('benchmarks', BENCH)}, ${f.bench.window}).`,
@@ -281,7 +282,7 @@ console.log(result.stdout);`,
     faq: [
       { q: 'Is the hourly minimum a minimum billed time?', a: `No. It is a floor on the hourly rate: a sandbox bills by the second at the larger of its resource rate and ${f.minimum} an hour.` },
       { q: 'Does a stopped sandbox cost anything?', a: `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}` },
-      { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.name}: ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')}. ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time.` },
+      { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.name}: up to ${sandboxesAtOnce(f.plans.payGo.concurrency)}. ${f.plans.pro.name} and ${f.plans.team.name}: no plan limit.` },
       { q: 'How big a file can I upload?', a: 'Up to 2 GiB per file, sent in 1 MiB parts.' },
     ],
   };
@@ -334,7 +335,7 @@ export async function reply(customerId: string, key: string, text: string, messa
         list: [
           'Invoicing your customers: Tangle does not send them bills. You read the ledger lines per sandbox and charge them in your own billing.',
           '`client.usage()` gives today’s totals for your account; per-customer totals come from the ledger, grouped by sandbox.',
-          `${f.plans.pro.name} and ${f.plans.team.name} support more than one sandbox at a time. ${f.plans.payGo.name} runs one at a time.`,
+          `${f.plans.payGo.name} runs up to ${sandboxesAtOnce(f.plans.payGo.concurrency)} sandboxes at a time; ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.`,
         ],
       },
     ],

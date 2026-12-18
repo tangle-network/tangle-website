@@ -13,7 +13,7 @@ import Estimate from '../components/pricing/Estimate';
 import cap from '../components/home/runs/cap-receipt.json';
 import { MODEL_BILLING, STANDARD, hourText, hourlyPrice, rateCents, sandboxRates } from '../components/home/price';
 import { priceBars, rivalCell, rivalHourly, rivalSource } from '../data/price-chart';
-import { PLANS, planPrice, shownFeatures } from '../data/plans.mjs';
+import { PLANS, planPrice, sandboxesAtOnce, shownFeatures } from '../data/plans.mjs';
 import {
   EGRESS_CARD, SANDBOX_CARD, allowance, egressFeature, loadBilling, perGb,
   stoppedCompute, stoppedFiles, stoppedGpu,
@@ -42,11 +42,11 @@ const shapes = [[1, 2], [STANDARD.cpu, STANDARD.memoryGB], [4, 8], [8, 16]].map(
   dedicated: hourlyPrice(rates, cpu, memory, STANDARD.diskGB, true),
   rival: rivalHourly('e2b', cpu, memory),
 }));
-// More than one agent at once needs a paid plan; the calculator names the cheapest.
+// More agents at once than Pay as you go runs need a paid plan; the calculator names the cheapest.
 const single = PLANS.find((plan) => plan.monthlyPriceCents === 0)!;
 const many = PLANS.filter((plan) => plan.monthlyPriceCents > 0).sort((a, b) => a.monthlyPriceCents - b.monthlyPriceCents)[0];
 const paidNames = PLANS.filter((plan) => plan.monthlyPriceCents > 0).map((plan) => plan.name).join(' and ');
-const facts = (plan: (typeof PLANS)[number]) => ({ name: plan.name, fee: plan.monthlyPriceCents / 100 });
+const facts = (plan: (typeof PLANS)[number]) => ({ name: plan.name, fee: plan.monthlyPriceCents / 100, atOnce: sandboxesAtOnce(plan.features[0]) });
 
 // The cap test, as the receipt records it.
 const paid = cap.outcomes['model:200'];
@@ -85,7 +85,7 @@ const freeCredit = `No free credit, but ${usd(FIRST_TOPUP_MIN_USD, 0)} buys abou
 type CheckRow = 'session' | 'concurrency' | 'credit';
 const checkRows: { label: string; tangle: string; e2b: string; key: CheckRow }[] = [
   { label: 'Longest run', tangle: `${runs[0]} for a coding agent`, e2b: '24 hours on Pro, 1 hour on Hobby', key: 'session' },
-  { label: 'Sandboxes at once', tangle: `One on ${single.name}; more on ${paidNames}`, e2b: '100 on Pro, 10 on Hobby', key: 'concurrency' },
+  { label: 'Sandboxes at once', tangle: `${sandboxesAtOnce(single.features[0])} on ${single.name}; no plan limit on ${paidNames}`, e2b: '100 on Pro, 10 on Hobby', key: 'concurrency' },
   { label: 'Free credit', tangle: `None. Start with ${usd(FIRST_TOPUP_MIN_USD, 0)}.`, e2b: '$100 once, on Hobby', key: 'credit' },
 ];
 

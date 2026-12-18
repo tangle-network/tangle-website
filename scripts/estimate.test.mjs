@@ -4,8 +4,8 @@ import { estimate, rivalLine } from '../src/components/pricing/estimate.mjs';
 
 // 2 vCPU, 4 GB memory and 2 GB of disk on shared cores, and the rival's price for the same machine, as dollars an hour.
 const shape = { shared: 0.050567, dedicated: 0.1, rival: 0.1656 };
-const single = { name: 'Pay as you go', fee: 0 };
-const many = { name: 'Pro', fee: 29.99 };
+const single = { name: 'Pay as you go', fee: 0, atOnce: 100 };
+const many = { name: 'Pro', fee: 29.99, atOnce: null };
 const sentence = (result) => { const [before, after] = rivalLine(result); return `${before}E2B${after}`; };
 
 test('a cap that stops usage compares the uncapped month with the rival', () => {
@@ -30,6 +30,11 @@ test('without a stop the line is the rival price alone', () => {
 });
 
 test('the uncapped month is never below the plan fee', () => {
-  const small = estimate({ agents: 2, hours: 1, shape, cores: 'shared', cap: 5, single, many });
+  const small = estimate({ agents: 2, hours: 1, shape, cores: 'shared', cap: 5, single: { ...single, atOnce: 1 }, many });
   assert.equal(small.full, many.fee);
+});
+
+test('the $0 plan serves as many agents as it runs at once, and a paid plan the rest', () => {
+  assert.equal(estimate({ agents: 100, hours: 1, shape, cores: 'shared', cap: null, single, many }).plan, single);
+  assert.equal(estimate({ agents: 101, hours: 1, shape, cores: 'shared', cap: null, single, many }).plan, many);
 });
