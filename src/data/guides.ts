@@ -423,7 +423,6 @@ export const markdownRoute = (slug: (typeof GUIDE_SLUGS)[number]) => async () =>
 /** FAQPage structured data, from the same questions the page prints. */
 export function faqJsonLd(g: Guide) {
   return {
-    '@context': 'https://schema.org',
     '@type': 'FAQPage',
     mainEntity: g.faq.map(({ q, a }) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: inlineText(a) } })),
   };

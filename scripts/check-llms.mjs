@@ -12,13 +12,15 @@
 // A link is broken when it answers 404 or 410 or its host does not resolve, or when a .txt, .md or .json link
 // answers with an HTML page. A 5xx or a timeout is printed and does not fail, so a product's outage does not
 // block this site's deploy.
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { PLANS } from '../src/data/plans.mjs';
 import { SANDBOX_SDK, UPLOAD_LIMITS } from '../src/data/sandbox-limits.mjs';
 import { buildLlmsFull, fetchRates, renderLlms } from '../src/data/llms-full.mjs';
+import { fetchRouterCatalog } from '../src/data/router-catalog.mjs';
+import { jsonLdProblems } from '../src/data/schema.mjs';
 import { fetchPlanLimits } from '../src/data/plan-limits.mjs';
 import { startNowMarkdown } from '../src/data/start-now.mjs';
 
@@ -185,7 +187,8 @@ export function headerProblems(headers) {
 /** /pricing's SoftwareApplication data offers each plan at the price plans.mjs states. */
 export function offerProblems(html) {
   const blocks = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
-  const app = blocks.find((b) => b['@type'] === 'SoftwareApplication');
+  const nodes = blocks.flatMap((block) => block['@graph'] ?? [block]);
+  const app = nodes.find((node) => node['@type'] === 'SoftwareApplication' && node['@id'] === 'https://tangle.tools/#sandbox-sdk');
   if (!app) return ['/pricing/ has no SoftwareApplication structured data'];
   return PLANS.flatMap((plan) => {
     const offer = app.offers.find((o) => o.name === plan.name);
@@ -306,8 +309,8 @@ async function distMode() {
   for (const file of FILES) if (!existsSync(join(DIST, file.path))) problems.push(`${file.path} is not in the build`);
   if (problems.length) return fail(problems);
 
-  const [rates, limits] = await Promise.all([fetchRates(), fetchPlanLimits()]);
-  const generated = { '/llms.txt': renderLlms({ root: '.', rates, limits }), '/llms-full.txt': buildLlmsFull({ root: '.', rates, limits }) };
+  const [rates, limits, router] = await Promise.all([fetchRates(), fetchPlanLimits(), fetchRouterCatalog()]);
+  const generated = { '/llms.txt': renderLlms({ root: '.', rates, limits, router }), '/llms-full.txt': buildLlmsFull({ root: '.', rates, limits, router }) };
   const text = (path) => generated[path] ?? source(path);
   const llms = generated['/llms.txt'];
   const setup = source('agent-setup.md');
@@ -345,6 +348,23 @@ async function distMode() {
   problems.push(...offerProblems(readFileSync(join(DIST, 'pricing/index.html'), 'utf8')));
   problems.push(...typedSizeProblems(readFileSync('src/data/llms.md', 'utf8')));
   problems.push(...await sdkLimitProblems());
+  const htmlFiles = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (name.endsWith('.html')) htmlFiles.push(path);
+    }
+  };
+  walk(DIST);
+  let jsonLdPages = 0;
+  for (const path of htmlFiles) {
+    const html = readFileSync(path, 'utf8');
+    if (!html.includes('site-header')) continue;
+    jsonLdPages += 1;
+    for (const problem of jsonLdProblems(html)) problems.push(`${path.slice(DIST.length)}: ${problem}`);
+  }
+  if (!jsonLdPages) problems.push('the build has no page with JSON-LD to check');
 
   const links = await linkProblems(Object.fromEntries(FILES.map((f) => [f.path, extractUrls(text(f.path))])));
   problems.push(...links.problems);

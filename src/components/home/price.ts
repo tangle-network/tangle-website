@@ -1,5 +1,6 @@
-import { hourlyPrice } from '../../data/sandbox-hour.mjs';
-export { hourlyPrice };
+import { hourlyPrice, hourLabel, STANDARD_MACHINE, sandboxPriceSentence } from '../../data/sandbox-hour.mjs';
+export { hourlyPrice, sandboxPriceSentence };
+export const hourText = hourLabel;
 
 // Keep all estimates on the same rate card as the pricing page.
 // https://sandbox.tangle.tools/v1/pricing/sandboxes publishes the meter's USD hourly rates.
@@ -29,7 +30,7 @@ async function readRates(): Promise<Rates> {
 }
 
 /** The standard machine every price on the site is quoted for: 2 vCPU, 4 GB of memory, 2 GB of disk. */
-export const STANDARD = { cpu: 2, memoryGB: 4, diskGB: 2 } as const;
+export const STANDARD = STANDARD_MACHINE;
 export const STANDARD_LABEL = `${STANDARD.cpu} vCPU, ${STANDARD.memoryGB} GiB memory, ${STANDARD.diskGB} GB disk`;
 
 /** The standard machine's hourly price on shared cores, or on dedicated whole cores. */
@@ -37,12 +38,6 @@ export function standardHour(rate: Rates, dedicated = false) {
   return hourlyPrice(rate, STANDARD.cpu, STANDARD.memoryGB, STANDARD.diskGB, dedicated);
 }
 
-/** "5¢" for an hourly price under a dollar, "$1.24" above it. */
-export function hourText(hourly: number) {
-  return hourly < 1 ? `${Math.round(hourly * 100)}¢` : `$${hourly.toFixed(2)}`;
-}
-
-/** "$0.0506": a price to the precision the rate card is quoted in. */
 /** An hourly rate in cents to three significant digits: 0.0104454 is "1.04¢", 0.0007345 is "0.0734¢", 0.04 is "4¢". */
 export const rateCents = (hourly: number) => `${Number((hourly * 100).toPrecision(3))}¢`;
 

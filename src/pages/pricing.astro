@@ -12,7 +12,7 @@ import Estimate from '../components/pricing/Estimate';
 import cap from '../components/home/runs/cap-receipt.json';
 import { MODEL_BILLING, STANDARD, hourText, hourlyPrice, rateCents, sandboxRates } from '../components/home/price';
 import { priceBars, e2bHourly } from '../data/price-chart';
-import { PLANS, planPrice, sandboxesAtOnce, shownFeatures } from '../data/plans.mjs';
+import { PLANS, sandboxesAtOnce } from '../data/plans.mjs';
 import {
   EGRESS_CARD, SANDBOX_CARD, allowance, egressFeature, loadBilling, perGb,
   stoppedCompute, stoppedFiles, stoppedGpu,
@@ -22,7 +22,7 @@ import { DAYTONA_SESSION, DAYTONA_STARTER_CONCURRENT, E2B_PRO_INCLUDED, E2B_SESS
 import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
 import { firstTopupSentence } from '../data/plans.mjs';
 import { SANDBOX_SPEND_CAP } from '../data/facts';
-import { ORGANIZATION } from '../data/organization.mjs';
+import { breadcrumbNode, faqNode } from '../data/schema.mjs';
 import '../components/world/world.css';
 import '../components/pricing/pricing.css';
 
@@ -95,40 +95,15 @@ const faq: [string, string][] = [
   ['Can I run Claude Code or Codex on my own plan?', 'Yes. <a href="https://sandbox.tangle.tools/docs/cloud-agents/claude-code">Give the sandbox your plan’s token as a secret</a>, and the model calls go to that plan while Tangle bills only the machine. What a plan allows is set by <a href="https://www.anthropic.com/legal/consumer-terms">Anthropic’s</a> and <a href="https://openai.com/policies/terms-of-use">OpenAI’s</a> terms, not by Tangle, so read them first.'],
 ];
 
-// Structured data for search and answer engines: each plan as an Offer at its real price, and the live per-hour rates.
-const productJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: 'Tangle Sandbox',
-  url: 'https://tangle.tools/pricing/',
-  applicationCategory: 'DeveloperApplication',
-  operatingSystem: 'Linux (hosted)',
-  provider: { '@id': ORGANIZATION['@id'] },
-  offers: [
-    ...PLANS.map((plan) => ({
-      '@type': 'Offer',
-      name: plan.name,
-      price: (plan.monthlyPriceCents / 100).toFixed(2),
-      priceCurrency: 'USD',
-      description: `${planPrice(plan)} a month. ${shownFeatures(plan).map((f) => f.text).join('. ')}.`,
-      url: 'https://tangle.tools/pricing/',
-    })),
-    {
-      '@type': 'Offer',
-      name: 'Sandbox usage',
-      priceCurrency: 'USD',
-      url: 'https://sandbox.tangle.tools/v1/pricing/sandboxes',
-      priceSpecification: [
-        { name: 'CPU', price: rates.cpuCoreHourUsd, unitText: 'vCPU-hour' },
-        { name: 'Memory', price: rates.memoryGBHourUsd, unitText: 'GB-hour' },
-        { name: 'Disk', price: rates.diskGBHourUsd, unitText: 'GB-hour' },
-      ].map((spec) => ({ '@type': 'UnitPriceSpecification', priceCurrency: 'USD', ...spec })),
-    },
-  ],
-};
+const pricingJsonLd = [
+  faqNode(faq),
+  breadcrumbNode([
+    { name: 'Home', url: 'https://tangle.tools/' },
+    { name: 'Pricing', url: 'https://tangle.tools/pricing/' },
+  ]),
+];
 ---
-<BaseLayout title="Pricing" description={`${hourText(standard.hourly)} an hour for an agent’s computer. Pay for the seconds your machines run.`}>
-  <script slot="head" type="application/ld+json" set:html={JSON.stringify(productJsonLd)} />
+<BaseLayout title="Pricing" description={`${hourText(standard.hourly)} an hour for an agent’s computer. Pay for the seconds your machines run.`} jsonLd={pricingJsonLd}>
   <div class="world">
     <section class="sect pr-title" aria-labelledby="title" data-cta-placement="pricing-title">
       <div class="wrap">

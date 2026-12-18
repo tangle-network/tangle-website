@@ -1,0 +1,67 @@
+---
+import PageTitle from '../../components/PageTitle.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import CompareTable from '../../components/CompareTable.astro';
+import StartNow from '../../components/StartNow.astro';
+import { ANSWER_SLUGS, answerFaqNode, answerMdPath, loadAnswer } from '../../data/answers';
+import { breadcrumbNode } from '../../data/schema.mjs';
+import { inlineHtml } from '../../data/inline';
+
+export const getStaticPaths = () => ANSWER_SLUGS.map((slug) => ({ params: { slug } }));
+
+const answer = await loadAnswer(Astro.params.slug!);
+const md = answerMdPath(answer.slug);
+const pageUrl = `https://tangle.tools/answers/${answer.slug}/`;
+---
+
+<BaseLayout
+  title={answer.title}
+  description={answer.description}
+  jsonLd={[
+    answerFaqNode(answer),
+    breadcrumbNode([
+      { name: 'Home', url: 'https://tangle.tools/' },
+      { name: 'Answers', url: 'https://tangle.tools/answers/' },
+      { name: answer.title, url: pageUrl },
+    ]),
+  ]}
+>
+  <link slot="head" rel="alternate" type="text/markdown" href={md} title={`${answer.title} (Markdown)`} />
+  <div class="answer">
+    <div class="site-wrap">
+      <PageTitle title={answer.title} eyebrow="Answers" eyebrowHref="/answers/" summary={answer.description} />
+      {answer.paragraphs.map((paragraph) => (
+        <section>
+          {paragraph.heading && <h2>{paragraph.heading}</h2>}
+          <p set:html={inlineHtml(paragraph.text)} />
+        </section>
+      ))}
+      <section>
+        <CompareTable rows={answer.table.rows} columns={answer.table.columns} caption={answer.table.caption} />
+      </section>
+      <section>
+        <h2>Questions</h2>
+        <dl>
+          {answer.faq.map((item) => (
+            <div>
+              <dt>{item.q}</dt>
+              <dd set:html={inlineHtml(item.a)} />
+            </div>
+          ))}
+        </dl>
+      </section>
+    </div>
+    <StartNow />
+  </div>
+</BaseLayout>
+
+<style>
+  .answer { color: var(--text-primary); }
+  section { padding-bottom: clamp(2.5rem, 5vw, 4rem); }
+  h2 { margin: 0 0 1rem; font-size: clamp(1.6rem, 2.6vw, 2.2rem); line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; }
+  p, dd { margin: 0; color: var(--text-secondary); line-height: 1.6; }
+  p :global(a), dd :global(a) { color: var(--accent-text); }
+  dl { margin: 0; }
+  dt { margin-top: 1.25rem; font-weight: 600; }
+  dd { margin-top: 0.35rem; }
+</style>

@@ -11,6 +11,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, planPrice, formatUsdCents, shownFeatures } from './plans.mjs';
+import { DISAMBIGUATION, DISCO_SUMMARY } from './organization.mjs';
+import { sandboxPriceSentence } from './sandbox-hour.mjs';
+import { routerCatalogSentence } from './router-catalog.mjs';
 import { e2bBill } from './e2b-bill.mjs';
 import { limitsLine } from './plan-limits.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
@@ -40,7 +43,7 @@ export function demote(markdown) {
 }
 
 /** The figures in llms.txt's "Evaluating Tangle" section, one bullet per fact. */
-export function factLines({ rates, benchmarks, limits }) {
+export function factLines({ rates, benchmarks, limits, router }) {
   const plans = PLANS.map((plan) => {
     const credit = plan.creditsPerMonth ? ` including ${formatUsdCents(plan.creditsPerMonth)} of usage` : '';
     return `${plan.name} ${planPrice(plan)} a month${credit} (${shownFeatures(plan).map((f) => f.text).join('; ')})`;
@@ -54,6 +57,8 @@ export function factLines({ rates, benchmarks, limits }) {
     `- Plans: ${plans.join('. ')}. Plan list: https://tangle.tools/pricing/`,
     limitsLine(limits),
     `- Sandbox rates: ${hour(rates.cpuCoreHourUsd)} per vCPU-hour, ${hour(rates.memoryGBHourUsd)} per GB-hour of memory and ${hour(rates.diskGBHourUsd)} per GB-hour of disk, charged per second while a sandbox runs and never below $${rates.minChargeHourUsd.toFixed(2)} an hour.`,
+    `- ${sandboxPriceSentence(rates)} The price on https://tangle.tools/pricing/ is that machine. The minimum is the floor on the rate card, including for a smaller machine.`,
+    ...(router ? [`- ${routerCatalogSentence(router)}`] : []),
     [
       `- Production benchmarks (${recordDates(benchmarks.window, 'iso')}).`,
       `${samples.toLocaleString('en-US')} measurements from ${runs} test-suite ${runs === 1 ? 'run' : 'runs'} on ${runtime === 'firecracker' ? 'Firecracker microVMs, the default runtime' : 'Docker containers'}.`,
@@ -101,9 +106,13 @@ export function otherAppsLine(catalog) {
  * {{OPEN_SOURCE}}, {{OTHER_APPS}}) by the product catalog, closed by the tagged Start now block (left off when
  * llms-full.txt embeds it, which closes with its own).
  */
-export function renderLlms({ root = process.cwd(), rates, limits, startNow = true }) {
+export function renderLlms({ root = process.cwd(), rates, limits, router, startNow = true }) {
   const template = read(root, 'src/data/llms.md');
+  if (!router) throw new Error('renderLlms requires the Router catalog counts');
   if (!template.includes('{{FACTS}}\n')) throw new Error('src/data/llms.md has no {{FACTS}} line');
+  for (const token of ['{{DISAMBIGUATION}}', '{{ROUTER_CATALOG}}', '{{DISCO_SUMMARY}}']) {
+    if (!template.includes(token)) throw new Error(`src/data/llms.md has no ${token}`);
+  }
   if (!template.includes('{{FIRST_TOPUP}}')) throw new Error('src/data/llms.md has no {{FIRST_TOPUP}}');
   const benchmarks = JSON.parse(read(root, 'src/data/benchmarks/sandbox.json'));
   if (!template.includes('{{UPLOAD_LIMITS}}')) throw new Error('src/data/llms.md has no {{UPLOAD_LIMITS}}');
@@ -112,7 +121,10 @@ export function renderLlms({ root = process.cwd(), rates, limits, startNow = tru
     if (!template.includes(name)) throw new Error(`src/data/llms.md has no ${name}`);
   }
   const text = template
-    .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks, limits }).join('\n')}\n`)
+    .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks, limits, router }).join('\n')}\n`)
+    .replaceAll('{{DISAMBIGUATION}}', DISAMBIGUATION)
+    .replaceAll('{{ROUTER_CATALOG}}', () => routerCatalogSentence(router))
+    .replaceAll('{{DISCO_SUMMARY}}', DISCO_SUMMARY)
     .replace('{{E2B_BILL}}', () => e2bBill(rates, rates.firstTopupMinUsd).summary)
     .replace('{{FIRST_TOPUP}}', firstTopupSentence(rates.firstTopupMinUsd))
     .replace('{{UPLOAD_LIMITS}}', uploadLimitsText())
@@ -233,8 +245,8 @@ function seriesSection(series, published) {
 }
 
 /** The whole llms-full.txt text. `root` is the repository root; `rates` is the Sandbox rate card's general pool. */
-export function buildLlmsFull({ root = process.cwd(), rates, limits }) {
-  const llms = renderLlms({ root, rates, limits, startNow: false });
+export function buildLlmsFull({ root = process.cwd(), rates, limits, router }) {
+  const llms = renderLlms({ root, rates, limits, router, startNow: false });
   const [, title, rest] = /^(# [^\n]+)\n+([\s\S]*)$/.exec(llms) ?? [];
   if (!title) throw new Error('src/data/llms.md must start with an H1');
   const catalog = JSON.parse(read(root, 'public/.well-known/tangle-products.json'));
