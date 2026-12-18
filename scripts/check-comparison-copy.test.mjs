@@ -21,3 +21,31 @@ test('comparison pages and their shared tables keep pricing links and plan recom
     }
   }
 });
+
+// Cloudflare can replace package@version with an email-protection link. JavaScript
+// restores it in browsers, but agents reading the response get an unusable command.
+function exposedPins(html) {
+  const visible = html
+    .replace(/<(script|style|textarea)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<!--email_off-->[\s\S]*?<!--\/email_off-->/g, '')
+    .replace(/<!--[\s\S]*?-->|<[^>]+>/g, ' ');
+  return visible.match(/@[\w.-]+\/[\w.-]+@\d+(?:\.\d+){1,2}\b/g) ?? [];
+}
+
+test('only a paired email_off marker protects visible scoped npm versions', () => {
+  const pin = '@scope/agent-server@1.2.3';
+  const command = `<code>npm install ${pin}</code>`;
+  const guarded = `<!--email_off-->${command}<!--/email_off-->`;
+  assert.deepEqual(exposedPins(guarded + command), [pin]);
+  assert.deepEqual(exposedPins(`<!--email_off-->${command}`), [pin]);
+  assert.deepEqual(exposedPins(`<script>${pin}</script><a href="/${pin}">a@b.com</a>`), []);
+  assert.deepEqual(exposedPins(`<pre>{"args":["-y","${pin}"]}</pre>`), [pin]);
+});
+
+test('pinned npm commands remain readable in raw HTML on every page', () => {
+  for (const file of readdirSync(root, { recursive: true })) {
+    if (!file.endsWith('.html') || file.startsWith('recordings/')) continue;
+    const pins = exposedPins(readFileSync(root + file, 'utf8'));
+    assert.deepEqual(pins, [], file + ' needs scoped <!--email_off--> markers around ' + pins.join(', '));
+  }
+});
