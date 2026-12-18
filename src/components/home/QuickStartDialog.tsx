@@ -10,7 +10,8 @@ import './quick-start.css';
 // hydrates, and with JavaScript off, those links are ordinary links to /agent/, which shows the setup prompt on its own.
 //
 // Brand's Dialog owns the frame, the close button, focus and Escape. The prompts are radio rows, each with the logos of
-// the apps it touches. Copy prompt and Create account sit in the footer at one size.
+// the apps it touches. Copy prompt and Create account sit in the footer at one size. The rows and the prompt scroll
+// between the title and the footer when the screen is short, so Copy prompt is always in view.
 
 export type Brief = { id: string; name: string; text: string; apps: { name: string; logo: string }[] };
 type Props = {
@@ -85,24 +86,26 @@ export default function QuickStartDialog({ briefs, setupUrl, guide, signUp, tag 
             Pick a task. Paste the prompt into Claude Code, Codex or Cursor. You approve every key it asks for.
           </DialogDescription>
         </DialogHeader>
-        <RadioGroup className="qs-rows" value={brief.id} onValueChange={choose} aria-label="Choose a task">
-          {briefs.map(({ id, name, apps }) => {
-            const Icon = ICONS[id];
-            return (
-              <label key={id} className="qs-row" htmlFor={`qs-${id}`}>
-                <RadioGroupItem id={`qs-${id}`} value={id} />
-                <span className="qs-name">{name}</span>
-                <span className="qs-apps">
-                  {apps.map((app) => <img key={app.logo} src={app.logo} alt={app.name} width={20} height={20} />)}
-                  {Icon && <Icon aria-hidden="true" />}
-                </span>
-              </label>
-            );
-          })}
-        </RadioGroup>
-        <pre key={brief.id} ref={prompt} className="qs-prompt" tabIndex={0} aria-label="Prompt">
-          {`${brief.text}\n\n${guideLine(setupUrl)}`}
-        </pre>
+        <div className="qs-body">
+          <RadioGroup value={brief.id} onValueChange={choose} aria-label="Choose a task">
+            {briefs.map(({ id, name, apps }) => {
+              const Icon = ICONS[id];
+              return (
+                <label key={id} className="qs-row" htmlFor={`qs-${id}`}>
+                  <RadioGroupItem id={`qs-${id}`} value={id} />
+                  <span className="qs-name">{name}</span>
+                  <span className="qs-apps">
+                    {apps.map((app) => <img key={app.logo} src={app.logo} alt={app.name} width={20} height={20} />)}
+                    {Icon && <Icon aria-hidden="true" />}
+                  </span>
+                </label>
+              );
+            })}
+          </RadioGroup>
+          <pre ref={prompt} className="qs-prompt" tabIndex={0} aria-label="Prompt">
+            {`${brief.text}\n\n${guideLine(setupUrl)}`}
+          </pre>
+        </div>
         {status && <p className="qs-status" role="status">{status}</p>}
         <DialogFooter className="qs-actions">
           <Button variant="outline" size="lg" asChild>
