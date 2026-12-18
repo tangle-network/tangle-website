@@ -3,19 +3,20 @@
 # Playwright image, against astro preview), shoot the named routes with preview-shots.mjs, and write the results to
 # stdout as one base64 tar.gz between marker lines. Everything else goes to stderr, so stdout carries only the payload.
 #
-#   bash scripts/preview-gate.sh [--routes /,/cli/] [--widths 1440,390] [--verify] [--editor]
+#   bash scripts/preview-gate.sh [--routes /,/cli/] [--widths 1440,390] [--verify] [--editor] [--video <css selector>]
 #
 # --verify runs `pnpm verify` (the deploy's pre-deploy checks) instead of `pnpm build`. --editor also runs
 # example-editor.test.mjs, the deploy's other browser check, after the screenshots so its red never costs them. Exit: the
 # build's status when it fails; else check-frame's; else the editor test's; else preview-shots'.
 set -uo pipefail
-routes=/ widths=1440,390 build=build editor=0
+routes=/ widths=1440,390 build=build editor=0 video=
 while [ $# -gt 0 ]; do
   case $1 in
     --routes) routes=$2; shift 2 ;;
     --widths) widths=$2; shift 2 ;;
     --verify) build=verify; shift ;;
     --editor) editor=1; shift ;;
+    --video) video=$2; shift 2 ;;
     *) echo "preview-gate: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -48,7 +49,7 @@ esac
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   "${mounts[@]}" -w /repo \
   -e FRAME_OUT=/out/frame -e TANGLE_BUILD_REVISION -e EDITOR_EVIDENCE_DIR=/out/editor -e PREVIEW_EDITOR="$editor" \
-  -e PREVIEW_ROUTES="$routes" -e PREVIEW_WIDTHS="$widths" -e PREVIEW_OUT=/out/shots \
+  -e PREVIEW_ROUTES="$routes" -e PREVIEW_WIDTHS="$widths" -e PREVIEW_OUT=/out/shots -e PREVIEW_VIDEO="$video" \
   "mcr.microsoft.com/playwright:v${version}-noble" bash -c '
     set -u
     ./node_modules/.bin/astro preview --host 127.0.0.1 --port 4321 >/out/preview.log 2>&1 &
