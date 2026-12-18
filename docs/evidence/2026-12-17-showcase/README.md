@@ -63,7 +63,7 @@ Design:
 
 ## Other sections
 
-- Template hand-off: the button goes to `https://cloud.tangle.tools/workflows/new?template=<id>`.
+- Template hand-off: the button goes to `https://id.tangle.tools/app/workflows/new?template=<id>`.
 - Why Tangle: price bars use the live rate card and the rival prices in `rival-facts.ts`, dated 2026-12-15, each linked
   to its source. Vercel is shown at 25% busy CPU. The rates need rechecking on ship day.
 - Zero-balance and no-auto-top-up claims were left out because nothing in the repo or docs states them.

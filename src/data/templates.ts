@@ -1,11 +1,11 @@
 // The workflow templates the home page's integrations frame offers: three steps each, and the apps they use.
 //
-// A template's id is the one the platform opens in its editor (cloud.tangle.tools/workflows/new?template=<id>); the ids
+// A template's id is the one the platform opens in its editor (id.tangle.tools/app/workflows/new?template=<id>); the ids
 // and the recorded runs come from public/usecases.json. A step the page draws from a recorded run is checked against the
 // workflow definition of that run (public/runs/usecases/<run>.json), so it is a step the run really had.
 import { readFileSync } from 'node:fs';
 
-export const EDITOR = 'https://cloud.tangle.tools/workflows/new';
+export const EDITOR = 'https://id.tangle.tools/app/workflows/new';
 export const editorHref = (id: string) => `${EDITOR}?template=${encodeURIComponent(id)}`;
 
 type Kind = 'trigger' | 'agent' | 'script' | 'approval';

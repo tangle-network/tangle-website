@@ -72,11 +72,11 @@ test('a pillar out of order, a demoted app inside a pillar, a missing repo or an
     products: [
       { id: 'sandbox', name: 'Sandbox', priority: 'primary', pillar: 'sandboxes', url: 'https://sandbox.tangle.tools/', agent_setup: 'https://sandbox.tangle.tools/agent-setup.md' },
       { id: 'router', name: 'Router', priority: 'primary', pillar: 'inference', url: 'https://router.tangle.tools/' },
-      { id: 'browser', name: 'Browser Agent', priority: 'other', url: 'https://browser.tangle.tools/' },
+      { id: 'browser', name: 'Browser Agent', priority: 'other', url: 'https://github.com/tangle-network/browser-agent-driver' },
     ],
     open_source: [{ name: 'agent-app', repo: 'https://github.com/tangle-network/agent-app' }],
   };
-  const page = (sandboxes, inference, optional = '- [Browser Agent](https://browser.tangle.tools/)') => [
+  const page = (sandboxes, inference, optional = '- [Browser Agent](https://github.com/tangle-network/browser-agent-driver)') => [
     '# T', '', '> s', '', '## Start here', '', '- [Setup](https://tangle.tools/agent-setup.md)', '',
     ...sandboxes, '', ...inference, '', '## Open source', '', '- [agent-app](https://github.com/tangle-network/agent-app): x', '', '## Optional', '', optional, '',
   ].join('\n');
@@ -85,7 +85,7 @@ test('a pillar out of order, a demoted app inside a pillar, a missing repo or an
   const setup = 'https://sandbox.tangle.tools/agent-setup.md';
   assert.deepEqual(catalogProblems(catalog, page(sandboxes, inference), setup), []);
   assert.ok(catalogProblems(catalog, page(inference, sandboxes), setup).some((p) => p.includes('catalog\'s pillars')));
-  assert.ok(catalogProblems(catalog, page(sandboxes, [...inference, '- [Browser Agent](https://browser.tangle.tools/)'], ''), setup).some((p) => p.includes('priority "other"')));
+  assert.ok(catalogProblems(catalog, page(sandboxes, [...inference, '- [Browser Agent](https://github.com/tangle-network/browser-agent-driver)'], ''), setup).some((p) => p.includes('priority "other"')));
   assert.ok(catalogProblems(catalog, page(sandboxes, inference, ''), setup).some((p) => p.includes('Browser Agent')));
   assert.ok(catalogProblems(catalog, page(sandboxes, inference).replace('- [agent-app]', '- [x]').replace('(https://github.com/tangle-network/agent-app)', '(https://github.com/x)'), setup).some((p) => p.includes('Open source')));
   assert.ok(catalogProblems(catalog, page(sandboxes, inference), '').some((p) => p.includes('agent-setup.md does not name')));

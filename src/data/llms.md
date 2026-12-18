@@ -257,4 +257,3 @@ With a key, `curl -fsS -H "Authorization: Bearer $TANGLE_API_KEY" https://router
 - [How AI agents discover products](https://tangle.tools/blog/how-ai-agents-discover-products/): what coding agents read before they pick a product
 - [Prompt optimization](https://tangle.tools/blog/self-improving-stack-prompt-optimization/), [when to change the model](https://tangle.tools/blog/self-improving-stack-post-training/) and [harness evolution](https://tangle.tools/blog/self-improving-stack-harness-evolution/): the self-improving stack series
 {{OTHER_APPS}}
-- [Tangle dApp](https://app.tangle.tools/) and [Tangle Cloud](https://cloud.tangle.tools/): Tangle Network protocol apps (staking, Blueprints, operators); a separate project
