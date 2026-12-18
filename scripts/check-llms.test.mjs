@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems, typedSizeProblems } from './check-llms.mjs';
+import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems, signupProblems, typedSizeProblems } from './check-llms.mjs';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { demote, factLines, renderLlms } from '../src/data/llms-full.mjs';
 import { recordDates, timing } from '../src/data/benchmarks/timing.mjs';
@@ -97,6 +97,15 @@ test('a pillar out of order, a demoted app inside a pillar, a missing repo or an
 test('a copy of the prompt that differs by one word fails', () => {
   assert.deepEqual(promptProblems({ ok: `x ${AGENT_PROMPT} y` }), []);
   assert.equal(promptProblems({ stale: AGENT_PROMPT.replace('Tangle', 'Tangl') }).length, 1);
+});
+
+test('the trial only requests Sandbox through the verified client', () => {
+  const setup = readFileSync('public/agent-setup.md', 'utf8');
+  const { signup } = JSON.parse(readFileSync('public/.well-known/tangle-agent.json', 'utf8'));
+  assert.deepEqual(signupProblems(signup, setup), []);
+  assert.ok(signupProblems(signup, setup.replaceAll('--products sandbox ', '')).length);
+  assert.ok(signupProblems(signup, setup.replace(signup.client.sha256, '0'.repeat(64))).length);
+  assert.ok(signupProblems(signup, setup + '/cross-site/device/poll').length);
 });
 
 test('public/_headers serves the text files with their content types', () => {
