@@ -8,7 +8,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import PlanSection from '../components/home/PlanSection.astro';
 import PriceBars from '../components/home/PriceBars.astro';
 import Closer from '../components/home/Closer.astro';
-import FirstTopup from '../components/pricing/FirstTopup.astro';
 import Estimate from '../components/pricing/Estimate';
 import cap from '../components/home/runs/cap-receipt.json';
 import { MODEL_BILLING, STANDARD, hourText, hourlyPrice, rateCents, sandboxRates } from '../components/home/price';
@@ -19,7 +18,7 @@ import {
   stoppedCompute, stoppedFiles, stoppedGpu,
 } from '../data/billing';
 import { fetchPlanLimits, payGoLimits, runEnds } from '../data/plan-limits.mjs';
-import { DAYTONA_SESSION, DAYTONA_STARTER_CONCURRENT, DAYTONA_TEAM_SESSION, E2B_PRO_INCLUDED, E2B_SESSION } from '../data/rival-facts';
+import { DAYTONA_SESSION, DAYTONA_STARTER_CONCURRENT, E2B_PRO_INCLUDED, E2B_SESSION } from '../data/rival-facts';
 import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
 import { firstTopupSentence } from '../data/plans.mjs';
 import { SANDBOX_SPEND_CAP } from '../data/facts';
@@ -29,8 +28,7 @@ import '../components/pricing/pricing.css';
 
 const rates = await sandboxRates();
 const limits = await fetchPlanLimits();
-const { name: payGo, atOnce, capacity, run } = payGoLimits(limits);
-const summary = `On ${payGo}, run ${capacity} at once. Each coding agent can run for up to ${run}.`;
+const { name: payGo, atOnce, run } = payGoLimits(limits);
 const bars = priceBars(rates);
 const standard = bars.find((bar) => bar.id === 'tangle')!;
 
@@ -76,14 +74,14 @@ const perGbMonth = (usd: number) => `$${usd.toFixed(2)} per GB-month`;
 const runAnswer = `${runEnds(limits)} A sandbox itself lives as long as the maxLifetimeSeconds you set.`;
 
 // "Is there free credit?" is answered with the closer's line: what the first top-up buys of the standard machine on
-// shared cores, to the nearest ten hours (the same sum Closer.astro prints).
+// shared cores, rounded down to the hour (the same sum Closer.astro prints).
 const topupHours = Math.floor(FIRST_TOPUP_MIN_USD / standard.hourly);
 const freeCredit = `${usd(FIRST_TOPUP_MIN_USD, 0)} gives your agent its own computer for ${topupHours} hours. ${firstTopupSentence(FIRST_TOPUP_MIN_USD)}.`;
 
 const gpuBilling = [
   'The GPU provider price, no markup, billed per second.',
   stoppedGpu,
-  `${planNamed('pro').name} allows up to 2 GPUs per sandbox and ${planNamed('enterprise').name} up to 16.`,
+  `${planNamed('pro').name} allows 2 GPUs per sandbox and ${planNamed('enterprise').name} 16.`,
 ].join(' ');
 
 // Each answer is plain sentences; where it rests on a page, the link is on the words it backs. The strings are ours.
@@ -93,8 +91,6 @@ const faq: [string, string][] = [
   [`What happens past the ${payGo} plan’s egress?`, `Traffic past ${allowance(billing.egress.free.includedBytes)} in a month is refused, never charged. ${planNamed('pro').name} and ${planNamed('enterprise').name} include ${allowance(billing.egress.pro.includedBytes)}, then bill per GB.`],
   ['How long can an agent run?', runAnswer],
   ['Can I see every charge?', 'Yes. Every charge is a line with its machine, its type and its amount.'],
-  ['What happens to a stopped sandbox?', `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}
-    See <a href="https://docs.tangle.tools/sandbox/cost">how a stopped sandbox is billed</a>.`],
   ['Can I take my work and leave?', 'Yes. <a href="/terms-of-service/">What you build is yours.</a> <a href="https://docs.tangle.tools/sandbox/files">Copy your files out</a> at any time through the SDK or the terminal, and email hello@tangle.tools to <a href="/privacy-policy/#data-retention">close your account</a>.'],
   ['Can I run Claude Code or Codex on my own plan?', 'Yes. <a href="https://sandbox.tangle.tools/docs/cloud-agents/claude-code">Give the sandbox your plan’s token as a secret</a>, and the model calls go to that plan while Tangle bills only the machine. What a plan allows is set by <a href="https://www.anthropic.com/legal/consumer-terms">Anthropic’s</a> and <a href="https://openai.com/policies/terms-of-use">OpenAI’s</a> terms, not by Tangle, so read them first.'],
 ];
@@ -131,22 +127,16 @@ const productJsonLd = {
   ],
 };
 ---
-<BaseLayout title="Pricing" description={`${summary} Pay for the seconds your machines run.`}>
+<BaseLayout title="Pricing" description={`${hourText(standard.hourly)} an hour for an agent’s computer. Pay for the seconds your machines run.`}>
   <script slot="head" type="application/ld+json" set:html={JSON.stringify(productJsonLd)} />
   <div class="world">
     <section class="sect pr-title" aria-labelledby="title" data-cta-placement="pricing-title">
       <div class="wrap">
-        <div class="pr-rate">
-          <h1 id="title" class="display">About {hourText(standard.hourly)} an hour for an agent’s computer.</h1>
-          <p class="lead">{summary} You pay by the second for CPU, memory and disk while the machine runs.</p>
-        </div>
-        <div class="pr-start">
-          <p><FirstTopup /></p>
-          <p>{MODEL_BILLING}</p>
-          <div class="pr-links">
-            <a class="quiet" href="/agent/" data-cta="pricing-agent" data-track="pricing-agent">Set up your agent <span aria-hidden="true">→</span></a>
-            <a class="quiet" href="#estimate" data-track="pricing-estimate">Estimate your month <span aria-hidden="true">↓</span></a>
-          </div>
+        <h1 id="title" class="display">{hourText(standard.hourly)} an hour for an agent’s computer.</h1>
+        <p class="lead">You pay by the second for CPU, memory and disk while the machine runs.</p>
+        <div class="pr-links">
+          <a class="quiet" href="/agent/" data-cta="pricing-agent" data-track="pricing-agent">Set up your agent <span aria-hidden="true">→</span></a>
+          <a class="quiet" href="#estimate" data-track="pricing-estimate">Estimate your month <span aria-hidden="true">↓</span></a>
         </div>
       </div>
     </section>
@@ -160,18 +150,12 @@ const productJsonLd = {
             <h2 id="compare-title" class="display">What an hour costs.</h2>
           </div>
           <PriceBars bars={bars} label="Price of an hour of a 2-core, 4 GB machine" />
-          {atOnce === E2B_PRO_INCLUDED && run === DAYTONA_TEAM_SESSION && (
-            <p class="lead">
-              {payGo} and E2B Pro both let you run {atOnce} sandboxes at once.
-              A Tangle coding-agent run and a Daytona Team sandbox session each last up to {run}.
-            </p>
-          )}
           <table class="checks" aria-label="Tangle, E2B and Daytona side by side">
             <thead><tr><th scope="col"><span class="sr-only">Row</span></th><th scope="col">Tangle</th><th scope="col">E2B</th><th scope="col">Daytona v2</th></tr></thead>
             <tbody>
               <tr>
                 <th scope="row">Longest run</th>
-                <td data-provider="Tangle">{run} for a coding agent</td>
+                <td data-provider="Tangle"><b data-limit="agent-run">{run ?? 'No limit'}</b>{run && ' for a coding agent'}</td>
                 <td data-provider="E2B">{E2B_SESSION}</td>
                 <td data-provider="Daytona v2">{DAYTONA_SESSION}</td>
               </tr>

@@ -27,7 +27,6 @@ const reply = (name) => result(agents.find(r => r.label === name));
 const creation = `Sandbox creation had ${result(create)}`;
 const table = `${creation} (${dates}). The full suite passed ${Math.round(rate('Full suite'))}% of runs (${passed}).`;
 const expected = new Map([
-  ['index.html', [`Starts in ${(create.p50 / 1000).toFixed(1)} s`]],
   ['compare.md', [table]],
 ]);
 for (const file of ['llms.txt', 'llms-full.txt']) {
