@@ -6,7 +6,8 @@ import { MODEL_BILLING, STANDARD, STANDARD_LABEL } from '../components/home/pric
 import { dependencies } from '../../scripts/examples-typecheck/package.json';
 import sandboxUntrusted from '../../scripts/examples-typecheck/guides/sandbox-untrusted.mts?raw';
 import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
-import { duration, LIMITS_URL } from './plan-limits.mjs';
+import sandboxUntrustedPy from '../../scripts/examples-typecheck/guides/sandbox-untrusted.py?raw';
+import { runCeiling, LIMITS_URL } from './plan-limits.mjs';
 import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
 import { firstReplyTiming, tangleFacts, usd, PRICE_LIST, SANDBOX_CAP_BEHAVIOR, type TangleFacts } from './facts';
 import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells } from './compare-table';
@@ -27,7 +28,8 @@ export interface Guide {
   title: string;
   /** The answer, first. Inline marks allowed. */
   answer: string;
-  code: { lang: 'ts' | 'bash'; text: string; setup?: string[]; note: string };
+  /** `python` is the same task in the Python SDK; the page offers it beside the TypeScript. */
+  code: { lang: 'ts' | 'bash'; text: string; setup?: string[]; note: string; python?: { text: string; setup: string } };
   boundary?: [string, string][];
   blocks: Block[];
   faq: { q: string; a: string }[];
@@ -48,16 +50,17 @@ const src = (label: string, url?: string) => (url ? `[${label}](${url})` : label
 
 function longJobs(f: TangleFacts): Guide {
   const { limits } = f;
-  const times = limits.map((plan) => duration(plan.maxAgentRunSeconds));
+  const times = limits.map((plan) => runCeiling(plan.maxAgentRunSeconds));
+  const unlimited = times.every((t) => t === null);
   const runLimit = new Set(times).size === 1
-    ? times[0]
-    : limits.map((plan, i) => `${times[i]} on ${plan.name}`).join(', ');
+    ? times[0] ?? 'no time limit'
+    : limits.map((plan, i) => `${times[i] ?? 'no time limit'} on ${plan.name}`).join(', ');
   const sessions = 'https://docs.tangle.tools/sandbox/sessions';
   return {
     slug: GUIDE_SLUGS[0],
     title: 'Run Claude Code or Codex in the cloud with a spending cap',
     answer: [
-      `One coding-agent run can last up to ${runLimit}. For longer work, give the agent one task at a time in the same session.`,
+      unlimited ? 'One coding-agent run has no time limit: your dollar cap decides when it stops. For long work, give the agent one task at a time in the same session.' : `One coding-agent run lasts until it finishes or hits your dollar cap, with a platform ceiling of ${runLimit}. For longer work, give the agent one task at a time in the same session.`,
       'A key budget covers compute and Tangle Router calls across all sandboxes using that key. To cap one sandbox, set `maxSpendUsd` when you create it.',
     ].join(' '),
     code: {
@@ -78,7 +81,7 @@ function longJobs(f: TangleFacts): Guide {
       ].join(' ') },
       { p: [
         `A ${src('coding-agent run', 'https://docs.tangle.tools/sandbox/limits#coding-agent-runs')} defaults to one hour.`,
-        `Set \`ttlMs\` to request more time, up to ${runLimit}. The sandbox has its own lifetime, set with \`maxLifetimeSeconds\`.`,
+        unlimited ? 'Set `ttlMs` to request more time. The sandbox has its own lifetime, set with `maxLifetimeSeconds`.' : `Set \`ttlMs\` to request more time, up to ${runLimit}. The sandbox has its own lifetime, set with \`maxLifetimeSeconds\`.`,
         'A blocking `prompt()` waits up to one hour. With `dispatchPrompt()`, you can save the sandbox ID and execution ID and collect the result from another process.',
       ].join(' ') },
       { p: [
@@ -116,7 +119,7 @@ function longJobs(f: TangleFacts): Guide {
       ].join(' ') },
     ],
     faq: [
-      { q: 'How long can one agent run?', a: `Up to ${runLimit}. The sandbox lifetime is separate. See the ${src('plan limits', LIMITS_URL)}.` },
+      { q: 'How long can one agent run?', a: `${unlimited ? 'As long as the job needs: your dollar cap and balance decide when it stops.' : `Until your dollar cap stops it, with a platform ceiling of ${runLimit}.`} The sandbox lifetime is separate. See the ${src('plan limits', LIMITS_URL)}.` },
       { q: 'Does a spend cap stop a running sandbox?', a: `Yes. ${SANDBOX_CAP_BEHAVIOR}` },
       { q: 'Does my budget cover model calls?', a: 'Yes, for calls through Tangle Router. With your own key or subscription, the provider handles model billing.' },
       { q: 'Is there free credit?', a: `${NO_FREE_CREDIT}.` },
@@ -150,13 +153,17 @@ function untrusted(f: TangleFacts): Guide {
       setup: [
         `This example uses paid compute. Tangle offers no free credit. The minimum first top-up is ${topup}.`,
         `Use Node.js 24 on the host. In a new folder run \`npm install @tangle-network/sandbox@${dependencies['@tangle-network/sandbox']}\`. Save the example as \`check.mts\`.`,
-        'Set `TANGLE_API_KEY` in the host environment with a [key from a funded account](https://id.tangle.tools/app/keys). Run `node check.mts`.',
+        'Set `TANGLE_API_KEY` in the host environment with a [key from a funded account](https://id.tangle.tools/app/keys). One key pays for sandboxes and for model calls. Run `node check.mts`.',
       ],
       note: [
         'Expect `42, no outbound requests recorded`. The host checks a run that needs no network access. It requests deletion even if a check fails.',
         'To test enforcement, see the [blocked request example](https://docs.tangle.tools/sandbox/egress#prove-what-a-sandbox-reached).',
       ].join(' '),
       text: sandboxUntrusted.trim(),
+      python: {
+        text: sandboxUntrustedPy.trim(),
+        setup: 'In Python 3.10 or later, run `pip install tangle-sandbox`, save the example as `check.py` and run `python check.py` with the same key.',
+      },
     },
     blocks: [
       { h2: 'What belongs outside the sandbox?' },
@@ -392,7 +399,9 @@ export function guideMarkdown(g: Guide): string {
     out.push('');
   }
   for (const step of g.code.setup ?? []) out.push(step, '');
-  out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '', g.code.note, '');
+  out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '');
+  if (g.code.python) out.push(g.code.python.setup, '', '```python', g.code.python.text, '```', '');
+  out.push(g.code.note, '');
   for (const b of g.blocks) {
     if ('h2' in b) out.push(`## ${b.h2}`, '');
     else if ('p' in b) out.push(b.p, '');

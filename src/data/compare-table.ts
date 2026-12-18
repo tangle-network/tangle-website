@@ -25,7 +25,7 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     // The amount is the rate card's firstTopupMinUsd, so the cell links there.
     credit: { v: NO_FREE_CREDIT.replace(/^No\./, 'None.'), src: PRICE_LIST },
     concurrency: { v: `Up to ${plans.payGo.atOnce} on ${plans.payGo.name}. No plan limit on ${plans.pro.name} or ${plans.team.name}.`, src: PRICING },
-    session: { v: `You set the sandbox lifetime (\`maxLifetimeSeconds\`) and idle timeout (\`idleTimeoutSeconds\`). A coding agent can run for up to ${plans.payGo.run} on ${plans.payGo.name}.`, src: PRICING },
+    session: { v: `You set the sandbox lifetime (\`maxLifetimeSeconds\`) and idle timeout (\`idleTimeoutSeconds\`). ${plans.payGo.run ? `A coding agent runs until your dollar cap stops it, with a ${plans.payGo.run} ceiling on ${plans.payGo.name}.` : 'A coding agent run has no time limit; your dollar cap decides when it stops.'}`, src: PRICING },
     isolation: { v: 'Firecracker microVM by default, with Docker as the fallback; name `runtime: "firecracker"` to rule the fallback out', src: RUNTIME_DOCS },
     egress: { v: `${DEFAULT_EGRESS} ${BLOCKED_EGRESS}`, src: EGRESS_DOCS },
     cap: { v: `${SANDBOX_SPEND_CAP} You can also budget a fleet.`, src: PRICING },
