@@ -328,8 +328,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const panel = agents.locator('.sc-panel');
     const clip = panel.locator('.sc-term [data-state="controlled"]');
     await clip.waitFor();
-    const picker = await panel.locator('.sc-agents .sc-agent b').allInnerTexts();
-    check(picker.join(',') === 'Hermes,Pi,Claude Code,OpenCode', 'The picker shows the four agents with a story', item);
+    const storyAgents = await panel.locator('.sc-agents .sc-agent b').allInnerTexts();
+    check(storyAgents.join(',') === 'Hermes,Pi,Claude Code,OpenCode', 'The picker shows the four agents with a story', item);
     check(await panel.getByRole('radio', { name: /Hermes/, checked: true }).isVisible() &&
       (await clip.getAttribute('aria-label')).startsWith('Hermes '), 'Hermes opens on its own clip', item);
     const code = () => panel.locator('.sc-code').innerText();
