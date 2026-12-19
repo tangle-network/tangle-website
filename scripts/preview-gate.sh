@@ -4,12 +4,14 @@
 # stdout as one base64 tar.gz between marker lines. Everything else goes to stderr, so stdout carries only the payload.
 #
 #   bash scripts/preview-gate.sh [--routes /,/cli/] [--widths 1440,390] [--verify] [--editor] [--video <css selector>]
+#                                [--sections <name=selector@ms;...>] [--dist]
 #
 # --verify runs `pnpm verify` (the deploy's pre-deploy checks) instead of `pnpm build`. --editor also runs
-# example-editor.test.mjs, the deploy's other browser check, after the screenshots so its red never costs them. Exit: the
+# example-editor.test.mjs, the deploy's other browser check, after the screenshots so its red never costs them. --sections
+# shoots named elements mid-play (preview-shots.mjs). --dist also returns the built site as dist.tar.gz. Exit: the
 # build's status when it fails; else check-frame's; else the editor test's; else preview-shots'.
 set -uo pipefail
-routes=/ widths=1440,390 build=build editor=0 video=
+routes=/ widths=1440,390 build=build editor=0 video= sections= dist=0
 while [ $# -gt 0 ]; do
   case $1 in
     --routes) routes=$2; shift 2 ;;
@@ -17,6 +19,8 @@ while [ $# -gt 0 ]; do
     --verify) build=verify; shift ;;
     --editor) editor=1; shift ;;
     --video) video=$2; shift 2 ;;
+    --sections) sections=$2; shift 2 ;;
+    --dist) dist=1; shift ;;
     *) echo "preview-gate: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -49,7 +53,7 @@ esac
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   "${mounts[@]}" -w /repo \
   -e FRAME_OUT=/out/frame -e TANGLE_BUILD_REVISION -e EDITOR_EVIDENCE_DIR=/out/editor -e PREVIEW_EDITOR="$editor" \
-  -e PREVIEW_ROUTES="$routes" -e PREVIEW_WIDTHS="$widths" -e PREVIEW_OUT=/out/shots -e PREVIEW_VIDEO="$video" \
+  -e PREVIEW_ROUTES="$routes" -e PREVIEW_WIDTHS="$widths" -e PREVIEW_OUT=/out/shots -e PREVIEW_VIDEO="$video" -e PREVIEW_SECTIONS="$sections" \
   "mcr.microsoft.com/playwright:v${version}-noble" bash -c '
     set -u
     ./node_modules/.bin/astro preview --host 127.0.0.1 --port 4321 >/out/preview.log 2>&1 &
@@ -71,8 +75,10 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   '
 status=$?
 
+# The built site, to browse on another machine with any static server.
+[ "$dist" != 1 ] || tar -czf "$out/dist.tar.gz" dist
 items=()
-for item in shots frame frame-exit preview.log editor-exit editor.log; do [ -e "$out/$item" ] && items+=("$item"); done
+for item in shots frame frame-exit preview.log editor-exit editor.log dist.tar.gz; do [ -e "$out/$item" ] && items+=("$item"); done
 if [ ${#items[@]} -gt 0 ]; then
   echo '----- preview payload begin -----' >&3
   tar -C "$out" -czf - "${items[@]}" | base64 -w 76 >&3

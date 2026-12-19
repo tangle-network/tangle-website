@@ -27,7 +27,7 @@ Every agent-intent post needs:
 - Sandbox page: `https://tangle.tools/services/sandbox`
 - Tangle root manifest: `https://tangle.tools/.well-known/tangle-agent.json`
 - Router manifest: `https://router.tangle.tools/.well-known/tangle-agent.json`
-- Sandbox manifest: `https://agents.tangle.tools/.well-known/tangle-agent.json`
+- Sandbox manifest: `https://sandbox.tangle.tools/.well-known/tangle-agent.json`
 - Sandbox health: `https://sandbox.tangle.tools/health`
 - Sandbox public templates: `https://sandbox.tangle.tools/v1/public-templates`
 - Sandbox package: `npm install @tangle-network/sandbox`
@@ -104,7 +104,7 @@ Angle: agents can pay per request with a protocol-level payment challenge instea
 Must include:
 
 - 402 response, payment, retry sequence.
-- Tie to Tangle Agent Builder invocation and Blueprint paid services.
+- Tie to Blueprint paid services.
 - Link to x402.org, Coinbase docs, Stripe docs, Cloudflare article where relevant.
 - Conceptual sequence diagram.
 - Avoid market dominance claims.
@@ -118,16 +118,15 @@ Primary query: `how to deploy ai agent service`
 
 Secondary queries: `best SDK for deploying AI agents`, `blueprint sdk deployment`
 
-Product: Blueprint SDK / Agent Builder
+Product: Blueprint SDK
 
 Angle: concrete path: package service, expose API, attach payment, route requests, prove work. Do not write a generic "build an AI app" post.
 
 Must include:
 
 - Step-by-step architecture.
-- Distinguish Blueprint service from Agent Builder marketplace agent.
 - What must be verified before launch.
-- Link to Router and Agent Builder manifests.
+- Link to the Router manifest.
 - Failure modes: auth, payment retry, operator health, observability.
 
 ### 9. TEE Attestation For AI Services

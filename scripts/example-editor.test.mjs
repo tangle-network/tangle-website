@@ -321,43 +321,72 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     }
 
     const agents = page.locator('#agents');
-    check(await agents.locator('.hs-stage').count() === 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
-      'One agent replay without an embedded example editor', item);
-    await agents.locator('.hs-stage').scrollIntoViewIfNeeded();
-    const screen = agents.locator('.hs-screen [data-state="ready"]');
-    await screen.filter({ hasText: /41\s+tests\s+pass/ }).waitFor();
-    check(await agents.getByRole('button', { name: 'Claude Code', pressed: true }).isVisible(), 'Claude Code opens on its recorded result', item);
-    // Reduced motion is still on from the editor check above: the recording rests on its finished frame.
-    const frame = () => agents.locator('.hs-screen').innerText();
-    const rested = await frame();
+    check(await agents.locator('.sc-panel').count() <= 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
+      'One agent story without an embedded example editor', item);
+    await agents.scrollIntoViewIfNeeded();
+    // The story: pick an agent, see the program that gave it a profile beside the clip of its run, the prompt above it.
+    const panel = agents.locator('.sc-panel');
+    const clip = panel.locator('.sc-term [data-state="controlled"]');
+    await clip.waitFor();
+    const storyAgents = await panel.locator('.sc-agents .sc-agent b').allInnerTexts();
+    check(storyAgents.join(',') === 'Hermes,Pi,Claude Code,OpenCode', 'The picker shows the four agents with a story', item);
+    check(await panel.getByRole('radio', { name: /Hermes/, checked: true }).isVisible() &&
+      (await clip.getAttribute('aria-label')).startsWith('Hermes '), 'Hermes opens on its own clip', item);
+    const code = () => panel.locator('.sc-code').innerText();
+    const caption = () => agents.locator('.hs-caption q').innerText();
+    check(await panel.getByRole('tab', { name: 'TypeScript', selected: true }).isVisible() &&
+      /harness: "hermes"/.test(await code()) && /\.interactive\(\)/.test(await code()),
+      'The TypeScript program gives Hermes its profile and attaches to its terminal', item);
+    check((await caption()).startsWith('Use your tdd skill. Find the last digit of pi.') &&
+      (await caption()).endsWith('build the best pi digit machine you can and run it.'), 'The whole prompt is the caption above the clip', item);
+    await panel.getByRole('tab', { name: 'Python' }).click();
+    check(/box\.session\(\)\.interactive\(\)/.test(await code()) && /"harness": "hermes"/.test(await code()),
+      'The Python program runs the same profile', item);
+    await panel.getByRole('tab', { name: 'TypeScript' }).click();
+    // Reduced motion is still on from the editor check above: once the recording has loaded, the clip rests on its
+    // finished frame.
+    const shown = () => clip.innerText();
+    await page.waitForFunction(() => document.querySelector('#agents .sc-term')?.innerText.trim().length > 40);
+    await page.waitForTimeout(1000);
+    const rested = await shown();
     await page.waitForTimeout(1500);
-    check(await frame() === rested, 'Reduced motion keeps the recording on its finished frame', item);
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    check(await shown() === rested, 'Reduced motion keeps the clip on its finished frame', item);
     check(await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0 &&
       !/Clip\s·/.test(await agents.innerText()), 'The recording has no play, pause or replay button and no clip length', item);
-    check(await agents.locator('.hs-tabs .hs-logo').count() >= 12 && await agents.getByRole('button', { name: 'More agents' }).count() === 0,
-      'Every agent is on the rail', item);
-    await agents.getByRole('button', { name: 'Codex', exact: true }).click();
-    await screen.filter({ hasText: /Codex/i }).waitFor();
-    check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() &&
-      (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
+    // With motion on, the clip plays by itself. The panel reads the preference when it mounts, as a visitor's arrives
+    // with the page, so the page loads again with motion on.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await visit(page, home);
+    await agents.scrollIntoViewIfNeeded();
+    await panel.getByRole('radio', { name: /^Pi/ }).click();
+    await panel.locator('.sc-term [aria-label^="Pi "][data-state="controlled"]').waitFor();
+    const playing = await shown();
+    await page.waitForFunction(before => document.querySelector('#agents .sc-term').innerText !== before, playing);
+    check(await agents.getByRole('link', { name: 'Set up Pi' }).first().getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=pi',
+      'Sandbox setup follows the agent on screen', item);
+    await panel.getByRole('radio', { name: /Claude Code/ }).click();
+    await panel.locator('.sc-term [aria-label^="Claude Code "]').waitFor();
+    check(/harness: "claude-code"/.test(await code()) && (await caption()).startsWith('Use your sharpen skill'),
+      'Each story agent shows its own program and prompt', item);
+    // Every other agent is a chip with its logo that opens Sandbox with it chosen.
+    const others = agents.locator('.hs-others a');
+    check(await others.count() >= 6 && await others.locator('img').count() === await others.count() &&
+      await agents.getByRole('link', { name: 'Set up Codex' }).getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
+      'Every other agent is a chip with its logo that sets it up', item);
 
-    // It plays by itself and starts again: the frame keeps changing, and the keyboard can still hold it.
-    const first = await frame();
-    await page.waitForFunction(before => document.querySelector('#agents .hs-screen').innerText !== before, first);
-    const hold = agents.getByRole('button', { name: 'Pause the recording' });
-    await hold.focus();
-    await page.keyboard.press('Space');
-    check(await hold.getAttribute('aria-pressed') === 'true', 'The keyboard can hold the recording', item);
-    await page.keyboard.press('Space');
-    check(await hold.getAttribute('aria-pressed') === 'false', 'The keyboard can let the recording go on', item);
-    const setup = agents.getByRole('link', { name: 'Set up Codex' });
-    check(await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
-      'Sandbox setup follows the selected agent', item);
-    await agents.getByRole('button', { name: 'OpenCode', exact: true }).click();
-    await screen.waitFor();
-    check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
-      'Switching from Codex to a shorter recording starts a fresh terminal', item);
+    // What you can build: the long run, four versions of one site, one task wired to several agents.
+    const build = page.locator('#use-cases');
+    check((await build.locator('h3').allInnerTexts()).length === 3, 'Three things you can build', item);
+    check(await build.locator('.sr-stage-prompt').first().innerText().then(t => t.includes('Build me a JavaScript engine from scratch.')) &&
+      await build.locator('.lr-curve').count() === 1, 'The long run shows its prompt, its terminal and its score', item);
+    // The site versions hydrate when they come into view.
+    await build.locator('#site-versions').scrollIntoViewIfNeeded();
+    await build.locator('#site-versions .sc-products').waitFor();
+    check(await build.getByText('Build the landing page for Midnight Broth', { exact: false }).count() >= 1, 'The site versions show their prompt', item);
+
+    // Why Tangle: a day of one machine on each provider, then the bill that stops at its cap.
+    const why = page.locator('#why');
+    check(await why.locator('img[src*="/images/providers/price/"]').count() >= 5, 'Every price row is drawn with its logo', item);
     // The checks after this one were written with reduced motion on.
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
