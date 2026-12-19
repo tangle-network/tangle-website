@@ -126,8 +126,14 @@ for (const width of sections.length ? widths : []) {
         await page.waitForTimeout(holdMs);
         // A tall element is shot in one viewport as tall as it is, so frames that draw only on screen (a sandboxed
         // preview) are drawn; the site header that follows the scroll is hidden so it does not cover the element.
-        const height = Math.ceil((await target.boundingBox())?.height ?? 0);
-        if (height > 900) await page.setViewportSize({ width, height: Math.min(height + 2, 4000) });
+        // A taller viewport can relayout the element, so it is measured again until it fits.
+        for (let tries = 0, view = 900; tries < 4; tries += 1) {
+          const height = Math.ceil((await target.boundingBox())?.height ?? 0);
+          if (height <= view) break;
+          view = Math.min(height + 2, 4000);
+          await page.setViewportSize({ width, height: view });
+          await page.waitForTimeout(400);
+        }
         await target.evaluate(element => {
           for (const node of document.querySelectorAll('body *')) {
             const { position } = getComputedStyle(node);
