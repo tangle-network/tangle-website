@@ -3,8 +3,10 @@ import { AgentProductsGrid, type ProductRun } from '@tangle-network/ui/story';
 import record from '../../data/midnight-broth.json';
 
 // One prompt, four sandboxes, four versions of the same site. Each card is a real Claude Code run on production Tangle
-// (18 Dec 2026): the page it wrote (drawn in a frame that runs no scripts), how long the run took and its machine bill from
-// getSpendCap(). Every sandbox was deleted after the run. The agent is named once, over the grid.
+// (19 Dec 2026, Sonnet 5.5 on a Claude plan, the be-ambitious skill from dotfiles 8d61ec9 on its profile): the page it
+// wrote (drawn in a frame that runs no scripts), how long the run took and its machine bill from getSpendCap(). Every
+// sandbox was deleted after the run. The agent is named once, over the grid. The program that made them:
+// growth-runs/story-code-1218/work/versions5.ts on drew-gtr-pro.
 //
 // The grid plays as a time-lapse: each card's page fills in as its run goes and is done 2 to 4 s after the grid comes into
 // view, 0.6 s apart, in the order the runs finished. The line under each page gives the run's real length.
