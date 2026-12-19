@@ -9,11 +9,11 @@ passes, stopped the sandbox and resumed it. The highlight keeps, in order and un
 Between part 1 and part 2 the screen is cleared (an inserted clear, no text). Every other byte is the recording's own.
 It writes the cut cast, and a JSON map from clip time to run time so the page can show the run's real clock and score.
 
-usage: python3 -I cut_long_run.py <out dir>/run.cast <summary.json> <series.csv> <cast out> <json out>
+usage: python3 -I cut_long_run.py <out dir>/run.cast <summary.json> <series.csv> <cast out> <json out> <bill-ledger-summary.json>
 """
 import csv, json, re, sys
 
-src, summary_path, series_path, cast_out, json_out = sys.argv[1:6]
+src, summary_path, series_path, cast_out, json_out, ledger_path = sys.argv[1:7]
 f = open(src)
 header = json.loads(f.readline())
 events = [json.loads(line) for line in f]
@@ -70,7 +70,8 @@ facts = {
     'tests': summary['finalScore'],
     'resumeMs': next(e['resumeMs'] for e in stop if e['event'] == 'resumed'),
     'stoppedForMs': next(e['stoppedForMs'] for e in stop if e['event'] == 'resumed'),
-    'computeUsd': summary['usageCostUsd'],
+    # What the account was charged for the sandbox, from the Platform ledger: the run and the minutes until its delete.
+    'computeUsd': json.load(open(ledger_path))['runUsd'],
     'commits': summary['commits'],
 }
 json.dump({'clipMs': round(clip * 1000), 'segments': segments, 'score': points, 'facts': facts}, open(json_out, 'w'), indent=1)

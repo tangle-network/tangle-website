@@ -10,6 +10,9 @@
 // PREVIEW_VIDEO=<css selector> also records <route slug>-<width>.webm per route and width: the page loads at the top,
 // scrolls the first match into view as a visitor would, and holds there for PREVIEW_VIDEO_MS (default 12000), so a pull
 // request can show motion (a recording that starts by itself, a reveal) and not only a still.
+// PREVIEW_SECTIONS="name=<css selector>@<ms>;..." also shoots each named element a route has, with motion on: the page
+// loads, scrolls the element into view and holds it there for <ms>, so a story that plays by itself is shot mid-play or
+// finished rather than on its first frame. Each file is <route slug>-<name>-<width>.png; a route without it is skipped.
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
@@ -88,7 +91,8 @@ for (const width of video ? widths : []) {
         await page.waitForTimeout(holdMs);
         shots.push({ route, width, file, video: true, status: 200 });
       } else {
-        shots.push({ route, width, file: null, video: true, error: `no element matches ${video}` });
+        // A route without the element records no video; that is a note unless no route has it.
+        shots.push({ route, width, file: null, video: true, skipped: true, note: `no element matches ${video}` });
       }
     } catch (error) {
       shots.push({ route, width, file: null, video: true, error: String(error).split('\n')[0] });
@@ -101,10 +105,43 @@ for (const width of video ? widths : []) {
     }
   }
 }
+const sections = (process.env.PREVIEW_SECTIONS || '').split(';').map(item => item.trim()).filter(Boolean).map(item => {
+  const match = /^([\w-]+)=(.+)@(\d+)$/.exec(item);
+  if (!match) throw new Error(`PREVIEW_SECTIONS: give name=<css selector>@<ms>, not ${item}`);
+  return { name: match[1], selector: match[2], holdMs: Number(match[3]) };
+});
+for (const width of sections.length ? widths : []) {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, ...(width <= 680 ? { isMobile: true, hasTouch: true } : {}) });
+  for (const route of routes) {
+    // Each section gets its own page, so their clocks run side by side and a route costs its longest hold.
+    await Promise.all(sections.map(async ({ name, selector, holdMs }) => {
+      const file = `${slug(route)}-${name}-${width}.png`;
+      const page = await context.newPage();
+      try {
+        await page.goto(base + route, { waitUntil: 'load', timeout: 60000 });
+        await page.waitForTimeout(800);
+        const target = page.locator(selector).first();
+        if (!await target.count()) return;
+        await target.evaluate(element => element.scrollIntoView({ block: 'start' }));
+        await page.waitForTimeout(holdMs);
+        await target.screenshot({ path: join(out, file) });
+        shots.push({ route, width, file, section: name, status: 200 });
+      } catch (error) {
+        shots.push({ route, width, file: null, section: name, error: String(error).split('\n')[0] });
+      } finally {
+        await page.close();
+      }
+    }));
+  }
+  await context.close();
+}
 await browser.close();
 
 await fs.writeFile(join(out, 'manifest.json'), `${JSON.stringify({ base, widths, routes, shots }, null, 1)}\n`);
-const failed = shots.filter(shot => !shot.file || shot.status !== 200);
-for (const shot of failed) console.error(`${shot.width} ${shot.route}: ${shot.error ?? `HTTP ${shot.status}`}`);
+const videos = shots.filter(shot => shot.video);
+const noVideo = videos.length > 0 && videos.every(shot => shot.skipped);
+const failed = shots.filter(shot => (shot.skipped ? noVideo : !shot.file || shot.status !== 200));
+for (const shot of shots.filter(shot => shot.skipped)) console.error(`${shot.width} ${shot.route}: ${shot.note}, so no video`);
+for (const shot of failed) console.error(`${shot.width} ${shot.route}: ${shot.error ?? shot.note ?? `HTTP ${shot.status}`}`);
 console.log(`preview-shots ${failed.length ? 'FAILED' : 'ok'}: ${shots.length - failed.length} of ${shots.length} screenshots and videos in ${out}`);
 process.exit(failed.length ? 1 : 0);

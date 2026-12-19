@@ -343,15 +343,21 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(/box\.session\(\)\.interactive\(\)/.test(await code()) && /"harness": "hermes"/.test(await code()),
       'The Python program runs the same profile', item);
     await panel.getByRole('tab', { name: 'TypeScript' }).click();
-    // Reduced motion is still on from the editor check above: the clip rests on its finished frame.
+    // Reduced motion is still on from the editor check above: once the recording has loaded, the clip rests on its
+    // finished frame.
     const shown = () => clip.innerText();
+    await page.waitForFunction(() => document.querySelector('#agents .sc-term')?.innerText.trim().length > 40);
+    await page.waitForTimeout(1000);
     const rested = await shown();
     await page.waitForTimeout(1500);
     check(await shown() === rested, 'Reduced motion keeps the clip on its finished frame', item);
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
     check(await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0 &&
       !/Clip\s·/.test(await agents.innerText()), 'The recording has no play, pause or replay button and no clip length', item);
-    // A clip mounted with motion on plays by itself.
+    // With motion on, the clip plays by itself. The panel reads the preference when it mounts, as a visitor's arrives
+    // with the page, so the page loads again with motion on.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await visit(page, home);
+    await agents.scrollIntoViewIfNeeded();
     await panel.getByRole('radio', { name: /^Pi/ }).click();
     await panel.locator('.sc-term [aria-label^="Pi "][data-state="controlled"]').waitFor();
     const playing = await shown();

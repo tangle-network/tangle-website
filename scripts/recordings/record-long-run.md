@@ -4,8 +4,8 @@ Claude Code was given one prompt in one Tangle sandbox on production (`sandbox-u
 4 GB): `Build me a JavaScript engine from scratch. /be-ambitious, make no mistakes.` A driver started a fresh Claude Code
 session for each of 20 passes and ran a 4,000-test sample of test262, the official JavaScript conformance suite, between
 them. After pass 6 it stopped the sandbox for five minutes and resumed it; commands ran again 2.5 s after the resume call,
-with the same files and the same score. The run took 5 h 33 min and ended at 3,990 of 4,000. The sandbox's usage rows
-add up to $0.2793 of compute.
+with the same files and the same score. The run took 5 h 33 min and ended at 3,990 of 4,000. The Platform ledger
+charged the sandbox $0.2884 of compute, from its start to its delete after the run.
 
 The full terminal recording is 16 MB and five and a half hours long. `cut_long_run.py` cuts the 67-second clip in
 `public/recordings/long-run/js-engine.cast` from it without changing a byte the terminal printed: the first 150 s at 5x,
@@ -15,7 +15,7 @@ time to run time (so the stage shows the run's real clock and test count) and th
 
 ```sh
 python3 -I scripts/recordings/cut_long_run.py <run out>/run.cast <run out>/summary.json <run out>/series.csv \
-  public/recordings/long-run/js-engine.cast src/data/long-run.json
+  public/recordings/long-run/js-engine.cast src/data/long-run.json <run out>/bill-ledger-summary.json
 ```
 
 The run's own record (summary.json, series.csv, the bill ledger and the cast) is kept with the 18 Dec long-run review.
