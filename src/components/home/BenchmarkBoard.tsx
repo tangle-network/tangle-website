@@ -1,0 +1,25 @@
+import { useEffect, useState } from 'react';
+import { PaintingStage, RunBoard, RunFanout, useRunClock } from '@tangle-network/ui/story';
+import { endOf, evolveRun, specRun } from '../../data/benchmark';
+
+// One task wired to several coding agents, each in its own sandbox, on one clock (src/data/benchmark.ts). The home page
+// shows the wires and cards alone; /runs/five-agents/ shows the whole board with the terminal and the timeline.
+
+const BENCHMARKS = { spec: specRun, evolve: evolveRun };
+type Props = { benchmark: keyof typeof BENCHMARKS; board?: boolean };
+
+export default function BenchmarkBoard({ benchmark, board = false }: Props) {
+  const b = BENCHMARKS[benchmark];
+  const { ref, clockMs, still } = useRunClock<HTMLDivElement>({ endMs: endOf(b), holdMs: 4000 });
+  const [active, setActive] = useState<string>();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (board) return <div ref={ref}>{mounted && <RunBoard task={b.task} runs={b.runs} scoreLabel={b.scoreLabel} thumbs />}</div>;
+  return (
+    <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [60, 45], zoom: 1.4 }} tone="night">
+      <div ref={ref}>
+        <RunFanout task={b.task} runs={b.runs} clockMs={still ? endOf(b) : clockMs} activeId={active} onSelect={setActive} still={still} />
+      </div>
+    </PaintingStage>
+  );
+}

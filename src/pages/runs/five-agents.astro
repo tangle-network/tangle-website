@@ -1,91 +1,56 @@
 ---
-// The 16 Dec 2026 run the home page links from "A short coding task cost a fifth of a cent", the compare-agents card and the terminal's proof line:
-// five coding agents given the same task at the same time, each in its own sandbox, recorded on production. Everything
-// here is read from src/data/recordings/agent-grid.json (the run's record) and the casts pinned beside it in
-// public/recordings/agent-grid/; scripts/recordings/record-agent-grid.md says how the run was recorded. The wall opens on
-// the finished run and plays by itself while it is on screen, then starts again.
+// Benchmark your task on every coding agent: two real benchmarks, each one task given to several agents at once, every
+// agent in its own Tangle sandbox on production and no agent twice in one benchmark (src/data/benchmark.ts). Each board
+// wires the task to one card per agent, follows whichever agent is working on the big terminal and draws the timeline;
+// what each agent did follows it. The boards play by themselves while on screen and loop. The URL is the one the home
+// page and older posts link to.
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import AgentWall from '../../components/home/AgentWall.astro';
 import Closer from '../../components/home/Closer.astro';
-import run from '../../data/recordings/agent-grid.json';
-import { grid, tiles } from '../../data/recordings/agent-grid';
+import BenchmarkBoard from '../../components/home/BenchmarkBoard';
+import Outcomes from '../../components/home/Outcomes';
+import { specRun, evolveRun } from '../../data/benchmark';
 import '../../components/world/world.css';
+import '@tangle-network/ui/styles/story-run.css';
 
+const words = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
+const count = (n: number) => words[n] ?? String(n);
 const usd = (n: number) => `$${n.toFixed(4)}`;
-const seconds = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);
-const words = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-const count = run.harnesses.length;
-const title = `${words[count] ?? count} coding agents, one task`;
-const repo = `${run.task.repo}/tree/${run.task.ref}`;
-// One row per agent: runs of the same agent, version, model and plan share a row that lists each run's time and cost.
-// Each run's link jumps to its terminal in the wall above (AgentGrid gives every tile the id run-<id>).
-const groups = new Map<string, typeof tiles>();
-for (const t of tiles) {
-  const key = [t.name, t.version, t.model, t.credential].join('|');
-  groups.set(key, [...(groups.get(key) ?? []), t]);
-}
-const rows = [...groups.values()];
+const specTotal = specRun.runs.reduce((sum, r) => sum + (r.costUsd ?? 0), 0);
+const title = 'Benchmark your task on every coding agent';
 ---
-<BaseLayout title={title} description={`${words[count] ?? count} coding agents, one task, each in its own Tangle sandbox.`}>
+<BaseLayout title={title} description="Give one task to Claude Code, Codex, Kimi Code and OpenCode at once, each in its own Tangle sandbox, and see which passed, how long each took and what it cost.">
   <div class="world">
     <section class="sect run-title" aria-labelledby="title" data-cta-placement="run-title">
       <div class="wrap">
         <h1 id="title" class="display">{title}.</h1>
-        <p class="lead">{words[count] ?? count} agents, one task, each in its own sandbox: <q>{run.task.prompt}</q></p>
+        <p class="lead">One task, one sandbox per agent, all at once. Watch each terminal, then compare what each one did, how long it took and what it cost.</p>
       </div>
     </section>
 
-    <AgentWall />
+    <section class="sect bench" id="spec" aria-labelledby="spec-title" data-cta-placement="bench-spec">
+      <div class="wrap">
+        <h2 id="spec-title" class="bench-h">Write it to the spec, {count(specRun.runs.length)} agents.</h2>
+        <BenchmarkBoard client:visible benchmark="spec" board />
+      </div>
+    </section>
+
+    <section class="sect bench" id="evolve" aria-labelledby="evolve-title" data-cta-placement="bench-evolve">
+      <div class="wrap">
+        <h2 id="evolve-title" class="bench-h">Make it 10x faster, {count(evolveRun.runs.length)} agents.</h2>
+        <BenchmarkBoard client:visible benchmark="evolve" board />
+      </div>
+    </section>
 
     <div class="daylight">
-      <section class="sect" aria-labelledby="facts-title" data-cta-placement="run-facts">
+      <section class="sect" aria-labelledby="did-title" data-cta-placement="run-facts">
         <div class="wrap">
           <div class="sect-head">
-            <h2 id="facts-title" class="display">What each one did.</h2>
-            <p class="lead">
-              {grid.allPassed && `All ${(words[count] ?? String(count)).toLowerCase()} passed all ${grid.tests} tests. `}
-              The task is in <a href={repo}>this repository</a>.
-              {grid.deleted && ' Every sandbox was deleted afterwards.'}
-            </p>
+            <h2 id="did-title" class="display">What each one did.</h2>
+            <p class="lead">All {count(specRun.runs.length)} agents passed all {specRun.task.checks?.total} tests of the spec for {usd(specTotal)} of compute between them.</p>
           </div>
-          <div class="table-scroll">
-            <table class="facts">
-              <caption class="sr-only">The {count} agents in the run, with what each one ran on and what it cost.</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Agent</th>
-                  <th scope="col">Model</th>
-                  <th scope="col">Model paid by</th>
-                  <th scope="col">Run time</th>
-                  {!grid.allPassed && <th scope="col">Tests</th>}
-                  <th scope="col">Sandbox cost</th>
-                  <th scope="col">Recording</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((runs) => (
-                  <tr>
-                    <th scope="row">
-                      <span class="agent"><img src={runs[0].logo} alt="" width="28" height="28" loading="lazy" />{runs[0].name}</span>
-                      <small>{runs[0].version}</small>
-                    </th>
-                    <td>{runs[0].model}</td>
-                    <td>{runs[0].credential}</td>
-                    <td class="runs">{runs.map((t) => <span>{seconds(t.endMs - t.startMs)}</span>)}</td>
-                    {!grid.allPassed && <td class="runs">{runs.map((t) => <span>{t.tests ? `${t.tests.pass} of ${t.tests.total} pass` : t.status}</span>)}</td>}
-                    <td class="runs">{runs.map((t) => <span>{usd(t.usd)}</span>)}</td>
-                    <td class="runs">{runs.map((t, i) => (
-                      <a href={`#run-${t.id}`} aria-label={`Watch ${t.name}${runs.length > 1 ? ` run ${i + 1}` : ''} in the replay above`}
-                        title={`Recorded in ${t.sandboxId}`} data-cta="run-watch" data-track={`run-watch:${t.id}`}>Watch</a>
-                    ))}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr><th scope="row" colspan={grid.allPassed ? 4 : 5}>Total</th><td>{usd(grid.totalUsd)}</td><td></td></tr>
-              </tfoot>
-            </table>
-          </div>
+          <Outcomes client:visible benchmark="spec" />
+          <h3 class="did-h">Make it 10x faster</h3>
+          <Outcomes client:visible benchmark="evolve" />
         </div>
       </section>
     </div>
@@ -98,19 +63,7 @@ const rows = [...groups.values()];
   .run-title .wrap { display: grid; justify-items: start; gap: 24px; }
   .run-title .wrap > * { margin: 0; }
   .run-title .display { max-width: 14em; font-size: clamp(40px, 5.6vw, 80px); line-height: 1; letter-spacing: -.045em; }
-  .run-title .lead q { color: var(--paper); }
-  .table-scroll { overflow-x: auto; }
-  .facts { width: 100%; border-collapse: collapse; font-size: 16px; line-height: 1.4; }
-  .facts th, .facts td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; vertical-align: top; color: var(--paper); }
-  .facts thead th { color: var(--soft); font-size: 14px; font-weight: 550; white-space: nowrap; }
-  .facts tbody th, .facts tfoot th { font-weight: 550; }
-  .facts small { display: block; margin-left: 38px; color: var(--soft); font-size: 14px; font-weight: 400; }
-  .facts .agent { display: inline-flex; align-items: center; gap: 10px; }
-  .facts .agent img { box-sizing: border-box; width: 28px; height: 28px; padding: 4px; border-radius: 7px; background: white; border: 1px solid var(--line); object-fit: contain; }
-  .facts tbody th, .facts tbody td { vertical-align: middle; }
-  .facts .runs > * { display: block; white-space: nowrap; }
-  .facts .runs > * + * { margin-top: 4px; }
-  .facts code { font-size: 13px; white-space: nowrap; }
-  .facts a { color: var(--lilac); text-decoration: underline; text-underline-offset: .25em; }
-  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .bench .wrap { display: grid; gap: 20px; }
+  .bench-h { margin: 0; font: 600 clamp(22px, 2vw, 30px)/1.15 var(--sans); letter-spacing: -.03em; color: var(--paper); }
+  .did-h { margin: clamp(40px, 5vw, 64px) 0 16px; font: 600 clamp(22px, 2vw, 28px)/1.15 var(--sans); letter-spacing: -.03em; color: var(--paper); }
 </style>
