@@ -322,27 +322,56 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
 
     const agents = page.locator('#agents');
     check(await agents.locator('.hs-stage').count() === 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
-      'One agent replay without an embedded example editor', item);
+      'One agent stage without an embedded example editor', item);
     await agents.locator('.hs-stage').scrollIntoViewIfNeeded();
-    const screen = agents.locator('.hs-screen [data-state="ready"]');
-    await screen.filter({ hasText: /41\s+tests\s+pass/ }).waitFor();
-    check(await agents.getByRole('button', { name: 'Claude Code', pressed: true }).isVisible(), 'Claude Code opens on its recorded result', item);
-    // Reduced motion is still on from the editor check above: the recording rests on its finished frame.
-    const frame = () => agents.locator('.hs-screen').innerText();
-    const rested = await frame();
+    const rail = await agents.locator('.hs-tabs .hs-logo').allInnerTexts();
+    check(rail.slice(0, 4).join(',') === 'Hermes,Pi,Claude Code,OpenCode' && rail.length >= 12 &&
+      await agents.getByRole('button', { name: 'More agents' }).count() === 0,
+      'The rail opens on the four agents with a story, then every other agent', item);
+    // The story: the program that started the run beside the clip of that run, the prompt in full above the clip.
+    const panel = agents.locator('.sc-panel');
+    const clip = panel.locator('.sc-term [data-state="controlled"]');
+    await clip.waitFor();
+    check(await agents.getByRole('button', { name: 'Hermes', pressed: true }).isVisible() &&
+      (await clip.getAttribute('aria-label')).startsWith('Hermes '), 'Hermes opens on its own clip', item);
+    const code = () => panel.locator('.sc-code').innerText();
+    check(await panel.getByRole('tab', { name: 'TypeScript', selected: true }).isVisible() &&
+      /harness: "hermes"/.test(await code()) && /\.interactive\(\)/.test(await code()),
+      'The TypeScript program gives Hermes its profile and attaches to its terminal', item);
+    check((await panel.locator('.sc-caption q').innerText()).startsWith('Use your tdd skill. Find the last digit of pi.') &&
+      (await panel.locator('.sc-caption q').innerText()).endsWith('build the best pi digit machine you can and run it.'),
+      'The whole prompt is the caption above the clip', item);
+    await panel.getByRole('tab', { name: 'Python' }).click();
+    check(/box\.session\(\)\.interactive\(\)/.test(await code()) && /"harness": "hermes"/.test(await code()),
+      'The Python program runs the same profile', item);
+    await panel.getByRole('tab', { name: 'TypeScript' }).click();
+    // Reduced motion is still on from the editor check above: the clip rests on its finished frame.
+    const shown = () => clip.innerText();
+    const rested = await shown();
     await page.waitForTimeout(1500);
-    check(await frame() === rested, 'Reduced motion keeps the recording on its finished frame', item);
+    check(await shown() === rested, 'Reduced motion keeps the clip on its finished frame', item);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     check(await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0 &&
       !/Clip\s·/.test(await agents.innerText()), 'The recording has no play, pause or replay button and no clip length', item);
-    check(await agents.locator('.hs-tabs .hs-logo').count() >= 12 && await agents.getByRole('button', { name: 'More agents' }).count() === 0,
-      'Every agent is on the rail', item);
-    await agents.getByRole('button', { name: 'Codex', exact: true }).click();
-    await screen.filter({ hasText: /Codex/i }).waitFor();
-    check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() &&
-      (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
+    // A clip mounted with motion on plays by itself.
+    await agents.getByRole('button', { name: 'Pi', exact: true }).click();
+    await panel.locator('.sc-term [aria-label^="Pi "][data-state="controlled"]').waitFor();
+    const playing = await shown();
+    await page.waitForFunction(before => document.querySelector('#agents .sc-term').innerText !== before, playing);
+    check(await agents.getByRole('link', { name: 'Set up Pi' }).getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=pi',
+      'Sandbox setup follows the agent with a story', item);
+    await agents.getByRole('button', { name: 'Claude Code', exact: true }).click();
+    await panel.locator('.sc-term [aria-label^="Claude Code "]').waitFor();
+    check(/harness: "claude-code"/.test(await code()) &&
+      (await panel.locator('.sc-caption q').innerText()).startsWith('Use your sharpen skill'), 'Each story agent shows its own program and prompt', item);
 
-    // It plays by itself and starts again: the frame keeps changing, and the keyboard can still hold it.
+    // An agent without a story plays its recording in the terminal by itself and starts again; the keyboard can hold it.
+    await agents.getByRole('button', { name: 'Codex', exact: true }).click();
+    const screen = agents.locator('.hs-screen [data-state="ready"]');
+    await screen.filter({ hasText: /Codex/i }).waitFor();
+    check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() && await panel.count() === 0 &&
+      (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
+    const frame = () => agents.locator('.hs-screen').innerText();
     const first = await frame();
     await page.waitForFunction(before => document.querySelector('#agents .hs-screen').innerText !== before, first);
     const hold = agents.getByRole('button', { name: 'Pause the recording' });
@@ -354,9 +383,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const setup = agents.getByRole('link', { name: 'Set up Codex' });
     check(await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
       'Sandbox setup follows the selected agent', item);
-    await agents.getByRole('button', { name: 'OpenCode', exact: true }).click();
+    await agents.getByRole('button', { name: 'OpenClaw', exact: true }).click();
     await screen.waitFor();
-    check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
+    check((await screen.getAttribute('aria-label')).startsWith('OpenClaw '),
       'Switching from Codex to a shorter recording starts a fresh terminal', item);
     // The checks after this one were written with reduced motion on.
     await page.emulateMedia({ reducedMotion: 'reduce' });
