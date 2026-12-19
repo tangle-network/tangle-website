@@ -1,6 +1,12 @@
 # The home page's agent story: how each clip was made
 
-The agents section opens on four agents. For each one, the page shows the program that started the run beside a clip
+The agents section opens on four agents, Claude Code first, then OpenCode, Pi and Hermes; each clip moves on to the next
+when it ends. Every program prints the link the tangle CLI prints as "Watch & drive"
+(`https://sandbox.tangle.tools/dashboard/sandbox/<sandbox>?interactive=<session>`), which opens the agent's live terminal
+for the account that started the sandbox; the page shows that line under the clip. The clips were recorded before the
+programs printed it, so the line is not in them. A link anyone can open is ops-board #12049.
+
+The agents section shows four agents. For each one, the page shows the program that started the run beside a clip
 of that run, with the prompt in full above the clip. The programs are `scripts/examples-typecheck/agents/<agent>.mts`
 and `.py`. The clips are `public/recordings/story/*.cast`, and `src/data/agent-story.ts` ties them together.
 
