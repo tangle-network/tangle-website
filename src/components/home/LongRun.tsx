@@ -1,3 +1,4 @@
+import { useEffect, useState, type RefObject } from 'react';
 import { PaintingStage, TerminalStage, useRunClock, type AgentRun } from '@tangle-network/ui/story';
 import { TerminalReplay } from '@tangle-network/ui/marketing';
 import run from '../../data/long-run.json';
@@ -18,17 +19,18 @@ function runTime(clipMs: number) {
   return seg.runFromMs + part * (seg.runToMs - seg.runFromMs);
 }
 
-const W = 640, H = 168, PAD = { l: 44, r: 12, t: 12, b: 26 };
 const HOURS = Math.ceil(END / 3_600_000);
-const x = (ms: number) => PAD.l + (ms / (HOURS * 3_600_000)) * (W - PAD.l - PAD.r);
-const y = (n: number) => PAD.t + (1 - n / run.facts.tests.total) * (H - PAD.t - PAD.b);
-// The score as steps: it holds until the next pass ends, then jumps to that pass's count.
-const stepsTo = (until: number) => run.score.filter(([t]) => t <= until)
-  .map(([t, n], i) => `${i ? `H${x(t).toFixed(1)}` : `M${x(t).toFixed(1)},${y(0).toFixed(1)}`}V${y(n).toFixed(1)}`).join('');
-const steps = stepsTo(END);
 const stop = run.score[6][0];
 
-function ScoreCurve({ at }: { at: number }) {
+/** The test count over the whole run, drawn one viewBox unit to a pixel of its box so its labels stay readable. */
+function ScoreCurve({ at, width }: { at: number; width: number }) {
+  const W = Math.round(Math.min(1200, Math.max(320, width))), H = width < 720 ? 176 : 200;
+  const PAD = { l: 48, r: 14, t: 12, b: 28 };
+  const x = (ms: number) => PAD.l + (ms / (HOURS * 3_600_000)) * (W - PAD.l - PAD.r);
+  const y = (n: number) => PAD.t + (1 - n / run.facts.tests.total) * (H - PAD.t - PAD.b);
+  // The score as steps: it holds until the next pass ends, then jumps to that pass's count.
+  const stepsTo = (until: number) => run.score.filter(([t]) => t <= until)
+    .map(([t, n], i) => `${i ? `H${x(t).toFixed(1)}` : `M${x(t).toFixed(1)},${y(0).toFixed(1)}`}V${y(n).toFixed(1)}`).join('');
   const now = run.score.filter(([t]) => t <= at).at(-1)![1];
   const sofar = `${stepsTo(at)}H${x(at).toFixed(1)}`;
   return (
@@ -41,33 +43,53 @@ function ScoreCurve({ at }: { at: number }) {
         </g>
       ))}
       {Array.from({ length: HOURS + 1 }, (_, h) => (
-        <text key={h} x={x(h * 3_600_000)} y={H - 6} textAnchor="middle" className="lr-axis">{h} h</text>
+        <text key={h} x={x(h * 3_600_000)} y={H - 8} textAnchor="middle" className="lr-axis">{h} h</text>
       ))}
       <line x1={x(stop)} x2={x(stop)} y1={PAD.t} y2={H - PAD.b} className="lr-stop" />
-      <path d={`${steps}H${x(END).toFixed(1)}`} className="lr-line lr-line-all" />
+      <path d={`${stepsTo(END)}H${x(END).toFixed(1)}`} className="lr-line lr-line-all" />
       <path d={`${sofar}V${y(0).toFixed(1)}H${x(0).toFixed(1)}Z`} className="lr-area" />
       <path d={sofar} className="lr-line" />
       <line x1={x(at)} x2={x(at)} y1={PAD.t} y2={H - PAD.b} className="lr-head" />
-      <circle cx={x(at)} cy={y(now)} r="4.5" className="lr-dot" />
+      <circle cx={x(at)} cy={y(now)} r="5" className="lr-dot" />
     </svg>
   );
 }
 
+/** The width of an element, followed as it changes. */
+function useWidth(box: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [box]);
+  return width;
+}
+
 export default function LongRun() {
   const { ref, clockMs, still } = useRunClock<HTMLDivElement>({ endMs: run.clipMs, holdMs: 3000 });
+  const width = useWidth(ref) || 1000; // the server draws it at a desktop width; the browser measures
   const clip = still ? run.clipMs : clockMs;
   const at = runTime(clip);
+  // The text size the stage picks for its own recordings, from the width its screen has (the stage less its padding).
+  // A phone keeps that size and scrolls the 120 columns sideways inside the stage's wide box.
+  const screen = width - (width <= 640 ? 26 : 42);
+  const fontSize = screen >= 1040 ? 15 : screen >= 720 ? 13 : 11;
+  const narrow = screen > 0 && screen < 720;
+  const replay = <TerminalReplay key={fontSize} src="/recordings/long-run/js-engine.cast" positionMs={clip} fontSize={fontSize}
+    title="Claude Code building a JavaScript engine in a Tangle sandbox" />;
   const agentRun: AgentRun = {
     id: 'js-engine', agent: claude, sandboxId: run.facts.sandboxId, startMs: 0, endMs: END, outcome: 'passed',
     checks: { total: run.facts.tests.total, done: 0, steps: run.score.slice(1).map(([atMs, done]) => ({ atMs, done })) },
-    terminal: { kind: 'live', node: <TerminalReplay src="/recordings/long-run/js-engine.cast" positionMs={clip} fontSize={12}
-      title="Claude Code building a JavaScript engine in a Tangle sandbox" /> },
+    terminal: { kind: 'live', node: narrow ? <div className="sr-stage-wide">{replay}</div> : replay },
   };
   return (
     <PaintingStage painting={{ src: '/images/router-workshop.webp', focus: [50, 40] }} tone="night">
       <div className="lr" ref={ref}>
-        <TerminalStage runs={[agentRun]} clockMs={clip >= run.clipMs ? END : at} prompt={run.facts.prompt} />
-        <ScoreCurve at={clip >= run.clipMs ? END : at} />
+        <TerminalStage runs={[agentRun]} clockMs={clip >= run.clipMs ? END : at} prompt={run.facts.prompt} rows={narrow ? 22 : 30} />
+        <ScoreCurve at={clip >= run.clipMs ? END : at} width={width} />
       </div>
     </PaintingStage>
   );
