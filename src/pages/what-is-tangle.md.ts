@@ -36,7 +36,7 @@ export const GET: APIRoute = async () => {
     '',
     '### Product lab',
     '',
-    'Braid runs coding agents from a terminal client.',
+    'Hosted assistants are the first packaged use case. The hospitality guest-request assistant is being prepared with a design partner; no live guest conversations yet. Agent Builder helps developers build domain apps. Braid runs coding agents from a terminal client. Phone lines and vertical apps are further product work.',
     '',
     `${DISCO_SUMMARY} Public search of published studies is open on https://disco.tangle.tools/.`,
     '',
