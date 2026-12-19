@@ -379,7 +379,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check((await build.locator('h3').allInnerTexts()).length === 3, 'Three things you can build', item);
     check(await build.locator('.sr-stage-prompt').first().innerText().then(t => t.includes('Build me a JavaScript engine from scratch.')) &&
       await build.locator('.lr-curve').count() === 1, 'The long run shows its prompt, its terminal and its score', item);
-    await build.locator('.sc-products, [class*="products"]').first().waitFor();
+    // The site versions hydrate when they come into view.
+    await build.locator('#site-versions').scrollIntoViewIfNeeded();
+    await build.locator('#site-versions .sc-products').waitFor();
     check(await build.getByText('Build the landing page for Midnight Broth', { exact: false }).count() >= 1, 'The site versions show their prompt', item);
 
     // Why Tangle: a day of one machine on each provider, then the bill that stops at its cap.

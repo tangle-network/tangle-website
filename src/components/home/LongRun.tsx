@@ -22,11 +22,15 @@ const W = 640, H = 168, PAD = { l: 44, r: 12, t: 12, b: 26 };
 const HOURS = Math.ceil(END / 3_600_000);
 const x = (ms: number) => PAD.l + (ms / (HOURS * 3_600_000)) * (W - PAD.l - PAD.r);
 const y = (n: number) => PAD.t + (1 - n / run.facts.tests.total) * (H - PAD.t - PAD.b);
-const steps = run.score.map(([at, n], i) => `${i ? `H${x(at).toFixed(1)}` : `M${x(at).toFixed(1)}`}V${y(n).toFixed(1)}`).join('');
+// The score as steps: it holds until the next pass ends, then jumps to that pass's count.
+const stepsTo = (until: number) => run.score.filter(([t]) => t <= until)
+  .map(([t, n], i) => `${i ? `H${x(t).toFixed(1)}` : `M${x(t).toFixed(1)},${y(0).toFixed(1)}`}V${y(n).toFixed(1)}`).join('');
+const steps = stepsTo(END);
 const stop = run.score[6][0];
 
 function ScoreCurve({ at }: { at: number }) {
   const now = run.score.filter(([t]) => t <= at).at(-1)![1];
+  const sofar = `${stepsTo(at)}H${x(at).toFixed(1)}`;
   return (
     <svg className="lr-curve" viewBox={`0 0 ${W} ${H}`} role="img"
       aria-label={`Tests passing over the run: 0 at the start, ${run.facts.tests.passed.toLocaleString('en-US')} of ${run.facts.tests.total.toLocaleString('en-US')} after ${run.facts.passes} passes.`}>
@@ -40,8 +44,9 @@ function ScoreCurve({ at }: { at: number }) {
         <text key={h} x={x(h * 3_600_000)} y={H - 6} textAnchor="middle" className="lr-axis">{h} h</text>
       ))}
       <line x1={x(stop)} x2={x(stop)} y1={PAD.t} y2={H - PAD.b} className="lr-stop" />
-      <path d={`${steps}H${x(END).toFixed(1)}`} className="lr-line" />
-      <path d={`${steps}H${x(END).toFixed(1)}V${y(0)}H${x(0)}Z`} className="lr-area" />
+      <path d={`${steps}H${x(END).toFixed(1)}`} className="lr-line lr-line-all" />
+      <path d={`${sofar}V${y(0).toFixed(1)}H${x(0).toFixed(1)}Z`} className="lr-area" />
+      <path d={sofar} className="lr-line" />
       <line x1={x(at)} x2={x(at)} y1={PAD.t} y2={H - PAD.b} className="lr-head" />
       <circle cx={x(at)} cy={y(now)} r="4.5" className="lr-dot" />
     </svg>

@@ -124,6 +124,18 @@ for (const width of sections.length ? widths : []) {
         if (!await target.count()) return;
         await target.evaluate(element => element.scrollIntoView({ block: 'start' }));
         await page.waitForTimeout(holdMs);
+        // A tall element is shot in one viewport as tall as it is, so frames that draw only on screen (a sandboxed
+        // preview) are drawn; the site header that follows the scroll is hidden so it does not cover the element.
+        const height = Math.ceil((await target.boundingBox())?.height ?? 0);
+        if (height > 900) await page.setViewportSize({ width, height: Math.min(height + 2, 4000) });
+        await target.evaluate(element => {
+          for (const node of document.querySelectorAll('body *')) {
+            const { position } = getComputedStyle(node);
+            if ((position === 'fixed' || position === 'sticky') && !node.contains(element)) node.style.visibility = 'hidden';
+          }
+          element.scrollIntoView({ block: 'start' });
+        });
+        await page.waitForTimeout(600);
         await target.screenshot({ path: join(out, file) });
         shots.push({ route, width, file, section: name, status: 200 });
       } catch (error) {

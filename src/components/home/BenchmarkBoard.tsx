@@ -7,18 +7,23 @@ import { endOf, evolveRun, specRun } from '../../data/benchmark';
 
 const BENCHMARKS = { spec: specRun, evolve: evolveRun };
 type Props = { benchmark: keyof typeof BENCHMARKS; board?: boolean };
+// A benchmark plays in at most this long. A longer one plays faster; the clocks on screen still read the run's own time.
+const PLAY_MS = 80_000;
 
 export default function BenchmarkBoard({ benchmark, board = false }: Props) {
   const b = BENCHMARKS[benchmark];
-  const { ref, clockMs, still } = useRunClock<HTMLDivElement>({ endMs: endOf(b), holdMs: 4000 });
+  const end = endOf(b);
+  const speed = Math.max(1, end / PLAY_MS);
+  const { ref, clockMs, still } = useRunClock<HTMLDivElement>({ endMs: end / speed, holdMs: 4000 });
+  const at = still ? end : Math.min(end, clockMs * speed);
   const [active, setActive] = useState<string>();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  if (board) return <div ref={ref}>{mounted && <RunBoard task={b.task} runs={b.runs} scoreLabel={b.scoreLabel} thumbs />}</div>;
+  if (board) return <div ref={ref}>{mounted && <RunBoard task={b.task} runs={b.runs} scoreLabel={b.scoreLabel} clockMs={at} />}</div>;
   return (
     <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [60, 45], zoom: 1.4 }} tone="night">
       <div ref={ref}>
-        <RunFanout task={b.task} runs={b.runs} clockMs={still ? endOf(b) : clockMs} activeId={active} onSelect={setActive} still={still} />
+        <RunFanout task={b.task} runs={b.runs} clockMs={at} activeId={active} onSelect={setActive} still={still} />
       </div>
     </PaintingStage>
   );

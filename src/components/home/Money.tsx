@@ -20,7 +20,7 @@ export default function Money({ part, rows = [], machine = { cpu: 2, memoryGb: 4
   if (part === 'price') {
     return (
       <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [4, 92], zoom: 1.5 }}>
-        <PriceDay machine={machine} rows={rows} caption={`The same machine, ${machine.cpu} CPUs and ${machine.memoryGb} GB of memory, left on for a day on each provider.`} />
+        <PriceDay machine={machine} rows={rows} />
       </PaintingStage>
     );
   }
