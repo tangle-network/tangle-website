@@ -9,10 +9,11 @@
 //   codeRule    a pre, code, kbd or samp selector that sets a colour, background, border, corner or font size outside
 //               src/components/code/
 //   block       a <style> or <script> block inside src/components/code/
-//   role        a --code-*, --syntax-* or --terminal-* value, or a typed-in terminal colour, defined anywhere but the
-//               temporary src/styles/code-roles.css
+//   role        a --code-*, --syntax-* or --terminal-* value, or a typed-in terminal colour, defined on the site: the
+//               code colours are Brand's --code-* roles (@tangle-network/brand tokens.css)
 //
-// and fails when src/styles/code-roles.css still exists once the installed @tangle-network/brand defines --code-surface.
+// and fails when src/styles/code-roles.css (the site's old copy of the roles) comes back, or when the site reads a
+// --code-* role the installed @tangle-network/brand does not define.
 //
 // scripts/code-surfaces-baseline.json holds the counts that existed when the check was added. It only shrinks: a file
 // above its count, or a file not on the list with any count, fails; a count that fell must be lowered in the same change
@@ -157,7 +158,7 @@ const ADVICE = {
   theme: 'Do not choose a syntax theme on a page; the shared code block colours come from the code roles.',
   codeRule: 'Do not style pre, code, kbd or samp on a page; the look lives in src/components/code.',
   block: 'Keep src/components/code/*.astro free of style and script blocks; rules go in code.css, wiring in src/scripts/code-surfaces.ts.',
-  role: `Define code colours only in ${ROLES_FILE} (Brand's names, until Brand releases them).`,
+  role: "Do not define code colours on the site; read Brand's --code-* roles (@tangle-network/brand tokens.css).",
 };
 
 function walk(dir) {
