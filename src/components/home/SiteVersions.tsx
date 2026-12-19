@@ -8,7 +8,7 @@ import record from '../../data/midnight-broth.json';
 
 const claude = { id: 'claude-code', name: 'Claude Code', logo: '/images/harness/claude-code.svg', model: { name: 'Sonnet 5.5' } };
 const runs: ProductRun[] = record.runs.map((r, i) => ({
-  id: r.id, agent: claude, sandboxId: r.sandboxId, startMs: r.startMs, endMs: r.endMs, outcome: 'done', lines: r.lines,
+  id: r.id, agent: claude, sandboxId: r.sandboxId, startMs: r.startMs, endMs: r.endMs, outcome: 'done' as const, lines: r.lines,
   result: { html: r.html, title: `Midnight Broth, version ${i + 1}` },
   bill: { machineUsd: r.machineUsd, modelNote: 'on the Claude plan' },
 }));

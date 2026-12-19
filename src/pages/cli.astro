@@ -90,15 +90,19 @@ const topics = Object.entries(help).map(([topic, body]) => ({
       ))}
     </section>
 
-    <section class="card" aria-labelledby="delegate-heading">
-      <h2 id="delegate-heading">Or give the test to your agent</h2>
-      <p>
-        Paste <a href="/agent/" data-track="cli-agent">the agent prompt</a> into Claude Code, Codex or Cursor. Your agent asks for Sandbox access with this command.
-      </p>
-      <div class="card-command">
-        <CommandRow command="tangle signup sandbox --budget-usd 1 --json" label="the Sandbox approval command" track="cli-agent-key" />
+    <section class="card agent-card" aria-labelledby="delegate-heading">
+      <div>
+        <h2 id="delegate-heading">Or give the test to your agent</h2>
+        <p>
+          Paste <a href="/agent/" data-track="cli-agent">the agent prompt</a> into Claude Code, Codex or Cursor. Your agent asks for Sandbox access with this command.
+        </p>
       </div>
-      <p>Check the code and approve the $1 lifetime limit. Your agent repeats the command to save its key. Its spending stops at $1 of your existing credit. <a href="/agent-setup.md">Agent guide</a></p>
+      <div>
+        <div class="card-command">
+          <CommandRow command="tangle signup sandbox --budget-usd 1 --json" label="the Sandbox approval command" track="cli-agent-key" />
+        </div>
+        <p>Check the code and approve the $1 lifetime limit. Your agent repeats the command to save its key. Its spending stops at $1 of your existing credit. <a href="/agent-setup.md">Agent guide</a></p>
+      </div>
     </section>
 
     <div class="after-card">
@@ -115,8 +119,8 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     <section aria-labelledby="help-heading" class="reference">
       <h2 id="help-heading">Command help</h2>
       <p>Read the help for CLI {version} before you sign in.</p>
-      <div class="help">
-      <Terminal scroll label="the help command">
+      <div class="help" id="cli-help">
+      <Terminal label="the help command">
         <details class="code-picker" id="cli-topic" slot="command">
           <summary title="Choose a command"><CommandText command={topics[0].command} /><span class="code-picker-mark" aria-hidden="true">▾</span></summary>
           <nav aria-label="Command help">
@@ -131,6 +135,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
           )}</pre>
         ))}
       </Terminal>
+      <button type="button" class="mk-btn mk-ghost help-all" aria-controls="cli-help" aria-expanded="false" hidden>Show all</button>
       </div>
       <p class="source">
         <a href="/cli.txt">Plain text</a>
@@ -174,8 +179,21 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   document.addEventListener('click', event => {
     if (event.target instanceof Node && !topic.contains(event.target)) topic.open = false;
   });
+  // The help shows its first eight lines; Show all opens the rest of the chosen command's help.
+  const help = document.querySelector<HTMLElement>('#cli-help')!;
+  const all = help.querySelector<HTMLButtonElement>('.help-all')!;
+  const LINES = 8;
+  function fold(open = false) {
+    const shown = panels.find(p => !p.hidden);
+    help.toggleAttribute('data-all', open);
+    all.hidden = !shown || shown.children.length <= LINES;
+    all.setAttribute('aria-expanded', String(open));
+    all.textContent = open ? 'Show less' : 'Show all';
+  }
+  all.addEventListener('click', () => fold(!help.hasAttribute('data-all')));
   fromLocation();
-  window.addEventListener('hashchange', fromLocation);
+  fold();
+  window.addEventListener('hashchange', () => { fromLocation(); fold(); });
 </script>
 
 <style>
@@ -205,9 +223,17 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   .cli > .after-card { margin-top: 1.5rem; }
   .after-card p { margin: .5rem 0 0; color: var(--text-secondary); line-height: 1.6; }
   .after-card .paths { margin-top: 1rem; font-weight: 500; }
-  .help { margin-top: 1.25rem; }
+  .help { margin-top: 1.25rem; display: grid; justify-items: start; gap: .75rem; }
+  .help > :global(.code-terminal) { justify-self: stretch; }
+  /* Eight lines until the reader asks for the rest. */
+  .help:not([data-all]) :global(pre > :nth-child(n + 9)) { display: none; }
+  .agent-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 2.5rem; align-items: center; }
+  .agent-card > div > p:first-child, .agent-card .card-command { margin-top: 0; }
+  .agent-card .card-command + p { margin: .75rem 0 0; color: var(--text-secondary); line-height: 1.6; }
+  .agent-card h2 + p { margin: .75rem 0 0; color: var(--text-secondary); line-height: 1.6; }
   .source { display: flex; flex-wrap: wrap; gap: .625rem 1.5rem; align-items: center; }
   @media (max-width: 64rem) {
     .step { grid-template-columns: 1fr; padding: 1rem 0; }
+    .agent-card { grid-template-columns: 1fr; }
   }
 </style>
