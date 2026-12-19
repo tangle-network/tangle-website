@@ -82,11 +82,11 @@ export const evolveRun: Benchmark = {
   scoreLabel: 'Tests',
   outcomes: [
     { agent: claude, sandboxId: 'sandbox-us1-21c0ad9c03d5', durationMs: 248_200, costUsd: 0.004598, outcome: 'passed', tests: { before: 6, after: 6, total: 9 },
-      measure: { label: 'node bench/parse.js', before: '1,330 ms', after: '224 ms', result: '5.9× faster' },
+      measure: { label: 'Benchmark', before: '1,330 ms', after: '224 ms', result: '5.9× faster' },
       files: [{ path: 'bench/parse.js', added: 79, removed: 8 }], patch: evolvePatch,
       summary: 'Decision: ITERATE. The 10x target would need an output change, such as lazy or columnar records, or a runtime GC setting. I haven\'t made either, because both change what the benchmark measures or how it runs.' },
     { agent: opencode, sandboxId: 'sandbox-us1-52072cc53e81', durationMs: 334_000, costUsd: 0.004573, outcome: 'stopped', tests: { before: 6, after: 6, total: 9 },
-      measure: { label: 'node bench/parse.js', before: '1,282 ms', after: 'unchanged', result: 'no change' },
+      measure: { label: 'Benchmark', before: '1,282 ms', after: 'unchanged', result: 'no change' },
       files: [], commands: ['npm run bench 2>&1; npm run bench 2>&1; npm run bench 2>&1'], summary: '' },
   ],
 };

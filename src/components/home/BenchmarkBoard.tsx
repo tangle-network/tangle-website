@@ -23,7 +23,7 @@ export default function BenchmarkBoard({ benchmark, board = false }: Props) {
   return (
     <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [60, 45], zoom: 1.4 }} tone="night">
       <div ref={ref}>
-        <RunFanout task={b.task} runs={b.runs} clockMs={at} activeId={active} onSelect={setActive} still={still} clock={false} />
+        <RunFanout task={b.task} runs={b.runs} clockMs={at} activeId={active} onSelect={setActive} still={still} clock={false} sandbox={false} />
       </div>
     </PaintingStage>
   );

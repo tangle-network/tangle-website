@@ -10,6 +10,7 @@
 #   PREVIEW_VIDEO=<selector>   also record <slug>-<width>.webm on each route that has it: scroll it into view, hold 12 s
 #   PREVIEW_SECTIONS='name=<selector>@<ms>;...'  also shoot <slug>-<name>-<width>.png, each element held in view <ms>
 #   PREVIEW_DIST=1             also bring back the built site as dist.tar.gz, to browse with any static server
+#   PREVIEW_HOST=drew-gtr-pro  gate there instead of the Beelink auto places, when every Beelink holds it for pressure
 #   PREVIEW_UI_BRAND=<sha>     build @tangle-network/ui from that tangle-network/brand commit and the site against it
 #
 # The gate merges the default branch into the commit first, as a pre-merge gate does. Out dir gets <slug>-<width>.png
@@ -35,7 +36,7 @@ export BEELINK_GATE_SANDBOX=${BEELINK_GATE_SANDBOX:-0}
 export BEELINK_GATE_SANDBOX_REASON=${BEELINK_GATE_SANDBOX_REASON:-needs-host:runs the Playwright image under docker as deploy.yml does}
 echo "preview: gating $sha for $routes at $widths px; about 5 minutes once a host admits it" >&2
 set +e
-beelink-gate auto https://github.com/tangle-network/tangle-website.git "$sha" -- bash scripts/preview-gate.sh "${args[@]}" \
+beelink-gate "${PREVIEW_HOST:-auto}" https://github.com/tangle-network/tangle-website.git "$sha" -- bash scripts/preview-gate.sh "${args[@]}" \
   > "$out/gate.stdout" 2> >(tee "$out/gate.log" >&2)
 status=$?
 set -e
