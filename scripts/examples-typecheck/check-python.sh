@@ -6,4 +6,4 @@ cd "$(dirname "$0")"
 venv="${TMPDIR:-/tmp}/tangle-website-py-examples"
 python3 -m venv "$venv"
 "$venv/bin/pip" install --quiet --disable-pip-version-check -r requirements.txt
-"$venv/bin/mypy" --python-version 3.12 --ignore-missing-imports --no-error-summary compare/*.py guides/*.py
+"$venv/bin/mypy" --python-version 3.12 --ignore-missing-imports --no-error-summary agents/*.py compare/*.py guides/*.py

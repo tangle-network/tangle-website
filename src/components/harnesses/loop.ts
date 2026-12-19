@@ -12,9 +12,11 @@ type Loop = {
   holdMs?: number;
   /** Least time between redraws, for a wall of several terminals. 0 redraws on every frame. */
   tickMs?: number;
+  /** Nothing on screen reads this clock just now (another player has the stage), so it does not tick. */
+  idle?: boolean;
 };
 
-export function useLoop(target: RefObject<Element | null>, { startMs, endMs, speed = 1, holdMs = 2000, tickMs = 0 }: Loop) {
+export function useLoop(target: RefObject<Element | null>, { startMs, endMs, speed = 1, holdMs = 2000, tickMs = 0, idle = false }: Loop) {
   const [t, setT] = useState(endMs);
   const [onScreen, setOnScreen] = useState(false);
   const [stopped, setStopped] = useState(false);
@@ -41,7 +43,7 @@ export function useLoop(target: RefObject<Element | null>, { startMs, endMs, spe
     };
   }, [target]);
 
-  const playing = onScreen && !stopped;
+  const playing = onScreen && !stopped && !idle;
   useEffect(() => {
     if (!playing) return;
     if (fresh.current) { fresh.current = false; at.current = startMs; setT(startMs); }
