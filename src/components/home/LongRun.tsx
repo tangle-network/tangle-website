@@ -88,7 +88,7 @@ export default function LongRun() {
   return (
     <PaintingStage painting={{ src: '/images/router-workshop.webp', focus: [50, 40] }} tone="night">
       <div className="lr" ref={ref}>
-        <TerminalStage runs={[agentRun]} clockMs={clip >= run.clipMs ? END : at} prompt={run.facts.prompt} rows={narrow ? 22 : 30} />
+        <TerminalStage runs={[agentRun]} clockMs={clip >= run.clipMs ? END : at} prompt={run.facts.prompt} rows={narrow ? 24 : 33} />
         <ScoreCurve at={clip >= run.clipMs ? END : at} width={width} />
       </div>
     </PaintingStage>
