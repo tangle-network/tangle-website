@@ -32,11 +32,22 @@ const helpRows = (body: string) => body.trimEnd().replace(/\n {4,}/g, ' ').split
   const option = /^  (\S.*?) {2,}(.+)$/.exec(line);
   return option ? { text: option[1], description: option[2] } : { text: line };
 });
-const topics = Object.entries(help).map(([topic, body]) => ({
-  id: topic.replaceAll(' ', '-') || 'all',
-  command: ['tangle', topic, '--help'].filter(Boolean).join(' '),
-  rows: helpRows(body),
-}));
+// Folded, the help shows eight lines that say the most: the Usage line, then "Commands:" and the first six commands when
+// the help lists commands, otherwise its first eight lines. Show all opens the rest.
+const FOLDED = 8;
+const folded = (rows: { text: string }[]) => {
+  const commands = rows.findIndex(({ text }) => text.startsWith('Commands:'));
+  return rows.map((_, i) => commands > 0 ? i !== 0 && (i < commands || i > commands + FOLDED - 2) : i >= FOLDED);
+};
+const topics = Object.entries(help).map(([topic, body]) => {
+  const rows = helpRows(body);
+  const fold = folded(rows);
+  return {
+    id: topic.replaceAll(' ', '-') || 'all',
+    command: ['tangle', topic, '--help'].filter(Boolean).join(' '),
+    rows: rows.map((row, i) => ({ ...row, fold: fold[i] })),
+  };
+});
 ---
 
 <BaseLayout
@@ -108,7 +119,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     <div class="after-card">
       <details class="more">
         <summary>How many sandboxes can I run?</summary>
-        <p>The {name} plan supports {capacity} at once. A <a href="/guides/claude-code-codex-cloud-spend-cap/">coding agent</a> can run for {run}.</p>
+        <p>The {name} plan supports {capacity} at once. {!run || /^no limit$/i.test(run) ? <>A <a href="/guides/claude-code-codex-cloud-spend-cap/">coding agent</a> can run as long as it needs.</> : <>A <a href="/guides/claude-code-codex-cloud-spend-cap/">coding agent</a> can run for {run}.</>}</p>
         <p>{MODEL_BILLING} <a href="/pricing/">See prices</a>.</p>
       </details>
       <p class="paths">
@@ -128,14 +139,14 @@ const topics = Object.entries(help).map(([topic, body]) => ({
           </nav>
         </details>
         {topics.map(({ id, command, rows }, i) => (
-          <pre tabindex="0" aria-label={command} data-help={id} hidden={i !== 0}>{rows.map(({ text, description }) =>
+          <pre tabindex="0" aria-label={command} data-help={id} hidden={i !== 0}>{rows.map(({ text, description, fold }) =>
             description
-              ? <span class="code-out-pair"><span>{text}</span> <span>{description}</span></span>
-              : <span class="code-out-line">{text}</span>
+              ? <span class="code-out-pair" data-fold={fold || undefined}><span>{text}</span> <span>{description}</span></span>
+              : <span class="code-out-line" data-fold={fold || undefined}>{text}</span>
           )}</pre>
         ))}
+        <div class="help-fold"><button type="button" class="code-copy help-all" aria-controls="cli-help" aria-expanded="false" hidden>Show all</button></div>
       </Terminal>
-      <button type="button" class="mk-btn mk-ghost help-all" aria-controls="cli-help" aria-expanded="false" hidden>Show all</button>
       </div>
       <p class="source">
         <a href="/cli.txt">Plain text</a>
@@ -179,16 +190,16 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   document.addEventListener('click', event => {
     if (event.target instanceof Node && !topic.contains(event.target)) topic.open = false;
   });
-  // The help shows its first eight lines; Show all opens the rest of the chosen command's help.
+  // The help shows eight lines (its commands, when it has them); Show all opens the rest of the chosen command's help.
   const help = document.querySelector<HTMLElement>('#cli-help')!;
   const all = help.querySelector<HTMLButtonElement>('.help-all')!;
-  const LINES = 8;
   function fold(open = false) {
     const shown = panels.find(p => !p.hidden);
     help.toggleAttribute('data-all', open);
-    all.hidden = !shown || shown.children.length <= LINES;
+    all.hidden = !shown?.querySelector('[data-fold]');
+    help.toggleAttribute('data-folds', !all.hidden);
     all.setAttribute('aria-expanded', String(open));
-    all.textContent = open ? 'Show less' : 'Show all';
+    all.textContent = open ? 'Show less' : `Show all ${shown?.children.length ?? ''} lines`;
   }
   all.addEventListener('click', () => fold(!help.hasAttribute('data-all')));
   fromLocation();
@@ -225,8 +236,12 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   .after-card .paths { margin-top: 1rem; font-weight: 500; }
   .help { margin-top: 1.25rem; display: grid; justify-items: start; gap: .75rem; }
   .help > :global(.code-terminal) { justify-self: stretch; }
-  /* Eight lines until the reader asks for the rest. */
-  .help:not([data-all]) :global(pre > :nth-child(n + 9)) { display: none; }
+  /* Eight lines until the reader asks for the rest; Show all sits on the terminal's bottom edge, under a fade. */
+  .help:not([data-all]) :global(pre > [data-fold]) { display: none; }
+  .help-fold { position: relative; display: flex; justify-content: center; padding: 0 0 .875rem; }
+  .help:not([data-folds]) .help-fold { display: none; }
+  .help:not([data-all]) .help-fold::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 3.5rem; background: linear-gradient(transparent, var(--code-surface)); pointer-events: none; }
+  .help-fold .help-all { margin: 0; }
   .agent-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 2.5rem; align-items: center; }
   .agent-card > div > p:first-child, .agent-card .card-command { margin-top: 0; }
   .agent-card .card-command + p { margin: .75rem 0 0; color: var(--text-secondary); line-height: 1.6; }

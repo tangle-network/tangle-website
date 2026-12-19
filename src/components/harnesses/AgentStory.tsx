@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { CodeRunPanel, type CodeRunAgent } from '@tangle-network/ui/story';
-import { story, STORY_INSTALL, STORY_ORDER } from '../../data/agent-story';
+import { profileLine, story, STORY_INSTALL, STORY_ORDER, WATCH_LINE } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 
-// Home section 2, under the hero: pick an agent and see the program that gave it a profile beside the clip of the run it
-// made. The shared CodeRunPanel draws the picker, the program (TypeScript and Python) and the clip; the clip plays by
-// itself while it is on screen and loops, with no buttons. The prompt the program sent sits above it as a caption.
-// Every other agent Tangle runs is a chip under the panel that opens Sandbox with that agent chosen.
+// Home, in the hero: pick an agent and see the program that gave it a profile beside the clip of the run it made. The
+// shared CodeRunPanel draws the picker, the program (TypeScript and Python, opened at the profile) and the clip, whose
+// first line is the prompt the program sent. Each clip plays by itself while it is on screen; when it ends the panel moves
+// to the next agent, with the bar under each agent as the only timer. Under the clip is the line every program prints: a
+// link to watch the agent's terminal live. Every other agent Tangle runs is a chip under the panel.
 
 type Props = { harnesses: Harness[] };
 
@@ -19,11 +20,11 @@ export default function AgentStory({ harnesses }: Props) {
   useEffect(() => setMounted(true), []);
   const active = told.find((h) => h.id === id) ?? told[0];
   if (!active) return null;
-  const clip = story[active.id];
 
   const agents: CodeRunAgent[] = told.map((h) => {
     const s = story[h.id];
-    const program = (source: string) => ({ source, terminal: { kind: 'cast' as const, src: s.cast }, durationMs: s.durationMs });
+    const program = (source: string) => ({ source, terminal: { kind: 'cast' as const, src: s.cast }, durationMs: s.durationMs,
+      prompt: s.prompt, focusLine: profileLine(source), watch: { url: WATCH_LINE, label: 'Running it prints a link to watch live' } });
     return {
       agent: { id: h.id, name: h.name, logo: h.logo, model: { name: s.model } },
       programs: { typescript: { ...program(s.typescript), filename: `${h.id}.ts` }, python: { ...program(s.python), filename: `${h.id}.py` } },
@@ -32,8 +33,8 @@ export default function AgentStory({ harnesses }: Props) {
 
   return (
     <div className="hs">
-      <p className="hs-caption"><span aria-hidden="true">❯</span> <q>{clip.prompt}</q></p>
-      {mounted ? <CodeRunPanel className="hs-story" agents={agents} initialId={active.id} install={STORY_INSTALL} onSelect={setId} />
+      {mounted ? <CodeRunPanel className="hs-story" agents={agents} initialId={active.id} install={STORY_INSTALL} onSelect={setId}
+        autoAdvance clock={false} />
         : <div className="hs-story" />}
       <div className="hs-more">
         <a className="mk-btn mk-ghost" href={active.launchHref ?? '/agent/'} data-track="agent-setup" data-cta="agent-setup">

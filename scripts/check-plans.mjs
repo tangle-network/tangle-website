@@ -99,7 +99,8 @@ export function renderedLimitProblems(html, limits) {
     if (wants.size !== 1) { cells.delete(row); problems.push(`"${label}" differs between plans (${[...wants].join(', ')}); the page prints it once`); continue; }
     const [want] = wants;
     if (!cells.has(row)) problems.push(`the plans have no "${label}" cell`);
-    else if (cells.get(row) !== want) problems.push(`"${label}" prints "${cells.get(row)}"; ${LIMITS_URL} says "${want}"`);
+    // Case aside: a sentence prints "no limit" where the table prints "No limit".
+    else if (cells.get(row).toLowerCase() !== want.toLowerCase()) problems.push(`"${label}" prints "${cells.get(row)}"; ${LIMITS_URL} says "${want}"`);
     cells.delete(row);
   }
   for (const key of cells.keys()) problems.push(`the page has a limit cell ${key} that no shared row backs`);

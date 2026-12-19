@@ -1,6 +1,8 @@
 ---
 // Benchmark your task on every coding agent: two real benchmarks, each one task given to several agents at once, every
-// agent in its own Tangle sandbox on production and no agent twice in one benchmark (src/data/benchmark.ts). Each board
+// agent in its own Tangle sandbox on production and no agent twice in one benchmark (src/data/benchmark.ts). The /evolve
+// benchmark leads: Claude Code made the parser 5.9x faster, measured by the repository's own benchmark. The spec run
+// follows. Each board
 // wires the task to one card per agent, follows whichever agent is working on the big terminal and draws the timeline;
 // what each agent did follows it. The boards play by themselves while on screen and loop. The URL is the one the home
 // page and older posts link to.
@@ -16,6 +18,7 @@ const words = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
 const count = (n: number) => words[n] ?? String(n);
 const usd = (n: number) => `$${n.toFixed(4)}`;
 const specTotal = specRun.runs.reduce((sum, r) => sum + (r.costUsd ?? 0), 0);
+const best = evolveRun.outcomes.find((o) => o.measure && o.outcome === 'passed')!;
 const title = 'Benchmark your task on every coding agent';
 ---
 <BaseLayout title={title} description="Give one task to Claude Code, Codex, Kimi Code and OpenCode at once, each in its own Tangle sandbox, and see which passed, how long each took and what it cost.">
@@ -27,17 +30,17 @@ const title = 'Benchmark your task on every coding agent';
       </div>
     </section>
 
+    <section class="sect bench" id="evolve" aria-labelledby="evolve-title" data-cta-placement="bench-evolve">
+      <div class="wrap">
+        <h2 id="evolve-title" class="bench-h">Make the parser 10x faster, {count(evolveRun.runs.length)} agents. {best.agent.name} made it {best.measure!.result}.</h2>
+        <BenchmarkBoard client:visible benchmark="evolve" board />
+      </div>
+    </section>
+
     <section class="sect bench" id="spec" aria-labelledby="spec-title" data-cta-placement="bench-spec">
       <div class="wrap">
         <h2 id="spec-title" class="bench-h">Write it to the spec, {count(specRun.runs.length)} agents.</h2>
         <BenchmarkBoard client:visible benchmark="spec" board />
-      </div>
-    </section>
-
-    <section class="sect bench" id="evolve" aria-labelledby="evolve-title" data-cta-placement="bench-evolve">
-      <div class="wrap">
-        <h2 id="evolve-title" class="bench-h">Make it 10x faster, {count(evolveRun.runs.length)} agents.</h2>
-        <BenchmarkBoard client:visible benchmark="evolve" board />
       </div>
     </section>
 
@@ -46,11 +49,11 @@ const title = 'Benchmark your task on every coding agent';
         <div class="wrap">
           <div class="sect-head">
             <h2 id="did-title" class="display">What each one did.</h2>
-            <p class="lead">All {count(specRun.runs.length)} agents passed all {specRun.task.checks?.total} tests of the spec for {usd(specTotal)} of compute between them.</p>
+            <p class="lead">{best.agent.name} took <code>bench/parse.js</code> from {best.measure!.before} to {best.measure!.after} without breaking a passing test. On the spec, all {count(specRun.runs.length)} agents passed all {specRun.task.checks?.total} tests for {usd(specTotal)} of compute between them.</p>
           </div>
-          <Outcomes client:visible benchmark="spec" />
-          <h3 class="did-h">Make it 10x faster</h3>
           <Outcomes client:visible benchmark="evolve" />
+          <h3 class="did-h">Write it to the spec</h3>
+          <Outcomes client:visible benchmark="spec" />
         </div>
       </section>
     </div>

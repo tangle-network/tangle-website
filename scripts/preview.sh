@@ -10,6 +10,7 @@
 #   PREVIEW_VIDEO=<selector>   also record <slug>-<width>.webm on each route that has it: scroll it into view, hold 12 s
 #   PREVIEW_SECTIONS='name=<selector>@<ms>;...'  also shoot <slug>-<name>-<width>.png, each element held in view <ms>
 #   PREVIEW_DIST=1             also bring back the built site as dist.tar.gz, to browse with any static server
+#   PREVIEW_UI_BRAND=<sha>     build @tangle-network/ui from that tangle-network/brand commit and the site against it
 #
 # The gate merges the default branch into the commit first, as a pre-merge gate does. Out dir gets <slug>-<width>.png
 # per route and width ("/" is home), manifest.json, frame/frame.json, preview.log, gate.log and gate.stdout. Exit: the
@@ -28,6 +29,7 @@ args=(--routes "$routes" --widths "$widths")
 [ -z "${PREVIEW_VIDEO:-}" ] || args+=(--video "$PREVIEW_VIDEO")
 [ -z "${PREVIEW_SECTIONS:-}" ] || args+=(--sections "$PREVIEW_SECTIONS")
 [ "${PREVIEW_DIST:-0}" != 1 ] || args+=(--dist)
+[ -z "${PREVIEW_UI_BRAND:-}" ] || args+=(--ui-brand "$PREVIEW_UI_BRAND")
 # The run uses docker and deploy.yml's Playwright image, so it stays on a gate host unless the caller says otherwise.
 export BEELINK_GATE_SANDBOX=${BEELINK_GATE_SANDBOX:-0}
 export BEELINK_GATE_SANDBOX_REASON=${BEELINK_GATE_SANDBOX_REASON:-needs-host:runs the Playwright image under docker as deploy.yml does}

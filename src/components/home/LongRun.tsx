@@ -3,10 +3,10 @@ import { PaintingStage, TerminalStage, useRunClock, type AgentRun } from '@tangl
 import { TerminalReplay } from '@tangle-network/ui/marketing';
 import run from '../../data/long-run.json';
 
-// The long run, played back: a cut of Claude Code's 5 h 33 min terminal (scripts/recordings/record-long-run.md) on the
-// shared terminal stage, whose header keeps the run's real clock and test count for the moment on screen, and the
-// test count for the whole run drawn under it with that moment marked. The cut plays by itself while it is on screen and
-// loops; reduced motion shows its last frame.
+// The long run as a time-lapse: Claude Code's own screen, about two seconds from the middle of each of its 20 passes
+// (scripts/recordings/record-long-run.md), on the shared terminal stage, whose header says how many tests pass at the
+// moment on screen. Under it, the test count for the whole run, its head sweeping each pass at a steady rate. The cut
+// plays by itself while it is on screen and loops; reduced motion shows its last frame.
 
 const END = run.score[run.score.length - 1][0];
 const claude = { id: 'claude-code', name: 'Claude Code', logo: '/images/harness/claude-code.svg', model: { name: 'Sonnet 5.5' } };
@@ -76,7 +76,7 @@ export default function LongRun() {
   // The text size the stage picks for its own recordings, from the width its screen has (the stage less its padding).
   // A phone keeps that size and scrolls the 120 columns sideways inside the stage's wide box.
   const screen = width - (width <= 640 ? 26 : 42);
-  const fontSize = screen >= 1040 ? 15 : screen >= 720 ? 13 : 11;
+  const fontSize = screen >= 1040 ? 15 : screen >= 720 ? 13 : 12;
   const narrow = screen > 0 && screen < 720;
   const replay = <TerminalReplay key={fontSize} src="/recordings/long-run/js-engine.cast" positionMs={clip} fontSize={fontSize}
     title="Claude Code building a JavaScript engine in a Tangle sandbox" />;
@@ -88,7 +88,8 @@ export default function LongRun() {
   return (
     <PaintingStage painting={{ src: '/images/router-workshop.webp', focus: [50, 40] }} tone="night">
       <div className="lr" ref={ref}>
-        <TerminalStage runs={[agentRun]} clockMs={clip >= run.clipMs ? END : at} prompt={run.facts.prompt} rows={narrow ? 24 : 33} />
+        <TerminalStage runs={[agentRun]} clockMs={clip >= run.clipMs ? END : at} prompt={run.facts.prompt} rows={narrow ? 24 : 33}
+          clock={false} sandbox={false} />
         <ScoreCurve at={clip >= run.clipMs ? END : at} width={width} />
       </div>
     </PaintingStage>

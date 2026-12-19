@@ -28,8 +28,17 @@ export type StoryClip = {
   python: string;
 };
 
-/** The agents with a story, in the order the rail opens with them. */
-export const STORY_ORDER = ['hermes', 'pi', 'claude-code', 'opencode'];
+/** The agents with a story, in the order the panel plays them: the best known first. */
+export const STORY_ORDER = ['claude-code', 'opencode', 'pi', 'hermes'];
+
+/** The line each program's profile starts on, so the editor opens where the agents differ. */
+export const profileLine = (source: string) => {
+  const index = source.split('\n').findIndex((line) => /^(const )?profile\b/.test(line));
+  return index < 0 ? undefined : index + 1;
+};
+
+/** What each program prints once the agent starts: a link to its terminal, for the account that started the sandbox. */
+export const WATCH_LINE = 'https://sandbox.tangle.tools/dashboard/sandbox/{sandbox}?interactive={session}';
 
 export const story: Record<string, StoryClip> = {
   hermes: {

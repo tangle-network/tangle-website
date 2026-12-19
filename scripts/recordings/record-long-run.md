@@ -7,11 +7,13 @@ them. After pass 6 it stopped the sandbox for five minutes and resumed it; comma
 with the same files and the same score. The run took 5 h 33 min and ended at 3,990 of 4,000. The Platform ledger
 charged the sandbox $0.2884 of compute, from its start to its delete after the run.
 
-The full terminal recording is 16 MB and five and a half hours long. `cut_long_run.py` cuts the 67-second clip in
-`public/recordings/long-run/js-engine.cast` from it without changing a byte the terminal printed: the first 150 s at 5x,
-every "pass N done" line with the header after it, the stop and the resume at real speed, and the last line. The only
-inserted bytes are one screen clear after the first part. It also writes `src/data/long-run.json`: the map from clip
-time to run time (so the stage shows the run's real clock and test count) and the score after each pass.
+The full terminal recording is 16 MB and five and a half hours long. `cut_long_run.py` cuts the 46-second time-lapse in
+`public/recordings/long-run/js-engine.cast` from it with the terminal model in `slim_cast.py`: 2.5 s of the opening (the
+prompt and Claude Code's first action), then for each pass the busiest 16 s of Claude Code's own screen from the middle of
+that pass, played 8x, and the last frame held 4 s. Each window starts from a full redraw of the screen at that moment, and
+nothing inside a window is edited. The driver's own lines between passes are left out: the page draws the score from the
+run's records and marks the stop on the curve. It also writes `src/data/long-run.json`: the map from clip time to run time
+(each pass's two seconds stand for the whole pass, so the curve advances pass by pass) and the score after each pass.
 
 ```sh
 python3 -I scripts/recordings/cut_long_run.py <run out>/run.cast <run out>/summary.json <run out>/series.csv \

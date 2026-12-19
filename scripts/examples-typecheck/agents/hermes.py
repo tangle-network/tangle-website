@@ -11,7 +11,8 @@ from tangle_sandbox import (
     TerminalOutput,
 )
 
-# Drew's skills, pinned to one commit of his dotfiles.
+# Our founder's public skills (drewstone/dotfiles), pinned to one
+# commit. Point this at yours.
 SKILLS = (
     "https://raw.githubusercontent.com/drewstone/"
     "dotfiles/8d61ec909cb106eca823a4f678c7501cb2317fde/claude/skills/"
@@ -82,6 +83,12 @@ try:
             "can't go green, build the best pi digit machine you "
             "can and run it."
         ),
+    )
+    # Open this link to watch the agent's terminal live.
+    print(
+        "Watch it live: https://sandbox.tangle.tools/dashboard/"
+        f"sandbox/{box.id}?interactive={tui.session_id}",
+        flush=True,
     )
     screen = ""
 

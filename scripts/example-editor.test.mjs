@@ -324,24 +324,26 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await agents.locator('.sc-panel').count() <= 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
       'One agent story without an embedded example editor', item);
     await agents.scrollIntoViewIfNeeded();
-    // The story: pick an agent, see the program that gave it a profile beside the clip of its run, the prompt above it.
+    // The story: pick an agent, see the program that gave it a profile beside the clip of its run, whose first line is the
+    // prompt; under it, the watch link the program prints.
     const panel = agents.locator('.sc-panel');
     const clip = panel.locator('.sc-term [data-state="controlled"]');
     await clip.waitFor();
     const storyAgents = await panel.locator('.sc-agents .sc-agent b').allInnerTexts();
-    check(storyAgents.join(',') === 'Hermes,Pi,Claude Code,OpenCode', 'The picker shows the four agents with a story', item);
-    check(await panel.getByRole('radio', { name: /Hermes/, checked: true }).isVisible() &&
-      (await clip.getAttribute('aria-label')).startsWith('Hermes '), 'Hermes opens on its own clip', item);
+    check(storyAgents.join(',') === 'Claude Code,OpenCode,Pi,Hermes', 'The picker shows the four agents with a story, best known first', item);
+    check(await panel.getByRole('radio', { name: /Claude Code/, checked: true }).isVisible() &&
+      (await clip.getAttribute('aria-label')).startsWith('Claude Code '), 'Claude Code opens on its own clip', item);
     const code = () => panel.locator('.sc-code').innerText();
-    const caption = () => agents.locator('.hs-caption q').innerText();
+    const caption = () => panel.locator('.sc-term-prompt').innerText();
     check(await panel.getByRole('tab', { name: 'TypeScript', selected: true }).isVisible() &&
-      /harness: "hermes"/.test(await code()) && /\.interactive\(\)/.test(await code()),
-      'The TypeScript program gives Hermes its profile and attaches to its terminal', item);
-    check((await caption()).startsWith('Use your tdd skill. Find the last digit of pi.') &&
-      (await caption()).endsWith('build the best pi digit machine you can and run it.'), 'The whole prompt is the caption above the clip', item);
+      /harness: "claude-code"/.test(await code()) && /\.interactive\(\)/.test(await code()) && /Watch it live: /.test(await code()),
+      'The TypeScript program gives Claude Code its profile, attaches to its terminal and prints a watch link', item);
+    check((await caption()).includes('Use your sharpen skill and run it: build me a company.') &&
+      (await caption()).endsWith('Make no mistakes.'), 'The whole prompt is the first line of the terminal', item);
+    check((await panel.locator('.sc-watch').innerText()).includes('sandbox.tangle.tools/dashboard/sandbox/'), 'Under the clip, the watch link the program prints', item);
     await panel.getByRole('tab', { name: 'Python' }).click();
-    check(/box\.session\(\)\.interactive\(\)/.test(await code()) && /"harness": "hermes"/.test(await code()),
-      'The Python program runs the same profile', item);
+    check(/box\.session\(\)\.interactive\(\)/.test(await code()) && /"harness": "claude-code"/.test(await code()) && /tui\.session_id/.test(await code()),
+      'The Python program runs the same profile and prints the same link', item);
     await panel.getByRole('tab', { name: 'TypeScript' }).click();
     // Reduced motion is still on from the editor check above: once the recording has loaded, the clip rests on its
     // finished frame.
@@ -364,9 +366,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await page.waitForFunction(before => document.querySelector('#agents .sc-term').innerText !== before, playing);
     check(await agents.getByRole('link', { name: 'Set up Pi' }).first().getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=pi',
       'Sandbox setup follows the agent on screen', item);
-    await panel.getByRole('radio', { name: /Claude Code/ }).click();
-    await panel.locator('.sc-term [aria-label^="Claude Code "]').waitFor();
-    check(/harness: "claude-code"/.test(await code()) && (await caption()).startsWith('Use your sharpen skill'),
+    await panel.getByRole('radio', { name: /Hermes/ }).click();
+    await panel.locator('.sc-term [aria-label^="Hermes "]').waitFor();
+    check(/harness: "hermes"/.test(await code()) && (await caption()).includes('Use your tdd skill. Find the last digit of pi.'),
       'Each story agent shows its own program and prompt', item);
     // Every other agent is a chip with its logo that opens Sandbox with it chosen.
     const others = agents.locator('.hs-others a');
@@ -383,6 +385,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await build.locator('#site-versions').scrollIntoViewIfNeeded();
     await build.locator('#site-versions .sc-products').waitFor();
     check(await build.getByText('Build the landing page for Midnight Broth', { exact: false }).count() >= 1, 'The site versions show their prompt', item);
+    check(await build.locator('#site-versions .sc-card[data-compact]').count() === 4, 'Each version is its page and one line', item);
+    check((await build.locator('#benchmark').innerText()).includes('/evolve') && !(await build.innerText()).includes('src/cron.js'),
+      'The benchmark act runs the /evolve task, not the cron spec', item);
 
     // Why Tangle: a day of one machine on each provider, then the bill that stops at its cap.
     const why = page.locator('#why');

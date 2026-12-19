@@ -5,7 +5,8 @@ import {
   canonicalAgentProfileDigest as digest,
 } from "@tangle-network/agent-interface";
 
-// Drew's skills, pinned to one commit of his dotfiles.
+// Our founder's public skills (drewstone/dotfiles), pinned to one
+// commit. Point this at yours.
 const skills = "https://raw.githubusercontent.com/drewstone/" +
   "dotfiles/8d61ec909cb106eca823a4f678c7501cb2317fde/claude/skills/";
 const read = async (path: string) =>
@@ -43,6 +44,9 @@ try {
   await tui.start({ ...start, run: runRef({
     provider: "tangle-sandbox", environmentId: box.id, sessionId,
     executionId: `interactive-execution-${sessionId}` }, start) });
+  // Open this link to watch the agent's terminal live.
+  console.log("Watch it live: https://sandbox.tangle.tools/dashboard/" +
+    `sandbox/${box.id}?interactive=${sessionId}`);
   const show = (bytes: Uint8Array) => process.stdout.write(bytes);
   const live = await tui.attach({ cols: 120, rows: 32,
     handlers: { onOutput: (_, b) => show(b), onData: show } });

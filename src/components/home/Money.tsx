@@ -26,7 +26,7 @@ export default function Money({ part, rows = [], machine = { cpu: 2, memoryGb: 4
   }
   return (
     <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [64, 40], zoom: 1.9 }}>
-      {mounted ? <CapBill capUsd={cap.capUsd} charges={charges} calls={calls} machines={machines} model={model} /> : <div className="cap-wait" />}
+      {mounted ? <CapBill plain capUsd={cap.capUsd} charges={charges} calls={calls} machines={machines} model={model} /> : <div className="cap-wait" />}
     </PaintingStage>
   );
 }
