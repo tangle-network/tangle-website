@@ -69,7 +69,7 @@ export default function Scoreboard({ data, harnesses }: { data: Benchmark; harne
       <h2 className="display" id="benchmark-title">Benchmark agents on your code.</h2>
       <p className="lead">Run each agent in its own sandbox. Give it the score after every attempt so it can try again.</p>
     </div>
-    <div className="cr-matrix">
+    <div className="cr-matrix" data-circuit="">
       <SegmentedControl aria-label="Benchmark task" value={task} onValueChange={select}
         options={measured ? options : [toastOption, ...options]} fill />
       <div className="cr-board" aria-live="polite">
@@ -97,7 +97,7 @@ export default function Scoreboard({ data, harnesses }: { data: Benchmark; harne
         {isToast || series.length > 0
           ? <Chart series={isToast ? toast : series} title={isToast ? 'Toast score' : 'Score'} isToast={isToast} />
           : <div className="cr-comparison">
-            <svg viewBox="0 0 600 64" preserveAspectRatio="none" aria-hidden="true" data-circuit="">
+            <svg viewBox="0 0 600 64" preserveAspectRatio="none" aria-hidden="true">
               {entries.map(({ agent }, i) => {
                 const x = 600 * (i + .5) / entries.length;
                 return <Wire key={agent.id} d={'M300 0 C300 56 ' + x + ' 8 ' + x + ' 64'} />;

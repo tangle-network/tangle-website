@@ -366,16 +366,22 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await agents.locator('.sr-wires .sr-wire-pulse').first().waitFor();
-    // A discrete jump by exactly one pitch would look stationary.
-    check(await agents.locator('.sr-wires .sr-wire-pulse').first().evaluate(async pulse => {
-      const positions = new Set();
-      for (let frame = 0; frame < 16; frame++) {
+    // A discrete jump by exactly one pitch can leave the light in place even while
+    // the CSS animation is running. Look for intermediate positions on the path.
+    const travelling = async pulses => {
+      const positions = pulses.map(() => new Set());
+      for (let frame = 0; frame < 12; frame++) {
         await new Promise(resolve => requestAnimationFrame(resolve));
-        positions.add(getComputedStyle(pulse).strokeDashoffset);
-        if (positions.size >= 3) return true;
+        pulses.forEach((pulse, i) => {
+          const style = getComputedStyle(pulse);
+          if (style.stroke !== 'none') positions[i].add(style.strokeDashoffset);
+        });
+        if (positions.length && positions.every(p => p.size >= 3)) return true;
       }
       return false;
-    }), 'The lights travel along the wires from the ticket', item);
+    };
+    check(await agents.locator('.sr-wires .sr-wire-pulse').first().evaluateAll(travelling),
+      'The lights travel along the wires from the ticket', item);
     for (const [label, id] of [['Prime Agent', 'prime'], ['Pi', 'pi'], ['Kimi Code', 'kimi-code'], ['Codex', 'codex']]) {
       const card = wall.filter({ hasText: label });
       await card.click();
@@ -438,6 +444,13 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       check(await page.evaluate(() => navigator.clipboard.readText()) === base + '/?watch=codex#terminal',
         'The share link names the selected agent and opens the replay', item);
     }
+    if (width >= 980) {
+      const screen = build.locator('#replay-screen');
+      const initial = await screen.evaluate(el => el.clientWidth);
+      await build.getByRole('button', { name: 'Widen terminal' }).click();
+      check(await screen.evaluate(el => el.clientWidth) > initial, 'The recording opens across the page', item);
+      await build.getByRole('button', { name: 'Restore terminal size' }).click();
+    }
     const versions = build.locator('#site-versions');
     await versions.scrollIntoViewIfNeeded();
     const designs = JSON.parse(await fs.readFile(join(ROOT, 'src/data/midnight-broth.json'), 'utf8'));
@@ -446,6 +459,10 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await versions.locator('iframe[src$="/preview/broth/' + run.id + '/"]').waitFor();
       check((await versions.innerText()).includes(run.sandboxId), 'A distinct sandbox returned ' + run.id, item);
     }
+    await versions.getByRole('button', { name: 'Code', exact: true }).click();
+    await versions.getByRole('region', { name: 'Design source' }).waitFor();
+    await versions.getByRole('button', { name: 'Preview', exact: true }).click();
+    await versions.locator('iframe[src$="/preview/broth/' + designs.runs.at(-1).id + '/"]').waitFor();
     const board = page.locator('#benchmark');
     await board.scrollIntoViewIfNeeded();
     await page.waitForFunction(() => !document.querySelector('#benchmark astro-island')?.hasAttribute('ssr'));
@@ -453,7 +470,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const benchmark = JSON.parse(await fs.readFile(join(ROOT, 'src/data/harness-benchmark.json'), 'utf8'));
     if (await tasks.count() > benchmark.tasks.length) {
       const toast = board.getByRole('figure', { name: 'Toast score by round' });
-      check(await toast.locator('svg').first().isVisible() && (await toast.innerText()).includes('Round'),
+      await toast.locator('svg').first().waitFor();
+      check((await toast.innerText()).includes('Round') && (await toast.innerText()).includes('Toast score'),
         'The hill climb labels its score and round', item);
     }
     for (const [index, task] of benchmark.tasks.entries()) {

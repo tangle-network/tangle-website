@@ -3,7 +3,7 @@ import { buttonVariants } from '@tangle-network/ui/presentation';
 import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import { writeClipboard } from '@tangle-network/ui/code-presentation';
 import { ProgramEditor, TerminalStage, Wire, useRunClock, type AgentRun } from '@tangle-network/ui/story';
-import { Link2 } from 'lucide-react';
+import { Code2, Globe, Link2, Maximize2, Minimize2 } from 'lucide-react';
 import { story, STORY_INSTALL, STORY_ORDER, type StoryClip } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 import designs from '../../data/midnight-broth.json';
@@ -52,13 +52,15 @@ function Recording({ agent, clip }: { agent: Harness; clip: StoryClip }) {
     startMs: 0, endMs: clip.durationMs, status: 'working',
     terminal: { kind: 'cast', src: clip.cast },
   };
-  return <div className="cr-tui" ref={ref}>
+  return <div className="cr-tui" id="replay-screen" ref={ref}>
     <TerminalStage runs={[run]} clockMs={clockMs} clock={false} sandbox="tangle" />
   </div>;
 }
 
 function Watch({ agent, clip }: { agent: Harness; clip: StoryClip }) {
   const [notice, setNotice] = useState('');
+  const [wide, setWide] = useState(false);
+  const resize = wide ? 'Restore terminal size' : 'Widen terminal';
   const share = async () => {
     const url = new URL('/', location.origin);
     url.searchParams.set('watch', agent.id);
@@ -68,7 +70,7 @@ function Watch({ agent, clip }: { agent: Harness; clip: StoryClip }) {
       setNotice('Link copied');
     } catch { setNotice(url.href); }
   };
-  return <div className="cr-watch cr-row" id="terminal">
+  return <div className="cr-watch cr-row" id="terminal" data-wide={wide || undefined}>
     <div className="cr-prose">
       <h3>Watch from your terminal.</h3>
       <p>Your program prints a link to the same session in Tangle Sandbox. Sign in to open it in your browser.</p>
@@ -77,6 +79,10 @@ function Watch({ agent, clip }: { agent: Harness; clip: StoryClip }) {
         <a className={buttonVariants({ size: 'lg' })}
           href={agent.launchHref ?? '/agent/'} data-track="watch-setup" data-cta="watch-setup">Open Sandbox</a>
         <Button variant="outline" size="lg" onClick={share}><Link2 aria-hidden="true" />Share replay</Button>
+        <Button variant="ghost" className="cr-resize" aria-controls="replay-screen" aria-label={resize} title={resize}
+          onClick={() => setWide(!wide)}>
+          {wide ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+        </Button>
       </div>
       <span className="cr-notice" role="status">{notice}</span>
     </div>
@@ -84,20 +90,29 @@ function Watch({ agent, clip }: { agent: Harness; clip: StoryClip }) {
   </div>;
 }
 
+// First paint and the no-script fallback use the first sandbox's rendered HTML.
+// The actual workbench takes over before the reader reaches the window.
+function Poster() {
+  return <picture>
+    <source media="(max-width: 540px)" srcSet="/images/control-room/midnight-356.jpg" />
+    <img src="/images/control-room/midnight-640.jpg" loading="lazy" width="640" height="482" alt="Midnight Broth, the first design" />
+  </picture>;
+}
+
 function SandboxView() {
   const [index, select] = useState('0');
   const product = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
+  const [code, setCode] = useState(false);
+  const [near, setNear] = useState(false);
+  const [used, setUsed] = useState(false);
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        setReady(true);
-        observer.disconnect();
-      }
-    }, { rootMargin: '500px' });
+    // Avoid running the preview's JavaScript in the background. Once someone
+    // uses it, keep their file, scroll position and preview state intact.
+    if (used) return;
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: '500px' });
     observer.observe(product.current!);
     return () => observer.disconnect();
-  }, []);
+  }, [used]);
   const run = designs.runs[Number(index)];
   return <article id="site-versions" className="cr-row cr-versions">
     <div className="cr-prose">
@@ -106,16 +121,18 @@ function SandboxView() {
       <blockquote>{designs.prompt}</blockquote>
       <Editor file="site-versions" clip={{ typescript, python }} step="designs" />
     </div>
-    <div className="cr-product" ref={product}>
+    <div className="cr-product" ref={product} onFocus={() => setUsed(true)} onPointerEnter={() => setUsed(true)}>
       <div className="cr-toolbox">
-        <img src="/images/providers/price/tangle-knot.svg" width="26" height="26" alt="" />
-        <strong>Sandbox</strong>
+        <span className="cr-logo"><img src="/images/providers/price/tangle-knot.svg" width="26" height="26" alt="Tangle" /><strong>Sandbox</strong></span>
         <SegmentedControl aria-label="Design" value={index} onValueChange={select} options={designs.runs.map((_, i) =>
           ({ value: String(i), label: String(i + 1) }))} />
+        <Button variant="outline" size="sm" aria-controls="file-panel" onClick={() => setCode(!code)}>
+          {code ? <><Globe aria-hidden="true" />Preview</> : <><Code2 aria-hidden="true" />Code</>}
+        </Button>
       </div>
-      <div className="cr-browser">
-        <Suspense fallback={<p>Opening preview…</p>}>
-          {ready && <Workbench id={run.id} html={run.html} />}
+      <div className="cr-browser" id="file-panel" role="region" aria-label={code ? 'Design source' : 'Design preview'}>
+        <Suspense fallback={<Poster />}>
+          {near || used ? <Workbench id={run.id} html={run.html} code={code} /> : <Poster />}
         </Suspense>
       </div>
       <div className="cr-product-foot">
@@ -136,40 +153,47 @@ export default function Workflow({ harnesses }: { harnesses: Harness[] }) {
     if (chosen && STORY_ORDER.includes(chosen)) {
       setId(chosen);
       if (location.hash === '#terminal') {
-        requestAnimationFrame(() => document.getElementById('terminal')?.scrollIntoView({ block: 'center' }));
+        requestAnimationFrame(() => {
+          const target = matchMedia('(max-width: 979px)').matches ? 'replay-screen' : 'terminal';
+          document.getElementById(target)?.scrollIntoView({ block: 'center', behavior: 'instant' });
+        });
       }
     }
   }, []);
   return <div className="cr-story">
-    <SegmentedControl aria-label="Agent profile" value={active.id} onValueChange={setId}
-      variant="tabs" options={agents.map(h => ({ value: h.id,
-        label: <span className="cr-agent"><img src={h.logo} width="26" height="26" alt="" />{h.name}</span>,
-      }))} />
-    <div className="cr-row cr-first">
-      <div className="cr-prose">
-        <h3>Bring your skills.</h3>
-        <p>Save your model, instructions and skills in a profile. Reuse it on every new machine.</p>
+    <div className="cr-program">
+      <div className="cr-switch">
+        <SegmentedControl aria-label="Agent profile" value={active.id} onValueChange={setId}
+          variant="tabs" options={agents.map(h => ({ value: h.id,
+            label: <span className="cr-agent"><img src={h.logo} width="26" height="26" alt="" />{h.name}</span>,
+          }))} />
       </div>
-      <Editor file={active.id} clip={clip} step="profile" />
-    </div>
-    <Patch back />
-    <div className="cr-row cr-reverse">
-      <div className="cr-prose">
-        <h3>Give it a sandbox.</h3>
-        <p>Set how much the agent can spend and how long the machine can run. Choose which secrets it can use.</p>
+      <div className="cr-row cr-first">
+        <div className="cr-prose">
+          <h3>Bring your skills.</h3>
+          <p>Save your model, instructions and skills in a profile. Reuse it on every new machine.</p>
+        </div>
+        <Editor file={active.id} clip={clip} step="profile" />
       </div>
-      <Editor file={active.id} clip={clip} step="sandbox" />
-    </div>
-    <Patch />
-    <div className="cr-row">
-      <div className="cr-prose">
-        <h3>Start the run.</h3>
-        <blockquote>{clip.prompt}</blockquote>
+      <Patch back />
+      <div className="cr-row cr-reverse">
+        <div className="cr-prose">
+          <h3>Give it a sandbox.</h3>
+          <p>Set how much the agent can spend and how long the machine can run. Choose which secrets it can use.</p>
+        </div>
+        <Editor file={active.id} clip={clip} step="sandbox" />
       </div>
-      <Editor file={active.id} clip={clip} step="run" />
+      <Patch />
+      <div className="cr-row">
+        <div className="cr-prose">
+          <h3>Start the run.</h3>
+          <blockquote>{clip.prompt}</blockquote>
+        </div>
+        <Editor file={active.id} clip={clip} step="run" />
+      </div>
+      <Patch back />
+      <Watch key={active.id} agent={active} clip={clip} />
     </div>
-    <Patch back />
-    <Watch key={active.id} agent={active} clip={clip} />
     <Patch back />
     <SandboxView />
   </div>;
