@@ -14,7 +14,7 @@ const stages = [
   { title: 'Send the prompt.', pin: 'Terminal', focus: at(/^\s*(const )?tui = /),
     text: 'Start an interactive session. Your agent can run commands, change files and answer follow-up questions.' },
   { title: 'Watch it work.', pin: 'Watch link', focus: at(/^\s*(console\.log\("Watch|print\()/),
-    text: 'The program prints a private link. Open it in the account that started the sandbox, or share this example with a teammate.' },
+    text: 'The program prints a link only your account can open. Share this example with a teammate and keep your terminal private.' },
 ];
 
 function at(pattern: RegExp) {
@@ -76,13 +76,14 @@ export default function Program({ agent, mounted, agents, choose }: {
             <p>{text}</p>
             {i === 0 && <p className="bp-hint">Copy any editor to get the full {agent.name} program.</p>}
             {i === stages.length-1 && <div className="acts">
-              <a className="btn" data-open-start href="/agent/" data-cta="program-prompt">Get a setup prompt</a>
+              <a className="btn" href="#use-cases" data-cta="program-watch">Open {agent.name} run <span aria-hidden="true">↑</span></a>
               <Share key={agent.id} id={agent.id} />
             </div>}
           </div>
           <div className="bp-instrument bp-source"
             onClick={event => pickLanguage(event.target, i)} onKeyUp={event => pickLanguage(event.target, i)}>
-            {mounted && <ProgramEditor key={`${agent.id}-${open[i].version}`} initialLanguage={open[i].language} programs={{ typescript: file(clip.typescript, 'ts'), python: file(clip.python, 'py') }}
+            {mounted && <ProgramEditor key={`${agent.id}-${open[i].version}`} initialLanguage={open[i].language}
+              programs={{ typescript: file(clip.typescript, 'ts'), python: file(clip.python, 'py') }}
               install={i === 0 ? STORY_INSTALL : undefined} />}
           </div>
         </div>

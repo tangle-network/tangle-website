@@ -7,7 +7,7 @@ function Conductors({ start, end }: Ends) {
   return <svg viewBox="0 0 1200 144" preserveAspectRatio="none" data-circuit>
     {[-1, 0, 1].map(i => {
       const a = start * 1200 + 7*i, b = end * 1200 + 7*i, y = 72 - side * 7 * i;
-      return <Wire key={i} d={`M${a} 0V${y-14}q0 14 ${side*14} 14H${b-side*14}q${side*14} 0 ${side*14} 14V144`}
+      return <Wire variant="bundle" key={i} d={`M${a} 0V${y-14}q0 14 ${side*14} 14H${b-side*14}q${side*14} 0 ${side*14} 14V144`}
         flow={i === -1 ? 'off' : i === 0 ? 'forward' : 'reverse'} />;
     })}
     {[start, end].map((x, i) =>

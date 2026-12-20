@@ -50,7 +50,7 @@ function Cables({ active, agents, outlet = false }: { active: string; agents: Ha
         const mid = 34 + (i+1) * 7;
         const hot = agents.some((item, n) => item.id === active && n % cols === i);
         const d = sign ? `M${tail} 0V${mid-12}q0 12 ${12*sign} 12H${pin-12*sign}q${12*sign} 0 ${12*sign} 12V104` : `M${pin} 0V104`;
-        return <Wire key={agent.id} className={hot ? 'hot' : undefined} d={d} flow={outlet ? 'reverse' : 'forward'} />;
+        return <Wire variant="bundle" key={agent.id} className={hot ? 'hot' : undefined} d={d} flow={outlet ? 'reverse' : 'forward'} />;
       })}
     </svg>)}
   </div>;
@@ -59,11 +59,20 @@ function Cables({ active, agents, outlet = false }: { active: string; agents: Ha
 export default function AgentCircuit({ harnesses, children }: { harnesses: Harness[]; children: ReactNode }) {
   const agents = STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((h): h is Harness => !!h && !!story[h.id]);
   const more = harnesses.filter(h => !story[h.id]);
-  const [id, choose] = useState('codex');
+  const [id, setAgent] = useState('codex');
   const [mounted, setMounted] = useState(false);
+  function choose(id: string) {
+    setAgent(id);
+    const url = new URL(location.href);
+    // Keep a shared example in sync if the visitor tries another agent.
+    if (url.searchParams.has('agent')) {
+      url.searchParams.set('agent', id);
+      history.replaceState(history.state, '', url);
+    }
+  }
   useEffect(() => {
     const requested = new URL(location.href).searchParams.get('agent');
-    if (requested && STORY_ORDER.includes(requested)) choose(requested);
+    if (requested && STORY_ORDER.includes(requested)) setAgent(requested);
     setMounted(true);
   }, []);
   const agent = agents.find(h => h.id === id) ?? agents[0];
@@ -84,8 +93,10 @@ export default function AgentCircuit({ harnesses, children }: { harnesses: Harne
       <Cables agents={agents} active={agent.id} />
       <div className="bp-switches" role="group" aria-label="Agent and task">
         {agents.map((h, i) => <Button key={h.id} variant="bare" type="button" className="bp-key" aria-pressed={agent.id === h.id}
-          data-current={agents.indexOf(agent) % 3 === i % 3 || undefined}
           aria-controls="use-cases program" data-track={`agent:${h.id}`} onClick={() => choose(h.id)}>
+          {i >= 3 && <svg className="bp-hop" viewBox="0 0 6 20" preserveAspectRatio="none" data-circuit aria-hidden="true">
+            <Wire variant="bundle" d="M3 0V20" pathLength={290} flow={agents.indexOf(agent) % 3 === i % 3 ? 'forward' : 'off'} />
+          </svg>}
           <img src={h.logo} alt="" width="34" height="34"/>
           <strong>{h.name}</strong><span>{titles[h.id]}</span><i aria-hidden="true"/>
         </Button>)}
