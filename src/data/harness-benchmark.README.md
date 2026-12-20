@@ -4,6 +4,8 @@ On December 20, 2026, one Python program ran nine coding harnesses in 280 separa
 
 [Homepage data](harness-benchmark.json) · [Raw records](harness-benchmark/records.jsonl) · [Outcomes by agent and task](harness-benchmark/summary.json) · [Python](../../scripts/harness-benchmark/run.py) · [TypeScript](../../scripts/harness-benchmark/run.mts)
 
+The [six-round follow-up](harness-benchmark/climb/README.md) measures improvement on three harder simulations. Its data is under `climb` in the same JSON file.
+
 ## What changed by round four
 
 Of 280 runs, 130 produced scores in both the first and fourth rounds. Two improved, 126 tied and two regressed. **115 of those 130 started at a proven optimum.** Five runs beat their first score at least once. One Codex run, `scale04-codex-a-pack`, went from 52 rolls to 46 and stayed there. A run can lose a gain or miss a later submission. The comparison uses the actual fourth score, with no carry-forward.

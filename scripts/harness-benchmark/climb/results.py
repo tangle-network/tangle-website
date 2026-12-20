@@ -238,6 +238,24 @@ def cohort(rows, usage):
                           for label, plan in (("plan", True), ("free", False))})
 
 
+def paced_wave(wave):
+    return wave.removeprefix("fill-") in {"audio", "bakery", "paced-traffic"}
+
+
+def first_round_groups(rows):
+    """Use only the initial execution, even when a follow-up overlaps a slower first response."""
+    counts, selected = {}, {}
+    for task in TASKS:
+        subset = [dict(r, turns=r["turns"][:1]) for r in rows if r["task"] == task]
+        counts[task] = concurrency(subset)
+        period = counts[task]["common_interval_all_harnesses"]
+        ids = {r["sandbox"]: r["id"] for r in subset}
+        selected[task] = {} if not period else dict(sorted(
+            (ids[sid], n) for start, stop, sid, n in intervals(subset)
+            if start <= period["start"] and stop >= period["end"]))
+    return counts, selected
+
+
 def project(records, usage, calibration, source):
     attempts = [r for r in records if r["phase"] in ("slice", "measurement")]
     rows = [r for r in attempts if any(t.get("execution") for t in r["turns"])]
@@ -276,7 +294,7 @@ def project(records, usage, calibration, source):
                  sandbox=r["sandbox"], region=r["region"], seconds=t["seconds"], cost_usd=t["cost_usd"])
             for r in rows for t in r["turns"]]
     groups = dict(original_schedule=[r for r in rows if not r["wave"].endswith("paced-traffic")],
-                  paced=[r for r in rows if r["wave"].removeprefix("fill-") in ("audio", "bakery", "paced-traffic")])
+                  paced=[r for r in rows if paced_wave(r["wave"])])
     cohorts = {name: cohort(g, usage) for name, g in groups.items() if g}
     if "paced" in cohorts:
         cohorts["paced"]["tasks_by_route"] = tasks_by_route(groups["paced"])
@@ -308,4 +326,6 @@ def project(records, usage, calibration, source):
                    by_wave={w: cohort([r for r in rows if r["wave"] == w], usage)
                             for w in dict.fromkeys(r["wave"] for r in rows)})
     summary["all_attempts"]["tasks_by_route"] = tasks_by_route(rows)
+    if "paced" in cohorts:
+        summary["first_round_concurrency"], summary["concurrent_workers"] = first_round_groups(groups["paced"])
     return result, summary

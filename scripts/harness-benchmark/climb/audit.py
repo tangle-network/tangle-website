@@ -251,11 +251,11 @@ def check_replay(index, ids):
     return replay
 
 
-def check_overlap(rows, concurrency):
+def check_overlap(rows, concurrency, workers=None):
     # Recount the fixed group directly from the original turn receipts.
     period = concurrency["common_interval_all_harnesses"]
     assert period["seconds"] == elapsed(period["start"], period["end"]) > 0
-    group = {}
+    group, members = {}, {}
     for row in rows:
         for turn in row["turns"]:
             admitted = turn.get("admitted")
@@ -263,6 +263,9 @@ def check_overlap(rows, concurrency):
             if admitted and admitted <= period["start"] and end >= period["end"]:
                 assert row["sandbox"] not in group
                 group[row["sandbox"]] = row["harness"]
+                members[row["id"]] = turn["round"]
+    if workers is not None:
+        assert members == workers
     assert len(group) == period["agents"] >= 100
     assert Counter(group.values()) == period["by_harness"]
     assert set(group.values()) == set(NAMES)
@@ -315,7 +318,10 @@ def audit():
         assert counts == {a: (30 if a.startswith("codex-") else 6) for a in ROWS}
         stats = summary["cohorts"]["paced"]["by_task"][task]
         assert stats["concurrency"]["peak"] >= 100
-        check_overlap([r for r in paced if r["task"] == task], stats["concurrency"])
+        workers = [r for r in paced if r["task"] == task]
+        check_overlap(workers, stats["concurrency"])
+        first = [dict(r, turns=[r["turns"][0]]) for r in workers]
+        check_overlap(first, summary["first_round_concurrency"][task], summary["concurrent_workers"][task])
         maximum = gate["results"][task]["maximum"]
         for r in measured:
             if r["task"] == task:
