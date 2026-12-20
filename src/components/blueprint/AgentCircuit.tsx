@@ -30,7 +30,7 @@ function Terminal({ agent }: { agent: Harness }) {
   const replay = <TerminalReplay src={clip.cast} title={`${agent.name} in ${clip.sandboxId}`}
     fontSize={narrow ? 12 : 13} positionMs={clockMs} readable={narrow}
     revealText={narrow && clockMs < 7000 ? clip.prompt.slice(0, 14) : undefined} />;
-  return <div ref={ref} className="bp-instrument bp-screen">
+  return <div ref={ref}>
     <TerminalStage clock={false} clockMs={clockMs} sandbox="tangle"
       runs={[{ id: agent.id, agent: { ...agent, model: { name: clip.model } }, startMs: 0,
         sandboxId: clip.sandboxId, terminal: { kind: 'live', node: replay } }]} />
@@ -103,7 +103,9 @@ export default function AgentCircuit({ harnesses, children }: { harnesses: Harne
       </div>
       <Cables agents={agents} active={agent.id} outlet />
       <div id="use-cases" className="bp-split bp-first">
-        <Terminal agent={agent} key={agent.id} />
+        <div className="bp-instrument bp-screen">
+          <Terminal agent={agent} key={agent.id} />
+        </div>
         <div className="bp-caption">
           <h3>Build from a prompt.</h3>
           <p>Give each agent a copy of your project. They can work on the same files at once without overwriting each other’s changes.</p>

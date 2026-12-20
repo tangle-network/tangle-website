@@ -370,8 +370,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await sources.count() === 4 && await sources.evaluateAll(editors => editors.every(el =>
       el.clientWidth > Math.min(270, innerWidth - 48))), 'The four program panes are readable on a phone', item);
     const highlighted = await sources.locator('[data-lit]').allTextContents();
-    check(highlighted.length === 4 && ['profile', 'Sandbox()', 'interactive()', 'Watch it live'].every((needle, i) => highlighted[i].includes(needle)),
-      'The editors open at the profile, sandbox, session and private watch link', item);
+    check(highlighted.length === 4 && ['profile', 'Sandbox()', 'initialPrompt:', 'Watch it live'].every((needle, i) => highlighted[i].includes(needle)) &&
+      (await code()).includes('.interactive()') && (await code()).includes('tui.start('),
+      'The interactive program opens at the profile, sandbox, prompt and private watch link', item);
     check((await code()).includes('sandbox.tangle.tools/dashboard/sandbox/') ||
       (await code()).includes('sandbox.tangle.tools/dashboard/'), 'The runnable program prints its watch link', item);
     const shown = () => clip.innerText();
@@ -429,7 +430,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         (await agents.getByRole('link', { name: 'Set up ' + name }).getAttribute('href')).endsWith('harness=' + id),
         name + ' has its own task, recording, sandbox, profile and setup link', item);
       await profile.getByRole('tab', { name: 'Python' }).click();
-      check((await code()).includes('"harness": "' + id + '"') && (await code()).includes('tui.session_id'),
+      const pythonFocus = await sources.locator('[data-lit]').allTextContents();
+      check((await code()).includes('"harness": "' + id + '"') && (await code()).includes('tui.session_id') &&
+        pythonFocus[2]?.includes('initial_prompt=') && pythonFocus[3]?.includes('Watch it live'),
         name + ' has the same Python profile and watch session', item);
       check(await panel.getByRole('button', { name: 'Copy the Python program' }).count() === 4,
         'Changing language follows the file through all four editors', item);

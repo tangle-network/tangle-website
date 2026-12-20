@@ -11,9 +11,9 @@ const stages = [
     text: 'Keep the model, instructions and skills together. Reuse them on the next task.' },
   { title: 'Start a clean machine.', pin: 'Sandbox', focus: at(/^(const )?box = /),
     text: 'Set a spending limit and a lifetime. Pass the profile to a fresh Linux sandbox.' },
-  { title: 'Send the prompt.', pin: 'Terminal', focus: at(/^\s*(const )?tui = /),
+  { title: 'Send the prompt.', pin: 'Terminal', focus: at(/^\s*(initialPrompt:|initial_prompt=)/),
     text: 'Start an interactive session. Your agent can run commands, change files and answer follow-up questions.' },
-  { title: 'Watch it work.', pin: 'Watch link', focus: at(/^\s*(console\.log\("Watch|print\()/),
+  { title: 'Watch it work.', pin: 'Watch link', focus: at(/^\s*(console\.log\()?"Watch it live/),
     text: 'The program prints a link only your account can open. Share this example with a teammate and keep your terminal private.' },
 ];
 
