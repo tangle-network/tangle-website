@@ -8,7 +8,7 @@ type Clip = { agent: AgentRef; cast: string; sandboxId: string; durationMs: numb
 // Both recordings begin with CLI setup. Enter as the agents inspect the repo.
 export default function Parser({ clips, prompt }: { clips: Clip[]; prompt: string }) {
   const [id, select] = useState(clips[0].agent.id);
-  const selected = clips.find(clip => clip.agent.id === id)!;
+
   return (
     <section className="wrap job-scene job-parser" id="parser" aria-labelledby="parser-title">
       <div className="job-copy">
@@ -20,7 +20,10 @@ export default function Parser({ clips, prompt }: { clips: Clip[]; prompt: strin
             <span className="job-choice"><img alt="" src={agent.logo} width="21" height="21" />{agent.name}</span>
           ) }))} />
       </div>
-      <Terminal key={id} clip={selected} agent={selected.agent} start={id === 'claude-code' ? 36800 : 21700} />
+      <div className="job-wall">
+        {clips.map(clip => <Terminal key={clip.agent.id} active={clip.agent.id === id} clip={clip} agent={clip.agent}
+          start={clip.agent.id === 'claude-code' ? 36800 : 21700} />)}
+      </div>
     </section>
   );
 }

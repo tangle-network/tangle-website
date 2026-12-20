@@ -1,14 +1,17 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { sandboxRates } from '../components/home/price';
-import { priceDayRows } from '../data/price-day';
+import { loadBilling } from '../data/billing';
+import { fetchPlanLimits } from '../data/plan-limits.mjs';
+import Yard from '../components/receipt/Yard.astro';
+import { story, STORY_ORDER } from '../data/agent-story';
 import { loadHarnesses } from '../data/harnesses';
 import CableRun from '../components/world/CableRun.astro';
 import Bill from '../components/receipt/Bill';
 import RunBook from '../components/receipt/RunBook';
 import Review from '../components/receipt/Review.astro';
 import Climb from '../components/receipt/Climb.astro';
-import Batch from '../components/receipt/Batch';
+
 import HubMap from '../components/home/HubMap.astro';
 import Money from '../components/home/Money';
 import PlanSection from '../components/home/PlanSection.astro';
@@ -17,13 +20,21 @@ import '../components/world/world.css';
 import '@tangle-network/ui/styles/story-run.css';
 import '@tangle-network/ui/styles/story-money.css';
 import '../components/receipt/receipt.css';
+import '../components/receipt/painting.css';
 
 const pageTitle = 'Cloud sandboxes for AI agents';
-const pageDescription = 'Price a day of cloud compute for your agents. Run Codex, Claude Code or your own agent on Tangle and compare results.';
-const [rates, clouds, harnesses] = await Promise.all([sandboxRates(), priceDayRows(), loadHarnesses()]);
+const pageDescription = 'Run coding agents in parallel in Tangle sandboxes, watch their terminals in your browser and compare the cost of your setup.';
+const [rates, harnesses, billing, limits] = await Promise.all([
+  sandboxRates(), loadHarnesses(), loadBilling(), fetchPlanLimits(),
+]);
+const maxDisk = Math.min(...limits.map(plan => plan.diskGB));
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
+  <link slot="head" rel="preload" href="/fonts/bricolage/latin.woff2" as="font" type="font/woff2" crossorigin />
+  <Fragment slot="head">
+    {STORY_ORDER.map(id => <link rel="preload" href={story[id].cast} as="fetch" crossorigin="anonymous" fetchpriority={id === 'codex' ? 'auto' : 'low'} />)}
+  </Fragment>
   <script is:inline slot="head">
   {
     // Preserve bookmarks and campaign parameters on links to the old embedded demos.
@@ -42,15 +53,7 @@ const [rates, clouds, harnesses] = await Promise.all([sandboxRates(), priceDayRo
   </script>
 
   <div class="world receipt">
-    <section data-circuit class="receipt-hero" id="price-day" aria-labelledby="hero-title" data-cta-placement="hero">
-      <picture>
-        <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
-        <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
-      </picture>
-      <Bill client:load rates={rates} clouds={clouds} />
-      <div class="wrap"><CableRun class="till-tail" from={0.77} to={0.04} strands={5} /></div>
-    </section>
-
+    <Yard />
     <RunBook client:load harnesses={harnesses}>
       <CableRun class="job-cord" slot="forward" from={0.24} to={0.75} strands={4} />
       <CableRun class="job-cord" slot="reverse" from={0.75} to={0.24} strands={4} />
@@ -60,13 +63,14 @@ const [rates, clouds, harnesses] = await Promise.all([sandboxRates(), priceDayRo
     </RunBook>
 
     <div class="daylight" data-theme="website">
-      <div class="wrap"><CableRun from={0.24} to={0.75} strands={3} /></div>
-      <Batch client:visible={{ rootMargin: '600px' }} />
-      <div class="climb-bridge">
-        <div class="wrap"><CableRun from={0.75} to={0.37} strands={3} /></div>
-      </div>
       <Climb harnesses={harnesses} />
       <HubMap />
+    </div>
+    <section class="receipt-hero" id="price-day" data-circuit aria-labelledby="bill-title" data-cta-placement="pricing">
+      <picture><img src="/images/switchyard/meter.webp" width="1672" height="941" loading="lazy" alt="" /></picture>
+      <Bill client:visible={{ rootMargin: '800px' }} rates={{ ...rates, volumeStorage: billing.volumes }} maxDisk={maxDisk} />
+    </section>
+    <div class="daylight" data-theme="website">
       <div class="wrap"><CableRun from={0.3} to={0.72} strands={3} /></div>
       <section class="wrap job-scene" id="cap-bill" aria-labelledby="cap-heading">
         <div class="job-copy">
@@ -77,7 +81,7 @@ const [rates, clouds, harnesses] = await Promise.all([sandboxRates(), priceDayRo
       </section>
       <div class="wrap"><CableRun class="job-cord" from={0.73} to={0.24} strands={3} /></div>
       <PlanSection>
-        <div id="month-bill"></div>
+        <img class="plan-sprite" src="/images/spring/computers.webp" width="1254" height="1254" loading="lazy" alt="" />
       </PlanSection>
     </div>
     <Closer />

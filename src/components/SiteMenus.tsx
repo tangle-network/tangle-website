@@ -1,5 +1,5 @@
 import { type ComponentPropsWithoutRef, type ReactElement, useEffect, useRef, useState } from 'react';
-import { Activity, ChevronDown, Menu, Route, SquareTerminal, Telescope, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Menu, Route, SquareTerminal, Telescope, X } from 'lucide-react';
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, IconTile,
@@ -37,7 +37,7 @@ function SiteMenu({ trigger, closeOn, ...content }: MenuProps) {
   );
 }
 
-const icons = { terminal: SquareTerminal, route: Route, telescope: Telescope, activity: Activity };
+const icons = { terminal: SquareTerminal, route: Route, telescope: Telescope };
 
 // On phones the product rows sit directly in the main menu, above the rest of the header links.
 export function ProductsMenu({ mobilePath }: { mobilePath?: string }) {
@@ -71,6 +71,7 @@ export function ProductsMenu({ mobilePath }: { mobilePath?: string }) {
                   <strong>{label}</strong>
                   <span>{line}</span>
                 </span>
+                <ArrowUpRight className="site-product-arrow" aria-hidden />
               </a>
             </DropdownMenuItem>
           );

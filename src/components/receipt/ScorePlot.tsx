@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { Lines } from '@tangle-network/charts/react';
+import { Histogram, Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
 import { Button } from '@tangle-network/ui/primitives';
 import type { Task, Worker } from './climb';
@@ -54,7 +54,7 @@ const Chart = memo(function Chart({ data, maximum }: {
     name: 'Average ' + i, color: 'var(--type)', marker: 'circle' as const, points,
   }));
   return <div className="climb-marks" aria-hidden="true">
-    <Lines series={[...dots, ...averages]} rows={13} ticks={scale(maximum)} axis={() => ''} />
+    <Lines series={[...dots, ...averages]} rows={10} ticks={scale(maximum)} axis={() => ''} />
   </div>;
 });
 
@@ -67,6 +67,16 @@ interface PlotProps extends Group {
 export default function ScorePlot({ task, workers, free, rounds, selected, onSelect }: PlotProps) {
   const data = useMemo(() => distribution({ workers, free, rounds }), [workers, free, rounds]);
   const sample = data.samples[selected - 1];
+  const bins = useMemo(() => {
+    // Include the exact maximum in the final interval, never in an extra bin.
+    const step = Math.ceil(task.maximum / 10);
+    const counts = Array.from({ length: 10 }, (_, i) => ({ lo: i * step, hi: (i + 1) * step, n: 0 }));
+    for (const worker of workers) {
+      const value = worker.scores[selected - 1];
+      if (value != null) counts[Math.min(counts.length - 1, Math.floor(value / step))].n++;
+    }
+    return counts;
+  }, [workers, selected, task.maximum]);
   const describe = (s: typeof sample) => 'Round ' + s.round + (s.count
     ? ', average ' + s.average + ' ' + task.unit + ', range ' + s.range + ', ' + s.count + ' scores'
     : ', no scores');
@@ -97,5 +107,10 @@ export default function ScorePlot({ task, workers, free, rounds, selected, onSel
       <div><dt>Range</dt><dd>{sample.range}</dd></div>
       <div><dt>Scored</dt><dd>{sample.count}/{workers.length}</dd></div>
     </dl>
+    <div className="score-bins" aria-label={'Distribution of ' + task.label + ' scores in round ' + selected}>
+      <div className="climb-unit">Sandboxes by score · Round {selected}</div>
+      {sample.count ? <Histogram bins={bins} unit={task.unit} rows={8} color="var(--iris-9)" /> :
+        <span>No scores in this round</span>}
+    </div>
   </figure>;
 }

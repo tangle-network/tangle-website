@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import stageStyles from '@tangle-network/ui/styles/story-run.css?inline';
 import { TerminalReplay } from '@tangle-network/ui/marketing';
@@ -12,7 +12,7 @@ function Screen({ children }: { children: ReactNode }) {
   const [screen, mount] = useState<ShadowRoot>();
   useEffect(() => {
     const el = host.current!;
-    return onApproach(el, () => mount(el.shadowRoot ?? el.attachShadow({ mode: 'open' })));
+    return onApproach(el, () => mount(el.shadowRoot ?? el.attachShadow({ mode: 'open' })), 1800);
   }, []);
   return (
     <div ref={host} className="job-display">
@@ -33,25 +33,28 @@ function Screen({ children }: { children: ReactNode }) {
 
 type Clip = { cast: string; sandboxId: string; durationMs: number; model?: string };
 
-export default function Terminal({ agent, clip, prompt, start = 0 }: {
-  agent: AgentRef; clip: Clip; prompt?: string; start?: number;
-}) {
-  const { ref, clockMs } = useRunClock({ endMs: clip.durationMs - start, holdMs: 2400 });
-  // The replay keeps the recording's columns, then wraps the visible rows at phone widths.
+type Props = { agent: AgentRef; clip: Clip; start?: number; active?: boolean };
+
+export default function Terminal({ agent, clip, start = 0, active = true }: Props) {
+  const { ref, clockMs } = useRunClock({ endMs: clip.durationMs - start, holdMs: 2400, atMs: active ? undefined : 0 });
+  return <div className="job-terminal" ref={ref} aria-hidden={!active}>
+    <Frame agent={agent} clip={clip} position={start + Math.floor(clockMs / 100) * 100} />
+  </div>;
+}
+
+// Build each terminal once, including its first frame. Inactive screens stay
+// at their opening position. Redraw at the recording's cadence, not every RAF.
+const Frame = memo(function Frame({ agent, clip, position }: Props & { position: number }) {
   const replay = (
     <Screen>
       <TerminalReplay src={clip.cast} title={agent.name + ' on Tangle'} readable
-        revealText={clip.model && start + clockMs < 5500 ? 'Use your' : undefined}
-        positionMs={start + clockMs} fontSize={clip.model ? 15 : 13} theme={terminalTheme} />
+        revealText={clip.model && position < 5500 ? 'Use your' : undefined}
+        positionMs={position} fontSize={clip.model ? 15 : 14} theme={terminalTheme} />
     </Screen>
   );
-  return (
-    <div className="job-terminal" ref={ref}>
-      <TerminalStage sandbox="tangle" clockMs={clockMs} clock={false} prompt={prompt} runs={[{
-        id: agent.id, agent: clip.model ? { ...agent, model: { name: clip.model } } : agent,
-        startMs: 0, status: 'working', sandboxId: clip.sandboxId,
-        terminal: { kind: 'live', node: replay },
-      }]} />
-    </div>
-  );
-}
+  return <TerminalStage sandbox="tangle" clockMs={position} clock={false} runs={[{
+    id: agent.id, agent: clip.model ? { ...agent, model: { name: clip.model } } : agent,
+    startMs: 0, status: 'working', sandboxId: clip.sandboxId,
+    terminal: { kind: 'live', node: replay },
+  }]} />;
+});

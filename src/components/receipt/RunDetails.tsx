@@ -3,7 +3,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, Dialog, DialogContent, DialogTitle } from '@tangle-network/ui/primitives';
 import type { Agent, Task, Worker } from './climb';
 import { formatClimbScore } from './ScorePlot';
-import ShareLink from './ShareLink';
 
 type Turn = { prompt: string; output: string | null; feedback: string };
 type History = Record<string, Turn[]>;
@@ -13,7 +12,12 @@ type Props = {
 };
 
 export default function RunDetails({ task, workers, agents, selection, onClose }: Props) {
-  const [index, show] = useState(selection.index);
+  const [index, show] = useState(() => {
+    const i = selection.index;
+    if (workers[i]?.scores[selection.round - 1] != null) return i;
+    const available = workers.findIndex(w => w.scores[selection.round - 1] != null);
+    return available < 0 ? i : available;
+  });
   const [round, pick] = useState(selection.round - 1);
   const [history, setHistory] = useState<History | null>();
   const [open, setOpen] = useState(true);
@@ -24,7 +28,6 @@ export default function RunDetails({ task, workers, agents, selection, onClose }
   const turn = history?.[sandbox]?.[round];
   const value = scores[round];
   const bestRound = scores.indexOf(Math.max(...scores.filter(s => s != null)));
-  const link = '/?run=' + encodeURIComponent(sandbox) + '&round=' + (round + 1) + '#benchmark-run';
 
   useEffect(() => {
     const controller = new AbortController();
@@ -78,7 +81,7 @@ export default function RunDetails({ task, workers, agents, selection, onClose }
       </div>
       <div className="climb-source">
         <span>{sandbox}</span>
-        <ShareLink key={link} subject="run" href={link} />
+        <strong>${worker.compute.toFixed(5)} compute</strong>
       </div>
     </DialogContent>
   </Dialog>;

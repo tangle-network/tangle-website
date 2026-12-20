@@ -24,6 +24,11 @@ function finish(workers: Worker[]) {
   return totals;
 }
 
+const questions: Record<string, string> = {
+  traffic: 'Route traffic without overloading a server.',
+  audio: 'Bring the audio channels into sync.',
+  bakery: 'Choose how much to bake each day.',
+};
 const units: Record<string, string> = {
   traffic: 'Requests per second', audio: 'Energy (% of perfect sync)', bakery: 'Daily profit ($)',
 };
@@ -67,7 +72,7 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
 
   return <div className="climb-board" id="benchmark-run">
     <div className="climb-heading">
-      <h3 className="display">Scores by round</h3>
+      <h3 className="display">How the scores changed</h3>
       <Select value={agent} onValueChange={filter}>
         <SelectTrigger size="lg" aria-label="Filter by coding agent">
           {current ? <AgentName agent={current} /> : 'All coding agents'}
@@ -93,9 +98,12 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
       <div className="climb-plots">
         {groups.map(({ task, workers, improved }) =>
           <section className="climb-task" data-task={task.id} data-active={active === task.id || undefined} key={task.id}>
-            <h4>{task.label}</h4><p>{units[task.id] ?? task.unit}</p>
+            <h4>{task.label}</h4>
+            <p className="climb-brief">{questions[task.id]}</p>
+            <div className="climb-unit">{units[task.id] ?? task.unit}</div>
             <ScorePlot task={task} workers={workers} rounds={rounds} free={free}
               selected={round} onSelect={pickRound} />
+            <div className="climb-spent">Compute <b>${workers.reduce((sum, w) => sum + w.compute, 0).toFixed(4)}</b></div>
             <Button variant="bare" type="button" className="climb-open"
               aria-label={'View ' + task.label + ' runs'} aria-haspopup="dialog"
               onClick={event => inspect({ task: task.id, index: 0, round, opener: event.currentTarget })}>

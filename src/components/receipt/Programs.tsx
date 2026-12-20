@@ -1,69 +1,73 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ProgramEditor } from '@tangle-network/ui/story';
+import { memo, type ReactNode } from 'react';
 import type { Harness } from '../../data/harnesses';
-import { story, STORY_INSTALL } from '../../data/agent-story';
+import { story } from '../../data/agent-story';
+import SourcePane, { CopySource } from '../code/SourcePane';
 
-function program(source: string, filename: string, target: RegExp) {
-  const focusLine = source.split('\n').findIndex(line => target.test(line)) + 1;
-  if (!focusLine) throw new Error('Missing ' + target + ' in ' + filename);
-  return { source, filename, focusLine };
-}
+const revision = 'fe09420d19e02c4abeb46f83006861061bd1f1dc';
+const steps = [
+  {
+    title: 'Give your agent a profile.',
+    text: 'Choose a model, add skills and pack the files your agent needs for every run.',
+    focus: /^(const )?profile\b/,
+    end: /^(?:#|\/\/|$)/,
+  },
+  {
+    title: 'Start a sandbox.',
+    text: 'Set a budget and a time limit. Tangle stops the sandbox as soon as it reaches either one.',
+    focus: /^(const )?box = /,
+    end: /^try/,
+  },
+  {
+    title: 'Send the prompt.',
+    text: 'Start an interactive session with the profile. You can follow along in your terminal or open the same session in your browser.',
+    focus: /^(?:  const sessionId|    tui = box\.session)/,
+    end: /^  (?:const show|  def show)/,
+  },
+];
 
-export default function Programs({ agent, forward, reverse }: {
-  agent: Harness; forward: ReactNode; reverse: ReactNode;
+const cli = [
+  'tangle auth login',
+  'tangle sandbox list',
+  'printf "Sandbox ID: "',
+  'read -r box',
+  'tangle agent prompt "$box" \\',
+  '  "Build a time machine in Python" \\',
+  '  --interactive --share --json',
+].join('\n');
+
+function Programs({ agents, agent, forward, reverse }: {
+  agents: Harness[]; agent: Harness; forward: ReactNode; reverse: ReactNode;
 }) {
-  const { id, name, launchHref } = agent;
-  const clip = story[id];
-  // The shared editor injects its code stylesheet on mount. Reserve each sheet's space until then.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const steps = [
-    {
-      title: 'Give ' + name + ' a profile.',
-      text: 'Pick a model and pack the instructions, files and skills you want to reuse on every task.',
-      target: /^(const )?profile\b/,
-    },
-    {
-      title: 'Put a limit on the bill.',
-      text: 'Create a sandbox for this job. Here, Tangle stops it at ten cents of compute or fifteen minutes, whichever comes first.',
-      target: /^(const )?box = /,
-    },
-    {
-      title: 'Send the prompt.',
-      text: 'Start an interactive session with the profile. Each sandbox has its own disk, so agents can change the same file without overwriting each other.',
-      target: /initialPrompt:|initial_prompt=/,
-    },
-    {
-      title: 'Open the watch link.',
-      text: 'The program prints a private link to the terminal in Sandbox. Share a replay to show someone the run without giving them access.',
-      target: /Watch it live:/,
-    },
-  ];
-  return (
-    <section id="program" className="wrap job-program" aria-label={'Run ' + name + ' on Tangle'}>
-      {steps.map(({ title, text, target }, i) => (
-        <div key={i}>
-          {i > 0 && (i % 2 === 0 ? forward : reverse)}
-          <article className={'job-scene job-step' + (i % 2 ? ' job-flip' : '')}>
-            <div className="job-copy">
-              <h3 className="display">{title}</h3>
-              <p className="lead">{text}</p>
-              {i === 3 && <div className="cta">
-                <a className="mk-btn mk-primary" href={launchHref ?? '/agent/'} data-track="agent-setup" data-cta="agent-setup">
-                  Set up {name} <span aria-hidden="true">→</span>
-                </a>
-                <a className="mk-btn mk-ghost" href="#terminal">Watch the run <span aria-hidden="true">↑</span></a>
-              </div>}
-            </div>
-            <div className="job-editor">
-              {mounted && <ProgramEditor install={i === 0 ? STORY_INSTALL : undefined} programs={{
-                typescript: program(clip.typescript, id + '.mts', target),
-                python: program(clip.python, id + '.py', target),
-              }} />}
-            </div>
-          </article>
-        </div>
-      ))}
-    </section>
-  );
+  return <section id="program" className="wrap job-program" aria-label="Run a coding agent from your code">
+    {steps.map(({ title, text, focus, end }, i) => (
+      <div key={i}>
+        {i > 0 && (i % 2 === 0 ? forward : reverse)}
+        <article className={'job-scene job-step' + (i % 2 ? ' job-flip' : '')}>
+          <div className="job-copy">
+            <h3 className="display">{title}</h3>
+            <p className="lead">{text}</p>
+          </div>
+          <SourcePane agents={agents} initial={agent} title={title} revision={revision} file={(id, language) => ({
+            source: story[id][language], path: 'scripts/examples-typecheck/agents/' + id + (language === 'typescript' ? '.mts' : '.py'),
+            focus, end,
+          })} />
+        </article>
+      </div>
+    ))}
+    {reverse}
+    <article className="job-scene job-step job-flip" id="web-terminal">
+      <div className="job-copy">
+        <h3 className="display">Open a live terminal.</h3>
+        <p className="lead">From the Tangle CLI, choose a running sandbox with your agent signed in. Open <code>webUrl</code> to type in the browser.</p>
+        <p className="lead">Anyone with <code>watchUrl</code> can see the prompt and terminal output. They can’t type.</p>
+      </div>
+      <div className="shell-window dark" data-code-scheme="dark">
+        <div><strong><img src="/images/providers/price/tangle-knot.svg" alt="" width="24" height="24"/>Tangle CLI</strong>
+          <CopySource text={cli} label="CLI commands" /></div>
+        <pre tabIndex={0}><code>{cli}</code></pre>
+      </div>
+    </article>
+  </section>;
 }
+
+export default memo(Programs);
