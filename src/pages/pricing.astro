@@ -6,13 +6,14 @@ import cap from '../components/home/runs/cap-run.json';
 import receipt from '../components/home/runs/cap-receipt.json';
 import Estimate from '../components/pricing/Estimate';
 import PlanCompare from '../components/pricing/PlanCompare';
-import { STANDARD, hourText, hourlyPrice, planHref, rateCents, sandboxRates, standardHour } from '../components/home/price';
-import { e2bHourly } from '../data/price-chart';
+import { STANDARD, planHref, rateCents, sandboxRates, standardHour } from '../components/home/price';
 import { PLANS, comparisonRows } from '../data/plans.mjs';
 import { egressFeature, loadBilling, stoppedCompute, stoppedFiles, stoppedGpu } from '../data/billing';
 import { fetchPlanLimits, sharedAgentRun } from '../data/plan-limits.mjs';
 import { breadcrumbNode, faqNode } from '../data/schema.mjs';
+import '@tangle-network/ui/styles/presentation.css';
 import '@tangle-network/ui/styles/story-money.css';
+import '@tangle-network/ui/styles/story-run.css';
 import '../components/world/world.css';
 import '../components/pricing/pricing.css';
 
@@ -42,8 +43,8 @@ const perGbMonth = (n: number) => `$${n.toFixed(2)} per GB-month`;
 const compute = [
   ['Shared CPU', `${rateCents(rates.cpuCoreHourUsd)} per vCPU-hour`],
   ['Dedicated CPU', `${rateCents(rates.dedicatedCpuCoreHourUsd)} per vCPU-hour`],
-  ['Memory', `${rateCents(rates.memoryGBHourUsd)} per GB-hour`],
-  ['Disk', `${rateCents(rates.diskGBHourUsd)} per GB-hour`],
+  ['Memory', `${rateCents(rates.memoryGBHourUsd)} per GiB-hour`],
+  ['Disk', `${rateCents(rates.diskGBHourUsd)} per GiB-hour`],
   ['Minimum per machine', `${rateCents(rates.minChargeHourUsd)} an hour`],
 ];
 const storage = [
@@ -53,22 +54,14 @@ const storage = [
   ['Data in', 'Free'],
 ];
 
-// Ship the exact rate for each machine to the calculator. Only the displayed figures are rounded.
-const shapes = [[1, 2], [STANDARD.cpu, STANDARD.memoryGB], [4, 8], [8, 16]].map(([cpu, memory]) => ({
-  id: `${cpu}-${memory}`,
-  cpu, memory,
-  shared: hourlyPrice(rates, cpu, memory, STANDARD.diskGB),
-  dedicated: hourlyPrice(rates, cpu, memory, STANDARD.diskGB, true),
-  rival: e2bHourly(cpu, memory),
-}));
-
 const faq: [string, string][] = [
   ['Is there free credit?', 'No. <a href="https://id.tangle.tools/app/billing">Add prepaid credit</a> before you start your first sandbox.'],
   ['What does a stopped sandbox cost?', `${stoppedCompute} ${stoppedGpu}`],
   ['Can I see every charge?', 'Yes. Every charge shows the machine, what you used and how much you paid.'],
-  ['Can I use my own model subscription?', [
-    'Yes. With your own API key or <a href="https://sandbox.tangle.tools/docs/cloud-agents/claude-code">subscription</a>, your provider bills you for model calls.',
-    'Tangle bills you for the machine. Your provider’s terms apply.',
+  // https://docs.tangle.tools/sandbox/cost#what-you-pay-for
+  ['Who bills me for model calls?', [
+    '<a href="https://router.tangle.tools/pricing">Tangle Router</a> charges for each model call you send through it.',
+    'With your own API key or <a href="https://sandbox.tangle.tools/docs/cloud-agents/claude-code">subscription</a>, your provider bills you instead.',
   ].join(' ')],
   ['How long do my files stay?', stoppedFiles],
   ['Can I take my work with me?', [
@@ -87,13 +80,13 @@ const pricingJsonLd = [
 ];
 ---
 <BaseLayout title="Pricing" description="Compare Tangle plans and estimate a month of sandbox compute for your agents." jsonLd={pricingJsonLd}>
-  <div class="world">
+  <div class="world pricing">
     <section class="pr-top" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
       <div class="wrap">
         <div class="pr-heading">
           <div>
             <h1 id="pricing-title" class="display">What do you build for?</h1>
-            <p class="lead">{hourText(standard)} an hour for an agent’s computer.</p>
+            <p class="lead"><strong>{rateCents(standard)} an hour</strong> for {STANDARD.cpu}&nbsp;vCPU and {STANDARD.memoryGB}&nbsp;GiB RAM.</p>
           </div>
           <a class="mk-btn mk-ghost" href="#estimate" data-cta="pricing-estimate" data-track="pricing-estimate">
             Estimate your month <span aria-hidden="true">↓</span>
@@ -102,33 +95,36 @@ const pricingJsonLd = [
 
         <div class="pr-sheet" data-theme="website" data-slot="card">
           <PlanCompare plans={plans} rows={comparisonRows()} />
-          <div class="pr-rates">
-            <div>
-              <h2>Compute</h2>
-              <dl>
-                {compute.map(([name, price]) => <div><dt>{name}</dt><dd>{price}</dd></div>)}
-                <div><dt>Longest agent run</dt><dd data-limit={agentRun.id}>{agentRun.text}</dd></div>
-              </dl>
+          <details class="pr-unit-prices">
+            <summary>Compute, storage and data rates</summary>
+            <div class="pr-rates">
+              <div>
+                <h2>Compute</h2>
+                <dl>
+                  {compute.map(([name, price]) => <div><dt>{name}</dt><dd>{price}</dd></div>)}
+                  <div><dt>Longest agent run</dt><dd data-limit={agentRun.id}>{agentRun.text}</dd></div>
+                </dl>
+              </div>
+              <div>
+                <h2>Storage and data</h2>
+                <dl>
+                  {storage.map(([name, price]) => <div><dt>{name}</dt><dd>{price}</dd></div>)}
+                </dl>
+                <p>GPUs cost the provider’s rate, billed by the second.</p>
+              </div>
             </div>
-            <div>
-              <h2>Storage and data</h2>
-              <dl>
-                {storage.map(([name, price]) => <div><dt>{name}</dt><dd>{price}</dd></div>)}
-              </dl>
-              <p>GPUs cost the provider’s rate, billed by the second. <a href="https://router.tangle.tools/pricing">Tangle Router</a> bills model calls separately.</p>
-            </div>
-          </div>
+          </details>
         </div>
       </div>
     </section>
 
     <div class="daylight">
       <section class="sect" id="estimate" aria-labelledby="estimate-title" data-cta-placement="estimate">
-        <div class="wrap" id="compare">
+        <div class="wrap">
           <div class="sect-head">
             <h2 id="estimate-title" class="display">Estimate your month.</h2>
           </div>
-          <Estimate client:visible shapes={shapes} />
+          <Estimate client:visible rates={rates} />
         </div>
       </section>
 
@@ -137,8 +133,9 @@ const pricingJsonLd = [
           <div class="sect-head">
             <h2 id="cap-title" class="display">Set a spending cap.</h2>
             <p class="lead">
-              Set <code>maxSpendUsd</code> for one sandbox or <a href="https://docs.tangle.tools/sandbox/authentication#limit-what-a-key-can-do">share a budget across an API key</a>.
-              It covers compute and model calls through Tangle Router. At the cap, your machines stop and keep their files.
+              Limit what <a href="https://docs.tangle.tools/sandbox/cost#cap-what-can-be-spent">one sandbox</a> or{' '}
+              <a href="https://docs.tangle.tools/sandbox/authentication#limit-what-a-key-can-do">one API key</a> can spend on compute and Router calls.
+              When you reach the cap, your machines stop and keep their files.
             </p>
           </div>
           <Money client:visible part="cap" />

@@ -1,22 +1,23 @@
 import { useId, useState } from 'react';
 import { Field, Input, SegmentedControl, Slider, fieldMessageId } from '@tangle-network/ui/primitives';
-import { PaintingStage } from '@tangle-network/ui/story';
-import { STANDARD, hourExact } from '../home/price';
-import { DAYS, estimate, money } from './estimate.mjs';
+import { PaintingStage, Wire } from '@tangle-network/ui/story';
+import { STANDARD, type Rates } from '../home/price';
+import { machines } from '../../data/compute-prices.mjs';
+import { receipt } from './estimate.mjs';
+import { ComputeBill, ProviderCosts } from './ComputeBill';
 
-type Shape = { id: string; cpu: number; memory: number; shared: number; dedicated: number; rival: number };
 type Scale = { label: string; marks: number[]; step: number; scale: 'log' | 'linear'; error: string };
 const AGENTS: Scale = {
-  label: 'Agents at once', marks: [1, 10, 100, 1000], step: 1, scale: 'log',
-  error: 'Enter a whole number from 1 to 1,000.',
+  label: 'Agents at once', marks: [1, 10, 100, 1000, 10000], step: 1, scale: 'log',
+  error: 'Enter a whole number from 1 to 10,000.',
 };
 const HOURS: Scale = {
-  label: 'Hours a day, each', marks: [0.25, 8, 16, 24], step: 0.25, scale: 'linear',
-  error: 'Use quarter hours from 0.25 to 24.',
+  label: 'Hours per day', marks: [0.25, 8, 16, 24], step: 0.25, scale: 'linear',
+  error: 'Enter 0.25 to 24 hours in 15-minute increments.',
 };
 const number = new Intl.NumberFormat('en-US');
 
-// Keep partial edits out of the bill. The input can reach values between a logarithmic slider's stops.
+// A number field reaches every value between the logarithmic slider's marks.
 function useQuantity(setting: Scale, initial: number) {
   const [raw, setRaw] = useState(String(initial));
   const { marks, label, step, scale } = setting;
@@ -28,15 +29,16 @@ function useQuantity(setting: Scale, initial: number) {
   return {
     value: valid ? value : null,
     field: (
-      <Field label={label} htmlFor={id} error={valid ? undefined : setting.error} aside={
+      <Field label={label} size="lg" htmlFor={id} error={valid ? undefined : setting.error} aside={
         <Input
-          id={id} type="number" inputMode={step === 1 ? 'numeric' : 'decimal'} min={min} max={max} step={step}
+          id={id} size="lg" type="number" inputMode={step === 1 ? 'numeric' : 'decimal'} min={min} max={max} step={step}
           value={raw} onChange={(event) => setRaw(event.target.value)} className="est-number"
           aria-invalid={!valid} aria-describedby={valid ? undefined : fieldMessageId(id)}
         />
       }>
         <Slider
-          id={id + '-slider'} aria-label={label} scale={scale} marks={marks} formatValue={number.format}
+          id={id + '-slider'} size="lg" aria-label={label} scale={scale} formatValue={number.format}
+          marks={marks.map(n => n >= 1000 ? { value: n, label: n / 1000 + 'k' } : n)}
           min={min} max={max} step={step} value={[valid ? value : min]} onValueChange={([n]) => setRaw(String(n))}
         />
       </Field>
@@ -44,68 +46,52 @@ function useQuantity(setting: Scale, initial: number) {
   };
 }
 
-export default function Estimate({ shapes }: { shapes: Shape[] }) {
-  const agents = useQuantity(AGENTS, 10);
-  const hours = useQuantity(HOURS, 4);
-  const [machine, setMachine] = useState(shapes.find((s) => s.cpu === STANDARD.cpu)?.id ?? shapes[0].id);
+export default function Estimate({ rates }: { rates: Rates }) {
+  const agents = useQuantity(AGENTS, 200);
+  const hours = useQuantity(HOURS, 24);
+  const [cpu, setCpu] = useState(String(STANDARD.cpu));
   const [cores, setCores] = useState<'shared' | 'dedicated'>('shared');
-  const shape = shapes.find((s) => s.id === machine) ?? shapes[0];
-  const hourly = shape[cores];
-  const result = agents.value !== null && hours.value !== null
-    ? estimate({ agents: agents.value, hours: hours.value, hourly })
+  const machine = machines.find((m) => m.cpu === Number(cpu))!;
+  const bill = agents.value !== null && hours.value !== null
+    ? receipt(rates, machine, cores === 'dedicated', agents.value, hours.value)
     : null;
   const machineId = useId();
   const coresId = useId();
 
   return (
-    <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [70, 55], zoom: 1.7 }}>
-      <div className="tg-money est" data-slot="card">
-        <div className="est-summary">
-          <p className="est-total" aria-live="polite" aria-atomic="true">
-            <b>{result ? money(result.month) : '—'}</b>
-            <span>{result ? 'a month on ' + result.plan.name : 'Enter your agents and hours'}</span>
-          </p>
-          <p className="est-rate">Billed at <b>{hourExact(hourly)}</b> an hour, <span className="whitespace-nowrap">by the second.</span></p>
-        </div>
-        <div className="est-inputs">
+    <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [68, 56], zoom: 1.2 }}>
+      <div className="est">
+        <div className="tg-money est-inputs" data-slot="card">
           {agents.field}
           {hours.field}
-          <Field label="Machine" htmlFor={machineId} aside={<span>{shape.memory} GB RAM · {STANDARD.diskGB} GB disk</span>}>
+          <Field label="vCPU per machine" size="lg" htmlFor={machineId} aside={
+            <span>{machine.memory} GiB RAM</span>
+          }>
             <SegmentedControl
-              fill value={machine} onValueChange={setMachine}
-              options={shapes.map((s) => ({
-                value: s.id,
-                label: <span>{s.cpu} <span className="whitespace-nowrap">vCPU</span><span className="sr-only">, {s.memory} GB RAM</span></span>,
+              fill value={cpu} onValueChange={setCpu}
+              options={machines.map((m) => ({
+                value: String(m.cpu),
+                label: <span>{m.cpu}<span className="sr-only"> vCPU, {m.memory} GiB RAM</span></span>,
               }))}
             />
           </Field>
-          <Field label="Cores" htmlFor={coresId}>
+          <Field label="Core type" size="lg" htmlFor={coresId}>
             <SegmentedControl
               fill value={cores} onValueChange={setCores}
               options={[{ value: 'shared', label: 'Shared' }, { value: 'dedicated', label: 'Dedicated' }]}
             />
           </Field>
         </div>
-        <div className="est-details">
-          {result && (
-            <dl>
-              <div><dt>Machine hours in {DAYS} days</dt><dd>{number.format(result.machineHours)}</dd></div>
-              {result.plan.fee > 0 && (
-                <>
-                  <div><dt>{result.plan.name} fee</dt><dd>{money(result.plan.fee)}</dd></div>
-                  <div><dt>Usage credit</dt><dd>−{money(result.credit)}</dd></div>
-                </>
-              )}
-            </dl>
-          )}
-          {cores === 'shared' && (
-            <p className="est-rival">
-              <span className="tg-mark" data-size="sm"><img src="/images/providers/price/e2b.svg" alt="" /></span>
-              E2B CPU and RAM <b>{hourExact(shape.rival)}/hr</b>
-            </p>
-          )}
-          <a className="est-cap" href="#cap">Set a spending cap <span aria-hidden="true">↓</span></a>
+        <div className="est-cables" aria-hidden="true">
+          <svg viewBox="0 0 100 180" preserveAspectRatio="none">
+            {[0, 1, 2, 3].map((i) => (
+              <Wire key={i} variant="bundle" flow={bill ? 'forward' : 'off'}
+                d={`M0 ${12 + 52 * i} C50 ${12 + 52 * i} 48 ${72 + 12 * i} 100 ${72 + 12 * i}`} />
+            ))}
+          </svg>
         </div>
+        <ComputeBill bill={bill} />
+        {bill && <ProviderCosts machine={machine} bill={bill} />}
       </div>
     </PaintingStage>
   );
