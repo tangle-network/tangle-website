@@ -61,9 +61,6 @@ export function allowance(bytes: number) {
   throw new Error(`billing: an egress allowance of ${bytes} bytes is neither whole TB nor whole GiB`);
 }
 
-/** 0.05 dollars per GB is "5¢/GB"; 0.04 is "4¢/GB". */
-export const perGb = (usd: number) => `${Number((usd * 100).toPrecision(3))}¢/GB`;
-
 /** The plan's egress line as the identity service words it, built from the card: the plan features must carry it word for word. */
 export const egressFeature = (plan: EgressPlan) =>
   plan.overage === 'refused'

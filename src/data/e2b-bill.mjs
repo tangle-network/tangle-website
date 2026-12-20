@@ -9,6 +9,10 @@ export const E2B_SAMPLE = 'https://docs.tangle.tools/sandbox/migrate-e2b#the-sam
 export const E2B_HTTP = 'https://docs.tangle.tools/sandbox/migrate-e2b#call-the-e2b-compatible-rest-routes';
 export const E2B_CPU_SECOND = 0.000014;
 export const E2B_GIB_SECOND = 0.0000045;
+/** @param {number} cpu @param {number} memoryGiB */
+export function e2bHourly(cpu, memoryGiB) {
+  return 3600 * (cpu * E2B_CPU_SECOND + memoryGiB * E2B_GIB_SECOND);
+}
 const hours = 100;
 const sessions = 200;
 const minutes = hours * 60 / sessions;
@@ -21,7 +25,7 @@ export function e2bBill(rate, firstTopup) {
   const usd = (n) => '$' + n.toFixed(2);
   const price = hours * hourlyPrice(rate, 2, 4, 2);
   const larger = hours * hourlyPrice(rate, 2, 4, 10);
-  const hobby = hours * 3600 * (2 * E2B_CPU_SECOND + 4 * E2B_GIB_SECOND);
+  const hobby = hours * e2bHourly(2, 4);
   if (![price, larger, hobby, firstTopup].every(n => Number.isFinite(n) && n > 0)) throw new Error('Incomplete rates for the E2B example');
   // What the first top-up buys of these hours, rounded down so the number stays true.
   const covered = Math.floor(firstTopup / (price / hours));
