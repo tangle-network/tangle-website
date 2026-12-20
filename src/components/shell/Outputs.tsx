@@ -6,12 +6,13 @@ type Bend = {x: number; y: number};
 
 type OutputProps = {
   destinations: Destination[];
+  answerLabel?: string;
   running: boolean;
   disabled: boolean;
   onInspect: (id: string) => void;
 };
 
-export default function Outputs({destinations, running, disabled, onInspect}: OutputProps) {
+export default function Outputs({destinations, answerLabel, running, disabled, onInspect}: OutputProps) {
   const [bends, setBends] = useState<Record<string,Bend>>({});
   const press = useRef<{x: number; y: number; dragged: boolean} | null>(null);
   function stretch(event: PointerEvent<SVGPathElement>, id: string) {
@@ -56,6 +57,7 @@ export default function Outputs({destinations, running, disabled, onInspect}: Ou
           aria-label={(destination.sandbox ? 'Inspect ' : 'Set up ') + destination.name + ' sandbox'}
           title={destination.sandbox ?? destination.name}>
         <span className="conductor-terminal-title"><Terminal size={13} aria-hidden="true"/><strong>{destination.name}</strong></span>
+        <span className="conductor-output-label">{answerLabel ?? 'Task'}</span>
         <samp className="conductor-answer" title={destination.answer}>{destination.answer ? '› ' + destination.answer : '—'}</samp>
         <span className="conductor-output-value">{destination.score}</span>
         <small>{destination.sandbox ?? 'Planned sandbox'}</small>

@@ -6,7 +6,7 @@ import Outputs from './Outputs';
 import RunSetup, {type LaunchAgent, type LaunchMachine} from './RunSetup';
 
 type Turn = { output: string | null; round: number; score: number | null; sandbox: string; seconds: number; cost: number | null };
-type Task = { title: string; prompt: string; unit: string; histories: Record<string, Turn[]> };
+type Task = { title: string; answerLabel: string; prompt: string; unit: string; histories: Record<string, Turn[]> };
 type Props = { agents: LaunchAgent[]; tasks: Task[]; hourly: number; machine: LaunchMachine };
 
 function resultLabel(turn: Turn | undefined, unit: string) {
@@ -37,9 +37,9 @@ export default function Console({ agents, tasks, machine, hourly }: Props) {
     return {
       id: agent.id,
       name: agent.name,
-      answer: latest?.output ?? undefined,
+      answer: sample ? latest?.output ?? undefined : title,
       sandbox: turns?.[0]?.sandbox,
-      score: sample ? resultLabel(latest, sample.unit) : 'Ready to launch',
+      score: sample ? resultLabel(latest, sample.unit) : title ? 'Ready to launch' : 'Waiting for task',
     };
   });
   function chooseDraft(value: string) {
@@ -90,7 +90,7 @@ export default function Console({ agents, tasks, machine, hourly }: Props) {
         </SelectContent>
       </Select>
     </div>
-    <Outputs destinations={destinations} running={active} disabled={!title} onInspect={showDetails} />
+    <Outputs destinations={destinations} answerLabel={sample?.answerLabel} running={active} disabled={!title} onInspect={showDetails} />
     <RunningWorkStrip title={sample ? 'Run details' : 'Run setup'} detail={sample ? cost : chosen.map(agent=>agent.name).join(' + ') + ' · Local draft'}
       team={<span className="conductor-team">{chosen.map(agent => <img key={agent.id} alt="" src={'/images/harness/' + agent.id + (agent.id === 'codex' ? '.png' : '.svg')}/>)}</span>}
       state={active ? (frame ? 'Round ' + frame : 'Starting') : sample ? 'Recorded' : 'Draft'}
