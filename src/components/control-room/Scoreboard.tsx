@@ -15,6 +15,13 @@ const count = new Intl.NumberFormat('en-US').format;
 const scoreText = (score: number | null) => score === null ? '—' : count(score);
 const roundLabel = (round: number) => 'Round ' + round;
 
+function runLabel({ scores }: Trial, index: number) {
+  const first = scores[0], last = scores[scores.length - 1];
+  const label = 'Run ' + (index + 1) + ' · ';
+  if (first !== null && last !== null) return label + count(first) + ' → ' + count(last);
+  return label + (scores.some(score => score !== null) ? 'Unpaired' : 'No scores');
+}
+
 // Lead with one hill climb while keeping the sample size and every other
 // outcome in view. Preserve the original order and number of the runs.
 function initialRun(trials: Trial[]) {
@@ -71,9 +78,7 @@ function Trace({ entry, unit }: { entry: Entry; unit: string }) {
           onClick={() => select((index + trials.length - 1) % trials.length)}><ChevronLeft /></Button>
         <div className="cr-picker">
           <WorkFilter label="Choose a sandbox run" value={String(index)} onChange={value => select(Number(value))}
-            options={trials.map(({ scores }, i) => ({
-              value: String(i), label: 'Run ' + (i + 1) + ' · ' + scoreText(scores[0]) + ' → ' + scoreText(scores[scores.length - 1]),
-            }))} />
+            options={trials.map((run, i) => ({ value: String(i), label: runLabel(run, i) }))} />
         </div>
         <Button size="icon" variant="ghost" aria-label="Next run"
           onClick={() => select((index + 1) % trials.length)}><ChevronRight /></Button>
