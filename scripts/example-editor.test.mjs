@@ -337,23 +337,23 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         'One signup link to a new sandbox in ' + section, item);
     }
     const agents = page.locator('#agents');
-    const clips = JSON.parse(await fs.readFile(join(ROOT, 'src/data/recordings/control-room.json'), 'utf8'));
     await agents.scrollIntoViewIfNeeded();
     const wall = agents.locator('.sr-card');
     const clip = agents.locator('[data-state="controlled"]');
     await clip.waitFor();
-    check((await agents.locator('.sr-ticket-p').innerText()) === clips.task, 'The whole shared task is on the ticket', item);
-    check((await wall.locator('strong').allInnerTexts()).join(',') === 'Claude Code,Codex,OpenCode,Kimi Code,Pi,Prime Agent',
+    check((await agents.locator('.sr-ticket-p').innerText()).includes('Ship time travel behind a feature flag.'),
+      'The opening task comes from the Codex program', item);
+    check((await wall.locator('strong').allInnerTexts()).join(',') === 'Claude Code,Codex,Prime Agent,OpenCode,Pi,Hermes',
       'All six primary agents are visible together', item);
     check(await agents.locator('.sr-wires .sr-wire').count() === await wall.count() &&
-      await wall.locator('img').count() === await wall.count() && await agents.locator('.cr-more button img').count() === 6,
+      await wall.locator('img').count() === await wall.count() && await agents.locator('.cr-more a img').count() === 6,
       'Every card has a wire, and both sets of agents have logos', item);
     check(await agents.locator('.sr-cells, time:not([data-result])').count() === 0 &&
       await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0,
       'The wall has no check counts, clocks or playback controls', item);
 
     // Reduced motion is still on from the editor. Make sure the actual finished frame is visible.
-    await page.waitForFunction(() => document.querySelector('#agents .sr-card[data-selected]')?.dataset.status === 'passed' &&
+    await page.waitForFunction(() => document.querySelector('#agents .sr-card[data-selected]')?.dataset.status === 'stopped' &&
       document.querySelector('#agents .sr-stage-screen')?.innerText.trim().length > 40);
     const rested = await clip.innerText();
     await page.waitForTimeout(800);
@@ -384,18 +384,31 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       'The lights travel along the wires from the ticket', item);
     // Once travel is verified, switch between the cards without chasing a moving viewport.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    for (const [label, id] of [['Prime Agent', 'prime'], ['Pi', 'pi'], ['Kimi Code', 'kimi-code'], ['Codex', 'codex']]) {
+    for (const [label, id, subject] of [
+      ['Prime Agent', 'prime', 'Fix the microwave'], ['Pi', 'pi', 'Center a div'],
+      ['Claude Code', 'claude-code', 'Build a company'], ['OpenCode', 'opencode', 'Perfect the toast'],
+      ['Hermes', 'hermes', 'Find π’s last digit'], ['Codex', 'codex', 'Ship time travel'],
+    ]) {
       const card = wall.filter({ hasText: label });
       await card.click();
-      const sandbox = clips.captures[id].sandboxId;
+      const sandbox = await card.locator('.sr-card-id').textContent();
       await agents.locator('.sr-stage-location').filter({ hasText: sandbox }).waitFor();
-      check(await card.getAttribute('aria-pressed') === 'true' && (await card.innerText()).includes(sandbox) &&
-        (await agents.getByRole('link', { name: 'Set up ' + label }).getAttribute('href')).endsWith('harness=' + id),
-        label + ' opens its own terminal and sandbox setup', item);
+      const prompt = await agents.locator('.sr-ticket-p').innerText();
+      const code = await fs.readFile(join(ROOT, 'scripts/examples-typecheck/agents', id + '.mts'), 'utf8');
+      check(await card.getAttribute('aria-pressed') === 'true' && (await card.innerText()).includes(subject) &&
+        (await agents.locator('.sr-ticket-h').innerText()).includes(label) && sandbox.startsWith('sandbox-us1-') &&
+        code.replace(/"\s*\+\s*"/g, '').includes(prompt) &&
+        (await page.locator('#terminal [data-cta="watch-setup"]').getAttribute('href')).endsWith('harness=' + id),
+        label + ' opens its task, program, terminal and matching setup', item);
     }
-    await agents.getByRole('button', { name: 'Watch Hermes' }).click();
-    await agents.locator('.sr-stage-location').filter({ hasText: clips.captures.hermes.sandboxId }).waitFor();
-    await agents.getByRole('button', { name: 'Watch Codex' }).click();
+    if (engine === chromium) {
+      await agents.getByRole('button', { name: 'Copy prompt' }).click();
+      await agents.getByText('Copied', { exact: true }).waitFor();
+      check(await page.evaluate(() => navigator.clipboard.readText()) === await agents.locator('.sr-ticket-p').innerText(),
+        'Copy the entire selected task', item);
+    }
+    check((await agents.getByRole('link', { name: 'Set up Kimi Code' }).getAttribute('href')).endsWith('harness=kimi-code'),
+      'Kimi opens its own sandbox setup', item);
 
     // A focused view is only a window into the source. Every copy must contain the complete checked file.
     const build = page.locator('#use-cases');
@@ -491,7 +504,10 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await bill.scrollIntoViewIfNeeded();
     await page.waitForFunction(() => !document.querySelector('#bill astro-island')?.hasAttribute('ssr'));
     const receipt = bill.locator('.cr-receipt');
-    check(await bill.locator('.cr-rivals img').count() >= 5 && (await receipt.innerText()).includes('144,000') &&
+    check(await receipt.locator('.cr-amount strong').innerText() === await page.locator('.cr-hero h1 a').innerText(),
+      'The headline matches one day of compute', item);
+    await receipt.getByRole('radio', { name: '30 days' }).click();
+    check(await bill.locator('.cr-rivals img').count() >= 7 && (await receipt.innerText()).includes('144,000') &&
       (await receipt.innerText()).includes('Model calls'), 'A month at 200 agents all day separates compute and model calls', item);
     await bill.locator('#cr-count').fill('');
     check(await bill.locator('.cr-amount strong').innerText() === '—', 'Incomplete edits clear the estimate', item);

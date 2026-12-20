@@ -4,7 +4,8 @@ import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import { writeClipboard } from '@tangle-network/ui/code-presentation';
 import { ProgramEditor, TerminalStage, Wire, useRunClock, type AgentRun } from '@tangle-network/ui/story';
 import { Code2, Globe, Link2, Maximize2, Minimize2 } from 'lucide-react';
-import { story, STORY_INSTALL, STORY_ORDER, type StoryClip } from '../../data/agent-story';
+import { story, STORY_INSTALL, type StoryClip } from '../../data/agent-story';
+import { useProfile } from './useProfile';
 import type { Harness } from '../../data/harnesses';
 import designs from '../../data/midnight-broth.json';
 import typescript from '../../../scripts/examples-typecheck/agents/site-versions.mts?raw';
@@ -75,8 +76,8 @@ function Watch({ agent, clip }: { agent: Harness; clip: StoryClip }) {
   };
   return <div className="cr-watch cr-row" id="terminal" data-wide={wide || undefined}>
     <div className="cr-prose">
-      <h3>Watch from your terminal.</h3>
-      <p>Your program prints a link to the same session in Tangle Sandbox. Sign in to open it in your browser.</p>
+      <h3>Watch it work.</h3>
+      <p>Follow the run in your terminal or open the private link in Tangle Sandbox. Share the replay without giving anyone access.</p>
       <Editor file={agent.id} clip={clip} step="link" />
       <div className="cr-share">
         <a className={buttonVariants({ size: 'lg' })}
@@ -120,7 +121,7 @@ function SandboxView() {
   return <article id="site-versions" className="cr-row cr-versions">
     <div className="cr-prose">
       <h3>Open the work in Tangle Sandbox.</h3>
-      <p>The loop starts {designs.runs.length} sandboxes at once. Each runs Claude Code with the same brief. Open a design or inspect its HTML.</p>
+      <p>Start {designs.runs.length} sandboxes at once. Give Claude Code the same brief in each, then compare the designs and their HTML.</p>
       <blockquote>{designs.prompt}</blockquote>
       <Editor file="site-versions" clip={{ typescript, python }} step="designs" />
     </div>
@@ -148,14 +149,10 @@ function SandboxView() {
 }
 
 export default function Workflow({ harnesses }: { harnesses: Harness[] }) {
-  const [id, setId] = useState<string | null>(null);
-  const agents = STORY_ORDER.map((key) => harnesses.find((h) => h.id === key)).filter((h): h is Harness => !!h);
-  const active = agents.find((h) => h.id === (id ?? 'codex')) ?? agents[0];
+  const { agents, active, choose, opening } = useProfile(harnesses);
   const clip = story[active.id];
   useEffect(() => {
-    const chosen = new URL(location.href).searchParams.get('watch');
-    setId(chosen && STORY_ORDER.includes(chosen) ? chosen : 'codex');
-    if (chosen && location.hash === '#terminal') {
+    if (new URL(location.href).searchParams.has('watch') && location.hash === '#terminal') {
       requestAnimationFrame(() => {
         const target = matchMedia('(max-width: 979px)').matches ? 'replay-screen' : 'terminal';
         document.getElementById(target)?.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -163,16 +160,16 @@ export default function Workflow({ harnesses }: { harnesses: Harness[] }) {
     }
   }, []);
   return <div className="cr-story">
-    <div className="cr-program" data-opening={id === null || undefined}>
+    <div className="cr-program" data-opening={opening || undefined}>
       <div className="cr-switch">
-        <SegmentedControl aria-label="Agent profile" value={active.id} onValueChange={setId}
+        <SegmentedControl aria-label="Agent profile" value={active.id} onValueChange={choose}
           variant="tabs" options={agents.map(h => ({ value: h.id,
             label: <span className="cr-agent"><img src={h.logo} width="26" height="26" alt="" />{h.name}</span>,
           }))} />
       </div>
       <div className="cr-row cr-first">
         <div className="cr-prose">
-          <h3>Bring your skills.</h3>
+          <h3>Give {active.name} your skills.</h3>
           <p>Save your model, instructions and skills in a profile. Reuse it on every new machine.</p>
         </div>
         <Editor file={active.id} clip={clip} step="profile" />
@@ -180,15 +177,15 @@ export default function Workflow({ harnesses }: { harnesses: Harness[] }) {
       <Patch back />
       <div className="cr-row cr-reverse">
         <div className="cr-prose">
-          <h3>Give it a sandbox.</h3>
-          <p>Set how much the agent can spend and how long the machine can run. Choose which secrets it can use.</p>
+          <h3>Set a sandbox budget.</h3>
+          <p>This example limits the sandbox to 10¢ and 15 minutes. Give it only the secrets it needs.</p>
         </div>
         <Editor file={active.id} clip={clip} step="sandbox" />
       </div>
       <Patch />
       <div className="cr-row">
         <div className="cr-prose">
-          <h3>Start the run.</h3>
+          <h3>Send the prompt.</h3>
           <blockquote>{clip.prompt}</blockquote>
         </div>
         <Editor file={active.id} clip={clip} step="run" />

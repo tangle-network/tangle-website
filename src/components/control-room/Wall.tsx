@@ -1,99 +1,160 @@
-import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Check, Copy } from 'lucide-react';
 import { Button } from '@tangle-network/ui/primitives';
-import { RunFanout, TerminalStage, Wire, useRunClock, type AgentRun } from '@tangle-network/ui/story';
+import { writeClipboard } from '@tangle-network/ui/code-presentation';
+import { AgentRunCard, TerminalStage, Wire, useRunClock } from '@tangle-network/ui/story';
+import { story, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
-import catalog from '../../data/recordings/control-room.json';
+import { useProfile } from './useProfile';
 
-// https://sandbox.tangle.tools/harnesses.json records this task in each sandbox.
-// Skip installation and CLI splash screens, and cut before the terminal detaches.
-const order = ['claude-code', 'codex', 'opencode', 'kimi-code', 'pi', 'prime', 'hermes', 'openclaw', 'factory-droids', 'exo', 'nanocode', 'acp'];
-const start: Record<string, number> = {
-  'claude-code': 91300, codex: 5910, opencode: 13400, 'kimi-code': 4400, pi: 4210, prime: 1050,
-  hermes: 7400, openclaw: 25000, acp: 10200,
+const subjects: Record<string, string> = {
+  'claude-code': 'Build a company', codex: 'Ship time travel', prime: 'Fix the microwave',
+  opencode: 'Perfect the toast', pi: 'Center a div', hermes: 'Find π’s last digit',
 };
-const task = { text: catalog.task, repo: { url: 'https://github.com/tangle-network/sandbox-demo' } };
-const recordings: Record<string, { sandboxId: string; posterMs: number }> = catalog.captures;
 
-function recordingsFor(harnesses: Harness[]): AgentRun[] {
-  return order.flatMap((id) => {
-    const agent = harnesses.find((item) => item.id === id);
-    if (!agent || !recordings[id]) return [];
-    const { sandboxId, posterMs } = recordings[id];
-    const fromMs = start[id] ?? 500;
-    return [{
-      id, agent, sandboxId, startMs: 0, endMs: posterMs - fromMs, result: 'Done',
-      terminal: { kind: 'cast' as const, src: '/recordings/control-room/' + id + '.cast', fromMs },
-    }];
-  });
+type Bank = { agents: Harness[]; active: Harness; choose: (id: string) => void };
+
+function Ticket({ agent }: { agent: Harness }) {
+  const [copied, setCopied] = useState('');
+  const { prompt } = story[agent.id];
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(''), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function copy() {
+    try {
+      await writeClipboard(prompt);
+      setCopied('Copied');
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(document.getElementById('wall-prompt')!);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      setCopied('Copy manually');
+    }
+  }
+  return <div className="sr-ticket" data-theme="website" data-agent={agent.id}>
+    <div className="sr-ticket-h">
+      <span className="cr-agent"><img src={agent.logo} alt="" width="24" height="24" />Task for {agent.name}</span>
+      <Button variant="ghost" size="sm" onClick={copy} aria-label="Copy prompt">
+        {copied === 'Copied' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        <span aria-live="polite">{copied || 'Copy'}</span>
+      </Button>
+    </div>
+    <div className="cr-assignment">
+      <p className="sr-ticket-p" id="wall-prompt" aria-live="polite">{prompt}</p>
+      <span className="cr-stamp" aria-hidden="true" />
+    </div>
+  </div>;
 }
 
-type Bank = { runs: AgentRun[]; selected: string; choose: (id: string) => void };
+// Route to the measured sockets. Narrow screens use a central bundle between
+// two columns so the six tasks and the start of the terminal fit together.
+function useSockets() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [routes, setRoutes] = useState<string[]>([]);
+  useEffect(() => {
+    const rack = ref.current!;
+    const slots = [...rack.querySelectorAll<HTMLElement>('.sr-fan-slot')];
+    const row = rack.querySelector<HTMLElement>('.sr-fan-row')!;
+    const draw = () => {
+      const { left, top, width } = rack.getBoundingClientRect();
+      const ticket = rack.querySelector('.sr-ticket')!.getBoundingClientRect();
+      const centre = ticket.left - left + ticket.width / 2;
+      const y0 = ticket.bottom - top - 4;
+      const folded = slots.some(slot => slot.offsetTop !== slots[0].offsetTop);
+      setRoutes(slots.map((slot, i) => {
+        const box = slot.getBoundingClientRect();
+        const y = box.top - top;
+        if (folded) {
+          const sign = i % 2 ? 1 : -1;
+          const x = width / 2 + sign * (14 - Math.floor(i / 2) * 5);
+          const end = (sign > 0 ? box.left : box.right) - left;
+          const mid = y + box.height / 2;
+          return 'M' + x + ' ' + y0 + ' V' + (mid - 9) + ' q0 9 ' + sign * 9 + ' 9 H' + (end + sign * 2);
+        }
+        const x = centre + (i - (slots.length - 1) / 2) * 11;
+        const end = box.left - left + box.width / 2;
+        const sign = Math.sign(end - x);
+        const turn = Math.min(17, Math.abs(end - x) / 2) * sign;
+        const lane = y0 + 26 + 11 * (sign < 0 ? i : slots.length - 1 - i);
+        return 'M' + x + ' ' + y0 + ' V' + (lane - 17) + ' Q' + x + ' ' + lane + ' ' + (x + turn) +
+          ' ' + lane + ' H' + (end - turn) + ' Q' + end + ' ' + lane + ' ' + end + ' ' + (lane + 17) + ' V' + (y + 3);
+      }));
+    };
+    const observer = new ResizeObserver(draw);
+    [rack, row, ...slots].forEach(el => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+  return { ref, routes };
+}
 
-// The green segments are positions in the recording. Wires move independently
-// in CSS, so only ask the terminals to redraw on a new frame.
-const Rack = memo(function Rack({ runs, selected, choose, at, still }: Bank & { at: number; still: boolean }) {
-  const fill = Object.fromEntries(runs.map((r, i) => {
-    const offset = r.terminal?.kind === 'cast' ? r.terminal.fromMs! : 0;
-    return ['--clip' + i, Math.min(1, (offset + at) / (offset + r.endMs!))];
-  }));
+// The green track follows the position in each real cast. A clip ending is
+// not a verdict on its task. No check count or estimated completion is used.
+const Rack = memo(function Rack({ agents, active, choose, clock, still }: Bank & { clock: number; still: boolean }) {
+  const { ref, routes } = useSockets();
+  const position = (id: string) => {
+    const { durationMs } = story[id];
+    const offset = id === 'codex' ? 4200 : 0;
+    return still ? durationMs : Math.min(durationMs, offset + clock % (durationMs - offset + 2500));
+  };
+  const clip = story[active.id];
   return <>
-    <div className="cr-rack" style={fill as CSSProperties}>
-      <RunFanout task={task} runs={runs} activeId={selected} pinnedId={selected}
-        clockMs={at} clock={false} still={still} onSelect={choose} />
+    <div className="sr-fan" ref={ref}>
+      <div className="sr-fan-head">
+        <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
+        <Ticket key={active.id} agent={active} />
+      </div>
+      <svg className="sr-wires" width="100%" height="100%" aria-hidden="true">
+        {routes.map((d, i) => <Wire key={agents[i].id} d={d} still={still}
+          data-on={agents[i] === active || undefined} onClick={() => choose(agents[i].id)} />)}
+      </svg>
+      <div className="sr-fan-row" role="group" aria-label="Watch an agent">
+        {agents.map(agent => {
+          const { sandboxId, durationMs } = story[agent.id];
+          const at = position(agent.id);
+          return <div key={agent.id} className="sr-fan-slot" style={{ '--position': at / durationMs } as CSSProperties}>
+            <AgentRunCard agent={agent} sandboxId={sandboxId} lastLine={subjects[agent.id]}
+              status={at >= durationMs ? 'stopped' : 'working'} elapsedMs={at} clock={false} still={still}
+              selected={agent === active} pinned={agent === active} onSelect={() => choose(agent.id)} />
+          </div>;
+        })}
+      </div>
     </div>
-    <svg className="cr-jack" viewBox="0 0 1200 62" preserveAspectRatio="none" aria-hidden="true">
-      {runs.map((run, i) => {
-        const x = 1200 * (i + .5) / runs.length;
-        const socket = 600 + (i - (runs.length - 1) / 2) * 10;
-        return <Wire key={run.id} d={'M' + x + ' 0 C' + x + ' 36 ' + socket + ' 26 ' + socket + ' 62'}
-          still={still} flow={run.id === selected ? 'forward' : 'off'} />;
+    <svg className="cr-jack" viewBox="0 0 1200 64" preserveAspectRatio="none" aria-hidden="true">
+      {agents.map((agent, i) => {
+        const x = 1200 * (i + .5) / agents.length;
+        const socket = 600 + (i - (agents.length - 1) / 2) * 10;
+        return <Wire key={agent.id} d={'M' + x + ' 0 C' + x + ' 36 ' + socket + ' 28 ' + socket + ' 64'}
+          still={still} flow={agent === active ? 'forward' : 'off'} />;
       })}
     </svg>
-    <div className="cr-screen">
-      <TerminalStage runs={runs} activeId={selected} clockMs={at} clock={false} sandbox="tangle" />
+    <div className="cr-screen" id="agent-screen">
+      <TerminalStage activeId={active.id} clockMs={position(active.id)} clock={false} sandbox="tangle"
+        runs={[{ id: active.id, agent: { ...active, model: { name: clip.model } }, sandboxId: clip.sandboxId,
+          startMs: 0, status: 'working', terminal: { kind: 'cast', src: clip.cast } }]} />
     </div>
   </>;
 });
 
 function Recordings(props: Bank) {
-  const end = Math.max(...props.runs.map((r) => r.endMs!));
-  const { ref, clockMs, still, playing } = useRunClock({ endMs: end * 2, holdMs: 2000 });
+  const { ref, clockMs, still, playing } = useRunClock({ endMs: 3_600_000, holdMs: 0 });
   return <div ref={ref} data-playing={playing || undefined}>
-    <Rack {...props} at={still ? end : Math.floor(clockMs / 100) * 50} still={still} />
+    <Rack {...props} clock={Math.floor(clockMs / 100) * 100} still={still} />
   </div>;
 }
 
 export default function Wall({ harnesses }: { harnesses: Harness[] }) {
-  const [first, other] = useMemo(() => {
-    const all = recordingsFor(harnesses);
-    return [all.slice(0, 6), all.slice(6)];
-  }, [harnesses]);
-  const [selected, setSelected] = useState('codex');
-  const wall = useRef<HTMLDivElement>(null);
-  const choose = useCallback((id: string) => {
-    setSelected(id);
-    const stage = wall.current?.querySelector('.cr-screen');
-    if (!stage) return;
-    const top = stage.getBoundingClientRect().top;
-    if (top > innerHeight * .72 || top < 0) {
-      stage.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-    }
-  }, []);
-  const second = other.some(run => run.id === selected);
-  const agent = harnesses.find(item => item.id === selected) ?? harnesses.find(item => item.id === first[0].id)!;
-  return <div className="cr-wall" ref={wall}>
-    <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
-    <Recordings key={Number(second)} runs={second ? other : first} selected={agent.id} choose={choose} />
+  const { agents, active, choose } = useProfile(harnesses);
+  return <div className="cr-wall">
+    <Recordings agents={agents} active={active} choose={choose} />
     <div className="cr-bank">
-      <a className="mk-btn mk-ghost" href={agent.launchHref ?? '/agent/'}
-        data-cta="agent-setup" data-track="agent-setup">
-        {agent.launchHref ? 'Set up ' + agent.name : 'Get a setup prompt'}
-      </a>
-      <div className="cr-more" role="group" aria-label="Other agents on the same task">
-        {(second ? first : other).map((r) => <Button variant="ghost" key={r.id} onClick={() => choose(r.id)}
-          aria-label={'Watch ' + r.agent.name}>
-          <img src={r.agent.logo} alt="" width="24" height="24" />{r.agent.name}
-        </Button>)}
+      <a className="mk-btn mk-ghost" href="#use-cases" data-cta="agent-code">See the code ↓</a>
+      <div className="cr-more" role="group" aria-label="Set up another coding agent">
+        {harnesses.filter(h => !STORY_ORDER.includes(h.id)).map(agent =>
+          <a key={agent.id} href={agent.launchHref ?? '/agent/'} data-cta="agent-setup" data-track={'agent-setup:' + agent.id}
+            aria-label={'Set up ' + agent.name}><img src={agent.logo} alt="" width="24" height="24" />{agent.name}</a>)}
       </div>
     </div>
   </div>;
