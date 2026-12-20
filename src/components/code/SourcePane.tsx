@@ -1,8 +1,9 @@
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Check, ChevronDown, ChevronUp, Copy, RotateCcw } from 'lucide-react';
 import { Button, Select, SelectContent, SelectItem, SelectTrigger } from '@tangle-network/ui/primitives';
 import { codePreStyle, codeTextStyle, createCopyFeedback, highlightCode } from '@tangle-network/ui/code-presentation';
 import type { Harness } from '../../data/harnesses';
+import { onApproach } from '../receipt/on-approach';
 import './source-pane.css';
 
 export type Language = 'typescript' | 'python';
@@ -40,22 +41,25 @@ export function CopySource({ text, label }: { text: string; label: string }) {
 // apply stale tokens to a different example after a quick language switch.
 type Lines = Awaited<ReturnType<typeof highlightCode>>;
 const tokens = new Map<string, Promise<Lines>>();
-const Source = memo(function Source({ source, language, line }: {
-  source: string; language: Language; line: number;
+const Source = memo(function Source({ source, language, line, focus }: {
+  source: string; language: Language; line: number; focus: number;
 }) {
+  const code = useRef<HTMLElement>(null);
   const [result, setResult] = useState<{ key: string; lines: Lines }>();
   const key = language + '\n' + source;
   useEffect(() => {
     let current = true;
-    if (!tokens.has(key)) tokens.set(key, highlightCode(source, language));
-    tokens.get(key)!.then(lines => {
-      if (current) setResult({ key, lines });
-    }).catch(() => tokens.delete(key));
-    return () => { current = false; };
+    const cancel = onApproach(code.current!, () => {
+      if (!tokens.has(key)) tokens.set(key, highlightCode(source, language));
+      tokens.get(key)!.then(lines => {
+        if (current) setResult({ key, lines });
+      }).catch(() => tokens.delete(key));
+    });
+    return () => { current = false; cancel(); };
   }, [key, language, source]);
   const lines = result?.key === key ? result.lines : source.split('\n').map(content => [{ content, style: undefined }]);
-  return <code style={codeTextStyle}>{lines.map((row, i) =>
-    <span key={i} className="source-line" data-number={i + line}>
+  return <code ref={code} style={codeTextStyle}>{lines.map((row, i) =>
+    <span key={i} className="source-line" data-number={i + line} data-focus={i + line === focus || undefined}>
       {row.map(({ content, style }, j) => <span style={style} key={j}>{content}</span>)}{i < lines.length - 1 && '\n'}
     </span>)}</code>;
 });
@@ -73,12 +77,25 @@ export default function SourcePane({ title, agents, initial, file, revision }: P
   if (from < 0) throw new Error('Missing ' + focus + ' in ' + path);
   const last = end ? all.findIndex((line, i) => i > from && end.test(line)) : -1;
   const snippet = all.slice(from, last < 0 ? undefined : last).join('\n').trimEnd();
+  const displayed = expanded ? source.trimEnd() : snippet;
+  // Expand around the working line, so a short snippet grows into the
+  // surrounding program instead of an empty editor.
+  useLayoutEffect(() => {
+    const pre = region.current!;
+    const start = pre.querySelector<HTMLElement>('[data-focus]');
+    pre.scrollTop = expanded && start ? Math.max(0, start.offsetTop - 16) : 0;
+    pre.scrollLeft = 0;
+  }, [expanded, from, displayed]);
   const url = 'https://github.com/tangle-network/tangle-website/blob/' + revision + '/' + path + '#L' + (from + 1);
-  const rewind = () => region.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  const reset = () => { expand(false); select(undefined); switchTo('typescript'); rewind(); };
+  const reset = () => {
+    expand(false);
+    select(undefined);
+    switchTo('typescript');
+    region.current!.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  };
   return <section className="source-pane light" aria-label={title} data-expanded={expanded}>
     <div className="source-heading">
-      <Select value={agent.id} onValueChange={value => { select(value); rewind(); }}>
+      <Select value={agent.id} onValueChange={select}>
         <SelectTrigger aria-label={'Choose a coding agent for ' + title} size="lg"><AgentLabel agent={agent} /></SelectTrigger>
         <SelectContent className="light">{agents.map(a =>
           <SelectItem key={a.id} value={a.id} textValue={a.name}><AgentLabel agent={a} /></SelectItem>)}
@@ -87,22 +104,22 @@ export default function SourcePane({ title, agents, initial, file, revision }: P
       <div className="source-languages" role="group" aria-label={'Language for ' + title}>
         {(Object.keys(languages) as Language[]).map(lang =>
           <Button key={lang} variant="ghost" type="button" aria-pressed={language === lang} aria-label={languages[lang]}
-            onClick={() => { switchTo(lang); rewind(); }}>
+            onClick={() => switchTo(lang)}>
             <img src={'/images/languages/' + lang + '.svg'} width="19" height="19" alt="" />
             <span>{languages[lang]}</span>
           </Button>)}
       </div>
     </div>
     {command && <div className="source-command"><code>{command}</code><CopySource key={command} text={command} label="run command" /></div>}
-    <pre id={id} ref={region} role="region" tabIndex={0} aria-label={languages[language] + ' snippet'} style={codePreStyle}
-      data-language={language}><Source source={snippet} language={language} line={from + 1} /></pre>
+    <pre id={id} ref={region} role="region" tabIndex={0} aria-label={languages[language] + (expanded ? ' file' : ' snippet')} style={codePreStyle}
+      data-language={language}><Source source={displayed} language={language} line={expanded ? 1 : from + 1} focus={from + 1} /></pre>
     <div className="source-actions">
       <Button type="button" size="sm" variant="ghost" aria-controls={id} aria-expanded={expanded}
-        onClick={() => { if (expanded) rewind(); expand(!expanded); }}>
+        onClick={() => expand(!expanded)}>
         {expanded ? <ChevronUp /> : <ChevronDown />}{expanded ? 'Collapse' : 'Expand'}
       </Button>
       <Button type="button" size="sm" variant="ghost" onClick={reset}><RotateCcw /> Reset</Button>
-      <CopySource key={snippet} text={snippet} label="snippet" />
+      <CopySource key={displayed} text={displayed} label={expanded ? "file" : "snippet"} />
       <a href={url} target="_blank" rel="noreferrer">Full file <ArrowUpRight aria-hidden size={16} /></a>
     </div>
   </section>;

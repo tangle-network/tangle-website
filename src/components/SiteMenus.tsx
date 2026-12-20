@@ -1,8 +1,8 @@
 import { type ComponentPropsWithoutRef, type ReactElement, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronDown, Menu, Route, SquareTerminal, Telescope, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Menu, X } from 'lucide-react';
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
-  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, IconTile,
+  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@tangle-network/ui/primitives';
 import { ixSelected } from '@tangle-network/ui/presentation';
 import { currentSection, NAV_LINKS, PRODUCTS, SIGN_IN } from '../data/nav.mjs';
@@ -37,7 +37,6 @@ function SiteMenu({ trigger, closeOn, ...content }: MenuProps) {
   );
 }
 
-const icons = { terminal: SquareTerminal, route: Route, telescope: Telescope };
 
 // On phones the product rows sit directly in the main menu, above the rest of the header links.
 export function ProductsMenu({ mobilePath }: { mobilePath?: string }) {
@@ -61,12 +60,11 @@ export function ProductsMenu({ mobilePath }: { mobilePath?: string }) {
       )}>
       {mobile && <DropdownMenuLabel>Products</DropdownMenuLabel>}
       <DropdownMenuGroup>
-        {PRODUCTS.map(({ label, href, line, icon, tone }) => {
-          const Icon = icons[icon];
+        {PRODUCTS.map(({ label, href, line, icon }) => {
           return (
             <DropdownMenuItem key={href} asChild textValue={label} className="site-product">
               <a href={href} data-track={`${mobile ? 'mobile-menu' : 'header'}-product-${label.toLowerCase()}`}>
-                <IconTile tone={tone} size="lg" icon={<Icon strokeWidth={1.75} />} />
+                <span className="site-product-sprite" data-product={icon} aria-hidden="true" />
                 <span className="site-product-text">
                   <strong>{label}</strong>
                   <span>{line}</span>

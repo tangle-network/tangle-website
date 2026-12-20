@@ -38,12 +38,13 @@ type Props = { agent: AgentRef; clip: Clip; start?: number; active?: boolean };
 export default function Terminal({ agent, clip, start = 0, active = true }: Props) {
   const { ref, clockMs } = useRunClock({ endMs: clip.durationMs - start, holdMs: 2400, atMs: active ? undefined : 0 });
   return <div className="job-terminal" ref={ref} aria-hidden={!active}>
-    <Frame agent={agent} clip={clip} position={start + Math.floor(clockMs / 100) * 100} />
+    <Frame active={active} agent={agent} clip={clip} position={start + Math.floor(clockMs / 100) * 100} />
   </div>;
 }
 
 // Build each terminal once, including its first frame. Inactive screens stay
-// at their opening position. Redraw at the recording's cadence, not every RAF.
+// on their last frame. Rewinding when hidden would make xterm clear the screen
+// and parse the same data again when a reader returned to the agent.
 const Frame = memo(function Frame({ agent, clip, position }: Props & { position: number }) {
   const replay = (
     <Screen>
@@ -57,4 +58,5 @@ const Frame = memo(function Frame({ agent, clip, position }: Props & { position:
     startMs: 0, status: 'working', sandboxId: clip.sandboxId,
     terminal: { kind: 'live', node: replay },
   }]} />;
-});
+}, (last, next) => last.agent === next.agent && last.clip === next.clip &&
+  (!next.active || next.position === last.position));

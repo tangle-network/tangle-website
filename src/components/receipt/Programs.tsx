@@ -3,7 +3,6 @@ import type { Harness } from '../../data/harnesses';
 import { story } from '../../data/agent-story';
 import SourcePane, { CopySource } from '../code/SourcePane';
 
-const revision = 'fe09420d19e02c4abeb46f83006861061bd1f1dc';
 const steps = [
   {
     title: 'Give your agent a profile.',
@@ -26,17 +25,17 @@ const steps = [
 ];
 
 const cli = [
+  'npm install -g @tangle-network/sandbox-cli@latest',
   'tangle auth login',
   'tangle sandbox list',
   'printf "Sandbox ID: "',
-  'read -r box',
-  'tangle agent prompt "$box" \\',
+  'read -r box && tangle agent prompt "$box" \\',
   '  "Build a time machine in Python" \\',
   '  --interactive --share --json',
 ].join('\n');
 
-function Programs({ agents, agent, forward, reverse }: {
-  agents: Harness[]; agent: Harness; forward: ReactNode; reverse: ReactNode;
+function Programs({ agents, agent, forward, reverse, revision }: {
+  agents: Harness[]; agent: Harness; forward: ReactNode; reverse: ReactNode; revision: string;
 }) {
   return <section id="program" className="wrap job-program" aria-label="Run a coding agent from your code">
     {steps.map(({ title, text, focus, end }, i) => (
@@ -58,8 +57,8 @@ function Programs({ agents, agent, forward, reverse }: {
     <article className="job-scene job-step job-flip" id="web-terminal">
       <div className="job-copy">
         <h3 className="display">Open a live terminal.</h3>
-        <p className="lead">From the Tangle CLI, choose a running sandbox with your agent signed in. Open <code>webUrl</code> to type in the browser.</p>
-        <p className="lead">Anyone with <code>watchUrl</code> can see the prompt and terminal output. They can’t type.</p>
+        <p className="lead">Pick a running sandbox with your coding agent signed in. Open <code>webUrl</code> and select <b>Connect to agent</b> to type in the browser.</p>
+        <p className="lead">Share only <code>watchUrl</code>. Anyone with the link can see the prompt and terminal output, but only you can type.</p>
       </div>
       <div className="shell-window dark" data-code-scheme="dark">
         <div><strong><img src="/images/providers/price/tangle-knot.svg" alt="" width="24" height="24"/>Tangle CLI</strong>

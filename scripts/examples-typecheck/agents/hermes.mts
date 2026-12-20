@@ -56,12 +56,16 @@ try {
       "is yours, but there is no internet. If the test " +
       "can't go green, build the best pi digit machine you " +
       "can and run it." };
-  await tui.start({ ...start, run: runRef({
+  const started = await tui.start({ ...start, run: runRef({
     provider: "tangle-sandbox", environmentId: box.id, sessionId,
     executionId: `interactive-execution-${sessionId}` }, start) });
-  // Open this link to watch the agent's terminal live.
+  // Open this exact terminal, even if the session has been restarted.
+  const target = new URLSearchParams({
+    interactive: started.ref.run.sessionId,
+    incarnationId: started.ref.incarnationId,
+  });
   console.log("Watch it live: https://sandbox.tangle.tools/dashboard/" +
-    `sandbox/${box.id}?interactive=${sessionId}`);
+    `sandbox/${box.id}?${target}`);
   let screen = "";
   const show = (bytes: Uint8Array) => {
     process.stdout.write(bytes);

@@ -14,7 +14,7 @@ type Props = {
 export default function RunDetails({ task, workers, agents, selection, onClose }: Props) {
   const [index, show] = useState(() => {
     const i = selection.index;
-    if (workers[i]?.scores[selection.round - 1] != null) return i;
+    if (!selection.opener || workers[i]?.scores[selection.round - 1] != null) return i;
     const available = workers.findIndex(w => w.scores[selection.round - 1] != null);
     return available < 0 ? i : available;
   });

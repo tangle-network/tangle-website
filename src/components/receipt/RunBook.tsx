@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AgentRunCard, Wire } from '@tangle-network/ui/story';
 import { story, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
@@ -13,6 +13,7 @@ const starts: Record<string, number> = { codex: 4900, prime: 7550 };
 
 type Props = {
   harnesses: Harness[];
+  revision: string;
   children: ReactNode;
   forward?: ReactNode;
   reverse?: ReactNode;
@@ -28,7 +29,7 @@ function usePatchPanel() {
     const ticket = root.querySelector<HTMLElement>('.assignment')!;
     const cards = [...root.querySelectorAll<HTMLElement>('.sr-card')];
     const resize = new ResizeObserver(() => {
-      const { width, height, top, left } = root.getBoundingClientRect();
+      const { width, height, top } = root.getBoundingClientRect();
       const compact = cards[2].offsetTop !== cards[0].offsetTop;
       const start = ticket.getBoundingClientRect().bottom - top - 5;
       setRoutes(cards.map((el, i) => {
@@ -66,11 +67,13 @@ function usePatchPanel() {
   return { board, routes };
 }
 
-export default function RunBook({ harnesses, children, forward, reverse }: Props) {
+export default function RunBook({ harnesses, children, forward, reverse, revision }: Props) {
   const agents = useMemo(() => STORY_ORDER.map(id => harnesses.find(h => h.id === id))
     .filter((h): h is Harness => !!h && !!story[h.id]), [harnesses]);
   const [id, choose] = useState('codex');
   const selected = agents.find(h => h.id === id) ?? agents[0];
+  // Prioritise the visible switch over tokenising the code further down.
+  const example = useDeferredValue(selected);
   const { board, routes } = usePatchPanel();
   useEffect(() => {
     const linked = new URL(location.href).searchParams.get('agent');
@@ -124,7 +127,7 @@ export default function RunBook({ harnesses, children, forward, reverse }: Props
     </section>
     <div className="daylight" data-theme="website">
       {children}
-      <Programs agents={agents} agent={selected} forward={forward} reverse={reverse} />
+      <Programs agents={agents} agent={example} revision={revision} forward={forward} reverse={reverse} />
     </div>
   </>;
 }
