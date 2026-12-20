@@ -32,7 +32,7 @@ Brand tokens and shared components come from `@tangle-network/brand` and `@tangl
 
 ## Example recordings
 
-The weekly `record` job in `.github/workflows/collect-status.yml` has read-only access. It replays scripted events in memory and checks the existing records without running any example or changing its date. A recording older than 30 days is flagged for review. It remains historical evidence while its executable source matches. A missing, mismatched, undated, future-dated or failed record still fails verification.
+The Play button replays saved output. `pnpm verify` runs `pnpm check:runs` offline on every release. It checks the example source and replays scripted events without a model. Saved results keep their original dates and never expire. A missing, mismatched, undated, future-dated or failed record still fails verification.
 
 A real recording requires an approved use outside CI. Decide what the work should accomplish and how to judge the result. Capture the named example with `scripts/record-examples.mts subject/idea` on an authorized host, pass the dedicated key on stdin, review the output and submit the dated record through the normal PR process. Never put a synthetic transcript in `src/data/runs`.
 

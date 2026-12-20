@@ -35,6 +35,17 @@ test('a cancelled agent inside a runAll result is not a failed task', () => {
   assert.equal(runFailed(cancelled), false);
 });
 
+test('a recording requires named examples even outside CI', () => {
+  const script = fileURLToPath(new URL('./record-examples.mts', import.meta.url));
+  for (const args of [[], ['--due', '14']]) {
+    const result = spawnSync(process.execPath, ['--experimental-strip-types', script, ...args], {
+      input: '', encoding: 'utf8', env: {},
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Name the specific example/);
+  }
+});
+
 test('CI refuses recording and rewriting before reading a provider key', () => {
   const script = fileURLToPath(new URL('./record-examples.mts', import.meta.url));
   for (const args of [[], ['--due', '14'], ['--resave'], ['--check', 'sandboxes/worker']]) {

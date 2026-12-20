@@ -1,25 +1,23 @@
 name: Collect status history
 
-# Three jobs share this file because the public-app-production runner group admits only this workflow and deploy.yml.
-# The 6-hourly schedule collects status history; the Monday schedule crawls the public sites (job crawl); the Wednesday
-# schedule replays scripted example events and checks the dated recordings (job record).
+# The production runner group admits this workflow and deploy.yml.
+# Collect status every six hours and crawl the public sites on Mondays.
 on:
   schedule:
     - cron: '17 */6 * * *'
     - cron: '23 6 * * 1'
-    - cron: '41 7 * * 3'
   workflow_dispatch:
     inputs:
       job:
-        description: collect (status history), crawl (public sites) or record (offline replay)
+        description: collect (status history) or crawl (public sites)
         type: choice
-        options: [collect, crawl, record]
+        options: [collect, crawl]
         default: collect
 
 jobs:
   collect:
     # Production credentials stay on the isolated runner group and trusted master workflows.
-    if: github.ref == 'refs/heads/master' && github.event.schedule != '23 6 * * 1' && github.event.schedule != '41 7 * * 3' && (github.event_name != 'workflow_dispatch' || inputs.job == 'collect')
+    if: github.ref == 'refs/heads/master' && (github.event.schedule == '17 */6 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'collect'))
     concurrency:
       group: production-deploy
       cancel-in-progress: false
@@ -146,27 +144,3 @@ jobs:
           elif [ -n "$number" ]; then
             gh issue close "$number" --comment "The crawl on $(date -u +%F) found no drift."
           fi
-
-  # Keep the existing dispatch name. This reader never starts an example,
-  # loads a provider key, publishes a recording or updates a timestamp.
-  record:
-    name: Check example replays without a provider
-    if: github.ref == 'refs/heads/master' && (github.event.schedule == '41 7 * * 3' || (github.event_name == 'workflow_dispatch' && inputs.job == 'record'))
-    runs-on:
-      group: public-app-production
-      labels: [self-hosted, ci-deploy]
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Replay the local streams and verify the checked-in examples
-        run: |
-          node --test scripts/run-failed.test.mjs
-          node --experimental-strip-types scripts/record-examples.mts --check
-          git diff --exit-code -- src/data/runs
