@@ -22,4 +22,15 @@ function storyMarkPaths() {
 }
 
 export { storyMarkPaths as getStaticPaths };
-export const GET: APIRoute = ({ props }) => fetch(props.src);
+export const GET: APIRoute = async ({ props, params }) => {
+  const image = await fetch(props.src);
+  if (params.mark !== 'harness/grok.svg') return image;
+
+  // Both HTML images and SVG chart images need the white chip behind this monochrome mark.
+  const src = Buffer.from(await image.arrayBuffer()).toString('base64');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 28 28">
+    <rect x="-2" y="-2" width="28" height="28" rx="5" fill="white"/>
+    <image width="24" height="24" href="data:image/svg+xml;base64,${src}"/>
+  </svg>`;
+  return new Response(svg, { headers: { 'Content-Type': 'image/svg+xml' } });
+};
