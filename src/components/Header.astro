@@ -1,15 +1,13 @@
 ---
 import { knotSvg } from '@tangle-network/brand/knot';
-import { NAV_LINKS as links, PRODUCTS as products } from '../data/nav.mjs';
+import { buttonVariants, ixSelected } from '@tangle-network/ui/presentation';
+import { currentSection, NAV_LINKS, SIGN_IN } from '../data/nav.mjs';
 import { SIGN_UP } from './home/price';
-import ProductsMenu, { ProductMark } from './ProductsMenu';
+import ProductsMenu from './ProductsMenu';
 
-// The one header on every page, home included (BaseLayout renders it). Logo and links sit on the left edge of the
-// site container (.site-wrap), the account actions on the right, so moving between pages changes only the content.
-const signInHref = 'https://sandbox.tangle.tools/login?mode=login&returnTo=%2Fdashboard';
 const path = Astro.url.pathname;
-const current = (href: string) => href.startsWith('/') && (path === href || path.startsWith(href));
 const mark = knotSvg({ id: 'site-header-knot', size: 28 });
+const link = buttonVariants({ variant: 'ghost' });
 ---
 
 <div class="site-header-shell">
@@ -20,298 +18,57 @@ const mark = knotSvg({ id: 'site-header-knot', size: 28 });
         <span>Tangle</span>
       </a>
       <nav class="site-header-links" aria-label="Main">
-        <ProductsMenu client:load products={products} />
-        {links.map(({ label, href }) => (
-          <a href={href} aria-current={current(href) ? 'page' : undefined}>{label}</a>
+        <ProductsMenu client:media="(width >= 62.5rem)" />
+        {NAV_LINKS.map(({ label, href }) => (
+          <a class:list={[link, ixSelected]} href={href} aria-current={currentSection(path, href) ? 'page' : undefined}>{label}</a>
         ))}
       </nav>
       <div class="site-header-actions">
-        <a href={signInHref} class="site-header-sign-in" data-cta="header-sign-in" data-track="header-sign-in">Sign in</a>
-        <a href={SIGN_UP} class="site-header-cta" data-cta="header-create-account" data-track="header-create-account">Create account</a>
-        <button class="site-header-menu" id="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <path d="M4 7h16" />
-            <path d="M4 12h16" />
-            <path d="M4 17h16" />
-          </svg>
-        </button>
+        <a href={SIGN_IN} class:list={[link, 'site-header-sign-in']} data-cta="header-sign-in" data-track="header-sign-in">Sign in</a>
+        <a href={SIGN_UP} class:list={[buttonVariants(), 'site-header-cta']} data-cta="header-create-account" data-track="header-create-account">Create account</a>
+        <ProductsMenu client:media="(width < 62.5rem)" mobilePath={path} />
       </div>
     </div>
-    <dialog class="site-menu" id="mobile-menu" aria-label="Menu">
-      <div class="site-menu-header">
-        <span>Menu</span>
-        <button type="button" class="site-menu-close" aria-label="Close menu">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19" /></svg>
-        </button>
-      </div>
-      <p class="site-menu-label" id="site-menu-products">Products</p>
-      <ul class="site-menu-products" aria-labelledby="site-menu-products">
-        {products.map(({ label, href, line, icon, tone }) => (
-          <li>
-            <a href={href} class="site-menu-product" data-menu-link data-track={`mobile-menu-product-${label.toLowerCase()}`}>
-              <ProductMark icon={icon} tone={tone} />
-              <span><strong>{label}</strong><span>{line}</span></span>
-            </a>
-          </li>
-        ))}
-      </ul>
-      <div class="site-menu-divider"></div>
-      {links.map(({ label, href }) => (
-        <a href={href} class="site-menu-link" aria-current={current(href) ? 'page' : undefined} data-menu-link>{label}</a>
-      ))}
-      <div class="site-menu-divider"></div>
-      <a href={SIGN_UP} class="site-menu-link" data-menu-link data-cta="mobile-menu-create-account" data-track="mobile-menu-create-account">Create account</a>
-      <a href={signInHref} class="site-menu-link" data-menu-link data-cta="mobile-menu-sign-in" data-track="mobile-menu-sign-in">Sign in</a>
-    </dialog>
   </header>
 </div>
 
-<script>
-  const toggle = document.querySelector<HTMLButtonElement>('#mobile-menu-toggle')!;
-  const menu = document.querySelector<HTMLDialogElement>('#mobile-menu')!;
-
-  toggle.addEventListener('click', () => {
-    menu.showModal();
-    toggle.setAttribute('aria-expanded', 'true');
-  });
-  menu.addEventListener('close', () => {
-    toggle.setAttribute('aria-expanded', 'false');
-    if (toggle.getClientRects().length) toggle.focus({ preventScroll: true });
-  });
-  menu.querySelectorAll('.site-menu-close, [data-menu-link]').forEach(control => {
-    control.addEventListener('click', () => menu.close());
-  });
-  window.matchMedia('(min-width: 900px)').addEventListener('change', event => {
-    if (event.matches && menu.open) menu.close();
-  });
-</script>
-
 <style is:global>
-/* The bar is fixed and opaque, without a backdrop blur: the blur repainted the page under it on every scroll frame,
-   which dropped frames at 1440 on /pricing/ and /benchmarks/ (59 vs 3 over 12 interleaved pairs). The shell keeps
-   its height in the flow, so no page needs its own top padding. */
+/* An opaque fixed bar avoids a backdrop repaint on every scroll frame. Its shell reserves the same space on every page. */
 .site-header-shell { height: var(--site-header-height); flex-shrink: 0; }
 html { scroll-padding-top: var(--site-header-height); }
-
 .site-header {
   position: fixed;
   inset: 0 0 auto;
   z-index: 50;
   height: var(--site-header-height);
   background-color: var(--depth-1);
-  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 7%, transparent);
-  font-family: var(--font-sans);
+  border-bottom: 1px solid var(--state-hover);
 }
+.site-header-inner, .site-header-brand, .site-header-links, .site-header-actions { display: flex; align-items: center; }
+.site-header-inner { gap: 1.5rem; height: 100%; }
+.site-header-brand { gap: 0.55rem; color: var(--text-primary); font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.015em; }
+.site-header-brand svg { flex: none; }
+.site-header-actions { margin-left: auto; gap: 0.5rem; }
+.site-header-cta { font-weight: 600; }
+.site-header-products svg { transition: transform var(--motion-control); }
+.site-header-products[data-state='open'] svg { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .site-header-products svg { transition: none; } }
 
-.site-header-inner {
-  display: flex;
-  align-items: center;
-  gap: 2.5rem;
-  height: 100%;
-}
-
-.site-header-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  color: var(--text-primary);
-  font-size: 1.0625rem;
-  font-weight: 650;
-  letter-spacing: -0.015em;
-  text-decoration: none;
-}
-
-.site-header-brand svg { display: block; flex: none; }
-
-.site-header-links {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  height: 100%;
-}
-
-/* Every control in the bar is the shared Button's default size: Brand's --control-height (36 px) and the Button's
-   corner (--radius-lg). On a touch screen they all take the Button's touch floor together, so the row stays one height. */
-.site-header-links a,
-.site-header-products,
-.site-header-sign-in {
-  display: inline-flex;
-  align-items: center;
-  height: var(--control-height);
-  padding: 0 0.75rem;
-  border-radius: var(--radius-lg);
-  color: var(--text-secondary);
-  font-size: 0.9375rem;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  text-decoration: none;
-  transition: color 0.16s ease, background-color 0.16s ease;
-}
-
-/* The first link's text starts where its padding ends; pull the list back so the gap after the logo is the gap. */
-.site-header-links { margin-left: -0.75rem; }
-
-.site-header-links a:hover,
-.site-header-products:hover,
-.site-header-products[data-state='open'],
-.site-header-sign-in:hover {
-  background-color: color-mix(in srgb, var(--text-primary) 5%, transparent);
-  color: var(--text-primary);
-}
-
-/* The Products trigger is a link-shaped button: the links' look, a chevron that turns while the menu is open. */
-.site-header-products {
-  gap: 0.3rem;
-  border: 0;
-  background: transparent;
-  font-family: inherit;
-  cursor: pointer;
-}
-.site-header-chevron { width: 14px; height: 14px; opacity: 0.7; transition: transform var(--transition-default); }
-.site-header-products[data-state='open'] .site-header-chevron { transform: rotate(180deg); }
-
-/* The menu (portalled to the body, so these rules are global): Brand's menu surface, one row per product with its mark,
-   its name and one line. Rows take Brand's row hover and keyboard focus from DropdownMenuItem. */
-.site-products { width: 23rem; padding: 0.375rem; }
-.site-product { gap: 0.875rem; padding: 0.625rem 0.75rem; border-radius: var(--radius-lg); text-decoration: none; }
-.site-product-text { display: grid; gap: 0.125rem; min-width: 0; }
-.site-product-name { color: var(--text-primary); font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
-.site-product-line { color: var(--text-muted); font-size: 0.8125rem; line-height: 1.35; }
-
-.site-header-links a[aria-current='page'] { color: var(--text-primary); }
-
-.site-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-left: auto;
-}
-
-/* The same primary paint as the hero's Create account (.mk-primary): white on --btn-primary-bg. */
-.site-header-cta {
-  display: inline-flex;
-  align-items: center;
-  height: var(--control-height);
-  padding: 0 1rem;
-  border: 1px solid var(--btn-primary-bg);
-  border-radius: var(--radius-lg);
-  background-color: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  white-space: nowrap;
-  text-decoration: none;
-  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.1s ease;
-}
-
-.site-header-cta:hover {
-  border-color: var(--btn-primary-hover);
-  background-color: var(--btn-primary-hover);
-}
-
-.site-header-cta:active { transform: scale(0.97); }
-
-.site-header-menu {
-  display: none;
-  place-items: center;
-  width: var(--control-height);
-  height: var(--control-height);
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
-  border-radius: var(--radius-lg);
-  background: transparent;
-  color: var(--text-primary);
-  appearance: none;
-  cursor: pointer;
-}
-
-.site-header-menu svg { width: 20px; height: 20px; }
-
-.site-menu {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  border: 0;
-  padding: 24px var(--site-gutter);
-  padding-top: max(24px, env(safe-area-inset-top));
-  padding-bottom: max(24px, env(safe-area-inset-bottom));
+/* The shared menu is portalled to the body. On short screens the rows scroll within its available space. */
+.site-products {
+  width: min(23rem, 100vw - 2 * var(--site-gutter));
+  max-height: var(--radix-dropdown-menu-content-available-height);
   overflow-y: auto;
   overscroll-behavior: contain;
-  background-color: var(--depth-1);
-  color: var(--text-primary);
 }
-
-.site-menu[open] { display: flex; flex-direction: column; }
-.site-menu > * { flex-shrink: 0; }
-
-.site-menu-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.75rem;
-  font-size: 1.125rem;
-  font-weight: 700;
-}
-
-.site-menu-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-height);
-  height: var(--control-height);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
-  color: var(--text-primary);
-  cursor: pointer;
-}
-
-.site-menu-link {
-  padding: 16px 0;
-  color: var(--text-primary);
-  font-size: 1.25rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.site-menu-link[aria-current='page'] { color: var(--accent-text); }
-
-/* The phone menu lists the products first, each with its mark and line, as the header's Products menu does. */
-.site-menu-label {
-  margin: 0.5rem 0 0.5rem;
-  color: var(--text-muted);
-  font: 600 0.75rem/1 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.site-menu-products { display: grid; gap: 0.25rem; margin: 0 0 0.75rem; padding: 0; list-style: none; }
-.site-menu-product { display: flex; align-items: center; gap: 0.875rem; padding: 0.625rem 0; color: var(--text-primary); text-decoration: none; }
-.site-menu-product strong { display: block; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
-.site-menu-product span span { display: block; color: var(--text-muted); font-size: 0.875rem; line-height: 1.35; }
-
-.site-menu-divider {
-  height: 1px;
-  background-color: var(--border-subtle);
-}
-
-html:has(.site-menu[open]), body:has(.site-menu[open]) { overflow: hidden; }
-
-@media (pointer: coarse) {
-  .site-header-links a, .site-header-products, .site-header-sign-in, .site-header-cta { height: var(--control-height-lg); }
-  .site-header-menu, .site-menu-close { width: var(--control-height-lg); height: var(--control-height-lg); }
-}
-
-/* Products, four links, Sign in and Create account fit from 1000 px. Below that one menu button holds the products, the
-   links and Sign in, and Create account stays in the bar. */
-@media (max-width: 999px) {
+.site-product { gap: 0.875rem; }
+.site-product-text { display: grid; gap: 0.125rem; min-width: 0; margin-block: 0.25rem; }
+.site-product-text strong { font-size: var(--font-size-base); font-weight: 600; line-height: 1.3; }
+.site-product-text > span { color: var(--text-secondary); font-size: var(--font-size-sm); line-height: 1.4; }
+@media (width >= 62.5rem) { .site-header-menu { display: none; } }
+@media (width < 62.5rem) {
   .site-header-inner { gap: 0.5rem; }
   .site-header-links, .site-header-sign-in { display: none; }
-  .site-header-menu { display: grid; }
-  .site-header-cta { padding: 0 0.875rem; font-size: 0.875rem; }
 }
+@media (width < 22rem) { .site-header-brand span { display: none; } }
 </style>

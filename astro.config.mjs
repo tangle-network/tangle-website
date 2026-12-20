@@ -3,9 +3,16 @@ import { defineConfig } from 'astro/config';
 
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
+import { satteri, satteriHighlightPlugin } from '@astrojs/markdown-satteri';
 import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import { readFileSync, readdirSync } from 'node:fs';
+
+// Pass the original fence to the blog's MDX pre component. Brand highlights it once, using the
+// same grammar and presentation as the verified examples embedded in the article.
+const codeFences = satteriHighlightPlugin(async (source, language) => ({
+  type: 'element', tagName: 'pre', properties: { source, language }, children: [],
+}), undefined);
 
 const buildRevision = process.env.TANGLE_BUILD_REVISION?.trim();
 
@@ -36,21 +43,10 @@ export default defineConfig({
   // "internal controls visible in marketing flow" on /sandbox, /browser-agent,
   // /brand-kit. Re-enable with ASTRO_DEV_TOOLBAR=1.
   devToolbar: { enabled: process.env.ASTRO_DEV_TOOLBAR === '1' },
-  // A post's code fence is the site's code block (src/components/code/code.css .code-fence): Shiki's css-variables theme
-  // leaves each token's colour as a variable that code.css maps onto Brand's syntax roles, and the block is pinned to ink.
-  markdown: {
-    shikiConfig: {
-      theme: 'css-variables',
-      transformers: [{
-        pre(node) {
-          node.properties.class = `${node.properties.class ?? ''} code-fence`.trim();
-          node.properties.dataCodeScheme = 'dark';
-          node.properties.tabindex = 0;
-        },
-      }],
-    },
-  },
-  integrations: [react(), mdx(), sitemap({
+  integrations: [react(), mdx({
+    syntaxHighlight: false,
+    processor: satteri({ hastPlugins: [codeFences] }),
+  }), sitemap({
     serialize: (item) => {
       const slug = new URL(item.url).pathname.match(/^\/blog\/([^/]+)\/?$/)?.[1];
       const date = slug && postDates.get(slug);

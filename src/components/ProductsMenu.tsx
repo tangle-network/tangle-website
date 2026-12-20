@@ -1,40 +1,75 @@
-import { Activity, ChevronDown, Route, SquareTerminal, Telescope } from 'lucide-react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, IconTile, type CategoryTone } from '@tangle-network/ui/primitives';
+import { useEffect, useState } from 'react';
+import { Activity, ChevronDown, Menu, Route, SquareTerminal, Telescope, X } from 'lucide-react';
+import {
+  Button, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, IconTile,
+} from '@tangle-network/ui/primitives';
+import { ixSelected } from '@tangle-network/ui/presentation';
+import { currentSection, NAV_LINKS, PRODUCTS, SIGN_IN } from '../data/nav.mjs';
 
-// The header's Products menu: Brand's DropdownMenu (Radix underneath, so arrow keys move between products, Enter opens
-// one, Escape closes and returns focus to the trigger), one row per product with its mark and one line. Header.astro
-// renders it as an island; below 1000 px the header's phone menu lists the same products with the same ProductMark.
+const icons = { terminal: SquareTerminal, route: Route, telescope: Telescope, activity: Activity };
 
-export type Product = { label: string; href: string; line: string; icon: keyof typeof ICONS; tone: CategoryTone };
+// On phones the product rows sit directly in the main menu, above the rest of the header links.
+export default function ProductsMenu({ mobilePath }: { mobilePath?: string }) {
+  const mobile = mobilePath !== undefined;
+  const [open, setOpen] = useState(false);
 
-const ICONS = { terminal: SquareTerminal, route: Route, telescope: Telescope, activity: Activity };
+  // A portalled menu outlives its trigger when a tablet rotates across the header breakpoint.
+  useEffect(() => {
+    if (!open) return;
+    const desktop = window.matchMedia('(width >= 62.5rem)');
+    const close = () => setOpen(false);
+    desktop.addEventListener('change', close);
+    return () => desktop.removeEventListener('change', close);
+  }, [open]);
 
-/** A product's mark: its icon on its tone, from Brand's IconTile. Decorative, since the product's name sits beside it. */
-export function ProductMark({ icon, tone, size = 'lg' }: Pick<Product, 'icon' | 'tone'> & { size?: 'md' | 'lg' }) {
-  const Icon = ICONS[icon];
-  return <IconTile tone={tone} size={size} icon={<Icon strokeWidth={1.75} />} />;
-}
-
-export default function ProductsMenu({ products }: { products: Product[] }) {
   return (
-    // Not modal: the page keeps scrolling and the header's other links take the first click while the menu is open.
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger className="site-header-products">
-        Products
-        <ChevronDown aria-hidden="true" className="site-header-chevron" />
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        {mobile ? (
+          <Button variant="secondary" size="icon" className="site-header-menu"
+            aria-label={open ? 'Close menu' : 'Open menu'}>
+            {open ? <X aria-hidden /> : <Menu aria-hidden />}
+          </Button>
+        ) : (
+          <Button variant="ghost" className="site-header-products">
+            Products <ChevronDown aria-hidden />
+          </Button>
+        )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={10} className="site-products">
-        {products.map((product) => (
-          <DropdownMenuItem key={product.href} asChild className="site-product">
-            <a href={product.href} data-track={`header-product-${product.label.toLowerCase()}`}>
-              <ProductMark icon={product.icon} tone={product.tone} />
-              <span className="site-product-text">
-                <span className="site-product-name">{product.label}</span>
-                <span className="site-product-line">{product.line}</span>
-              </span>
-            </a>
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent align={mobile ? 'end' : 'start'} sideOffset={12} collisionPadding={12}
+        className="site-products" aria-label={mobile ? 'Main navigation' : 'Products'} data-cta-placement="header">
+        {mobile && <DropdownMenuLabel>Products</DropdownMenuLabel>}
+        <DropdownMenuGroup>
+          {PRODUCTS.map(({ label, href, line, icon, tone }) => {
+            const Icon = icons[icon];
+            return (
+              <DropdownMenuItem key={href} asChild textValue={label} className="site-product">
+                <a href={href} data-track={`${mobile ? 'mobile-menu' : 'header'}-product-${label.toLowerCase()}`}>
+                  <IconTile tone={tone} size="lg" icon={<Icon strokeWidth={1.75} />} />
+                  <span className="site-product-text">
+                    <strong>{label}</strong>
+                    <span>{line}</span>
+                  </span>
+                </a>
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuGroup>
+        {mobile && (
+          <>
+            <DropdownMenuSeparator />
+            {NAV_LINKS.map(({ label, href }) => (
+              <DropdownMenuItem key={href} asChild className={ixSelected}>
+                <a href={href} aria-current={currentSection(mobilePath, href) ? 'page' : undefined}>{label}</a>
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <a href={SIGN_IN} data-cta="mobile-menu-sign-in" data-track="mobile-menu-sign-in">Sign in</a>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
