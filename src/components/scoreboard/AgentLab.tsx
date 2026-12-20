@@ -28,7 +28,7 @@ function Replay({ harness }: { harness: Harness }) {
   </div>;
 }
 
-export default function AgentLab({ harnesses, children }: { harnesses: Harness[]; children?: ReactNode }) {
+export default function AgentLab({ harnesses, children, login }: { harnesses: Harness[]; children?: ReactNode; login: ReactNode }) {
   const agents = STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((h): h is Harness => !!h && !!story[h.id]);
   const more = harnesses.filter(h => !story[h.id]);
   const [selected, setSelected] = useState('opencode');
@@ -74,6 +74,6 @@ export default function AgentLab({ harnesses, children }: { harnesses: Harness[]
       </div>
     </section>
     {children}
-    <ProgramFlow agent={active} />
+    <ProgramFlow agent={active} loginCommand={login} />
   </>;
 }

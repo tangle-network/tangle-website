@@ -1,14 +1,19 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import dataset from './harness-benchmark.json';
 import type { Harness } from './harnesses';
 import { evolveRun } from './benchmark';
 import { story } from './agent-story';
 
 type Point = [round: number, score: number];
 type Entry = string | { id: string; name?: string; title?: string; label?: string; prompt?: string; harness?: string };
+type Observation = {
+  task: string; agent: string; round: number; score: number;
+  sandbox?: string; cost_usd?: number; seconds?: number;
+};
 type Campaign = {
   tasks: Entry[];
   agents: Entry[];
-  runs: { task: string; agent: string; round: number; score: number }[];
+  runs: Observation[];
   measured: string;
   source: string;
 };
@@ -19,6 +24,7 @@ export type Track = {
   points: Point[];
   slices?: Record<number, { heat: string; color: string }>;
   stopped?: boolean;
+  observation?: Observation;
 };
 export type Task = {
   id: string;
@@ -41,8 +47,8 @@ function campaignTasks(campaign: Campaign, registry: Harness[]): Task[] {
     const runs = campaign.runs.filter(run => run.task === id);
     const tracks = campaign.agents.flatMap(agent => {
       const key = idOf(agent);
-      const points = runs.filter(run => run.agent === key).map(({ round, score }): Point => [round, score])
-        .sort(([a], [b]) => a - b);
+      const history = runs.filter(run => run.agent === key).sort((a, b) => a.round - b.round);
+      const points = history.map(({ round, score }): Point => [round, score]);
       if (!points.length) return [];
       if (points.some(([round, score], i) => !Number.isFinite(score) || !Number.isInteger(round) || round === points[i - 1]?.[0])) {
         throw new Error(`Invalid score history for ${id} / ${key}`);
@@ -50,7 +56,8 @@ function campaignTasks(campaign: Campaign, registry: Harness[]): Task[] {
       const harness = typeof agent === 'string' ? key : agent.harness ?? key;
       const match = registry.find(h => h.id === harness || h.name.toLowerCase() === harness.toLowerCase());
       if (!match) throw new Error(`Unregistered coding agent in harness-benchmark.json: ${harness}`);
-      return [{ name: label(agent) === match.id ? match.name : label(agent), logo: match.logo, points }];
+      const name = label(agent) === match.id ? match.name : label(agent);
+      return [{ name, logo: match.logo, points, observation: history.length === 1 ? history[0] : undefined }];
     });
     if (tracks.reduce((count, track) => count + track.points.length, 0) !== runs.length) {
       throw new Error(`Unknown agent in harness-benchmark.json for ${id}`);
@@ -88,7 +95,7 @@ function toastTask(registry: Harness[]): Task {
   if (seeds.length !== 2 || !common) throw new Error('The simulator recording no longer contains both climbs');
   return {
     id: 'toast', title: 'Make the perfect toast', sandbox: clip.sandboxId,
-    prompt: 'Build a toaster simulator. Change the heat, timing and distance from the element to get a golden slice.',
+    prompt: 'Adjust the heat and timing in a toaster simulator to get a golden slice.',
     agents: [{ name, logo }], metric: 'Toast score',
     tracks: seeds.map(track => ({ ...track, points: track.points.slice(0, common) })),
     href: '/?agent=opencode#terminal', action: 'Watch the run',
@@ -110,7 +117,10 @@ function parserTask(): Task {
 }
 
 export function scoreboard(registry: Harness[]): Task[] {
-  const file = 'src/data/harness-benchmark.json';
-  const measured = existsSync(file) ? campaignTasks(JSON.parse(readFileSync(file, 'utf8')), registry) : [];
-  return [...measured, toastTask(registry), parserTask()];
+  const measured = campaignTasks(dataset, registry);
+  // Prefer a comparative climb as soon as there is one. A single pass is a
+  // result to inspect, never a second point on a curve.
+  const climbs = measured.filter(task => task.tracks.some(t => t.points.length > 1));
+  const results = measured.filter(task => !climbs.includes(task));
+  return [...climbs, toastTask(registry), parserTask(), ...results];
 }

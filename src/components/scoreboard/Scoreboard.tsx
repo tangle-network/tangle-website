@@ -1,22 +1,40 @@
 import { useMemo, useState } from 'react';
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@tangle-network/ui/primitives';
-import { ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import type { Task, Track } from '../../data/scoreboard';
+import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
+import { ArrowDown, ArrowUpRight, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { rateCents } from '../home/price';
+import type { Task } from '../../data/scoreboard';
 import Connections from './Connections';
 import Trace, { traceColor } from './Trace';
 import './scoreboard.css';
 
-function PickTrack({ options, value, change, index }: {
-  options: Track[]; value: Track; change: (name: string) => void; index: number;
-}) {
-  return <Select value={value.name} onValueChange={change}>
-    <SelectTrigger aria-label={'Agent ' + (index + 1)}><SelectValue /></SelectTrigger>
-    <SelectContent>{options.map(({ name, logo }) => (
-      <SelectItem key={name} value={name}>
-        <img src={logo} width={20} height={20} alt="" />{name}
-      </SelectItem>
-    ))}</SelectContent>
-  </Select>;
+const cases: Record<string, string> = {
+  'cli-flag': 'CLI flag',
+  'null-guard': 'Missing name',
+  timezone: 'UTC day',
+};
+
+function Results({ task }: { task: Task }) {
+  return <div className="fix-results">
+    <h3>{task.title}</h3>
+    <div className="fix-pair">
+      {task.tracks.map(({ name, logo, observation }) => {
+        if (!observation) return null;
+        const { score, sandbox, cost_usd, seconds } = observation;
+        return <div className="fix-agent" key={name}>
+          <div className="fix-name"><img src={logo} width={32} height={32} alt="" />{name}</div>
+          <strong>{cases[task.id] && score === 1 ? <><Check /> Fixed</> : 'Score ' + score}</strong>
+          <dl>
+            {cost_usd != null && <div><dt>Prompt cost</dt><dd>{rateCents(cost_usd)}</dd></div>}
+            {seconds != null && <div><dt>Prompt time</dt><dd>{seconds} s</dd></div>}
+          </dl>
+          {sandbox && <span>{sandbox}</span>}
+        </div>;
+      })}
+    </div>
+    <div className="score-action">
+      <Button asChild variant="outline"><a href={task.href} data-cta="inspect-benchmark">{task.action} <ArrowUpRight /></a></Button>
+    </div>
+  </div>;
 }
 
 function Plot({ task }: { task: Task }) {
@@ -35,7 +53,12 @@ function Plot({ task }: { task: Task }) {
     setTracks(tracks.map((track, i) => i === at ? task.tracks.find(t => t.name === name)! : track));
   };
   return (
-    <div className="readout" data-theme="website" data-socket="plot">
+    <>
+      {task.tracks.length > 2 && tracks.map((current, i) => (
+        <SegmentedControl key={i} variant="tabs" aria-label={'Agent ' + (i + 1)}
+          value={current.name} onValueChange={name => compare(name, i)}
+          options={task.tracks.filter(t => t !== tracks[1 - i]).map(t => ({ value: t.name, label: t.name }))} />
+      ))}
       <div className="dials">
         {tracks.map((track, i) => {
           const point = track.points.find(([at]) => at === round);
@@ -43,10 +66,7 @@ function Plot({ task }: { task: Task }) {
           return <div className="dial" key={track.name} style={{ color: traceColor(i) }}>
             <div className="trace-label">
               <i aria-hidden="true" />
-              {task.tracks.length > 2 ?
-                <PickTrack options={task.tracks.filter(t => t !== tracks[1 - i])} value={track}
-                  change={name => compare(name, i)} index={i} /> :
-                <>{!toast && <img src={track.logo} width={22} height={22} alt="" />}<span>{track.name}</span></>}
+              {!toast && <img src={track.logo} width={22} height={22} alt="" />}<span>{track.name}</span>
             </div>
             <strong>{point ? format(point[1]) : '—'}</strong>
             {slice && <span className="slice">{slice.color} · {slice.heat} °C</span>}
@@ -69,43 +89,59 @@ function Plot({ task }: { task: Task }) {
         {task.sandbox && <span>{task.sandbox}</span>}
         <Button asChild variant="outline"><a href={task.href} data-cta="inspect-benchmark">{task.action} <ArrowDown /></a></Button>
       </div>
-    </div>
+    </>
   );
 }
 
 function Ticket({ task }: { task: Task }) {
   const parser = task.metric === 'Speedup';
+  const campaign = task.metric === 'Score';
+  const fixes = campaign && !!cases[task.id];
+  const title = fixes ? 'Fix the same bug' : task.title;
+  const short = fixes ? 'Bug fixes' : parser ? 'Log parser' : campaign ? task.title : 'Toast';
   return <>
     <span className="ticket-marks">
-      {task.agents.slice(0, 3).map(({ name, logo }) => <img key={name} src={logo} width={32} height={32} alt="" />)}
+      {task.agents.slice(0, 3).map(({ name, logo }) => <img key={name} src={logo} width={30} height={30} alt="" />)}
       <span>{task.agents.length > 2 ? task.agents.length + ' coding agents' : task.agents.map(agent => agent.name).join(' + ')}</span>
     </span>
-    <strong>{task.title}</strong>
+    <strong><span>{title}</span><span>{short}</span></strong>
     {parser ? <span className="rivals">
       {task.tracks.map(track => <span key={track.name}>
         <img src={track.logo} alt="" width={26} height={26} />
         {track.name}
         <b>{track.stopped ? 'Stopped' : track.points.at(-1)![1] + '× faster'}</b>
       </span>)}
-    </span> : task.prompt && <span className="ticket-brief">{task.prompt}</span>}
+    </span> : !campaign && task.prompt && <span className="ticket-brief">{task.prompt}</span>}
   </>;
 }
 
 export default function Scoreboard({ tasks }: { tasks: Task[] }) {
-  const [id, setId] = useState(tasks[0].id);
-  const active = tasks.find(task => task.id === id)!;
+  const campaign = tasks.filter(t => t.metric === 'Score');
+  const [sample, choose] = useState(campaign[0]?.id);
+  const selected = campaign.find(t => t.id === sample);
+  const tickets = tasks.filter(t => t.metric !== 'Score' || t === campaign[0]).map(task =>
+    task.metric === 'Score' ? { id: 'campaign', task: selected! } : { id: task.id, task });
+  const [id, setId] = useState(tickets[0].id);
+  const active = tickets.find(ticket => ticket.id === id)!.task;
   return (
     <div className="scoreboard" id="benchmark">
       <Connections active={id} onPick={setId} />
       <div className="tickets" role="group" aria-label="Choose a task">
-        {tasks.map(task => (
-          <Button variant="bare" type="button" key={task.id} className="ticket" data-socket={task.id}
-            aria-pressed={task === active} onClick={() => setId(task.id)}>
-            <Ticket task={task} />
+        {tickets.map(ticket => (
+          <Button variant="bare" type="button" key={ticket.id} className="ticket" data-socket={ticket.id}
+            aria-pressed={ticket.id === id} onClick={() => setId(ticket.id)}>
+            <Ticket task={ticket.task} />
           </Button>
         ))}
       </div>
-      <Plot key={id} task={active} />
+      <div className="readout" data-theme="website" data-socket="plot">
+        {id === 'campaign' && campaign.length > 1 && (
+          <SegmentedControl aria-label="Choose a benchmark" value={sample} onValueChange={choose} fill
+            options={campaign.map(t => ({ value: t.id, label: cases[t.id] ?? t.title }))} />
+        )}
+        {active.tracks.every(t => t.observation)
+          ? <Results task={active} /> : <Plot key={active.id} task={active} />}
+      </div>
     </div>
   );
 }
