@@ -1,10 +1,46 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANS, sandboxesAtOnce } from '../src/data/plans.mjs';
-import { estimate, money } from '../src/components/pricing/estimate.mjs';
+import { estimate, money, receipt } from '../src/components/pricing/estimate.mjs';
+import { comparisonPrices, machines } from '../src/data/compute-prices.mjs';
 
 const [paygo, pro] = PLANS;
 const limit = sandboxesAtOnce(paygo.features[0]);
+
+// https://sandbox.tangle.tools/v1/pricing/sandboxes, general pool on 2026-12-20.
+const rates = {
+  cpuCoreHourUsd: 0.010445613415710504, dedicatedCpuCoreHourUsd: 0.0313,
+  memoryGBHourUsd: 0.007050789055604591, diskGBHourUsd: 0.0007344571932921447, minChargeHourUsd: 0.04,
+};
+
+test('200 standard machines run for 144,000 hours in 30 days, with a matching EC2 instance', () => {
+  const machine = machines.find(m => m.cpu === 2 && m.memory === 4);
+  const bill = receipt(rates, machine, false, 200, 24);
+  assert.equal(bill.machineHours, 144000);
+  assert.equal(money(bill.day), '$242.70');
+  assert.equal(money(bill.month), '$7,281.11');
+  assert.equal(money(machine.ec2.hourlyUsd * bill.machineHours), '$14,780.16');
+  assert.deepEqual(bill.lines.map(line => money(line.month)), ['$3,008.34', '$4,061.25', '$211.52']);
+  assert.equal(bill.plan.fee, bill.credit);
+});
+
+test('the receipt adds up at the hourly floor, partial hours and thousands of agents', () => {
+  for (const machine of machines) {
+    for (const dedicated of [false, true]) {
+      for (const [agents, hours] of [[1, 0.25], [101, 0.25], [200, 24], [7423, 8.75], [10000, 24]]) {
+        const bill = receipt(rates, machine, dedicated, agents, hours);
+        assert.equal(money(bill.lines.reduce((sum, line) => sum + line.day, 0)), money(bill.day));
+        assert.equal(money(bill.lines.reduce((sum, line) => sum + line.month, 0)), money(bill.usage));
+        const [ours, ec2, ...others] = comparisonPrices(machine, bill.hourly);
+        assert.equal(ec2, machine.ec2);
+        assert.ok(others.length >= 2 && others.every(row => row.logo && row.hourlyUsd > ours.hourlyUsd));
+      }
+    }
+  }
+  const small = receipt(rates, machines[0], false, 1, 1);
+  assert.equal(small.hourly, rates.minChargeHourUsd);
+  assert.equal(small.lines.length, 4);
+});
 
 test('a month costs 30 days of machine time, rounded only at the end', () => {
   const result = estimate({ agents: 10, hours: 4, hourly: 0.050567 });

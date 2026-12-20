@@ -1,14 +1,35 @@
-// Shared by the pricing calculator and the worked example in llms.txt.
+// https://sandbox.tangle.tools/v1/pricing/sandboxes publishes the general pool's
+// shared and dedicated CPU, memory, disk and minimum rates. The meter sums before flooring:
+// https://github.com/tangle-network/agent-container/blob/621d526a4376385fd207f8746a5b4f00e8b56bad/products/sandbox/api/src/pricing-engine.ts#L349-L377
+// https://docs.tangle.tools/sandbox/cost#what-you-pay-for separates Router inference and BYOK from machine time.
 /**
- * @param {{cpuCoreHourUsd:number, dedicatedCpuCoreHourUsd?:number, memoryGBHourUsd:number, diskGBHourUsd:number, minChargeHourUsd:number}} rate
+ * @typedef {{cpuCoreHourUsd:number, dedicatedCpuCoreHourUsd?:number, memoryGBHourUsd:number, diskGBHourUsd:number, minChargeHourUsd:number}} Rates
+ */
+/**
+ * @param {Rates} rate
+ * @param {number} cpu
+ * @param {number} memoryGB
+ * @param {number} diskGB
+ */
+export function hourlyBreakdown(rate, cpu, memoryGB, diskGB, dedicated = false) {
+  const core = dedicated ? rate.dedicatedCpuCoreHourUsd : rate.cpuCoreHourUsd;
+  if (core === undefined) throw new Error('Missing CPU rate');
+  const processor = cpu * core;
+  const memory = memoryGB * rate.memoryGBHourUsd;
+  const disk = diskGB * rate.diskGBHourUsd;
+  const subtotal = processor + memory + disk;
+  const hourly = Math.max(rate.minChargeHourUsd, subtotal);
+  return { processor, memory, disk, minimum: hourly - subtotal, hourly };
+}
+
+/**
+ * @param {Rates} rate
  * @param {number} cpu
  * @param {number} memoryGB
  * @param {number} diskGB
  */
 export function hourlyPrice(rate, cpu, memoryGB, diskGB, dedicated = false) {
-  const core = dedicated ? rate.dedicatedCpuCoreHourUsd : rate.cpuCoreHourUsd;
-  if (core === undefined) throw new Error('Missing CPU rate');
-  return Math.max(rate.minChargeHourUsd, cpu * core + memoryGB * rate.memoryGBHourUsd + diskGB * rate.diskGBHourUsd);
+  return hourlyBreakdown(rate, cpu, memoryGB, diskGB, dedicated).hourly;
 }
 
 /** The machine /pricing quotes: 2 vCPU, 4 GB memory, 2 GB disk, shared cores. */
