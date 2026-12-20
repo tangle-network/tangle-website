@@ -338,7 +338,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         'One signup link to a new sandbox in ' + section, item);
     }
     const bill = page.locator('#price-day');
-    const quantity = bill.getByRole('spinbutton', { name: 'Agents', exact: true });
+    const quantity = bill.getByRole('spinbutton', { name: 'Agents at once', exact: true });
     const hours = bill.getByRole('spinbutton', { name: 'Hours each' });
     check(await quantity.inputValue() === '200' && await hours.inputValue() === '24', 'A day for 200 agents', item);
     check(await bill.locator('img[src*="/images/providers/price/"]').count() >= 5, 'Every price row has a provider mark', item);

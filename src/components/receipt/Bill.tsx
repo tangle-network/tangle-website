@@ -6,7 +6,7 @@ import { Wire } from '@tangle-network/ui/story';
 import type { CloudRate } from '../../data/price-day';
 import { computeCost } from '../../data/compute-prices.mjs';
 import ShareLink from './ShareLink';
-import { MODEL_BILLING, STANDARD, SIGN_UP, type Rates } from '../home/price';
+import { STANDARD, SIGN_UP, type Rates } from '../home/price';
 import { DAYS, money, receipt } from '../pricing/estimate.mjs';
 
 type Props = { rates: Rates; clouds: CloudRate[] };
@@ -26,7 +26,7 @@ const cents = (amount: number) => Number(money(amount).replace(/\D/g, ''));
 function difference(theirs: number, ours: number) {
   const delta = cents(theirs) - cents(ours);
   if (delta === 0) return 'Same compute price as Tangle';
-  return money(Math.abs(delta) / 100) + (delta > 0 ? ' more' : ' less') + ' than Tangle for compute';
+  return money(Math.abs(delta) / 100) + (delta > 0 ? ' more' : ' less') + ' than Tangle';
 }
 
 function Quantity({ label, value, max, step = 1, change }: {
@@ -114,10 +114,10 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
       <div className="till-intro">
         <h1 id="hero-title" data-long={agents >= 1000 || total >= 1000 || undefined}>
           Run {decimal.format(agents)} {agents === 1 ? 'agent' : 'agents'}<br />
-          {allDay ? 'all day ' : ''}for <em>{money(total)}{monthly ? '' : '.'}</em>{monthly && ' a month.'}
+          {allDay ? 'all day ' : ''}for <em>{money(total)}{monthly ? '' : '.'}</em>{monthly && <> a&nbsp;month.</>}
         </h1>
         <p className="lead">
-          {allDay ? 'Each agent gets a Linux sandbox on Tangle, billed by the second.' :
+          {allDay ? 'Tangle runs each agent in its own Linux sandbox. Pay by the second.' :
             'Each agent gets its own Tangle sandbox for ' + hours + (hours === 1 ? ' hour' : ' hours') +
             (monthly ? ' a day for ' + DAYS + ' days.' : '.')}
         </p>
@@ -146,7 +146,7 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
             <b className="till-on-paper">{monthly ? DAYS + ' days' : '1 day'}</b>
           </div>
           <div className="till-quantities">
-            <Quantity value={agents} label="Agents" max={agentMax} change={setAgents} />
+            <Quantity value={agents} label="Agents at once" max={agentMax} change={setAgents} />
             <span aria-hidden="true">×</span>
             <Quantity value={hours} label={monthly ? 'Hours per day' : 'Hours each'} max={hoursMax} step={0.25} change={setHours} />
           </div>
@@ -158,7 +158,7 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
             </>}
             <details className="till-models">
               <summary>Model calls<ChevronDown size={15} aria-hidden="true" /><i /><span>Billed separately</span></summary>
-              <p>{MODEL_BILLING}</p>
+              <p>Use your own API key or subscription, or pay for tokens through Tangle Router.</p>
             </details>
           </div>
           <div className="till-total" aria-live="polite" aria-atomic="true">

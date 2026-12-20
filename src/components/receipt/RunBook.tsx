@@ -164,7 +164,7 @@ export default function RunBook({ harnesses, children, forward, reverse }: Props
         <Terminal key={selected.id} agent={selected} clip={clip}
           start={selected.id === 'codex' ? 4900 : selected.id === 'prime' ? 7550 : 0} />
         <div className="job-actions">
-          <a className="mk-btn mk-ghost" href="#program">Run {selected.name} from code <span aria-hidden="true">↓</span></a>
+          <a className="mk-btn mk-ghost" href="#program">See the code <span aria-hidden="true">↓</span></a>
           <ShareLink key={id} subject="replay" href={'/?agent=' + encodeURIComponent(id) + '#terminal'} />
           <details className="job-more">
             <summary>Set up another agent</summary>
