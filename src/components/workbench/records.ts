@@ -16,7 +16,7 @@ export async function recordingActivity() {
   return Object.fromEntries(entries);
 }
 
-export type Measurement = { task: string; agent: string; round: number; score: number };
+export type Measurement = { task: string; agent: string; round: number; score: number; cost_usd?: number };
 export type BenchmarkData = {
   tasks: Record<string, string>;
   agents: Record<string, string>;
@@ -29,7 +29,7 @@ const names = (rows: Label[]) => Object.fromEntries(rows.map(item => typeof item
   ? [item, item] : [item.id, item.label ?? item.name ?? item.title ?? item.prompt ?? item.id]));
 
 export async function readBenchmark(): Promise<BenchmarkData | null> {
-  // Optional while the campaign is running. Only absence selects the recorded fallback.
+  // Measure each prompt separately. The recorded OpenCode climb is independent of this file.
   const file = await readFile('src/data/harness-benchmark.json', 'utf8').catch(error => {
     if (error.code !== 'ENOENT') throw error;
     return null;

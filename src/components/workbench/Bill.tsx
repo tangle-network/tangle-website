@@ -8,10 +8,10 @@ export default function Bill({ rows }: { rows: PriceRow[] }) {
   const estimate = (value: number) => unit === 'day' ? `$${(24 * value).toFixed(2)}` : `$${value.toFixed(4)}`;
   const [ours, ...others] = rows;
   return <div id="price-day" className="wb-bill">
-    <div className="wb-bill-copy">
+    <div className="wb-bill-copy" data-cta-placement="machine-cost">
       <h2 id="cost-title" className="display">Leave your agents running.</h2>
-      <p>Set a spending cap for a single sandbox or give every agent on a key one shared budget.</p>
-      <a href="/pricing/" className="mk-btn mk-ghost" data-cta="see-pricing">Estimate your month</a>
+      <p>Set a budget for each machine or share one across agents. Model calls are billed separately.</p>
+      <a href="/pricing/#estimate" className="mk-btn mk-ghost" data-cta="see-pricing">Estimate your month</a>
     </div>
     <div className="wb-receipt" data-theme="website">
       <div className="wb-bill-bar">
