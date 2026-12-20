@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChatComposer, RunningWorkStrip } from '@tangle-network/ui/chat';
-import { ArrowUp, ChevronDown, ChevronRight, Play, RotateCcw, Terminal, X } from 'lucide-react';
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@tangle-network/ui/primitives';
+import { Layers3, ArrowUp, ChevronDown, ChevronRight, Play, RotateCcw, Terminal, X } from 'lucide-react';
+import { Button, Checkbox, Select, SelectContent, SelectItem, SelectTrigger } from '@tangle-network/ui/primitives';
 import Outputs from './Outputs';
 import RunSetup, {type LaunchAgent, type LaunchMachine} from './RunSetup';
 
@@ -74,18 +74,8 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
     else showDetails();
   }
   return <div className="conductor-console">
-    <ChatComposer value={draft} onValueChange={chooseDraft} onSend={send}
-      inputProps={{'aria-label':'Task for your sandboxes', maxLength:4000}}
-      placeholder="Describe a task for your agents…"
-      controls={<details className="conductor-picker" ref={picker} onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-      }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}>
-        <summary><Terminal size={15}/>{chosen.map(agent => agent.name).join(' + ')}<ChevronDown size={13}/></summary>
-        <fieldset><legend>Coding agents</legend>{agents.map(agent => <label key={agent.id}>
-          <input type="checkbox" checked={picked.includes(agent.id)} disabled={picked.length === 1 && picked[0] === agent.id}
-          onChange={event => toggleAgent(agent.id,event.currentTarget.checked)}/><span>{agent.name}<small>{agent.model}</small></span></label>)}</fieldset>
-      </details>}
-      actions={<button type="button" className="conductor-send" disabled={!draft.trim()} onClick={send}>{sample ? <Play size={14}/> : <ArrowUp size={15}/>} {sample ? 'Play run' : 'Set up run'}</button>}/>
+    <header className="conductor-header">
+      <div className="conductor-title"><Layers3 size={17} aria-hidden="true"/><strong>Workspace</strong><span>/</span> New task</div>
     <div className="conductor-examples">
       <Select value={sample?.title ?? ''} onValueChange={chooseDraft}>
         <SelectTrigger aria-label="Choose an example task" size="sm">Example tasks</SelectTrigger>
@@ -94,17 +84,30 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
         </SelectContent>
       </Select>
     </div>
+    </header>
+    <ChatComposer value={draft} onValueChange={chooseDraft} onSend={send}
+      inputProps={{'aria-label':'Task for your sandboxes', maxLength:4000}}
+      placeholder="Describe a task for your agents…"
+      controls={<details className="conductor-picker" ref={picker} onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}>
+        <summary><Terminal size={15}/>{chosen.map(agent => agent.name).join(' + ')}<ChevronDown size={13}/></summary>
+        <fieldset><legend>Coding agents</legend>{agents.map(agent => <label key={agent.id}>
+          <Checkbox checked={picked.includes(agent.id)} disabled={picked.length === 1 && picked[0] === agent.id}
+          aria-label={agent.name} onCheckedChange={checked => toggleAgent(agent.id,checked === true)}/><span>{agent.name}<small>{agent.model}</small></span></label>)}</fieldset>
+      </details>}
+      actions={<Button variant="bare" type="button" className="conductor-send" disabled={!draft.trim()} onClick={send}>{sample ? <Play size={14}/> : <ArrowUp size={15}/>} {sample ? 'Play run' : 'Set up run'}</Button>}/>
     <Outputs destinations={destinations} answerLabel={sample?.answerLabel} running={active} disabled={!title} onInspect={showDetails} />
     <RunningWorkStrip title={sample ? 'Run details' : 'Run setup'} detail={sample ? cost : chosen.map(agent=>agent.name).join(' + ') + ' · Local draft'}
       team={<span className="conductor-team">{chosen.map(agent => <img key={agent.id} alt="" src={'/images/harness/' + agent.id + (agent.id === 'codex' ? '.png' : '.svg')}/>)}</span>}
       state={active ? (frame ? 'Round ' + frame : 'Starting') : sample ? 'Recorded' : 'Draft'}
-      action={<button type="button" aria-label="Open run details" disabled={!title} onClick={() => showDetails()}><ChevronRight size={18}/></button>}/>
+      action={<Button variant="bare" type="button" aria-label="Open run details" disabled={!title} onClick={() => showDetails()}><ChevronRight size={18}/></Button>}/>
     <a className="conductor-meter" href="#price-day">
       {machine.cpu} vCPU, {machine.memory} GiB RAM and {machine.diskGB} GiB disk for{' '}
       <b>${hourly.toFixed(4)} per sandbox-hour</b>
     </a>
     <dialog className="conductor-dialog" aria-labelledby="conductor-detail-title" ref={dialog} onClose={() => setOpen(false)} onClick={event => { if(event.target === dialog.current) setOpen(false); }}>
-      <div className="conductor-dialog-body"><button className="conductor-close" aria-label="Close run details" onClick={() => setOpen(false)}><X size={18}/></button>
+      <div className="conductor-dialog-body"><Button variant="bare" className="conductor-close" aria-label="Close run details" onClick={() => setOpen(false)}><X size={18}/></Button>
       <h2 id="conductor-detail-title">{title}</h2>
       {open && sample && <>
         <details className="conductor-prompt"><summary>Opening prompt</summary><p>{sample.prompt}</p></details>
@@ -120,7 +123,7 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
                 <span>{index < (frame ?? rounds) ? turn.seconds + 's' : '—'}</span>
               </div>)}
           </div>)}
-        <button onClick={() => setFrame(0)}><RotateCcw size={15}/> Play from start</button>
+        <Button variant="bare" onClick={() => setFrame(0)}><RotateCcw size={15}/> Play from start</Button>
       </>}
       {open && !sample && <RunSetup task={title}
         agents={inspected ? chosen.filter(agent => agent.id === inspected) : chosen} machine={machine} />}
