@@ -200,11 +200,11 @@ def capture(box, name, watch, future, turn, seconds):
     return None
 
 
-def attempt_turn(box, task, turns, watch, cfg, harness, probe):
+def attempt_turn(box, task, turns, watch, cfg, harness, probe, compose):
     n = len(turns) + 1
     seconds = 40 if probe else SECONDS
     name = "receipt.txt" if probe else f"r{n}.txt"
-    message = RECEIPT if probe else prompt(task, turns, harness)
+    message = RECEIPT if probe else compose(task, turns, harness)
     turn = dict(round=n, prompt=message, session=f"dispatch-{n}",
                 started=now(), score=None, cost_usd=None, output=None)
     with ThreadPoolExecutor(1) as pool:
@@ -230,10 +230,10 @@ def attempt_turn(box, task, turns, watch, cfg, harness, probe):
     return turn
 
 
-def measure(box, task, turns, watch, cfg, harness, probe=False):
+def measure(box, task, turns, watch, cfg, harness, probe=False, compose=prompt):
     refusals = []
     for attempt in range(4):
-        t = attempt_turn(box, task, turns, watch, cfg, harness, probe)
+        t = attempt_turn(box, task, turns, watch, cfg, harness, probe, compose)
         if (t.get("execution") or t["events"] or t.get("output") is not None or
                 t.get("stream_status") != 429 or t.get("stream_code") != "RATE_LIMIT_EXCEEDED"
                 or attempt == 3):
@@ -265,6 +265,10 @@ def worker(spec, ref, proof, path, gate, key, count):
                 job["watch_error"] = clean(exc)
             save()
         job["turn_override"] = job["harness"] in OVERRIDE
+        compose = prompt
+        if spec.get("format") == "native":
+            from tool_check import native_prompt
+            compose = native_prompt
         joined = True
         gate.open()
         job["released"] = now()
@@ -273,7 +277,7 @@ def worker(spec, ref, proof, path, gate, key, count):
             if index:
                 gate.follow_up()
             t = measure(box, job["task"], job["turns"], watch,
-                        cfg if job["turn_override"] else None, job["harness"], probe=proof is None)
+                        cfg if job["turn_override"] else None, job["harness"], probe=proof is None, compose=compose)
             job["turns"].append(t)
             save()
             if (t.get("execution") and (t.get("backend") != job["harness"] or

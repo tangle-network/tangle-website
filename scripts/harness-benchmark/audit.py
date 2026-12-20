@@ -23,6 +23,7 @@ def audit(data_dir):
         return json.loads((data_dir / path).read_text())
 
     snapshot = load("../harness-benchmark.json")
+    snapshot.pop("climb", None)  # The second study has its own records and audit.
     billing = load("billing.json")
     replay = load("replay.json")
     records, usage = read(data_dir)
