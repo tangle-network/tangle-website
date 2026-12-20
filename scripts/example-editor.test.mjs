@@ -343,14 +343,14 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await conductor.locator('.conductor-destination').count() === pickedCount &&
       await conductor.locator('.conductor-wire').count() === pickedCount, 'Each selected sandbox has its own prompt wire', item);
     await conductor.locator('.conductor-destination').first().click();
-    const single = conductor.getByRole('dialog');
+    const single = page.getByRole('dialog');
     check(await single.locator('.conductor-log').count() === 1, 'A sandbox opens its own rounds', item);
     await single.getByText('Opening prompt', { exact: true }).click();
     check((await single.locator('.conductor-prompt p').innerText()).length > 0, 'The recorded task includes its original instructions', item);
     await single.getByRole('button', { name: 'Close run details' }).click();
     await conductor.getByRole('button', { name: 'Play run' }).click();
     await conductor.getByRole('button', { name: 'Open run details' }).click();
-    const dialog = conductor.getByRole('dialog');
+    const dialog = page.getByRole('dialog');
     check(await dialog.locator('.conductor-log').count() === pickedCount, 'Recorded rounds for each selected harness', item);
     await dialog.getByRole('button', { name: 'Close run details' }).click();
     await task.fill("Audit the parser's daily totals");
