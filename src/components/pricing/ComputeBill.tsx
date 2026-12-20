@@ -66,7 +66,7 @@ export function ProviderCosts({ machine, bill }: { machine: Machine; bill: Bill 
           { key: 'provider', header: 'Provider', primary: true, cell: row => (
             <div className="est-brand">
               <span className="tg-mark"><img src={row.logo} alt="" width="32" height="32" /></span>
-              <span>{row.name}{'instance' in row && <small>{row.instance} · us-east-1</small>}</span>
+              <span>{row.name}{row === machine.ec2 && <small>{machine.ec2.instance} · us-east-1</small>}</span>
             </div>
           ) },
           { key: 'hour', header: 'Machine-hour', align: 'end', cell: row => rate.format(row.hourlyUsd) },
