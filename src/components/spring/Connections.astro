@@ -1,0 +1,93 @@
+---
+import { Wire } from '@tangle-network/ui/story';
+
+const cables = [
+  ['.tower', '.task-stack', 'tower'],
+  ['.step-0', '.step-1', 'across'],
+  ['.step-1', '.step-2', 'return'],
+  ['.step-2', '.step-3', 'across'],
+  ['.hall-plate', '.command-box', 'room'],
+  ['.sp-tui', '.sp-workbench', 'across'],
+];
+---
+{cables.map(([from, to, route]) =>
+  <svg class="patch-lead" aria-hidden="true" data-from={from} data-to={to} data-route={route}
+    data-light={from === '.sp-tui' || undefined} data-circuit>
+    {(route === 'room' ? [-2,-1,0,1,2] : [-1,0,1]).map(n =>
+      <Wire d="M0 0" flow={n === 0 ? 'forward' : 'off'} pathLength={100} />)}
+  </svg>
+)}
+<script>
+  // Keep plugs on the edges of the actual devices, including after an editor opens.
+  const board = document.querySelector<HTMLElement>('.world.spring')!;
+  const leads = Array.from(board.querySelectorAll<SVGSVGElement>('.patch-lead'), svg => ({
+    svg, from: board.querySelector<HTMLElement>(svg.dataset.from!)!,
+    to: board.querySelector<HTMLElement>(svg.dataset.to!)!, route: svg.dataset.route,
+  })).filter(lead => lead.from && lead.to);
+  function connect() {
+    const root = board.getBoundingClientRect();
+    const boxes = leads.map(({ from, to }) => [from.getBoundingClientRect(), to.getBoundingClientRect()]);
+    const gutter = Math.max(10, (root.width - 1200) / 2);
+    leads.forEach(({ svg, route }, i) => {
+      const [a,b] = boxes[i];
+      const backwards = route === 'return';
+      const across = (backwards ? b.right <= a.left : a.right <= b.left) && route !== 'room';
+      const x = across ? (backwards ? a.left : a.right) : a.left + a.width * .5;
+      const u = across ? (backwards ? b.right : b.left) : b.left + b.width * .5;
+      const y = across ? a.top + a.height * (backwards ? .76 : .48) : a.bottom;
+      const v = across ? b.top + b.height * .32 : b.top;
+      const paths = Array.from(svg.querySelectorAll('.sr-wire'));
+      const bounds: number[][] = [];
+      const lines = paths.map((_, index) => {
+        const n = index - (paths.length - 1) / 2;
+        const offset = n * 11;
+        let points: number[][];
+        if (route === 'tower') {
+          const start = a.left + a.width * .64 + offset;
+          const base = a.bottom - .091 * a.height;
+          const rail = root.right - gutter - offset * .56;
+          const end = b.top + b.height * .55;
+          points = [[start,base], [start,base + 95], [rail,base + 45], [rail,(base + end)/2],
+            [rail,end - 24], [rail,end + offset], [b.right,end + offset]];
+        } else if (across) {
+          const bend = (u - x) * .62;
+          points = [[x,y + offset], [x + bend,y + offset], [u - bend,v + offset], [u,v + offset]];
+        } else {
+          const start = route === 'room' ? a.left + a.width * [783,866,953,1068,1177][index] / 1774 : x + offset;
+          const end = u + offset;
+          points = [[start,y], [start,y + (v-y) * .56], [end,v - (v-y) * .56], [end,v]];
+        }
+        bounds.push(...points);
+        return points;
+      });
+      const xs = bounds.map(p => p[0]), ys = bounds.map(p => p[1]);
+      const left = Math.min(...xs) - 10, top = Math.min(...ys) - 10;
+      const width = Math.max(...xs) + 10 - left, height = Math.max(...ys) + 10 - top;
+      Object.assign(svg.style, { left: left - root.left + 'px', top: top - root.top + 'px',
+        width: width + 'px', height: height + 'px' });
+      paths.forEach((group, index) => {
+        const d = lines[index].map(([px,py], j) => (j === 0 ? 'M' : j % 3 === 1 ? 'C' : ' ') +
+          (px - left).toFixed(1) + ' ' + (py - top).toFixed(1)).join('');
+        group.querySelectorAll('path').forEach(el => el.setAttribute('d', d));
+      });
+    });
+  }
+  const sizes = new ResizeObserver(connect);
+  sizes.observe(board);
+  for (const { from, to } of leads) { sizes.observe(from); sizes.observe(to); }
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const live = new Set<Element>();
+  function refresh() {
+    live.forEach(el => el.toggleAttribute('data-run', !document.hidden && !motion.matches));
+  }
+  const watch = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) live.add(entry.target);
+      else { live.delete(entry.target); entry.target.removeAttribute('data-run'); }
+    }
+    refresh();
+  });
+  board.querySelectorAll('[data-circuit]').forEach(el => watch.observe(el));
+  document.addEventListener('visibilitychange', refresh);
+  motion.addEventListener('change', refresh);
+</script>

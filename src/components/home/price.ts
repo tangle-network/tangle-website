@@ -10,6 +10,8 @@ export type Rates = {
   memoryGBHourUsd: number;
   diskGBHourUsd: number;
   minChargeHourUsd: number;
+  volumeGBMonthUsd: number;
+  hoursPerMonth: number;
 };
 
 let served: Promise<Rates> | undefined;
@@ -21,12 +23,16 @@ export function sandboxRates(): Promise<Rates> {
 async function readRates(): Promise<Rates> {
   const response = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
   if (!response.ok) throw new Error(`Sandbox pricing returned ${response.status}`);
-  const pool = (await response.json()).pools?.general;
+  const { pools, volumeStorage } = await response.json();
+  const pool = pools?.general;
   const required: (keyof Rates)[] = ['cpuCoreHourUsd', 'dedicatedCpuCoreHourUsd', 'memoryGBHourUsd', 'diskGBHourUsd', 'minChargeHourUsd'];
   if (!pool || !required.every(key => Number.isFinite(pool[key]) && pool[key] >= 0)) {
     throw new Error('Incomplete sandbox rate card');
   }
-  return pool;
+  if (!(volumeStorage?.usdPerGbMonth >= 0) || !(volumeStorage?.hoursPerMonth > 0)) {
+    throw new Error('Incomplete volume storage prices');
+  }
+  return { ...pool, volumeGBMonthUsd: volumeStorage.usdPerGbMonth, hoursPerMonth: volumeStorage.hoursPerMonth };
 }
 
 /** The standard machine every price on the site is quoted for: 2 vCPU, 4 GB of memory, 2 GB of disk. */

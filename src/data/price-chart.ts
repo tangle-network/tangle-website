@@ -1,12 +1,8 @@
 // Shared rates for the homepage and the pricing calculator.
-import { E2B_CPU_SECOND, E2B_GIB_SECOND } from './e2b-bill.mjs';
+import { e2bHourly } from './e2b-bill.mjs';
 import { STANDARD, standardHour, type Rates } from '../components/home/price';
 
 export type Bar = { id: string; label: string; hourly: number; tangle: boolean };
-
-export function e2bHourly(cpu: number, memoryGiB: number) {
-  return 3600 * (cpu * E2B_CPU_SECOND + memoryGiB * E2B_GIB_SECOND);
-}
 
 export function homeBars(rates: Rates): Bar[] {
   return [

@@ -1,9 +1,8 @@
 // One set of destinations for the header, the phone menu and both footers.
 export const PRODUCTS = /** @type {const} */ ([
-  { label: 'Sandbox', href: 'https://sandbox.tangle.tools', line: 'Run coding agents in the cloud', icon: 'terminal', tone: 'violet' },
-  { label: 'Router', href: 'https://router.tangle.tools', line: 'Call models through one API', icon: 'route', tone: 'teal' },
-  { label: 'Disco', href: 'https://disco.tangle.tools', line: 'Research topics with agents', icon: 'telescope', tone: 'orange' },
-  { label: 'Intelligence', href: 'https://intelligence.tangle.tools', line: 'Trace runs, costs and errors', icon: 'activity', tone: 'blue' },
+  { label: 'Sandbox', href: 'https://sandbox.tangle.tools', line: 'Run agents on cloud computers', icon: 'terminal', tone: 'violet' },
+  { label: 'Router', href: 'https://router.tangle.tools', line: 'Use one key across models', icon: 'route', tone: 'teal' },
+  { label: 'Disco', href: 'https://disco.tangle.tools', line: 'Research a question with agents', icon: 'telescope', tone: 'orange' },
 ]);
 
 export const PRODUCT_LINKS = PRODUCTS.map(({ label, href }) => ({ label, href }));

@@ -1,112 +1,131 @@
 import { useMemo, useState } from 'react';
-import { Lines } from '@tangle-network/charts/react';
-import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
+import { ArrowUpRight, AudioLines, Croissant, Network } from 'lucide-react';
+import { Lines, Histogram } from '@tangle-network/charts/react';
+import { Button, Select, SelectContent, SelectItem, SelectTrigger } from '@tangle-network/ui/primitives';
 import '@tangle-network/charts/react/live.css';
-import { toastTask, type Entry, type Measurements, type Run } from '../../data/hill-climb';
-import type { Harness } from '../../data/harnesses';
+import type { Study, Trial } from '../../data/climb-study';
+import { confidence } from '../../data/interval';
 
-const colors = ['iris', 'amber', 'green', 'plum', 'blue', 'red'];
+const icons = { audio: AudioLines, bakery: Croissant, traffic: Network };
+const code = 'https://github.com/tangle-network/tangle-website/blob/1ec9bb9b8be21d1eb5800b07a42c5ebc048c0d58/';
+const digits = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const print = digits.format;
+const usd = (cost: number) => '$' + cost.toFixed(cost < .1 ? 4 : 2);
 
-function names(items: Entry[]) {
-  return new Map(items.map(item => typeof item === 'string' ? [item, item] : [item.id, item.title ?? item.name ?? item.label ?? item.id]));
+function median(values: number[]) {
+  const items = [...values].sort((a, b) => a - b);
+  return (items[Math.floor((items.length - 1) / 2)] + items[Math.floor(items.length / 2)]) / 2;
 }
 
-function Task({ data, value, onChange }: { data: Measurements; value: string; onChange: (id: string) => void }) {
-  const tasks = names(data.tasks);
-  const ids = [...new Set(data.runs.map(r => r.task))];
-  const short: Record<string, string> = { 'cli-flag': 'CLI flag', 'null-guard': 'Name', timezone: 'UTC day' };
-  return <>
-    {ids.length > 1 && <SegmentedControl aria-label="Benchmark task" value={value} onValueChange={onChange}
-      options={ids.map(id => ({ value: id, label: short[id] ?? tasks.get(id) ?? id }))} />}
-    <strong>{tasks.get(value) ?? value}</strong>
-  </>;
+// Wilson score limits for the fraction of assigned sandboxes that ever
+// beat their first grade. This is descriptive, conditional on independence.
+function interval(success: number, n: number) {
+  const { z } = confidence;
+  const p = success / n;
+  const center = p + z * z / (2 * n);
+  const radius = z * Math.sqrt((p * (1 - p) + z * z / (4 * n)) / n);
+  const percent = (m: number) => Math.round(100 * m / (1 + z * z / n)) + '%';
+  return percent(center - radius) + '–' + percent(center + radius);
 }
 
-function displayCost(usd: number) {
-  return Number((100 * usd).toPrecision(3)) + '¢';
+function results(workers: Trial[], rounds: number) {
+  const complete = workers.filter(worker => worker.scores.every(value => value != null));
+  const improved = workers.filter(({ scores }) => {
+    const first = scores[0];
+    return first != null && scores.some(value => value != null && value > first);
+  }).length;
+  const paired = workers.filter(w => w.scores[0] != null && w.scores[rounds - 1] != null);
+  const higher = paired.filter(w => w.scores[rounds - 1]! > w.scores[0]!).length;
+  const cost = workers.reduce((sum, worker) => sum + worker.cost, 0);
+  const scores = Array.from({ length: rounds }, (_, i) => complete.map(w => w.scores[i]!));
+  const series = [
+    { name: 'Best so far', color: '#6245ce', marker: 'circle' as const,
+      points: scores.map((_, i) => [i + 1, median(complete.map(w => Math.max(...w.scores.slice(0, i + 1) as number[])))] as [number, number]) },
+    { name: 'This round', color: '#ac5700', marker: 'diamond' as const, dash: 'dash' as const,
+      points: scores.map((values, i) => [i + 1, median(values)] as [number, number]) },
+  ];
+  return { cost, improved, complete, higher, unpaired: workers.length - paired.length, scores, series };
 }
 
-function Observations({ runs, bugs, label }: {
-  runs: Run[]; bugs: boolean; label: (id: string) => React.ReactNode;
-}) {
-  return <ul className="observations">
-    {runs.map(run => <li key={run.agent}>
-      {label(run.agent)}
-      <span>{bugs ? (run.score === 1 ? 'Fixed' : 'Unfixed') : 'Score ' + run.score}</span>
-      {run.cost_usd != null && <span aria-label={'Prompt cost ' + displayCost(run.cost_usd)}>{displayCost(run.cost_usd)}</span>}
-    </li>)}
-  </ul>;
+function bins(scores: number[], all: number[]) {
+  // One bin width for every round of this task. The rightmost bin includes the maximum.
+  const low = Math.min(0, ...all);
+  const width = Math.max(1, Math.ceil((Math.max(...all) - low) / 12));
+  const bins = Array.from({ length: 12 }, (_, i) => ({ lo: low + i * width, hi: low + (i + 1) * width, n: 0 }));
+  for (const value of scores) bins[Math.min(bins.length - 1, Math.floor((value - low) / width))].n++;
+  return bins;
 }
 
-function Plot({ runs, label }: { runs: Run[]; label: (id: string) => React.ReactNode }) {
-  const ids = [...new Set(runs.map(run => run.agent))];
-  const [chosen, setChosen] = useState(ids.slice(0, colors.length));
-  const color = (index: number) => 'var(--' + colors[index] + '-11)';
-  const series = chosen.map((id, i) => ({
-    name: id,
-    points: runs.filter(run => run.agent === id).map(run => [run.round, run.score] as [number, number]).sort((a, b) => a[0] - b[0]),
-    label: (round: number) => 'Round ' + round, color: color(i), marker: 'circle' as const,
-  }));
-  return <>
-    <div className="sp-key">{ids.map(id => {
-      const index = chosen.indexOf(id);
-      const key = <><i style={{ backgroundColor: index < 0 ? undefined : color(index) }} />{label(id)}</>;
-      return ids.length === 1 ? <span key={id}>{key}</span> : <Button key={id} variant="outline"
-        aria-pressed={index >= 0} disabled={index >= 0 && chosen.length === 1} onClick={() => {
-          if (index < 0) setChosen([...chosen, id].slice(-colors.length));
-          else setChosen(chosen.filter(value => value !== id));
-        }}>{key}</Button>;
-    })}</div>
-    <div>Score</div>
-    <Lines series={series} rows={10} axis={String} />
-    <div>Round</div>
-  </>;
-}
-
-function climbs(runs: Run[]) {
-  const starts = new Map<string, number>();
-  const tasks = new Set<string>();
-  for (const run of runs) {
-    const pair = JSON.stringify([run.task, run.agent]);
-    if (!starts.has(pair)) starts.set(pair, run.round);
-    else if (starts.get(pair) !== run.round) tasks.add(run.task);
-  }
-  return tasks;
-}
-
-export default function HillClimb({ data, harnesses }: { data: Measurements; harnesses: Harness[] }) {
-  const measured = useMemo(() => climbs(data.runs), [data.runs]);
-  const multi = measured.size > 0;
-  const [task, setTask] = useState<string>(() => measured.values().next().value ?? data.runs[0].task);
-  const runs = data.runs.filter(run => run.task === task);
-  const plotted = measured.has(task);
-  const agents = names([...toastTask.agents, ...data.agents]);
-  const logos = new Map(harnesses.map(agent => [agent.id, agent.logo]));
-  function label(id: string) {
-    const logo = logos.get(id);
-    return <span className="sp-agent">{logo && <img src={logo} alt="" />}{agents.get(id) ?? id}</span>;
-  }
-  // The bug-fix dataset has one verdict per agent and no subsequent rounds. Keep that evidence
-  // separate from the recorded toast climb until a task has multiple measured attempts.
-  const picker = <Task data={data} value={task} onChange={setTask} />;
-  return <div id="benchmark" className="duet">
-    <div className="aside">
-      <h3>Benchmark your agents.</h3>
-      <p>Give each agent the same task in a fresh sandbox. Score the work, then feed the result back for another try.</p>
-      {!multi && <div className="first-try" data-theme="light">
-        <div className="first-heading">First try <span>Prompt cost</span></div>
-        {picker}
-        <Observations runs={runs} label={label} bugs={runs.every(r => r.score === 1 || r.score === 0)} />
-      </div>}
-      <a className="mk-btn mk-primary" href="/benchmarks/" data-track="explore-benchmarks">Explore benchmarks →</a>
+export default function HillClimb({ data }: { data: Study }) {
+  const [taskId, setTask] = useState('traffic');
+  const [agentId, setAgent] = useState('all');
+  const [round, setRound] = useState(data.rounds - 1);
+  const task = data.tasks.find(t => t.id === taskId)!;
+  const agent = data.agents.find(a => a.id === agentId);
+  const workers = useMemo(() => task.workers.filter(w => !agent || w.agent === agent.id), [agent, task]);
+  const stats = useMemo(() => results(workers, data.rounds), [workers, data.rounds]);
+  const n = stats.complete.length;
+  const hist = stats.scores[round];
+  const hasScore = n > 0;
+  return <div className="experiment light" data-theme="light" id="study">
+    <div className="study-pickers">
+      <Select value={taskId} onValueChange={setTask}>
+        <SelectTrigger size="lg" aria-label="Simulation">
+          <span className="sp-agent">{(() => { const Icon = icons[task.id]; return <Icon />; })()}{task.name}</span>
+        </SelectTrigger>
+        <SelectContent className="light">
+          {data.tasks.map(t => {
+            const Icon = icons[t.id];
+            return <SelectItem value={t.id} key={t.id} textValue={t.name}><span className="inline-flex items-center gap-2"><Icon size={18} />{t.name}</span></SelectItem>;
+          })}
+        </SelectContent>
+      </Select>
+      <Select value={agentId} onValueChange={setAgent}>
+        <SelectTrigger size="lg" aria-label="Benchmark harness">
+          {agent ? <span className="sp-agent"><img src={agent.logo} alt="" />{agent.name}</span> : 'All harnesses'}
+        </SelectTrigger>
+        <SelectContent className="light">
+          <SelectItem value="all">All harnesses</SelectItem>
+          {data.agents.map(h => <SelectItem value={h.id} key={h.id} textValue={h.name}>
+            <span className="inline-flex items-center gap-2"><img width="19" height="19" src={h.logo} alt="" />{h.name}</span>
+          </SelectItem>)}
+        </SelectContent>
+      </Select>
     </div>
-    <figure className="hill" data-theme="light" aria-label={plotted || !multi ? 'Score by round' : 'Task results'}>
-      <figcaption>{multi ? picker : <>
-        <span className="task-stamp" data-agent="opencode" aria-hidden="true" />Make the perfect toast
-      </>}</figcaption>
-      {plotted || !multi ? <Plot key={plotted ? task : "toast"} runs={plotted ? runs : toastTask.runs} label={label} />
-        : <Observations runs={runs} label={label} bugs={false} />}
-      {!multi && <a className="toast-replay" href="/?run=opencode#agents" data-track="toast-replay">Watch OpenCode make toast →</a>}
-    </figure>
+    <h3 className="objective" aria-live="polite">{task.score}</h3>
+    <div className="study-readings">
+      <div><b>{stats.improved} of {workers.length}</b> sandboxes beat round 1</div>
+      <div><b>{stats.higher}</b> finished higher</div>
+      <div><b>{stats.unpaired}</b> missing a first or last score</div>
+      <div><b>{usd(stats.cost)}</b> sandbox compute</div>
+    </div>
+    <div className="figures">
+      <figure>
+        <figcaption>Median {task.unit}</figcaption>
+        <div className="chart-key"><span>Best so far</span><span>This round</span></div>
+        {hasScore ? <Lines series={stats.series} format={print} rows={12} axis={String} />
+          : <p className="empty-grades">No run finished with a score in every round.</p>}
+        <div className="axis">Round</div>
+      </figure>
+      <figure>
+        <figcaption>Sandboxes by score</figcaption>
+        <div role="group" aria-label="Histogram round" className="rounds">
+          Round {stats.scores.map((_, i) => <Button key={i} variant="bare" aria-pressed={round === i}
+            aria-label={'Round ' + (i + 1)} onClick={() => setRound(i)}>{i + 1}</Button>)}
+        </div>
+        {hasScore ? <Histogram bins={bins(hist, stats.scores.flat())} unit="sandboxes" rows={12} color="#644ac9" format={print} />
+          : <p className="empty-grades">Try all harnesses to see the distribution.</p>}
+        <div className="axis">{task.unit}</div>
+      </figure>
+    </div>
+    <div className="study-facts">
+      <p>Charts follow the {n} sandboxes with all {data.rounds} scores. The improvement rate has a {confidence.percent}% Wilson interval of {interval(stats.improved, workers.length)} if runs are independent.</p>
+      <p>{agent ? agent.model + ' · ' + agent.billing + '. ' : ''}Shared logins, different models and uneven sample sizes rule out ranking harnesses. Compute excludes subscriptions.</p>
+    </div>
+    <div className="study-code">
+      <span>{data.count} sandboxes across all tasks · {usd(data.cost)} compute</span>
+      <a href={code + 'scripts/harness-benchmark/climb/live.py#L275-L281'}>Python loop <ArrowUpRight /></a>
+      <a href={code + 'scripts/harness-benchmark/climb/controller.mts'}>TypeScript loop <ArrowUpRight /></a>
+    </div>
   </div>;
 }

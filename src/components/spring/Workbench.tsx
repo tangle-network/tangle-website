@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { SandboxArtifactPane } from '@tangle-network/sandbox-ui/workbench';
-import type { AgentRun } from '@tangle-network/ui/story';
-import RunPicker from './RunPicker';
 
-type Props = { runs: AgentRun[]; baselineContent: string; files: Record<string, string> };
+type Props = { active: string; baselineContent: string; files: Record<string, string> };
 
-export default function Workbench({ runs, baselineContent, files }: Props) {
-  const [active, select] = useState(runs[0].id);
+export default function Workbench({ active, baselineContent, files }: Props) {
   const [Pane, setPane] = useState<typeof SandboxArtifactPane>();
   const [failed, setFailed] = useState(false);
   // The workbench imports browser CSS and its own editor. Load it as this section approaches.
@@ -17,8 +14,7 @@ export default function Workbench({ runs, baselineContent, files }: Props) {
   }, []);
   const content = files[active];
   const changed = content !== baselineContent;
-  return <div className="sp-files">
-    <RunPicker runs={runs} label="Sandbox files" current={active} onChange={select} />
+  return <div className="sp-files" id="sandbox">
     <div className="sp-workbench" data-theme="website">
       {Pane ? <Pane key={active} defaultView={changed ? 'diff' : 'code'} showTree={false}
         artifact={{ id: active, filename: 'parse.js', path: 'bench/parse.js', language: 'javascript',
