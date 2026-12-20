@@ -326,7 +326,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await page.keyboard.press('Escape');
     await products.waitFor({ state: 'hidden' });
     if (!phone) await trigger.and(page.locator(':focus')).waitFor();
-    const sections = await page.locator('.world > section, .world > .daylight > section')
+    const sections = await page.locator('.world section[data-cta-placement]')
       .evaluateAll(nodes => nodes.map(node => node.id || (node.matches('.hero') && 'hero')));
     check(sections.join(',') === 'hero,agents,use-cases,integrations,why,pricing,start', 'Home sections in reading order', item);
     for (const section of ['.hero', '#start']) {
