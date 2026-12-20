@@ -27,8 +27,14 @@ Brand tokens and shared components come from `@tangle-network/brand` and `@tangl
 | `pnpm check:copy` | model-scored copy audit of the built pages (needs `pnpm build` and a router key) |
 | `pnpm check:models` | references to deprecated model names |
 | `pnpm check:examples` | the home page's `src/examples/*/*.mts` against the published `@tangle-network/sandbox`, `@tangle-network/agent-eval`, `@tangle-network/agent-runtime`, `@tangle-network/agent-provider-*`, `computesdk` and `@computesdk/e2b` types |
-| `pnpm check:runs` | each example has a production run recorded in `src/data/runs` from its current bytes, exited 0, under 30 days old (it warns from day 21); re-record with `scripts/record-examples.mts` (the key on stdin, run from a Beelink, not from a Tangle sandbox under strict egress). The weekly `record` job in `collect-status.yml` runs `--due 14` and merges the fresh runs. The files in `NO_RUN` in that script, each with its reason, have no run and must have no record. |
+| `pnpm check:runs` | replay a synthetic team stream and validate each dated production recording against its source, SDK calls, exit status and nested agent outcomes. Every `NO_RUN` entry has a reason and must have no recording. |
 | `pnpm pull:benchmarks` | refreshes `src/data/benchmarks/sandbox.json` from the production facts feed and the public ComputeSDK board; `/benchmarks` prints that snapshot |
+
+## Example recordings
+
+The Play button replays saved output. `pnpm verify` runs `pnpm check:runs` offline on every release. It checks the example source and replays scripted events without a model. Saved results keep their original dates and never expire. A missing, mismatched, undated, future-dated or failed record still fails verification.
+
+A real recording requires an approved use outside CI. Decide what the work should accomplish and how to judge the result. Capture the named example with `scripts/record-examples.mts subject/idea` on an authorized host, pass the dedicated key on stdin, review the output and submit the dated record through the normal PR process. Never put a synthetic transcript in `src/data/runs`.
 
 ## Deploy
 
