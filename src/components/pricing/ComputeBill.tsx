@@ -1,5 +1,5 @@
 import { DataTable } from '@tangle-network/ui/primitives';
-import { comparisonPrices, type machines } from '../../data/compute-prices.mjs';
+import { comparisonPrices, computeCost, type machines } from '../../data/compute-prices.mjs';
 import { DAYS, money, type receipt } from './estimate.mjs';
 
 type Bill = ReturnType<typeof receipt>;
@@ -78,11 +78,11 @@ export function ProviderCosts({ machine, bill }: { machine: Machine; bill: Bill 
             </div>
           ) },
           { key: 'hour', header: 'Machine-hour', align: 'end', cell: row => rate.format(row.hourlyUsd) },
-          { key: 'day', header: '1 day', align: 'end', cell: row => money(row.hourlyUsd * bill.dailyHours) },
-          { key: 'month', header: DAYS + ' days', align: 'end', cell: row => money(row.hourlyUsd * bill.machineHours) },
+          { key: 'day', header: '1 day', align: 'end', cell: row => money(computeCost(row, bill.dailyHours)) },
+          { key: 'month', header: DAYS + ' days', align: 'end', cell: row => money(computeCost(row, bill.machineHours)) },
           bill.hours !== 24 && {
             key: 'continuous', header: '24/7 for ' + DAYS + ' days', label: 'At 24 h/day', align: 'end',
-            cell: row => money(row.hourlyUsd * bill.agents * 24 * DAYS),
+            cell: row => money(computeCost(row, bill.agents * 24 * DAYS)),
           },
         ]}
       />

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANS, sandboxesAtOnce } from '../src/data/plans.mjs';
 import { estimate, money, receipt } from '../src/components/pricing/estimate.mjs';
-import { comparisonPrices, machines } from '../src/data/compute-prices.mjs';
+import { comparisonPrices, computeCost, machines } from '../src/data/compute-prices.mjs';
 
 const [paygo, pro] = PLANS;
 const limit = sandboxesAtOnce(paygo.features[0]);
@@ -19,9 +19,18 @@ test('200 standard machines run for 144,000 hours in 30 days, with a matching EC
   assert.equal(bill.machineHours, 144000);
   assert.equal(money(bill.day), '$242.70');
   assert.equal(money(bill.month), '$7,281.11');
-  assert.equal(money(machine.ec2.hourlyUsd * bill.machineHours), '$14,780.16');
+  const [ours, ec2] = comparisonPrices(machine, bill.hourly);
+  assert.equal(money(computeCost(ours, bill.machineHours)), money(bill.month));
+  assert.equal(money(computeCost(ec2, bill.machineHours)), '$14,780.16');
   assert.deepEqual(bill.lines.map(line => money(line.month)), ['$3,008.34', '$4,061.25', '$211.52']);
   assert.equal(bill.plan.fee, bill.credit);
+});
+
+test('a half cent rounds up after multiplying the list rate by all machine hours', () => {
+  const machine = machines.find(m => m.cpu === 1);
+  assert.equal(money(computeCost(machine.ec2, 12.5 * 30)), '$19.25');
+  const e2b = machine.sandboxes.find(row => row.name === 'E2B');
+  assert.equal(money(computeCost(e2b, 18.75 * 30)), '$46.58');
 });
 
 test('the receipt adds up at the hourly floor, partial hours and thousands of agents', () => {

@@ -44,3 +44,16 @@ export function comparisonPrices(machine, hourly) {
   const dearer = machine.sandboxes.filter((row) => row.hourlyUsd > hourly);
   return [tanglePrice(hourly), machine.ec2, ...dearer];
 }
+
+/**
+ * Published provider rates fit in whole microdollars. Multiply in that unit
+ * so half-cent totals round consistently (375 × $0.05132 is exactly $19.245).
+ * The Tangle meter has finer precision and must match the receipt.
+ * @param {{ hourlyUsd: number, ours?: boolean }} row
+ * @param {number} machineHours
+ */
+export function computeCost(row, machineHours) {
+  if (row.ours) return row.hourlyUsd * machineHours;
+  const micros = Math.round(row.hourlyUsd * 1_000_000);
+  return micros * machineHours / 1_000_000;
+}
