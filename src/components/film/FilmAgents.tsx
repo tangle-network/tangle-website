@@ -52,7 +52,9 @@ function Share({ id }: { id: string }) {
     url.hash = 'terminal';
     void feedback.copy(url.href);
   };
-  return <Button variant="outline" size="display" onClick={copy}><Link2 aria-hidden="true" /> <span role="status">{label}</span></Button>;
+  return <Button variant="outline" size="display" onClick={copy} aria-live="polite">
+    <Link2 aria-hidden="true" />{label}
+  </Button>;
 }
 
 export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {

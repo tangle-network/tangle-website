@@ -42,7 +42,7 @@ export default function ProductViews(props: Props) {
       <article id="sandbox-view" className="sequence">
         <div className="dialogue">
           <h2 className="scene-title">Review it in Sandbox.</h2>
-          <p>Compare the parser speeds. Open the file Claude Code changed.</p>
+          <p>Open the faster parser. Switch between the full file and the lines that changed.</p>
           <dl className="results">
             {outcomes.map(({ agent, measure }) => measure && <div key={agent.id}>
               <dt><img src={agent.logo} alt="" width="24" height="24" />{agent.name}</dt>
