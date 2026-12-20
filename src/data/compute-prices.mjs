@@ -3,6 +3,7 @@
 // the same 30 days of storage on every row, even for part-time compute.
 import { e2bHourly } from './e2b-bill.mjs';
 import { shapes } from './sandbox-sizes.mjs';
+import { priceLines } from './price-lines.mjs';
 
 // Linux On-Demand, us-east-1, Shared, BoxUsage, RunInstances, no software.
 // https://aws.amazon.com/ec2/pricing/on-demand/
@@ -34,6 +35,7 @@ const northflank = {
   hourly: new Map([['1/2', 0.03333], ['2/4', 0.06667], ['4/8', 0.13], ['8/16', 0.27]]),
   otherSizes: new Set(['1/1', '1/4', '2/8', '2/16', '4/16', '8/8', '8/24', '8/32', '12/24', '16/32']),
   cpu: 0.01667, ram: 0.00833, volume: 0.11657,
+  defaultCpu: 8, defaultMemory: 16, defaultDisk: 2,
 };
 
 // https://e2b.dev/pricing — per second in e2b-bill.mjs. 10 GiB on Hobby,
@@ -98,13 +100,15 @@ export function computeCost(row, machineHours) {
  * @param {number | null} compute
  * @param {number | null} disk
  * @param {number | null} volume
- * @param {string} [instance]
+ * @param {string} [detail]
  */
-function quote(provider, compute, disk, volume, instance = '') {
+function quote(provider, compute, disk, volume, detail = '') {
   // A missing price is not a free resource. Keep the known components visible.
   const reason = compute == null ? 'No size match' : disk == null ? 'No disk rate' : volume == null ? 'No volume rate' : null;
   const total = compute == null || disk == null || volume == null ? null : compute + disk + volume;
-  return { name: provider.name, logo: provider.logo, instance, compute, disk, volume, total, reason };
+  const charges = total == null ? [compute, disk, volume] : priceLines([compute, disk, volume], total);
+  return { name: provider.name, logo: provider.logo, detail, compute: charges[0], disk: charges[1],
+    volume: charges[2], total, reason };
 }
 
 /** @param {Bill | null} bill */
@@ -119,6 +123,7 @@ export function comparisonPrices(bill) {
   const aws = instances.find(row => row.cpu === cpu && row.memory === memory);
   const size = `${cpu}/${memory}`;
   const nfSize = northflank.hourly.has(size) || northflank.otherSizes.has(size);
+  const higherQuota = cpu > northflank.defaultCpu || memory > northflank.defaultMemory || diskGB > northflank.defaultDisk;
   const e2bSize = e2b.cpus.includes(cpu) && e2b.memory.includes(memory);
   const vercelSize = (cpu === 1 || cpu % 2 === 0) && memory === vercel.ramPerCpu * cpu;
   // Normalize GB-month prices to the same month as Tangle's public meter.
@@ -130,11 +135,14 @@ export function comparisonPrices(bill) {
     quote(tanglePrice(bill.hourly), cpuLine.month + ramLine.month + minimum.month, diskLine.month, volumeLine.month),
     quote(ec2, aws ? computeCost(aws, machineHours) : null, gp3 * diskGB * months,
       gp3 * Math.ceil(volumeGiB) * months, aws?.instance),
-    quote(north, nfSize ? computeCost(north, machineHours) : null, 0, northflank.volume * Math.ceil(volumeGiB) * months),
-    quote(e, e2bSize ? computeCost(e, machineHours) : null, diskGB <= e2b.disk ? 0 : null, volumeGB ? null : 0),
+    quote(north, nfSize ? computeCost(north, machineHours) : null, 0, northflank.volume * Math.ceil(volumeGiB) * months,
+      nfSize && higherQuota ? 'Needs higher quota' : ''),
+    quote(e, e2bSize ? computeCost(e, machineHours) : null, diskGB <= e2b.disk ? 0 : null, volumeGB ? null : 0,
+      diskGB > e2b.disk ? `${e2b.disk} GiB included` : ''),
     quote(d, computeCost(d, machineHours), Math.max(0, diskGB - daytona.freeDisk) * daytona.disk * storedHours, 0),
     quote(m, computeCost(m, machineHours), diskGB <= modal.disk ? 0 : null, volumeGiB * modal.volume * months),
-    quote(v, vercelSize ? computeCost(v, machineHours) : null, diskGB <= vercel.disk ? 0 : null, volumeGB * vercel.volume * months),
+    quote(v, vercelSize ? computeCost(v, machineHours) : null, diskGB <= vercel.disk ? 0 : null, volumeGB * vercel.volume * months,
+      diskGB > vercel.disk ? `${vercel.disk} GB included` : ''),
   ];
 }
 

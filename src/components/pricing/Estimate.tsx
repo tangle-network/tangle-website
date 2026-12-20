@@ -1,7 +1,5 @@
-import { useId, useState } from 'react';
-import {
-  Button, Field, Input, SegmentedControl, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Slider,
-} from '@tangle-network/ui/primitives';
+import { useId, useMemo, useState } from 'react';
+import { Button, Field, Input, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
 import { PaintingStage, Wire } from '@tangle-network/ui/story';
 import { range, shapes, workload } from '../../data/sandbox-sizes.mjs';
 import { examples, money, number, receipt } from './estimate.mjs';
@@ -30,6 +28,7 @@ const labels: Record<Key, string> = {
   sandboxes: 'Sandboxes at once', hours: 'Hours per day', cpu: 'vCPU', memory: 'RAM (GiB)',
   diskGB: 'Sandbox disk (GiB)', volumeGB: 'Volume (GB)',
 };
+const sizes = [...shapes.map(s => s.name), 'Custom'].map(name => ({ value: name, label: name }));
 
 function bounds(limits: Props['limits']) {
   return {
@@ -65,14 +64,14 @@ function Cables({ active }: { active: boolean }) {
 // Use the same quote and fixed receipt on /pricing/ or inside a home section.
 export default function Estimate({ rates, limits, comparison = true }: Props) {
   const id = useId();
-  const presets = examples(rates);
+  const presets = useMemo(() => examples(rates), [rates]);
   const [draft, setDraft] = useState(() => draftFor(presets[1]));
   const [shape, setShape] = useState(workload.machine.name);
   const [cores, setCores] = useState<'shared' | 'dedicated'>('shared');
   const dedicated = cores === 'dedicated';
-  const sizes = bounds(limits);
+  const ranges = bounds(limits);
   const keys = Object.keys(draft) as Key[];
-  const errors = keys.map(key => validate(key, draft[key], sizes, dedicated));
+  const errors = keys.map(key => validate(key, draft[key], ranges, dedicated));
   const error = errors.find(Boolean);
   const { cpu, memory, diskGB, volumeGB } = draft;
   const machine = { cpu: +cpu, memory: +memory, diskGB: +diskGB, volumeGB: +volumeGB };
@@ -100,14 +99,14 @@ export default function Estimate({ rates, limits, comparison = true }: Props) {
     const invalid = !!errors[keys.indexOf(key)];
     return (
       <Input id={fieldId} size="lg" type="number" inputMode={key === 'hours' ? 'decimal' : 'numeric'}
-        {...sizes[key]} value={draft[key]} onChange={event => update(key, event.target.value)}
+        {...ranges[key]} value={draft[key]} onChange={event => update(key, event.target.value)}
         onFocus={event => event.currentTarget.select()} className="est-number"
         aria-invalid={invalid} aria-describedby={invalid ? id + 'note' : undefined} />
     );
   }
 
   function quantity(key: 'sandboxes' | 'hours') {
-    const { min, max, step } = sizes[key];
+    const { min, max, step } = ranges[key];
     const value = Math.max(min, Math.min(max, Number(draft[key]) || min));
     return (
       <Field label={labels[key]} size="lg" htmlFor={id + key} aside={input(key)} className="est-scale">
@@ -122,17 +121,18 @@ export default function Estimate({ rates, limits, comparison = true }: Props) {
     <div className="est">
       <div className="est-intro">
         <h2 id="estimate-title">What will your sandboxes cost?</h2>
-        <div className="est-presets" role="group" aria-label="Example months">
-          {presets.map((preset, index) => (
-            <Button type="button" key={index} variant="bare" onClick={() => load(preset)}
-              aria-pressed={!dedicated && keys.every(k => draft[k] === draftFor(preset)[k])}>
+        <div className="est-presets" role="group" aria-label="Example months" data-theme="website">
+          {presets.map((preset, index) => {
+            const example = draftFor(preset);
+            const selected = !dedicated && keys.every(k => draft[k] === example[k]);
+            return <Button type="button" key={index} variant="bare" onClick={() => load(preset)} aria-pressed={selected}>
               <span className="est-example">
                 <strong>{index === 0 ? `What $${number(workload.budget)} buys` : 'Around the clock'}</strong>
                 <span>{number(preset.sandboxes)} sandboxes · {preset.hours} h/day</span>
                 <b>{money(preset.month)}</b>
               </span>
-            </Button>
-          ))}
+            </Button>;
+          })}
         </div>
       </div>
       <PaintingStage className="est-stage" painting={{ src: '/images/company-switchyard.webp', focus: [68, 56], zoom: 1.2 }}>
@@ -142,18 +142,10 @@ export default function Estimate({ rates, limits, comparison = true }: Props) {
               {quantity('sandboxes')}
               {quantity('hours')}
             </div>
+            <Field label="Sandbox size" size="lg" htmlFor={id + 'shape'}>
+              <SegmentedControl fill className="est-sizes" value={shape} onValueChange={choose} options={sizes} />
+            </Field>
             <div className="est-machine">
-              <Field label="Size" size="lg" htmlFor={id + 'shape'}>
-                <Select value={shape} onValueChange={choose}>
-                  <SelectTrigger><SelectValue>{shape}</SelectValue></SelectTrigger>
-                  <SelectContent>
-                    {shapes.map(s => <SelectItem key={s.name} value={s.name}>
-                      {s.name} · {s.cpu} vCPU · {s.memory} GiB RAM · {s.diskGB} GiB disk
-                    </SelectItem>)}
-                    <SelectItem value="Custom">Custom</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>
               <Field label={labels.cpu} size="lg" htmlFor={id + 'cpu'}>{input('cpu')}</Field>
               <Field label={labels.memory} size="lg" htmlFor={id + 'memory'}>{input('memory')}</Field>
             </div>
@@ -166,7 +158,7 @@ export default function Estimate({ rates, limits, comparison = true }: Props) {
               <Field label={labels.volumeGB} size="lg" htmlFor={id + 'volumeGB'}>{input('volumeGB')}</Field>
             </div>
             <p id={id + 'note'} className="est-note" aria-live="polite" data-invalid={!!error}>
-              {error ?? 'Storage is per sandbox. Only the durable volume keeps billing while stopped.'}
+              {error ?? 'Storage is per sandbox. You pay for durable volumes even when the sandbox is stopped.'}
             </p>
           </div>
           <Cables active={!!bill} />
