@@ -7,14 +7,14 @@ import RunSetup, {type LaunchAgent, type LaunchMachine} from './RunSetup';
 
 type Turn = { output: string | null; round: number; score: number | null; sandbox: string; seconds: number; cost: number | null };
 type Task = { title: string; answerLabel: string; prompt: string; unit: string; histories: Record<string, Turn[]> };
-type Props = { agents: LaunchAgent[]; tasks: Task[]; hourly: number; machine: LaunchMachine };
+type Props = { agents: LaunchAgent[]; tasks: Task[]; bills: Record<string,number>; hourly: number; machine: LaunchMachine };
 
 function resultLabel(turn: Turn | undefined, unit: string) {
   if (!turn) return 'Awaiting result';
   return turn.score === null ? 'No score returned' : turn.score.toLocaleString() + ' ' + unit;
 }
 
-export default function Console({ agents, tasks, machine, hourly }: Props) {
+export default function Console({ agents, tasks, bills, machine, hourly }: Props) {
   const [draft, setDraft] = useState(tasks[0].title);
   const [picked, setPicked] = useState(agents.slice(0, 2).map(agent => agent.id));
   const [frame, setFrame] = useState<number | null>(null);
@@ -29,8 +29,12 @@ export default function Console({ agents, tasks, machine, hourly }: Props) {
   const rounds = Math.max(0, ...histories.map(turns => turns.length));
   const active = frame !== null && frame < rounds;
   const visible = histories.flatMap(turns => turns.slice(0, frame ?? rounds));
-  const completeBill = visible.length > 0 && visible.every(turn => turn.cost !== null);
-  const cost = completeBill ? '$' + visible.reduce((total, turn) => total + (turn.cost ?? 0), 0).toFixed(4) + ' compute' : 'Compute pending';
+  const streamsMetered = visible.length > 0 && visible.every(turn => turn.cost !== null);
+  const streamedCompute = visible.reduce((total, turn) => total + (turn.cost ?? 0), 0);
+  const sandboxCompute = histories.reduce((total, turns) => total + bills[turns[0].sandbox], 0);
+  const cost = active
+    ? (streamsMetered ? '$' + streamedCompute.toFixed(4) + ' in rounds' : 'Compute pending')
+    : '$' + sandboxCompute.toFixed(4) + ' sandbox compute';
   const destinations = chosen.map((agent, index) => {
     const turns = histories[index];
     const latest = turns?.slice(0, frame ?? rounds).at(-1);
@@ -108,6 +112,7 @@ export default function Console({ agents, tasks, machine, hourly }: Props) {
         {chosen.filter(agent => !inspected || inspected === agent.id).map(agent =>
           <div className="conductor-log" key={agent.id}>
             <strong>{agent.name}</strong> <small>{sample.histories[agent.id][0].sandbox}</small>
+            <p>Sandbox compute · {'$' + bills[sample.histories[agent.id][0].sandbox].toFixed(4)}</p>
             {sample.histories[agent.id].map((turn, index) =>
               <div key={turn.round}>
                 <span>Round {turn.round}</span>

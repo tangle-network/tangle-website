@@ -16,12 +16,17 @@ const answerLabels: Record<string, string> = {
   audio: 'Delays in ms',
   bakery: 'Daily quantities',
 };
+const measuredBills = new Map(study.climb.trajectories.map(row => [row.sandbox, row.compute_usd]));
+const bills: Record<string, number> = {};
 const tasks = study.climb.tasks.map(task => ({
   title: task.title, unit: task.unit, prompt: task.prompt, answerLabel: answerLabels[task.id],
   histories: Object.fromEntries(agents.map(agent => {
     const turns = study.climb.runs.filter(row => row.task === task.id && row.agent === agent.id);
     const sandbox = turns.find(row => row.score !== null)?.sandbox ?? turns[0].sandbox;
     const selected = turns.filter(row => row.sandbox === sandbox).sort((a, b) => a.round - b.round);
+    const billed = measuredBills.get(sandbox);
+    if (billed === undefined) throw new Error('Missing sandbox bill for ' + sandbox);
+    bills[sandbox] = billed;
     const history = recordedClimbTurns(sandbox, selected.map(row => row.score));
     return [agent.id, selected.map((row, i) => ({
       round: row.round, score: row.score, sandbox, seconds: row.seconds,
@@ -41,7 +46,7 @@ const tasks = study.climb.tasks.map(task => ({
     <div class="conductor-frame">
       <div class="conductor-desk">
         <div class="conductor-title"><Layers3 size={17} aria-hidden="true" /><strong>Workspace</strong><span>/</span> New task</div>
-        <Console client:load agents={agents.map(({id,name,model}) => ({id,name,model}))} tasks={tasks} hourly={hourly} machine={machine}/>
+        <Console client:load agents={agents.map(({id,name,model}) => ({id,name,model}))} tasks={tasks} bills={bills} hourly={hourly} machine={machine}/>
       </div>
       <svg class="conductor-paint" viewBox="0 0 1654 923" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Inside Tangle’s painted switchyard, cables run from a central machine to individual workstations.">
         <defs>
