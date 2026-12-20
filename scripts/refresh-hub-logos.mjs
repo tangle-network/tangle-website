@@ -34,6 +34,7 @@ const connectors = JSON.parse(await readFile(join(root, 'src/data/hub-connectors
 const MARK_ALIASES = {
   'whatsapp-business': 'whatsapp', 'jira-cloud': 'jira', 'jira-data-center': 'jira', 'slack-inbound': 'slack',
   'notion-database': 'notion', 'twilio-sms': 'twilio', 'apple-messages': 'imessage', 'google-gmail': 'gmail',
+  'stripe-pack': 'stripe', 'meta-ads': 'meta', 'x-ads': 'x', 'amazon-ads': 'amazon', claude: 'anthropic',
   googlecalendar: 'google-calendar', twitter: 'x', figjam: 'figma', 'hugging-face': 'huggingface',
 };
 const favicon = domain => 'https://www.google.com/s2/favicons?sz=64&domain_url=https://' + domain;
