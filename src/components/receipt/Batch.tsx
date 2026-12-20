@@ -25,13 +25,9 @@ const versions = record.runs.map((run, index) => ({
 export default function Batch() {
   const [selected, select] = useState(versions[0]);
   const [wide, expand] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const [scale, size] = useState<number>();
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => size(entry.contentRect.width / 1200));
-    observer.observe(box.current!);
-    return () => observer.disconnect();
-  }, []);
+  const title = useRef<HTMLHeadingElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   return (
     <section className="batch" id="site-versions" aria-labelledby="batch-title">
       <div className="wrap batch-layout">
@@ -39,13 +35,12 @@ export default function Batch() {
           <h2 className="display" id="batch-title">Build four versions at once.</h2>
           <p className="lead">This loop starts a sandbox for each draft. All four run Claude Code on one Claude plan, with the same skill and brief.</p>
           <blockquote>{record.prompt}</blockquote>
-          <div className="batch-code">{scale && <ProgramEditor programs={programs} />}</div>
+          <div className="batch-code">{ready && <ProgramEditor programs={programs} />}</div>
         </div>
         <div className="batch-sheet" data-theme="website">
-          <div className="batch-window" ref={box}>
-            {scale && <iframe key={selected.id} title={'Midnight Broth · ' + selected.label}
-              width="1200" height="744" sandbox="" tabIndex={-1} srcDoc={selected.html}
-              style={{ transform: 'scale(' + scale + ')' }} />}
+          <div className="batch-window">
+            <img width={1200} height={744} src={'/images/receipt-designs/' + selected.id + '.jpg'}
+              alt={'Midnight Broth · ' + selected.label} />
             <Button variant="outline" onClick={() => expand(true)} aria-label={'Open ' + selected.label}>
               <Maximize2 /> Open
             </Button>
@@ -61,9 +56,12 @@ export default function Batch() {
         </div>
       </div>
       <Dialog open={wide} onOpenChange={expand}>
-        <DialogContent className="batch-modal" aria-describedby={undefined}>
-          <DialogTitle>Midnight Broth · {selected.label}</DialogTitle>
-          <iframe title={'Full page · ' + selected.label} sandbox="" srcDoc={selected.html} />
+        <DialogContent className="batch-modal" aria-describedby={undefined} onOpenAutoFocus={event => {
+          event.preventDefault();
+          title.current?.focus();
+        }}>
+          <DialogTitle ref={title} tabIndex={-1}>Midnight Broth · {selected.label}</DialogTitle>
+          <iframe title={'Full page · ' + selected.label} sandbox="" tabIndex={-1} srcDoc={selected.html} />
         </DialogContent>
       </Dialog>
     </section>

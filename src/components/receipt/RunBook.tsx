@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import stageStyles from '@tangle-network/ui/styles/story-run.css?inline';
 import { TerminalReplay } from '@tangle-network/ui/marketing';
 import { AgentRunCard, TerminalStage, Wire, terminalTheme, useRunClock } from '@tangle-network/ui/story';
 import { story, STORY_ORDER } from '../../data/agent-story';
@@ -110,14 +112,37 @@ function Output({ index, count }: { index: number; count: number }) {
   );
 }
 
+// xterm measures each new glyph with a synchronous layout read. Keep those writes
+// local so typing a line does not make the browser rematch the page's :has rules.
+function Screen({ children }: { children: ReactNode }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [screen, mount] = useState<ShadowRoot>();
+  useEffect(() => {
+    const el = host.current!;
+    mount(el.shadowRoot ?? el.attachShadow({ mode: 'open' }));
+  }, []);
+  return (
+    <div ref={host} className="job-display">
+      {screen && createPortal(<>
+        <style>{stageStyles + `
+          .sr-stage .mk-term[data-readable] .mk-term-screen {
+            max-height: var(--screen-height); overflow-x: hidden; overflow-y: auto;
+            scrollbar-width: thin; scrollbar-color: #46485f transparent;
+          }`}</style>
+        <div className="sr-stage" style={{ display: 'contents' }}>{children}</div>
+      </>, screen)}
+    </div>
+  );
+}
+
 function Terminal({ agent }: { agent: Harness }) {
   const s = story[agent.id];
   const [pause, setPause] = useState<number>();
   const { ref, clockMs, still } = useRunClock({ endMs: s.durationMs, holdMs: 2400, atMs: pause });
   // Preserve the exact 120-column screen in the player, then wrap its rows at
   // the available width. The page never has to scroll sideways to see the task.
-  const replay = <TerminalReplay src={s.cast} title={agent.name + ' on Tangle'} readable
-    positionMs={clockMs} fontSize={13} theme={terminalTheme} />;
+  const replay = <Screen><TerminalReplay src={s.cast} title={agent.name + ' on Tangle'} readable revealText={clockMs < 5500 ? 'Use your' : undefined}
+    positionMs={clockMs} fontSize={13} theme={terminalTheme} /></Screen>;
   return (
     <div className="job-terminal" ref={ref}>
       <TerminalStage sandbox="tangle" clockMs={clockMs} clock={false} runs={[{

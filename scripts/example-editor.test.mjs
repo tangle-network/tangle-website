@@ -326,69 +326,57 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await page.keyboard.press('Escape');
     await products.waitFor({ state: 'hidden' });
     if (!phone) await trigger.and(page.locator(':focus')).waitFor();
-    const sections = await page.locator('.world > section, .world > .daylight > section')
-      .evaluateAll(nodes => nodes.map(node => node.id || (node.matches('.hero') && 'hero')));
-    check(sections.join(',') === 'hero,agents,use-cases,integrations,why,pricing,start', 'Home sections in reading order', item);
-    for (const section of ['.hero', '#start']) {
+    const sections = await page.locator('.receipt section[id]').evaluateAll(nodes =>
+      nodes.filter(node => node.hasAttribute('aria-labelledby') || node.hasAttribute('aria-label')).map(node => node.id));
+    check(sections.join(',') === 'price-day,agents,terminal,sandbox,program,site-versions,benchmark,integrations,cap-bill,pricing,start',
+      'Home sections in reading order', item);
+    for (const section of ['#price-day', '#start']) {
       const signup = page.locator(section + ' .cta a[data-cta$="create-account"]');
       const target = new URL(await signup.getAttribute('href'));
       check(await signup.isVisible() && target.origin === 'https://sandbox.tangle.tools' && target.pathname === '/login' &&
         target.searchParams.get('mode') === 'signup' && target.searchParams.get('returnTo') === '/dashboard/new',
         'One signup link to a new sandbox in ' + section, item);
     }
-    const login = page.locator('.hero [data-copy]');
-    check(await login.locator('code').innerText() === 'npx tangle-sandbox auth login', 'Show the sandbox login command', item);
-    if (engine === chromium) {
-      await login.click();
-      await login.getByText('Copied', { exact: true }).waitFor();
-      check(await page.evaluate(() => navigator.clipboard.readText()) === 'npx tangle-sandbox auth login', 'Copy the login command', item);
-    }
+    const bill = page.locator('#price-day');
+    const quantity = bill.getByRole('spinbutton', { name: 'Agents', exact: true });
+    const hours = bill.getByRole('spinbutton', { name: 'Hours each' });
+    check(await quantity.inputValue() === '200' && await hours.inputValue() === '24', 'A day for 200 agents', item);
+    check(await bill.locator('img[src*="/images/providers/price/"]').count() >= 5, 'Every price row has a provider mark', item);
+    const amount = () => bill.locator('.till-total strong').innerText();
+    const day = await amount();
+    const rivals = () => bill.locator('.till-rivals .till-lines > div').allInnerTexts();
+    const full = await rivals();
+    await quantity.fill('17');
+    await hours.fill('3');
+    const changed = await amount();
+    check(day !== changed && (await bill.locator('h1').innerText()).includes(changed) &&
+      (await rivals()).every((line, i) => line !== full[i]), 'Changing the workload reprices the same job on every cloud', item);
+    await quantity.fill('200');
+    await hours.fill('24');
+    check(day === await amount(), 'The receipt can be restored', item);
 
     const agents = page.locator('#agents');
-    check(await agents.locator('.sc-panel').count() <= 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
-      'One agent story without an embedded example editor', item);
+    const panel = page.locator('#terminal');
+    const clip = panel.locator('.mk-term[data-state="controlled"]');
+    const editors = page.locator('#program .sc-standalone');
+    const names = await agents.locator('.sr-card-h strong').allInnerTexts();
+    check(names.join(',') === 'Claude Code,Codex,Prime Agent,OpenCode,Pi,Hermes', 'All recorded agents are in the picker', item);
+    check(await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0, 'No embedded example editor on home', item);
     await agents.scrollIntoViewIfNeeded();
-    // The story: pick an agent, see the program that gave it a profile beside the clip of its run, whose first line is the
-    // prompt; under it, the watch link the program prints.
-    const panel = agents.locator('.sc-panel');
-    const clip = panel.locator('.sc-term [data-state="controlled"]');
-    await clip.waitFor();
-    const storyAgents = await panel.locator('.sc-agents .sc-agent b').allInnerTexts();
-    check(storyAgents.join(',') === 'Claude Code,Codex,Prime Agent,OpenCode,Pi,Hermes', 'All six recorded agents are in the picker', item);
+    await agents.locator('.job-fan .sr-wire').first().waitFor({ state: 'attached' });
     const cables = page.locator('svg.cables');
-    check(await cables.count() === 4 && await cables.evaluateAll(nodes => nodes.every(svg =>
+    check(await cables.count() >= 4 && await cables.evaluateAll(nodes => nodes.every(svg =>
       svg.querySelectorAll('[data-strand] .sr-wire-pulse').length >= 3 && [...svg.querySelectorAll('.sr-wire-pulse')].every(p =>
-        p.getTotalLength() > svg.clientWidth / 2 && getComputedStyle(p).animationName === 'none'))),
-      'Cables cross the gaps and keep their lights still with reduced motion', item);
-    check(await panel.getByRole('radio', { name: /Claude Code/, checked: true }).isVisible() &&
-      (await clip.getAttribute('aria-label')).startsWith('Claude Code '), 'Claude Code opens on its own clip', item);
-    const code = () => panel.locator('.sc-code').innerText();
-    const caption = () => panel.locator('.sc-term-prompt').innerText();
-    check(await panel.getByRole('tab', { name: 'TypeScript', selected: true }).isVisible() &&
-      /harness: "claude-code"/.test(await code()) && /\.interactive\(\)/.test(await code()) && /Watch it live: /.test(await code()),
-      'The TypeScript program gives Claude Code its profile, attaches to its terminal and prints a watch link', item);
-    check((await caption()).includes('Use your sharpen skill and run it: build me a company.') &&
-      (await caption()).endsWith('Make no mistakes.'), 'The whole prompt is the first line of the terminal', item);
-    check((await panel.locator('.sc-watch').innerText()).includes('sandbox.tangle.tools/dashboard/sandbox/'), 'Under the clip, the watch link the program prints', item);
-    await panel.getByRole('tab', { name: 'Python' }).click();
-    check(/box\.session\(\)\.interactive\(\)/.test(await code()) && /"harness": "claude-code"/.test(await code()) && /tui\.session_id/.test(await code()),
-      'The Python program runs the same profile and prints the same link', item);
-    await panel.getByRole('tab', { name: 'TypeScript' }).click();
-    // Reduced motion is still on from the editor check above: once the recording has loaded, the clip rests on its
-    // finished frame.
-    const shown = () => clip.innerText();
-    await page.waitForFunction(() => document.querySelector('#agents .sc-term')?.innerText.trim().length > 40);
-    await page.waitForTimeout(1000);
-    const rested = await shown();
-    await page.waitForTimeout(1500);
-    check(await shown() === rested, 'Reduced motion keeps the clip on its finished frame', item);
-    check(await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0 &&
-      !/Clip\s·/.test(await agents.innerText()), 'The recording has no play, pause or replay button and no clip length', item);
-    // Check a fresh view with motion on, then switch between real clips.
+        p.getTotalLength() > 0 && getComputedStyle(p).animationName === 'none'))),
+      'Cable lights rest with reduced motion', item);
+    await panel.scrollIntoViewIfNeeded();
+    await clip.waitFor();
+    await clip.locator('.xterm-rows').waitFor();
+    const rested = await clip.getAttribute('data-position-ms');
+    await page.waitForTimeout(300);
+    check(Number(rested) > 0 && await clip.getAttribute('data-position-ms') === rested,
+      'Reduced motion leaves the clip still', item);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await visit(page, home);
-    await cables.first().scrollIntoViewIfNeeded();
-    await page.locator('.hs-wire[data-run]').waitFor();
     // A discrete jump by exactly one pitch can leave the light in place even while
     // the CSS animation is running. Look for intermediate positions on the path.
     const travelling = async pulses => {
@@ -403,58 +391,50 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       }
       return false;
     };
-    check(await cables.first().locator('.sr-wire-pulse').evaluateAll(travelling),
-      'The lights travel along the hero wires on screen', item);
-    await agents.scrollIntoViewIfNeeded();
-    await panel.getByRole('radio', { name: /^Pi/ }).click();
-    await panel.locator('.sc-term [aria-label^="Pi "][data-state="controlled"]').waitFor();
-    const playing = await shown();
-    await page.waitForFunction(before => document.querySelector('#agents .sc-term').innerText !== before, playing);
-    check(await agents.getByRole('link', { name: 'Set up Pi' }).first().getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=pi',
-      'Sandbox setup follows the agent on screen', item);
-    for (const [name, id, sandbox] of [
-      ['Codex', 'codex', 'sandbox-us1-a1ab8d243761'],
-      ['Prime Agent', 'prime', 'sandbox-us1-5b619888561d'],
-    ]) {
-      await panel.getByRole('radio', { name: new RegExp('^' + name) }).click();
-      await clip.waitFor();
-      check((await clip.getAttribute('aria-label')).startsWith(name + ' ') &&
-        (await panel.locator('.sc-location').textContent()).includes(sandbox) &&
-        (await code()).includes('harness: "' + id + '"') &&
-        (await agents.getByRole('link', { name: 'Set up ' + name }).getAttribute('href')).endsWith('harness=' + id),
-        name + ' has its own recording, sandbox, profile and setup link', item);
-      await panel.getByRole('tab', { name: 'Python' }).click();
-      check((await code()).includes('"harness": "' + id + '"'), name + ' has the same Python profile', item);
-      await panel.getByRole('tab', { name: 'TypeScript' }).click();
-    }
-    await panel.getByRole('radio', { name: /OpenCode/ }).click();
-    const toast = panel.getByRole('figure', { name: 'Toast score by round' });
-    await toast.locator('svg').waitFor();
-    check((await toast.innerText()).includes('Toast score') && (await toast.innerText()).includes('Round'),
-      'The toast plot labels its score and round', item);
-    await panel.getByRole('radio', { name: /Hermes/ }).click();
-    await panel.locator('.sc-term [aria-label^="Hermes "]').waitFor();
-    check(/harness: "hermes"/.test(await code()) && (await caption()).includes('Use your tdd skill. Find the last digit of pi.'),
-      'Each story agent shows its own program and prompt', item);
-    // Every other agent is a chip with its logo that opens Sandbox with it chosen.
-    const others = agents.locator('.hs-others a');
-    check(await others.count() >= 6 && await others.locator('img').count() === await others.count() &&
-      await agents.getByRole('link', { name: 'Set up Kimi Code' }).getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=kimi-code',
-      'Every other agent is a chip with its logo that sets it up', item);
 
-    // What you can build: the long run, four versions of one site, one task wired to several agents.
-    const build = page.locator('#use-cases');
-    check((await build.locator('h3').allInnerTexts()).length === 3, 'Three things you can build', item);
-    check(await build.locator('.sr-stage-prompt').first().innerText().then(t => t.includes('Build me a JavaScript engine from scratch.')) &&
-      (await build.locator('.lr-label').allTextContents()).join(',') === 'Tests passed,Elapsed time (hours)' &&
-      (await build.locator('.sr-stage-location').textContent()).includes('sandbox-us1-678c0b93702b') &&
-      await build.locator('.sr-stage-location [data-region="us1"]').isVisible(),
-      'The long run identifies its sandbox and labels both axes', item);
-    // The site versions hydrate when they come into view.
-    await build.locator('#site-versions').scrollIntoViewIfNeeded();
-    await build.locator('#site-versions .sc-products').waitFor();
-    check(await build.getByText('Build the landing page for Midnight Broth', { exact: false }).count() >= 1, 'The site versions show their prompt', item);
-    check(await build.locator('#site-versions .sc-card[data-compact]').count() === 4, 'Each version is its page and one line', item);
+    await cables.first().scrollIntoViewIfNeeded();
+    await page.locator('.till-tail[data-run]').waitFor();
+    check(await cables.first().locator('.sr-wire-pulse').evaluateAll(travelling), 'The lights travel along the hero wires', item);
+    await agents.scrollIntoViewIfNeeded();
+    check(await agents.locator('.job-fan .sr-wire-pulse').evaluateAll(travelling), 'Agent lights travel on the task wires', item);
+    check(await editors.count() === 4, 'Separate profile, sandbox, run and watch editors', item);
+    for (const [agent, id, subject] of [
+      ['Pi', 'pi', 'Center a div'], ['Prime Agent', 'prime', 'microwave'], ['Hermes', 'hermes', 'last digit of pi'],
+      ['Claude Code', 'claude-code', 'build me a company'], ['OpenCode', 'opencode', 'perfect toast'], ['Codex', 'codex', 'time travel'],
+    ]) {
+      const card = agents.locator('.sr-card').filter({ hasText: agent });
+      await card.click();
+      const sandbox = await card.locator('.sr-card-id').innerText();
+      await panel.locator('.mk-term[aria-label^="' + agent + ' "]').waitFor();
+      const setup = page.locator('#program [data-cta="agent-setup"]');
+      check((await panel.textContent()).includes(sandbox) && (await agents.locator('.job-ticket').innerText()).includes(subject) &&
+        (await editors.first().innerText()).includes('harness: "' + id + '"') &&
+        await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=' + id,
+        agent + ' has its own prompt, sandbox, program and launch link', item);
+    }
+    for (const [i, line] of ['const profile', 'new Sandbox()', 'const sessionId', 'Watch it live:'].entries()) {
+      const sheet = editors.nth(i);
+      check((await sheet.locator('[data-lit]').textContent()).includes(line), 'The editor opens at ' + line, item);
+      await sheet.getByRole('tab', { name: 'Python' }).click();
+      check((await sheet.innerText()).includes('box.session().interactive()') && (await sheet.innerText()).includes('tui.session_id'),
+        'Each Python view includes the interactive session and watch link', item);
+      await sheet.getByRole('tab', { name: 'TypeScript' }).click();
+    }
+    if (engine === chromium) {
+      await page.getByRole('button', { name: 'Copy replay link' }).click();
+      await page.getByText('Link copied', { exact: true }).waitFor();
+      const replay = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+      check(replay.origin === base && replay.searchParams.get('agent') === 'codex' && replay.hash === '#terminal',
+        'The replay link does not expose a private sandbox', item);
+    }
+    await panel.scrollIntoViewIfNeeded();
+    const playing = await clip.getAttribute('data-position-ms');
+    await page.waitForFunction(([el, before]) => el.dataset.positionMs !== before,
+      [await clip.elementHandle(), playing], { timeout: 5000 });
+    const other = panel.locator('.job-others a');
+    check(await other.count() >= 6 && await other.locator('img').count() === await other.count(), 'Other agents have setup links and logos', item);
+    const build = page.locator('.receipt');
+    await page.locator('#site-versions').scrollIntoViewIfNeeded();
     const program = build.locator('#site-versions .sc-standalone');
     for (const [name, loop, count, suffix] of [
       ['TypeScript', 'Promise.all', '[1, 2, 3, 4]', 'mts'], ['Python', 'asyncio.gather', 'range(1, 5)', 'py'],
@@ -476,14 +456,26 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         check(await page.evaluate(() => navigator.clipboard.readText()) === source, name + ' copies the entire recorded program', item);
       }
     }
-    check((await build.locator('#benchmark').innerText()).includes('/evolve') && !(await build.innerText()).includes('src/cron.js'),
-      'The benchmark act runs the /evolve task, not the cron spec', item);
-
-    // Why Tangle: a day of one machine on each provider, then the bill that stops at its cap.
-    const why = page.locator('#why');
-    check(await why.locator('img[src*="/images/providers/price/"]').count() >= 5, 'Every price row is drawn with its logo', item);
-    check(await why.locator('.tg-pd-caption').count() === 0 && !(await why.innerText()).includes('This is the price across'),
-      'The price comparison has no redundant caption', item);
+    const batch = page.locator('#site-versions');
+    const versions = JSON.parse(await fs.readFile(join(ROOT, 'src/data/midnight-broth.json'), 'utf8'));
+    for (const [i, run] of versions.runs.entries()) {
+      const row = batch.locator('.batch-list button').nth(i);
+      await row.click();
+      check((await row.innerText()).includes(run.sandboxId) && await row.getAttribute('aria-pressed') === 'true' &&
+        await batch.locator('.batch-window img').getAttribute('alt') === 'Midnight Broth · Design ' + (i + 1),
+        'Open the result for sandbox ' + run.sandboxId, item);
+    }
+    await batch.locator('.batch-window button').click();
+    const design = page.getByRole('dialog', { name: /Midnight Broth/ });
+    await design.waitFor();
+    await page.keyboard.press('Escape');
+    await design.waitFor({ state: 'hidden' });
+    const bench = page.locator('#benchmark');
+    await bench.scrollIntoViewIfNeeded();
+    await bench.getByRole('figure').locator('svg').first().waitFor();
+    check((await bench.innerText()).includes('score') && (await bench.innerText()).includes('Round'),
+      'The hill climb labels its score and round', item);
+    check((await page.locator('#sandbox').innerText()).includes('bench/parse.js'), 'Review the parser patch inside Sandbox', item);
     // The checks after this one were written with reduced motion on.
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
