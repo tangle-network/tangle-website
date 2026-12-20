@@ -1,34 +1,26 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { sandboxRates } from '../components/home/price';
-import { loadBilling } from '../data/billing';
-import { fetchPlanLimits } from '../data/plan-limits.mjs';
 import Passage from '../components/receipt/Passage.astro';
 import Yard from '../components/receipt/Yard.astro';
 import { story, STORY_ORDER } from '../data/agent-story';
 import { loadHarnesses } from '../data/harnesses';
-import CableRun from '../components/world/CableRun.astro';
-import Bill from '../components/receipt/Bill';
+import SandboxEstimate from '../components/pricing/SandboxEstimate.astro';
 import RunBook from '../components/receipt/RunBook';
 import Review from '../components/receipt/Review.astro';
 import Climb from '../components/receipt/Climb.astro';
 
 import HubMap from '../components/home/HubMap.astro';
-import Money from '../components/home/Money';
-import PlanSection from '../components/home/PlanSection.astro';
 import Closer from '../components/home/Closer.astro';
 import '../components/world/world.css';
 import '@tangle-network/ui/styles/story-run.css';
 import '@tangle-network/ui/styles/story-money.css';
 import '../components/receipt/receipt.css';
 import '../components/receipt/painting.css';
+import '../components/receipt/final.css';
 
 const pageTitle = 'Cloud sandboxes for AI agents';
 const pageDescription = 'Run coding agents in parallel in Tangle sandboxes, watch their terminals in your browser and compare the cost of your setup.';
-const [rates, harnesses, billing, limits] = await Promise.all([
-  sandboxRates(), loadHarnesses(), loadBilling(), fetchPlanLimits(),
-]);
-const maxDisk = Math.min(...limits.map(plan => plan.diskGB));
+const harnesses = await loadHarnesses();
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
@@ -44,6 +36,10 @@ const maxDisk = Math.min(...limits.map(plan => plan.diskGB));
       deepLink.pathname = '/examples/';
       deepLink.hash = 'quickstart-title';
       location.replace(deepLink.href);
+    } else if (deepLink.hash === '#pricing' || deepLink.hash === '#cap-bill') {
+      deepLink.pathname = '/pricing/';
+      deepLink.hash = deepLink.hash === '#cap-bill' ? 'cap' : 'pricing-title';
+      location.replace(deepLink.href);
     } else if (deepLink.hash === '#fleet-code' || ['studio', 'shop', 'review'].includes(params.get('app'))) {
       deepLink.pathname = '/examples/apps/';
       deepLink.hash = 'build';
@@ -54,36 +50,18 @@ const maxDisk = Math.min(...limits.map(plan => plan.diskGB));
 
   <div class="world receipt">
     <Yard />
-    <RunBook client:load harnesses={harnesses} revision={import.meta.env.TANGLE_BUILD_REVISION ?? 'site11/b-painting'}>
-      <CableRun class="job-cord" slot="forward" from={0.24} to={0.75} strands={4} />
-      <CableRun class="job-cord" slot="reverse" from={0.75} to={0.24} strands={4} />
+    <RunBook client:load harnesses={harnesses} revision={import.meta.env.TANGLE_BUILD_REVISION ?? 'site12/final'}>
       <Passage />
       <Review />
-      <div class="wrap"><CableRun class="job-cord" from={0.24} to={0.75} strands={4} /></div>
     </RunBook>
 
     <div class="daylight" data-theme="website">
       <Climb harnesses={harnesses} />
       <HubMap />
-      <Passage night detail />
-    </div>
-    <section class="receipt-hero" id="price-day" data-circuit aria-labelledby="bill-title" data-cta-placement="pricing">
-      <picture><img src="/images/company-switchyard.webp" width="1654" height="923" loading="lazy" alt="" /></picture>
-      <Bill client:visible={{ rootMargin: '800px' }} rates={{ ...rates, volumeStorage: billing.volumes }} maxDisk={maxDisk} />
-    </section>
-    <div class="daylight" data-theme="website">
-      <Passage detail />
-      <section class="wrap job-scene" id="cap-bill" aria-labelledby="cap-heading">
-        <div class="job-copy">
-          <h2 class="display" id="cap-heading">Set one budget for the whole team.</h2>
-          <p class="lead">Every agent on the same key shares a spending limit. Tangle turns down a request before it can put you over budget.</p>
-        </div>
-        <div class="job-cap" data-theme="website"><Money client:visible part="cap" /></div>
+      <section class="wrap final-estimate" id="price-day" aria-labelledby="estimate-title" data-cta-placement="pricing">
+        <SandboxEstimate />
+        <a class="mk-btn mk-ghost" href="/pricing/">See plans and spending limits <span aria-hidden="true">→</span></a>
       </section>
-      <Passage night />
-      <PlanSection>
-        <img class="plan-sprite" src="/images/spring/computers.webp" width="1254" height="1254" loading="lazy" alt="" />
-      </PlanSection>
     </div>
     <Closer />
   </div>
@@ -91,4 +69,10 @@ const maxDisk = Math.min(...limits.map(plan => plan.diskGB));
 
 <script>
   import '../components/receipt/drag';
+
+  // Only animate a circuit while it is on screen.
+  const visible = new IntersectionObserver(entries => {
+    for (const entry of entries) entry.target.toggleAttribute('data-run', entry.isIntersecting);
+  });
+  document.querySelectorAll('.receipt [data-circuit], .receipt .est-cables').forEach(node => visible.observe(node));
 </script>

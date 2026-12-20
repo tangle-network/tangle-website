@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import type { Harness } from '../../data/harnesses';
 import { story } from '../../data/agent-story';
 import SourcePane, { CopySource, Source } from '../code/SourcePane';
@@ -51,26 +51,31 @@ function Shell({ title, commands }: { title: string; commands: string }) {
   </div>;
 }
 
-function Programs({ agents, agent, forward, reverse, revision }: {
+function Programs({ agents, agent, revision }: {
   agents: Harness[]; agent: Harness; forward: ReactNode; reverse: ReactNode; revision: string;
 }) {
-  return <section id="program" className="wrap job-program" aria-label="Run a coding agent from your code">
-    {steps.map(({ title, text, focus, end }, i) => (
-      <div key={i}>
-        {i > 0 && (i % 2 === 0 ? forward : reverse)}
-        <article className={'job-scene job-step' + (i % 2 ? ' job-flip' : '')}>
-          <div className="job-copy">
-            <h3 className="display">{title}</h3>
-            <p className="lead">{text}</p>
-          </div>
+  const [step, setStep] = useState(0);
+  return <section id="program" className="wrap job-program" aria-labelledby="program-title">
+    <div className="job-scene job-step">
+      <div className="job-copy">
+        <h2 className="display" id="program-title">Run {agent.name} from code.</h2>
+        <div role="group" aria-label="Choose a step" className="program-steps">
+          {steps.map((item, i) => <button type="button" key={item.title} aria-pressed={i === step}
+            onClick={() => setStep(i)}>{item.title.replace(/\.$/, '')}</button>)}
+        </div>
+        <p className="lead program-description">{steps[step].text}</p>
+      </div>
+      <div className="program-panes">
+        {steps.map(({ title, focus, end }, i) => <div key={title} hidden={i !== step}>
           <SourcePane agents={agents} initial={agent} title={title} revision={revision} file={(id, language) => ({
             source: story[id][language], path: 'scripts/examples-typecheck/agents/' + id + (language === 'typescript' ? '.mts' : '.py'),
             focus, end,
           })} />
-        </article>
+        </div>)}
       </div>
-    ))}
-    {reverse}
+    </div>
+    <details className="cli-guide">
+      <summary>Open a live terminal with the CLI</summary>
     <article className="job-scene job-step job-flip shell-guide" id="web-terminal">
       <div className="job-copy">
         <h3 className="display">Open a live terminal.</h3>
@@ -85,6 +90,7 @@ function Programs({ agents, agent, forward, reverse, revision }: {
       </div>
       <Shell title="Tangle CLI" commands={cli} />
     </article>
+    </details>
   </section>;
 }
 

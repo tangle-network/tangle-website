@@ -1,10 +1,10 @@
 // Pull only the middle of a cable. Sampling once per gesture keeps the
 // original curves and sockets intact, including the separated patch leads.
 function pull(svg: SVGSVGElement, strand: Element | null) {
-  const bounds = svg.getBoundingClientRect();
-  const box = svg.viewBox.baseVal;
-  const sx = (box.width || bounds.width) / bounds.width;
-  const sy = (box.height || bounds.height) / bounds.height;
+  const inverse = svg.getScreenCTM()?.inverse();
+  if (!inverse) return () => {};
+  // Receipt wires rotate on a phone. Convert screen movement into SVG
+  // vectors so a horizontal finger movement stays horizontal after rotation.
   const paths = Array.from((strand ?? svg).querySelectorAll<SVGPathElement>('.sr-wire path, path.sr-wire-core'));
   const shapes = new Map<string, (x: number, y: number) => string>();
   for (const path of paths) {
@@ -20,7 +20,7 @@ function pull(svg: SVGSVGElement, strand: Element | null) {
       });
     });
     shapes.set(d, (dx, dy) => segments.map(points => 'M' + points.map(p =>
-      (p.x + dx * sx * p.weight) + ',' + (p.y + dy * sy * p.weight)).join(' L')).join(' '));
+      (p.x + (inverse.a * dx + inverse.c * dy) * p.weight) + ',' + (p.y + (inverse.b * dx + inverse.d * dy) * p.weight)).join(' L')).join(' '));
   }
   const original = paths.map(p => p.getAttribute('d') ?? '');
   const clip = svg.querySelector<SVGGElement>('[data-switch]');
@@ -56,11 +56,13 @@ document.addEventListener('pointerdown', event => {
   if (!target.closest('.receipt') || target.closest('a,button,input,select,[role=combobox]')) return;
   const bar = target.closest('.source-heading,.shell-window > div,.job-chrome');
   const panel = bar?.closest<HTMLElement>('.source-pane,.shell-window,.job-app');
-  const svg = target.closest<SVGSVGElement>('.cables,.branch-pair,.patch-leads');
+  const svg = target.closest<SVGSVGElement>('.cables,.branch-pair,.patch-leads,.painted-lead,.est-cables svg,.sky');
+  const strand = target.closest('.sr-wire');
+  if (svg?.matches('.sky,.est-cables svg,.painted-lead') && !strand) return;
   if (!panel && !svg) return;
   finish?.();
   const handle: Element = panel ?? target;
-  const paint = panel ? lift(panel) : pull(svg!, svg!.matches('.patch-leads') ? target.closest('.sr-wire') : null);
+  const paint = panel ? lift(panel) : pull(svg!, strand);
   const max = Math.min(90, innerWidth * .085);
   let x = 0, y = 0, frame = 0;
   const reset = () => {

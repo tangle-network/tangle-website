@@ -3,6 +3,7 @@ import { AgentRunCard, Wire } from '@tangle-network/ui/story';
 import { story, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 import Programs from './Programs';
+import PaintedLead from './PaintedLead';
 import Terminal from './Terminal';
 
 const subjects: Record<string, string> = {
@@ -30,11 +31,12 @@ function usePatchPanel() {
     const cards = [...root.querySelectorAll<HTMLElement>('.sr-card')];
     const resize = new ResizeObserver(() => {
       const { width, height, top } = root.getBoundingClientRect();
-      const compact = cards[2].offsetTop !== cards[0].offsetTop;
+      const compact = cards[2].getBoundingClientRect().top !== cards[0].getBoundingClientRect().top;
       const start = ticket.getBoundingClientRect().bottom - top - 5;
       setRoutes(cards.map((el, i) => {
-        const x = el.offsetLeft + el.offsetWidth / 2;
-        const y = el.offsetTop;
+        const bounds = el.getBoundingClientRect();
+        const x = bounds.left - root.getBoundingClientRect().left + bounds.width / 2;
+        const y = bounds.top - top;
         const side = i % 2 === 0 ? -1 : 1;
         const port = width / 2 + (i - (cards.length - 1) / 2) * 14;
         if (compact) {
@@ -82,32 +84,31 @@ export default function RunBook({ harnesses, children, forward, reverse, revisio
 
   return <>
     <section id="agents" className="control" aria-labelledby="agents-title" data-cta-placement="agents">
-      <div className="control-art" aria-hidden="true">
-        <img src="/images/company-switchyard-mobile.webp" alt="" width="760" height="597" />
-      </div>
+      <PaintedLead />
+
       <div className="wrap">
         <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
         <div className="patch" ref={board} data-circuit="">
           <div className="assignment" aria-live="polite" aria-atomic="true">
-            {agents.map(h => <div key={h.id} className="order-slip light" aria-hidden={h.id !== selected.id}>
+            {agents.map(h => <div key={h.id} className="order-slip" aria-hidden={h.id !== selected.id}>
               <strong><img width="23" height="23" src={h.logo} alt="" /> Task for {h.name}</strong>
               <p>{story[h.id].prompt}</p>
-              <span className="stamp" data-agent={h.id} aria-hidden="true" />
             </div>)}
           </div>
           <svg className="patch-leads" aria-hidden="true">
             {routes.map(({ input, output }, i) => {
               const agent = agents[i];
               const hot = agent === selected;
-              return <Wire key={agent.id} d={input + ' ' + output} data-hot={hot || undefined}
+              return <Wire key={agent.id} d={hot ? input + ' ' + output : input} data-hot={hot || undefined}
                 flow={hot ? 'forward' : 'off'} onClick={() => choose(agent.id)} />;
             })}
           </svg>
           <div className="job-bank" role="group" aria-label="Choose a task">
             {agents.map(h => (
-              <AgentRunCard key={h.id} agent={h} sandboxId={story[h.id].sandboxId} status="working" clock={false}
+              <div className="run-socket" key={h.id}><span className="stamp" data-agent={h.id} aria-hidden="true" />
+              <AgentRunCard agent={h} sandboxId={story[h.id].sandboxId} status="working" clock={false}
                 elapsedMs={0} selected={h === selected} pinned={h === selected} lastLine={subjects[h.id]}
-                onSelect={() => choose(h.id)} sandbox={false} />
+                onSelect={() => choose(h.id)} sandbox={false} /></div>
             ))}
           </div>
         </div>

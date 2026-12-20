@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-const { chromium, webkit } = createRequire(new URL('./examples-typecheck/package.json', import.meta.url))('playwright');
+const { chromium, firefox, webkit } = createRequire(new URL('./examples-typecheck/package.json', import.meta.url))('playwright');
 import fs from 'node:fs/promises';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const out = process.env.EDITOR_EVIDENCE_DIR ?? await fs.mkdtemp(join(tmpdir(), 'tangle-editor-'));
@@ -66,7 +66,7 @@ const source = await fs.readFile(join(ROOT, 'src/examples/sandboxes/fix-a-test.m
 const record = await read('sandboxes/fix-a-test');
 const report = { cases: [], failures: [], quality: 'UNREVIEWED: render inspection is separate from functional checks' };
 const check = (ok, message, item) => { if (!ok) report.failures.push({ case: item.name, message }); };
-for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], ['phone', chromium, 390, 844], ['narrow', chromium, 320, 740], ['webkit-phone', webkit, 390, 844]]) {
+for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], ['phone', chromium, 390, 844], ['narrow', chromium, 320, 740], ['firefox', firefox, 1440, 900], ['webkit-phone', webkit, 390, 844]]) {
   const browser = await engine.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width, height }, acceptDownloads: true,
     ...(width <= 680 ? { isMobile: true, hasTouch: true } : {}),
@@ -327,9 +327,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await page.keyboard.press('Escape');
     await products.waitFor({ state: 'hidden' });
     if (!phone) await trigger.and(page.locator(':focus')).waitFor();
-    const sections = await page.locator('.receipt section[id]').evaluateAll(nodes =>
+    const sections = await page.locator('.receipt section[id]:not(.est section)').evaluateAll(nodes =>
       nodes.filter(node => node.hasAttribute('aria-labelledby') || node.hasAttribute('aria-label')).map(node => node.id));
-    check(sections.join(',') === 'agents,parser,sandbox,program,benchmark,integrations,price-day,cap-bill,pricing,start',
+    check(sections.join(',') === 'agents,parser,sandbox,program,benchmark,integrations,price-day,start',
       'The painted homepage follows the task through code and cost', item);
     for (const section of ['.yard', '#start']) {
       const signup = page.locator(section + ' .cta a[data-cta$="create-account"]');
@@ -349,11 +349,11 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(!await page.getByText(/(copy replay link|share replay)/i).count(), 'Only live terminals can be shared', item);
     await agents.evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
     await agents.locator('.patch-leads .sr-wire').first().waitFor({ state: 'attached' });
-    const cables = page.locator('svg.cables');
-    check(await cables.count() >= 4 && await cables.evaluateAll(nodes => nodes.every(svg =>
-      svg.querySelectorAll('[data-strand] .sr-wire-pulse').length >= 3 && [...svg.querySelectorAll('.sr-wire-pulse')].every(p =>
-        p.getTotalLength() > 0 && getComputedStyle(p).animationName === 'none'))),
-      'Cable lights rest with reduced motion', item);
+    const cables = page.locator('svg.branch-pair');
+    const branches = cables.locator('.sr-wire');
+    check(await branches.count() === 4 && await branches.locator('.sr-wire-pulse').evaluateAll(paths =>
+      paths.every(p => p.getTotalLength() > 0 && getComputedStyle(p).animationName === 'none')),
+      'Each terminal has its own lead and pulse rests with reduced motion', item);
     await clip.locator('.xterm-rows:not([data-held])').waitFor();
     await panel.locator('.mk-term[data-state="controlled"] .xterm-rows:not([data-held])').nth(names.length - 1).waitFor({ state: 'attached' });
     check(await panel.locator('.xterm-rows:not([data-held])').count() === names.length, 'Every recording is preloaded in its own screen', item);
@@ -416,9 +416,13 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await race.locator('.mk-term[aria-label^="' + name + ' "] .xterm-rows:not([data-held])').waitFor();
     }
     check((await race.innerText()).includes('bench/parse.js'), 'Both terminals work on the file in the Sandbox diff', item);
-    await cables.first().scrollIntoViewIfNeeded();
-    check(await cables.first().locator('.sr-wire-pulse').first().evaluateAll(travelling), 'A light moves along the code cables', item);
+    await page.locator('.parser-patch > summary').click();
+    if (!phone) {
+      await cables.scrollIntoViewIfNeeded();
+      check(await branches.first().locator('.sr-wire-pulse').evaluateAll(travelling), 'A light follows the parser prompt to the terminal', item);
+    }
     for (const [i, line] of ['const profile', 'new Sandbox()', 'initialPrompt:'].entries()) {
+      await page.getByRole('group', { name: 'Choose a step' }).getByRole('button').nth(i).click();
       const pane = editors.nth(i);
       const snippet = pane.locator('pre');
       const original = await snippet.textContent();
@@ -443,6 +447,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       check(await snippet.textContent() === original && await snippet.evaluate(el => el.scrollTop === 0),
         'Reset restores this snippet and its opening line', item);
     }
+    await page.locator('.cli-guide > summary').click();
     const cli = await page.locator('#web-terminal').innerText();
     check(cli.includes('--interactive --share --json') && cli.includes('watchUrl') && cli.includes('webUrl'),
       'The CLI distinguishes the browser terminal from the watch-only link', item);
@@ -473,45 +478,19 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check((await page.locator('#sandbox').innerText()).includes('bench/parse.js'), 'Review the parser patch inside Sandbox', item);
     const bill = page.locator('#price-day');
     await bill.scrollIntoViewIfNeeded();
-    const quantity = bill.getByRole('spinbutton', { name: 'Sandboxes', exact: true });
-    const hours = bill.getByRole('spinbutton', { name: 'Hours per day' });
+    const quantity = bill.getByRole('spinbutton', { name: 'Sandboxes at once' });
     const disk = bill.getByRole('spinbutton', { name: 'Sandbox disk (GiB)' });
-    const volume = bill.getByRole('spinbutton', { name: 'Volume (GB)' });
-    const amount = () => bill.locator('.till-total strong').innerText();
-    const rivals = () => bill.locator('.till-compare dd').allInnerTexts();
-    const monthly = await amount();
-    const full = await rivals();
-    check(await quantity.inputValue() === '200' && await hours.inputValue() === '24' && await disk.inputValue() === '50',
-      'The monthly example gives each sandbox a working disk', item);
-    check(await bill.locator('dt img').count() === full.length && full.length === 7 && full[0] === monthly,
-      'Every provider has a mark and the first row matches Tangle usage', item);
+    const currency = () => bill.locator('.est-total b').innerText();
+    const monthly = await currency();
+    check(Number(await disk.inputValue()) >= 50 && monthly.startsWith('$'), 'Monthly sandbox price with working disk', item);
     const quoteHeight = await bill.evaluate(el => el.offsetHeight);
+    await quantity.fill('100');
     await disk.fill('100');
-    const larger = await rivals();
-    const usd = s => Number(s.replace(/[$,]/g, ''));
-    check(usd(full[0]) < usd(full[1]) && usd(larger[0]) > usd(larger[1]), 'More disk can reverse the EC2 comparison', item);
-    await bill.getByRole('radio', { name: '1 day' }).click();
-    const daily = await rivals();
-    check(daily[0] === await amount() && daily[1] !== larger[1], 'Changing the period updates the matching provider quotes', item);
-    await bill.getByRole('combobox', { name: 'Machine size' }).click();
-    await page.getByRole('option', { name: /^Medium/ }).click();
-    await quantity.fill('17');
-    await hours.fill('3');
-    await volume.fill('50');
-    check(await bill.evaluate(el => el.offsetHeight) === quoteHeight && await amount() !== monthly,
-      'A custom workload changes the charges without moving the page', item);
-    if (engine === chromium) {
-      await bill.getByRole('button', { name: 'Copy bill link' }).click();
-      await bill.getByText('Link copied').waitFor();
-      const url = await page.evaluate(() => navigator.clipboard.readText());
-      check(url === base + '/?sandboxes=17&hours=3&size=Medium&disk=100&volume=50&days=1#price-day',
-        'The estimate link contains only the selected workload', item);
-    }
-    check(await bill.locator('.till-compare a').getAttribute('href') ===
-      '/pricing/?sandboxes=17&hours=3&size=Medium&disk=100&volume=50#compare',
-      'The detailed monthly comparison keeps the receipt settings', item);
-    await bill.locator('.till-examples button').last().click();
-    check(await amount() === monthly, 'The receipt can be restored', item);
+    check((await bill.locator('.est-advice').innerText()).includes('EC2 costs') && await currency() !== monthly,
+      'The shared estimator recalculates provider prices for the workload', item);
+    await bill.getByRole('button', { name: /Around the clock/ }).click();
+    check(await currency() === monthly && await bill.evaluate(el => el.offsetHeight) === quoteHeight,
+      'Restoring the fleet restores the receipt', item);
     // The checks after this one were written with reduced motion on.
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
@@ -609,7 +588,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         'Clearing removes the setup link and restores the last preview', item);
 
       // Follow the links a reader uses, then edit the estimate once the island hydrates.
-      await page.locator('#pricing [data-cta="plans-pricing"]').click();
+      await page.locator('#price-day a[href="/pricing/"]').click();
       await page.waitForURL(url => url.origin === base && url.pathname === '/pricing/');
       await page.locator('[data-cta="pricing-estimate"]').click();
       await page.waitForFunction(() => !document.querySelector('#estimate astro-island')?.hasAttribute('ssr'));

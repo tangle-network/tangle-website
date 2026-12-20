@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import {
   Button, Select, SelectContent, SelectItem, SelectTrigger, SegmentedControl,
@@ -35,7 +35,7 @@ const units: Record<string, string> = {
 };
 type Selection = { task: string; index: number; round: number; opener?: HTMLButtonElement; example?: boolean };
 
-export default function Hill({ tasks, agents, rounds, children }: Campaign & { children: ReactNode }) {
+export default function Hill({ tasks, agents, rounds }: Campaign) {
   const [active, setActive] = useState(tasks[0].id);
   const [agent, filter] = useState('all');
   const [round, pickRound] = useState(rounds);
@@ -79,18 +79,6 @@ export default function Hill({ tasks, agents, rounds, children }: Campaign & { c
   }, [tasks, rounds]);
 
   return <>
-    <div className="climb-question">
-      <div>
-        <h3 className="display">How often did another try pay off?</h3>
-        <p className="lead">Each sandbox gets {rounds} tries at a traffic, audio or bakery simulation. A run improves if it beats its opening score at least once.</p>
-        {exampleScores && <Button type="button" variant="bare" className="climb-example" aria-haspopup="dialog"
-          onClick={event => inspect({ task: traffic.id, index: exampleIndex, round: 2, opener: event.currentTarget, example: true })}>
-          <span>Follow one traffic run from {formatClimbScore(exampleScores[0]!)} to {formatClimbScore(exampleScores.at(-1)!)} requests per second</span>
-          <ArrowRight size={17} />
-        </Button>}
-      </div>
-      {children}
-    </div>
     <div className="climb-board" id="benchmark-run">
       <div className="climb-heading">
         <h3 className="display">How the scores changed</h3>
@@ -156,6 +144,13 @@ export default function Hill({ tasks, agents, rounds, children }: Campaign & { c
         }
         inspect(undefined);
       }} />}
+    </div>
+    <div className="climb-question">
+        {exampleScores && <Button type="button" variant="bare" className="climb-example" aria-haspopup="dialog"
+          onClick={event => inspect({ task: traffic.id, index: exampleIndex, round: 2, opener: event.currentTarget, example: true })}>
+          <span>Follow one traffic run from {formatClimbScore(exampleScores[0]!)} to {formatClimbScore(exampleScores.at(-1)!)} requests per second</span>
+          <ArrowRight size={17} />
+        </Button>}
     </div>
   </>;
 }

@@ -38,12 +38,6 @@ export default function Parser({ clips, prompt }: { clips: Clip[]; prompt: strin
         {clips.map(clip => <Terminal key={clip.agent.id} active={both || clip.agent.id === id} clip={clip} agent={clip.agent}
           start={clip.agent.id === 'claude-code' ? 36800 : 21700} />)}
       </div>
-      <svg className="branch-pair" data-circuit="" viewBox="0 0 1200 86" preserveAspectRatio="none" aria-hidden="true">
-        <Wire d="M293 0 V86" flow="off" />
-        <Wire d="M304 0 V86" />
-        <Wire d="M896 0 V20 Q896 38 878 38 H335 Q315 38 315 60 V86" />
-        <Wire d="M907 0 V21 Q907 49 879 49 H342 Q326 49 326 65 V86" flow="off" />
-      </svg>
     </section>
   );
 }
