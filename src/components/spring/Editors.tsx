@@ -42,7 +42,7 @@ function snippet(file: string, index: number, language: Language) {
   return { source: lines.slice(start, end > start ? end + 1 : start + 12).join('\n'), start: start + 1 };
 }
 
-function Pane({ index, agents, agent, select }: PickerProps & { index: number }) {
+const Pane = memo(function Pane({ index, agents, agent, select }: PickerProps & { index: number }) {
   const [language, choose] = useState<Language>('typescript');
   const [expanded, expand] = useState(false);
   const [version, reset] = useState(0);
@@ -78,21 +78,40 @@ function Pane({ index, agents, agent, select }: PickerProps & { index: number })
     </div>
     <div id={id} className="step-body">
       <ProgramEditor key={filename + version} initialLanguage={language}
-        programs={{ [language]: { source: part.source, focusLine: 1 } }}
+        programs={{ [language]: expanded
+          ? { source: file, focusLine: part.start }
+          : { source: part.source, focusLine: 1 } }}
         install={index === 0 ? STORY_INSTALL : undefined} />
     </div>
     <div className="step-actions">
-      <a href={files + filename + '#L' + part.start} target="_blank" rel="noreferrer">Full file <ArrowUpRight aria-hidden /></a>
-      <Button variant="ghost" size="md" aria-expanded={expanded} aria-controls={id} onClick={() => expand(!expanded)}>
+      <a
+        aria-label={`Full file, ${filename}, line ${part.start}`}
+        href={files + filename + '#L' + part.start} target="_blank" rel="noreferrer">Full file <ArrowUpRight aria-hidden /></a>
+      <Button variant="ghost" size="md" aria-expanded={expanded} aria-controls={id} onClick={() => {
+          expand(!expanded);
+          if (expanded) {
+            // Keep the same control within reach after folding the file.
+            document.getElementById(id)?.parentElement?.scrollIntoView({ block: 'nearest' });
+          }
+        }}>
         {expanded ? <><ChevronUp aria-hidden />Collapse</> : <><ChevronDown aria-hidden />Expand</>}
       </Button>
     </div>
   </section>;
-}
+});
 
 export default memo(function Editors({ agent, agents }: { agent: Harness; agents: Harness[] }) {
   const [chosen, select] = useState(agent.id);
-  useEffect(() => select(agent.id), [agent.id]);
+  useEffect(() => {
+    // Switching a recording should only draw what the reader can see.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      select(agent.id);
+      observer.disconnect();
+    }, { rootMargin: '80px' });
+    observer.observe(document.querySelector('#program')!);
+    return () => observer.disconnect();
+  }, [agent.id]);
   const current = agents.find(h => h.id === chosen) ?? agent;
   return <section className="blueprint" id="program" aria-labelledby="program-title">
     <h2 className="display" id="program-title">From profile to live terminal<span>.</span></h2>

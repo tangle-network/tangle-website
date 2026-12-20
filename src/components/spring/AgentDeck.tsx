@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, useMemo, useDeferredValue, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, useMemo, type CSSProperties } from 'react';
 import { AgentRunCard, useRunClock, Wire } from '@tangle-network/ui/story';
 import { story, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
@@ -130,7 +130,6 @@ export default function AgentDeck({ harnesses }: { harnesses: Harness[] }) {
     });
   }, [choice, finished, harnesses]);
   const active = featured.find(h => h.id === choice) ?? featured[0];
-  const editorAgent = useDeferredValue(active);
   if (!active) return null;
   return <>
     <div className="agent-console">
@@ -169,6 +168,6 @@ export default function AgentDeck({ harnesses }: { harnesses: Harness[] }) {
       </ul>
     </div>
     </div>
-    <Editors agent={editorAgent} agents={featured} />
+    <Editors agent={active} agents={featured} />
   </>;
 }
