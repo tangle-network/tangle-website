@@ -421,7 +421,6 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await page.keyboard.press('Escape');
       await sheet.waitFor({ state: 'hidden' });
 
-      await page.locator('#integrations > summary').click();
       const hub = page.locator('#integrations');
       for (const [id, apps] of [['release-notes-to-x', 'github,twitter'], ['open-prs-slack-digest', 'github,slack']]) {
         const template = hub.locator(`[data-template="${id}"]`);

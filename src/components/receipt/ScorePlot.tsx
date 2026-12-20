@@ -110,7 +110,7 @@ export default function ScorePlot({ task, workers, free, rounds, selected, onSel
       <span className="climb-axis">Round</span>
       <div className="climb-rounds" role="group" aria-label={task.label + ' scores by round'}>
         {data.samples.map((s, i) =>
-          <Button type="button" variant="bare" key={i} tabIndex={s.round === selected ? 0 : -1}
+          <Button type="button" size="sm" variant="bare" key={i} tabIndex={s.round === selected ? 0 : -1}
             aria-label={describe(s)} aria-pressed={s.round === selected}
             onPointerEnter={event => { if (event.pointerType === 'mouse') onSelect(s.round); }}
             onClick={() => onSelect(s.round)} onFocus={() => onSelect(s.round)}
