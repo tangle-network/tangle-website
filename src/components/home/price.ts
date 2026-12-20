@@ -55,3 +55,7 @@ export const MODEL_BILLING =
 
 // The home's one action: opens the Sign Up form directly and lands on New sandbox once the account exists.
 export const SIGN_UP = 'https://sandbox.tangle.tools/login?mode=signup&returnTo=%2Fdashboard%2Fnew&utm_source=tangle-website';
+
+/** The plan columns and homepage cards open the same account and plan pages. */
+export const planHref = (plan: { monthlyPriceCents: number }) =>
+  plan.monthlyPriceCents > 0 ? 'https://id.tangle.tools/app/plans' : SIGN_UP;

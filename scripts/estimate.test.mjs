@@ -1,45 +1,33 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { estimate, rivalLine } from '../src/components/pricing/estimate.mjs';
+import { PLANS, sandboxesAtOnce } from '../src/data/plans.mjs';
+import { estimate, money } from '../src/components/pricing/estimate.mjs';
 
-// 2 vCPU, 4 GB memory and 2 GB of disk on shared cores, and the rival's price for the same machine, as dollars an hour.
-const shape = { shared: 0.050567, dedicated: 0.1, rival: 0.1656 };
-const single = { name: 'Pay as you go', fee: 0, atOnce: 100 };
-const many = { name: 'Pro', fee: 29.99, atOnce: null };
-const sentence = (result) => { const [before, after] = rivalLine(result); return `${before}E2B${after}`; };
+const [paygo, pro] = PLANS;
+const limit = sandboxesAtOnce(paygo.features[0]);
 
-test('a cap that stops usage compares the uncapped month with the rival', () => {
-  // 10 agents x 4 h x 30 days = 1,200 machine-hours.
-  const result = estimate({ agents: 10, hours: 4, shape, cores: 'shared', cap: 30, single, many });
-  assert.equal(result.stopped, true);
-  assert.equal(result.expected, 30);
-  assert.equal(result.worst, 30);
-  assert.equal(result.full.toFixed(2), '60.68');
-  assert.equal(result.rival.toFixed(2), '198.72');
-  assert.equal(sentence(result), 'Uncapped, this month costs $60.68 here. E2B CPU and memory cost $199 for the same hours, before plan fees, add-ons or credits.');
+test('a month costs 30 days of machine time, rounded only at the end', () => {
+  const result = estimate({ agents: 10, hours: 4, hourly: 0.050567 });
+  assert.equal(result.machineHours, 1200);
+  assert.equal(money(result.month), '$60.68');
+  assert.equal(result.plan.name, paygo.name);
+  assert.equal(money(estimate({ agents: 10, hours: 0.75, hourly: 0.1 }).month), '$22.50');
 });
 
-test('without a stop the line is the rival price alone', () => {
-  const free = estimate({ agents: 10, hours: 4, shape, cores: 'shared', cap: null, single, many });
-  assert.equal(free.stopped, false);
-  assert.equal(sentence(free), 'E2B CPU and memory cost $199 for the same hours, before plan fees, add-ons or credits.');
-  const roomy = estimate({ agents: 10, hours: 4, shape, cores: 'shared', cap: 200, single, many });
-  assert.equal(roomy.stopped, false);
-  assert.equal(roomy.expected, roomy.full);
-  assert.equal(sentence(roomy), sentence(free));
+test('the estimate keeps the full bill above the old cap, including cents', () => {
+  const result = estimate({ agents: 200, hours: 24, hourly: 0.050567 });
+  assert.equal(result.month, result.usage);
+  assert.equal(money(result.month), '$7,281.65');
 });
 
-test('the uncapped month is never below the plan fee', () => {
-  const small = estimate({ agents: 2, hours: 1, shape, cores: 'shared', cap: 5, single: { ...single, atOnce: 1 }, many });
-  assert.equal(small.full, many.fee);
-});
-
-test('the monthly fee first applies above the Pay as you go limit, even with a smaller usage cap', () => {
-  for (const cap of [1, null]) {
-    const quote = (agents) => estimate({ agents, hours: 1, shape, cores: 'shared', cap, single, many });
-    assert.equal(quote(100).plan, single);
-    assert.equal(quote(101).plan, many);
-    assert.equal(quote(100).expected, cap ?? quote(100).full);
-    assert.equal(quote(101).expected, cap === null ? quote(101).full : many.fee);
-  }
+test('the lowest eligible plan applies its credit once, up to actual usage', () => {
+  const quote = (agents, hourly) => estimate({ agents, hours: 1, hourly });
+  assert.equal(quote(limit, 0.1).plan.name, paygo.name);
+  const paid = quote(limit + 1, 0.1);
+  assert.equal(paid.plan.name, pro.name);
+  assert.equal(paid.credit, pro.creditsPerMonth / 100);
+  assert.equal(paid.month, paid.usage + (pro.monthlyPriceCents - pro.creditsPerMonth) / 100);
+  const small = quote(limit + 1, 0.001);
+  assert.equal(small.credit, small.usage);
+  assert.equal(money(small.month), money(pro.monthlyPriceCents / 100));
 });

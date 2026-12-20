@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { comparePlans, featureCells, firstTopupProblems, renderedLimitProblems, renderedPlanProblems } from './check-plans.mjs';
+import { comparePlans, comparisonProblems, featureCells, firstTopupProblems, renderedLimitProblems, renderedPlanProblems } from './check-plans.mjs';
 import { SHARED_LIMIT_ROWS, payGoLimits, planLimits } from '../src/data/plan-limits.mjs';
-import { FEATURE_WORDING, PLANS, planPrice, shownFeatures } from '../src/data/plans.mjs';
+import { FEATURE_WORDING, PLANS, comparisonRows, planPrice, shownFeatures } from '../src/data/plans.mjs';
 
 // The plans the way PlanTable renders them: a card per plan with its price, then each feature in its wording.
 function page(edit = (wording) => wording) {
@@ -12,6 +12,36 @@ function page(edit = (wording) => wording) {
 test('the rendered plans pass', () => {
   assert.deepEqual(renderedPlanProblems(page()), []);
   assert.equal(featureCells(page()).length, PLANS.reduce((n, plan) => n + shownFeatures(plan).length, 0));
+});
+
+function table(rows = comparisonRows()) {
+  const head = PLANS.map((plan) => `<th data-plan="${plan.id}"><a>${plan.name}<svg></svg></a></th>`).join('');
+  const body = rows.map(({ id, label, cells }) =>
+    `<tr data-plan-row="${id}"><th>${label}</th>${cells.map(({ text, feature }) =>
+      `<td${feature ? ` data-plan-feature="${feature}"` : ''}>${text}</td>`).join('')}</tr>`).join('');
+  return `<table data-plan-table=""><thead><tr><th>Plan</th>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+test('the comparison splits allowances and overage terms without losing a plan condition', () => {
+  assert.deepEqual(comparisonProblems(table()), []);
+  const row = (id) => comparisonRows().find((r) => r.id === id).cells.map((c) => c.text);
+  assert.deepEqual(row('concurrent'), ['100', 'No plan limit', 'No plan limit']);
+  assert.deepEqual(row('egress'), ['100 GiB', '2 TB', '2 TB']);
+  assert.deepEqual(row('overage'), ['Blocked', '$0.05/GB', '$0.04/GB']);
+  assert.throws(() => comparisonRows([{ ...PLANS[0], features: [...PLANS[0].features, 'Priority support'] }]), /comparison rows/);
+});
+
+test('wrong columns fail even when every price and feature is on the page', () => {
+  for (const id of ['price', 'credit', 'snapshots', 'overage']) {
+    const rows = comparisonRows();
+    const { cells } = rows.find((row) => row.id === id);
+    [cells[1], cells[2]] = [cells[2], cells[1]];
+    assert.equal(comparisonProblems(table(rows)).length, 2);
+  }
+  assert.ok(comparisonProblems(table().replace('data-plan="pro"', 'data-plan="free"')).length);
+  assert.ok(comparisonProblems(table().replace('Blocked', 'Free')).length);
+  assert.ok(comparisonProblems(table().replace('Snapshots per sandbox', 'Snapshots')).length);
+  assert.ok(comparisonProblems(table().replace('No plan limit', 'Unlimited')).length);
 });
 
 test('a feature printed differently from the plan fails', () => {
