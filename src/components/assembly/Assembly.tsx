@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Link2, SquareTerminal } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Expand, Link2, SquareTerminal } from 'lucide-react';
 import { TerminalReplay } from '@tangle-network/ui/marketing';
-import { CodeBlock, CopyButton, SegmentedControl } from '@tangle-network/ui/primitives';
-import { useRunClock, terminalTheme, type CodeLanguage } from '@tangle-network/ui/story';
+import {
+  Button, CodeBlock, CopyButton, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, SegmentedControl,
+} from '@tangle-network/ui/primitives';
+import { ProgramEditor, useRunClock, terminalTheme, type CodeLanguage } from '@tangle-network/ui/story';
 import { story, STORY_INSTALL, STORY_ORDER, type StoryClip } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 import { Circuit, Rail } from './Circuit';
 import AgentRack from './AgentRack';
 
 const steps = [
-  { title: 'Define your agent.', body: 'Put the model, skills and instructions in a profile. Tangle loads it into every sandbox you start with it.' },
+  { title: 'Define your agent.', body: 'Save your model, skills and instructions in a profile. Reuse it in any Tangle sandbox.' },
   { title: 'Start a sandbox.', body: 'Give the agent a Linux machine, pass in its login as a secret and set a limit on what it can spend.' },
   { title: 'Send the prompt.', body: 'The program sends your prompt and prints a private link. Open it in Tangle Sandbox to follow the run.' },
 ];
@@ -35,6 +37,34 @@ function excerpts(source: string, lang: CodeLanguage) {
   ];
 }
 
+function FileView({ take, file, language, step }: {
+  take: StoryClip; file: string; language: CodeLanguage; step: number;
+}) {
+  function program(lang: CodeLanguage) {
+    const source = take[lang];
+    const excerpt = excerpts(source, lang)[step];
+    const focusLine = source.slice(0, source.indexOf(excerpt)).split('\n').length;
+    return { source, focusLine };
+  }
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={'Open the full ' + file + ' program'} title="Open full file">
+          <Expand size={16} aria-hidden="true" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="al-file-view light" data-theme="light">
+        <DialogHeader>
+          <DialogTitle>{steps[step].title}</DialogTitle>
+          <DialogDescription>{take.prompt}</DialogDescription>
+        </DialogHeader>
+        <ProgramEditor initialLanguage={language} programs={{ typescript: program('typescript'), python: program('python') }}
+          install={STORY_INSTALL} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Editors({ id, take }: { id: string; take: StoryClip }) {
   const [language, setLanguage] = useState<CodeLanguage>('typescript');
   const file = id + (language === 'typescript' ? '.mts' : '.py');
@@ -54,7 +84,10 @@ function Editors({ id, take }: { id: string; take: StoryClip }) {
             </div>
             <div className="al-editor" key={file}>
               <CodeBlock className="al-source" code={windows[i]} language={language} light label={file}>
-                <CopyButton text={take[language]} label="Copy file" aria-label={'Copy the complete ' + file + ' program'} />
+                <div className="al-edit-tools">
+                  <CopyButton text={take[language]} label="Copy file" aria-label={'Copy the complete ' + file + ' program'} />
+                  <FileView take={take} file={file} language={language} step={i} />
+                </div>
               </CodeBlock>
               {i === 0 && <div className="al-install" data-theme="dark">
                 <SquareTerminal aria-hidden="true" size={18} />
@@ -155,7 +188,7 @@ export default function Assembly({ harnesses }: { harnesses: Harness[] }) {
             <div className="al-explain">
               <Rail right />
               <h3>Step in from your terminal.</h3>
-              <p>Attach to the session to steer {active.name} as it works. You can share this replay with a teammate.</p>
+              <p>Connect to the session to steer {active.name} as it works. You can share this replay with a teammate.</p>
               <a className="mk-btn mk-primary" href={active.launchHref ?? '/agent/'} data-cta="agent-setup" data-track="agent-setup">
                 Set up {active.name} <span aria-hidden="true">→</span>
               </a>
