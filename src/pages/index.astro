@@ -1,23 +1,25 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SIGN_UP, sandboxRates } from '../components/home/price';
-import { homeBars, under } from '../data/price-chart';
-import Harnesses from '../components/harnesses/Harnesses.astro';
-import BuildStory from '../components/home/BuildStory.astro';
+import { sandboxRates } from '../components/home/price';
+import { priceDayRows } from '../data/price-day';
+import { loadHarnesses } from '../data/harnesses';
+import CableRun from '../components/world/CableRun.astro';
+import Bill from '../components/receipt/Bill';
+import RunBook from '../components/receipt/RunBook';
+import Review from '../components/receipt/Review.astro';
+import Hill from '../components/receipt/Hill';
 import HubMap from '../components/home/HubMap.astro';
-import WhyTangle from '../components/home/WhyTangle.astro';
+import Money from '../components/home/Money';
 import PlanSection from '../components/home/PlanSection.astro';
 import Closer from '../components/home/Closer.astro';
 import '../components/world/world.css';
 import '@tangle-network/ui/styles/story-run.css';
 import '@tangle-network/ui/styles/story-money.css';
+import '../components/receipt/receipt.css';
 
 const pageTitle = 'Cloud sandboxes for AI agents';
-const pageDescription = 'Run Claude Code, Codex or your own agent in an isolated Linux sandbox. Start a fresh machine for each task or keep a workspace for each customer.';
-const CLI = 'npx tangle-sandbox auth login';
-// The price line names the smallest fraction of E2B's hourly rate that the served Tangle rate is still under.
-const [tangle, e2b] = homeBars(await sandboxRates());
-const share = under(tangle.hourly / e2b.hourly);
+const pageDescription = 'Price a day of cloud compute for your agents. Run Codex, Claude Code or your own agent on Tangle, watch the terminal and compare results.';
+const [rates, clouds, harnesses] = await Promise.all([sandboxRates(), priceDayRows(), loadHarnesses()]);
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
@@ -37,56 +39,39 @@ const share = under(tangle.hourly / e2b.hourly);
     }
   }
   </script>
-  <div class="world">
-    <section class="hero" aria-labelledby="hero-title" data-cta-placement="hero">
-      <div class="copyblock">
-        <h1 id="hero-title" class="display">A computer for every agent.</h1>
-        <p class="lead">Run Claude Code, Codex or your own agent on its own cloud computer, for <a href="/pricing/#compare" data-cta="hero-price-basis" data-track="hero-price-basis">under {share} of E2B’s hourly rate</a>.</p>
-        <div class="cta">
-          <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
-            Create account <span aria-hidden="true">→</span>
-          </a>
-          <button class="mk mk-install" type="button" data-copy={CLI} aria-label="Copy the sandbox login command">
-            <code>{CLI}</code><span class="copy-state" data-copy-state role="status">Copy</span>
-          </button>
-          <a class="mk-btn mk-ghost" href="/agent/" data-open-start data-cta="hero-prompt" data-track="hero-prompt">Get a setup prompt</a>
-        </div>
-      </div>
-      <picture class="painting">
+
+  <div class="world receipt">
+    <section class="receipt-hero" id="price-day" aria-labelledby="hero-title" data-cta-placement="hero">
+      <picture>
         <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
         <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
       </picture>
+      <Bill client:load rates={rates} clouds={clouds} />
+      <div class="wrap"><CableRun class="till-tail" from={0.77} to={0.5} strands={5} /></div>
     </section>
-    <Harnesses />
-    <div class="daylight">
-      <BuildStory />
+
+    <RunBook client:load harnesses={harnesses}>
+      <CableRun slot="forward" from={0.24} to={0.75} strands={4} />
+      <CableRun slot="reverse" from={0.75} to={0.24} strands={4} />
+      <div class="wrap"><CableRun from={0.75} to={0.24} strands={4} /></div>
+      <Review />
+      <div class="wrap"><CableRun from={0.24} to={0.75} strands={4} /></div>
+    </RunBook>
+
+    <div class="daylight" data-theme="website">
+      <div class="wrap"><CableRun from={0.24} to={0.75} strands={4} /></div>
+      <Hill client:visible harnesses={harnesses} />
       <HubMap />
-      <WhyTangle />
+      <div class="wrap"><CableRun from={0.3} to={0.72} strands={3} /></div>
+      <section class="wrap job-scene" id="cap-bill" aria-labelledby="cap-heading">
+        <div class="job-copy">
+          <h2 class="display" id="cap-heading">Set one budget for the whole team.</h2>
+          <p class="lead">Every agent on the same key shares a spending limit. Tangle turns down a request before it can put you over budget.</p>
+        </div>
+        <div class="job-cap"><Money client:visible part="cap" /></div>
+      </section>
       <PlanSection />
     </div>
     <Closer />
   </div>
 </BaseLayout>
-
-<script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.world [data-copy]')) {
-    let clear: number;
-    const state = button.querySelector<HTMLElement>('[data-copy-state]')!;
-    const idleText = state.textContent;
-    button.addEventListener('click', async () => {
-      window.clearTimeout(clear);
-      try {
-        await navigator.clipboard.writeText(button.dataset.copy!);
-        state.textContent = 'Copied';
-      } catch {
-        const range = document.createRange();
-        range.selectNodeContents(button.querySelector('code')!);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-        state.textContent = 'Selected';
-      }
-      clear = window.setTimeout(() => { state.textContent = idleText; }, 2000);
-    });
-  }
-</script>

@@ -1,0 +1,38 @@
+---
+import Changes from './Changes';
+import { evolveRun } from '../../data/benchmark';
+import baseline from '../../data/benchmark-parse.js?raw';
+
+// tangle-network/sandbox-demo@cbdb899, bench/parse.js (blob 6447c63).
+// Apply just the recorded hunk so Copy in the product can return the actual patch.
+const [winner] = evolveRun.outcomes;
+const { path, added, removed } = winner.files![0];
+const hunk = winner.patch!.trimEnd().split('\n').slice(5);
+const side = (sign: string) => hunk.filter(line => line.startsWith(' ') || line.startsWith(sign))
+  .map(line => line.slice(1)).join('\n');
+if (!baseline.includes(side('-'))) throw new Error('Parser recording and baseline no longer match');
+const file = {
+  path, additions: added!, deletions: removed!, baseline,
+  current: baseline.replace(side('-'), () => side('+')),
+};
+---
+<section class="wrap job-scene job-flip" id="sandbox" aria-labelledby="sandbox-title">
+  <div class="job-copy">
+    <h2 class="display" id="sandbox-title">Review the patch in Sandbox.</h2>
+    <p class="lead">We gave Claude Code and OpenCode separate copies of the same repo and asked both to speed up its parser.</p>
+    <div class="till-lines job-times">
+      {evolveRun.outcomes.map(({ agent, measure }) =>
+        <div><img src={agent.logo} width="22" height="22" alt="" /><span>{agent.name}</span><i />
+          {measure!.before} → {measure!.after}</div>)}
+    </div>
+  </div>
+  <div class="job-app dark" data-theme="website">
+    <div class="job-chrome">
+      <img width="20" height="20" src="/images/providers/price/tangle-knot.svg" alt="" />
+      <b>Sandbox</b><span>{winner.sandboxId}</span>
+    </div>
+    <div class="job-change">
+      <Changes client:only="react" branch={evolveRun.task.repo!.ref!} file={file} />
+    </div>
+  </div>
+</section>
