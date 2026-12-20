@@ -50,7 +50,7 @@ function summarize(runs: Worker[]) {
   return counts;
 }
 
-function RunBook({runs, task}: {runs: Worker[]; task: string}) {
+function RunBook({runs, task}: {runs: Worker[]; task: HillData['tasks'][number]}) {
   // Open to an improvement if there was one. Preserve the original order
   // and position so every trial, including the misses, can be inspected.
   const [index, setIndex] = useState(() => Math.max(0, runs.findIndex(run => outcome(run) === 'improved')));
@@ -70,15 +70,16 @@ function RunBook({runs, task}: {runs: Worker[]; task: string}) {
     </dl>
     <p>Unpaired runs lack a score in round 1 or {scores.length}.</p>
     <div className="readout score-key">
-      <h3>{unit[task]}</h3>
-      <span>Lower is better{scores.includes(null) && ' · — No score'}</span>
+      <h3>{unit[task.id]}</h3>
+      <span>{task.minimum == null ? 'Lower is better' : 'Best possible ' + task.minimum.toLocaleString('en-US')}</span>
     </div>
     <dl className="rounds">
       {scores.map((score, i) => <div key={i}>
         <dt>Round {i + 1}</dt>
-        <dd>{score == null ? '—' : score.toLocaleString('en-US')}</dd>
+        <dd data-optimal={score != null && score === task.minimum || undefined}>{score == null ? '—' : score.toLocaleString('en-US')}</dd>
       </div>)}
     </dl>
+    {scores.includes(null) && <p className="missing-rounds">— No valid score</p>}
     <div className="pager">
       <Button variant="outline" size="icon" aria-label="Previous sandbox"
         onClick={() => setIndex((index + runs.length - 1) % runs.length)}><ChevronLeft/></Button>
@@ -100,7 +101,7 @@ function Compare({data}: {data: HillData}) {
   return <div className="instrument" data-theme="website">
     <div className="assignment">
       <SegmentedControl aria-label="Benchmark task" fill size="sm" value={task.id} onValueChange={setTask}
-        options={tasks.map(t => ({value: t.id, label: <span title={t.title}>{shortName[t.id] ?? t.title}</span>}))}/>
+        options={tasks.map(t => ({value: t.id, label: <span className="task-label" title={t.title}>{shortName[t.id] ?? t.title}</span>}))}/>
       <h3>{task.title}</h3>
       <details>
         <summary>Read the prompt</summary>
@@ -119,7 +120,7 @@ function Compare({data}: {data: HillData}) {
       <strong>{agent.name}</strong>
       <code>{agent.model}</code>
     </div>
-    <RunBook runs={runs} task={task.id} key={agent.id + task.id}/>
+    <RunBook runs={runs} task={task} key={agent.id + task.id}/>
   </div>;
 }
 
@@ -144,8 +145,9 @@ export default function Hill({data}: {data: HillData}) {
             <p>That covers the sandboxes from startup to shutdown. Codex used existing ChatGPT plans.
               The other agents used free models on Tangle Router.</p>
             <p>{scored} of {(data.workers.length * data.rounds).toLocaleString('en-US')} rounds scored.
-              Of the {paired} sandboxes with a first and final score, {counts.improved} improved, {counts.tied} tied and {counts.worse} did worse.</p>
-            <p>Models and run counts differ across agents. <a href="#bill">Estimate your own run →</a></p>
+              Of the {paired} sandboxes with a first and final score, {counts.improved} improved, {counts.tied} tied and {counts.worse} did worse.
+              {' '}{data.optimalStarts} already had the best possible score in round 1.</p>
+            <p>Agents used different models and ran different numbers of times. <a href="#bill">Estimate your own run →</a></p>
           </details>
         </div>
       </div>

@@ -65,7 +65,8 @@ function Console({agent}: {agent: Harness}) {
   return <div ref={ref}>
     <TerminalStage runs={[{
       id: agent.id, agent: {...agent, model: {name: clip.model}}, sandboxId: clip.sandboxId,
-      startMs: 0, status: 'working', terminal: {kind: 'live', node},
+      startMs: 0, status: clockMs === clip.durationMs ? 'stopped' : 'working',
+      result: 'End of replay', terminal: {kind: 'live', node},
     }]} prompt={clip.prompt} clockMs={clockMs} clock={false} sandbox="tangle"/>
     <div className="replay-controls">
       <a href="#agent-picks">↑ Change agent</a>
