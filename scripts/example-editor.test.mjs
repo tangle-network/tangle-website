@@ -341,14 +341,14 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const wall = agents.locator('.sr-card');
     const clip = agents.locator('[data-state="controlled"]');
     await clip.waitFor();
-    check((await agents.locator('.sr-ticket-p').innerText()).includes('Ship time travel behind a feature flag.'),
+    check((await agents.locator('#wall-prompt').innerText()).includes('Ship time travel behind a feature flag.'),
       'The opening task comes from the Codex program', item);
     check((await wall.locator('strong').allInnerTexts()).join(',') === 'Claude Code,Codex,Prime Agent,OpenCode,Pi,Hermes',
       'All six primary agents are visible together', item);
     check(await agents.locator('.sr-wires .sr-wire').count() === await wall.count() &&
       await wall.locator('img').count() === await wall.count() && await agents.locator('.cr-more a img').count() === 6,
       'Every card has a wire, and both sets of agents have logos', item);
-    check(await agents.locator('.sr-cells, time:not([data-result])').count() === 0 &&
+    check(await agents.locator('.sr-cells, .sr-card[title], time:not([data-result])').count() === 0 &&
       await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0,
       'The wall has no check counts, clocks or playback controls', item);
 
@@ -393,7 +393,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await card.click();
       const sandbox = await card.locator('.sr-card-id').textContent();
       await agents.locator('.sr-stage-location').filter({ hasText: sandbox }).waitFor();
-      const prompt = await agents.locator('.sr-ticket-p').innerText();
+      const prompt = await agents.locator('#wall-prompt').innerText();
       const code = await fs.readFile(join(ROOT, 'scripts/examples-typecheck/agents', id + '.mts'), 'utf8');
       check(await card.getAttribute('aria-pressed') === 'true' && (await card.innerText()).includes(subject) &&
         (await agents.locator('.sr-ticket-h').innerText()).includes(label) && sandbox.startsWith('sandbox-us1-') &&
@@ -404,7 +404,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     if (engine === chromium) {
       await agents.getByRole('button', { name: 'Copy prompt' }).click();
       await agents.getByText('Copied', { exact: true }).waitFor();
-      check(await page.evaluate(() => navigator.clipboard.readText()) === await agents.locator('.sr-ticket-p').innerText(),
+      check(await page.evaluate(() => navigator.clipboard.readText()) === await agents.locator('#wall-prompt').innerText(),
         'Copy the entire selected task', item);
     }
     check((await agents.getByRole('link', { name: 'Set up Kimi Code' }).getAttribute('href')).endsWith('harness=kimi-code'),
@@ -425,7 +425,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         (await build.locator('#terminal [data-cta="watch-setup"]').getAttribute('href')).endsWith('harness=' + id),
         label + ' has its own checked program, terminal and launch link', item);
     }
-    check((await build.locator('.cr-row blockquote').first().innerText()).includes('Use your harden skill.'),
+    check((await build.getByRole('heading', { name: 'Ship time travel.' }).isVisible()) &&
+      (await build.locator('.cr-run .sc-code').textContent()).includes('Use your harden skill.'),
       'The selected agent shows the task in its program', item);
     for (const [key, ts, py] of [
       ['profile', 'const profile:', 'profile = {'], ['sandbox', 'const box =', 'Sandbox().create('],
@@ -483,22 +484,23 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const tasks = board.getByRole('radiogroup', { name: 'Benchmark task' }).getByRole('radio');
     const benchmark = JSON.parse(await fs.readFile(join(ROOT, 'src/data/harness-benchmark.json'), 'utf8'));
     check(await tasks.count() === benchmark.tasks.length, 'One choice per measured task', item);
-    if (!benchmark.runs.some(r => r.round > 1 && Number.isFinite(r.score))) {
-      const toast = board.getByRole('figure', { name: 'Toast score by round' });
-      await toast.locator('svg').first().waitFor();
-      check((await toast.innerText()).includes('Round') && (await toast.innerText()).includes('Toast score'),
-        'The hill climb labels its score and round', item);
-    }
+    const size = new Set(benchmark.runs.map(r => r.sandbox)).size;
+    check(size === benchmark.fleet.agents && (await board.locator('h2').innerText()).includes(size.toLocaleString('en-US')),
+      'The fleet is counted by sandbox', item);
     for (const [index, task] of benchmark.tasks.entries()) {
       await tasks.nth(index).click();
-      const rows = benchmark.runs.filter(r => r.task === task.id && Number.isFinite(r.score));
-      const text = await board.innerText();
-      if (rows.some(r => r.round > 1)) {
-        check(await board.getByRole('figure').isVisible(), 'Multi-round results for ' + task.title, item);
-      } else {
-        check(rows.every(r => (!r.sandbox || text.includes(r.sandbox)) &&
-          (typeof r.cost_usd !== 'number' || text.includes('$' + r.cost_usd.toFixed(4)))), 'Recorded results for ' + task.title, item);
-      }
+      const rows = benchmark.runs.filter(r => r.task === task.id);
+      const workers = new Set(rows.map(r => r.sandbox));
+      const totals = await board.locator('.cr-totals dd').allTextContents();
+      check(await board.getByRole('figure').isVisible() &&
+        totals.reduce((sum, count) => sum + Number(count), 0) === workers.size, 'Every run counted once for ' + task.title, item);
+      const agentOptions = board.getByRole('radiogroup', { name: 'Benchmark agent' }).getByRole('radio');
+      check(await agentOptions.count() === new Set(rows.map(r => r.agent)).size, 'Every measured agent for ' + task.title, item);
+      const sandbox = await board.locator('.cr-run-id span').last().textContent();
+      const scores = rows.filter(r => r.sandbox === sandbox).sort((a, b) => a.round - b.round)
+        .map(r => r.score === null ? '—' : r.score.toLocaleString('en-US'));
+      check((await board.locator('.cr-scores dd').allTextContents()).join() === scores.join(),
+        'Only the selected sandbox supplies scores for ' + task.title, item);
     }
     const bill = page.locator('#bill');
     await bill.scrollIntoViewIfNeeded();

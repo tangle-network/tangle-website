@@ -5,7 +5,7 @@ import { writeClipboard } from '@tangle-network/ui/code-presentation';
 import { ProgramEditor, TerminalStage, Wire, useRunClock, type AgentRun } from '@tangle-network/ui/story';
 import { Code2, Globe, Link2, Maximize2, Minimize2 } from 'lucide-react';
 import { story, STORY_INSTALL, type StoryClip } from '../../data/agent-story';
-import { useProfile } from './useProfile';
+import { useProfile, taskNames } from './useProfile';
 import type { Harness } from '../../data/harnesses';
 import designs from '../../data/midnight-broth.json';
 import typescript from '../../../scripts/examples-typecheck/agents/site-versions.mts?raw';
@@ -185,8 +185,8 @@ export default function Workflow({ harnesses }: { harnesses: Harness[] }) {
       <Patch />
       <div className="cr-row">
         <div className="cr-prose">
-          <h3>Send the prompt.</h3>
-          <blockquote>{clip.prompt}</blockquote>
+          <h3>{taskNames[active.id]}.</h3>
+          <p>Start {active.name} with your prompt in the sandbox. Keep the session ID so you can reconnect to the same terminal.</p>
         </div>
         <Editor file={active.id} clip={clip} step="run" />
       </div>

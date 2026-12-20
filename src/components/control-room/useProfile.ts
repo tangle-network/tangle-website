@@ -2,6 +2,11 @@ import { useSyncExternalStore } from 'react';
 import { STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 
+export const taskNames: Record<string, string> = {
+  'claude-code': 'Build a company', codex: 'Ship time travel', prime: 'Fix the microwave',
+  opencode: 'Perfect the toast', pi: 'Center a div', hermes: 'Find π’s last digit',
+};
+
 // The wall and the editors hydrate independently. A replay URL also restores
 // the matching task, launch link and program when opened in a fresh tab.
 const change = 'control-room:profile';

@@ -9,7 +9,7 @@ import { money, DAYS } from '../pricing/estimate.mjs';
 import { fleet, machine, quote } from './fleet';
 
 const number = new Intl.NumberFormat('en-US');
-const unitRate = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 9 });
+const unitRate = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 5, maximumFractionDigits: 5 });
 const quantities = {
   count: { label: 'Agents at once', min: 1, step: 1, error: 'Enter a positive whole number.' },
   hours: { label: 'Hours a day each', min: 0.25, step: 0.25, error: 'Use ¼ to 24 hours in ¼-hour steps.' },
@@ -26,7 +26,7 @@ function Stepper({ name, value, change }: { name: Quantity; value: string; chang
   const ok = valid(name, value);
   const id = 'cr-' + name;
   const max = name === 'hours' ? 24 : undefined;
-  const adjust = (amount: number) => change(String(Math.max(min, Math.min(max ?? Number.MAX_SAFE_INTEGER, Number(value) + amount))));
+  const adjust = (amount: number) => change(String(Math.max(min, Math.min(max ?? Number.MAX_SAFE_INTEGER, Number(value) + amount * step))));
   return <div className="cr-quantity">
     <label htmlFor={id}>{label}</label>
     <div className="cr-stepper">

@@ -1,121 +1,138 @@
 import { useState, type ComponentProps } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
-import { SegmentedControl } from '@tangle-network/ui/primitives';
-import { Wire } from '@tangle-network/ui/story';
-import { toastScore } from '../../data/toast-score';
-import type { Harness } from '../../data/harnesses';
+import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
+import type { HillClimb } from '../../data/hill-climb';
+import './scoreboard.css';
 
-type Benchmark = {
-  tasks: { id: string; title: string; prompt: string }[];
-  agents: { id: string; name: string; harness: string; model: string }[];
-  runs: { task: string; agent: string; round: number; score: number; cost_usd?: number; sandbox?: string }[];
-};
-
-type Series = ComponentProps<typeof Lines>['series'];
-const palette = ['var(--btn-primary-bg)', 'var(--teal-7)', 'var(--amber-6)', 'var(--iris-5)'];
+type Task = HillClimb['tasks'][number];
+type Entry = Task['entries'][number];
+type Trial = Entry['trials'][number];
+type Plot = ComponentProps<typeof Lines>;
+const count = new Intl.NumberFormat('en-US').format;
 const roundLabel = (round: number) => 'Round ' + round;
-const toast: Series = [{ name: 'Toast score', label: roundLabel, points: toastScore, color: palette[0], marker: 'circle' }];
-const shortNames: Record<string, string> = { 'cli-flag': 'Flags', 'null-guard': 'Names', timezone: 'Dates' };
-function taskOption(value: string, title: string) {
-  const short = shortNames[value];
-  return { value, label: short ? <>
-    <span className="cr-task-full">{title}</span>
-    <span className="cr-task-short">{short}</span>
-  </> : title };
-}
 
-// One observation is a verdict. Only join consecutive scores from the same task
-// and agent. Until a task has follow-up rounds, offer the separate toast run.
-function results(data: Benchmark, task: string) {
-  const series: Series = [];
-  const entries = data.agents.flatMap((agent, i) => {
-    const runs = data.runs.filter(r => r.task === task && r.agent === agent.id && Number.isFinite(r.score))
-      .sort((a, b) => a.round - b.round);
-    if (!runs.length) return [];
-    const color = palette[i % palette.length];
-    if (runs.length > 1 && runs.every((r, j) => !j || r.round === runs[j - 1].round + 1)) {
-      series.push({
-        name: agent.name, color, points: runs.map(r => [r.round, r.score]),
-        marker: i % 2 ? 'square' : 'circle', label: roundLabel,
-      });
-    }
-    return [{ agent, run: runs[runs.length - 1], color }];
+// Lead with one hill climb while keeping the sample size and every other
+// outcome in view. Preserve the original order and number of the runs.
+function initialRun(trials: Trial[]) {
+  const gain = trials.findIndex(({ scores }) => {
+    const first = scores[0], last = scores[scores.length - 1];
+    return first !== null && last !== null && last < first;
   });
-  return { series, entries };
+  if (gain >= 0) return gain;
+  const coverage = trials.map(t => t.scores.filter(score => score !== null).length);
+  return coverage.indexOf(Math.max(...coverage));
 }
 
-function Chart({ series, title, isToast }: { series: Series; title: string; isToast?: boolean }) {
-  return <figure className="cr-chart" data-theme="website" aria-label={title + ' by round'}>
-    <figcaption>{title}</figcaption>
-    <Lines series={series} rows={10} axis={String}
-      ticks={isToast ? [0, 25, 50, 75, 100].map(value => ({ value, label: String(value) })) : undefined} />
-    <div className="cr-axes">Round</div>
+function Curve({ scores, unit }: Trial & { unit: string }) {
+  const series: Plot['series'] = [];
+  const missing: NonNullable<Plot['strip']>['points'] = [];
+  const color = 'var(--btn-primary-bg)';
+  scores.forEach((score, i) => {
+    const round = i + 1;
+    if (score === null) {
+      missing.push({ at: round, id: String(round), label: roundLabel(round) });
+      return;
+    }
+    // A blank breaks the line. Never join both sides of a missed round.
+    if (!i || scores[i - 1] === null) {
+      series.push({ name: unit, color, marker: 'circle', points: [], label: roundLabel });
+    }
+    series[series.length - 1].points.push([round, score]);
+  });
+  return <figure className="cr-chart" aria-label={unit + ' by round'}>
+    <figcaption>{unit} <span>Lower is better</span></figcaption>
+    <div className="cr-plot">
+      {series.length ? <Lines series={series} rows={12} format={count}
+        axis={n => Number.isInteger(n) ? roundLabel(n) : ''}
+        strip={missing.length ? { label: 'No score', points: missing } : undefined} />
+        : <p>No submission scored in this sandbox.</p>}
+    </div>
+    <dl className="cr-scores">
+      {scores.map((score, index) => <div key={index}>
+        <dt>{roundLabel(index + 1)}</dt><dd>{score === null ? '—' : count(score)}</dd>
+      </div>)}
+    </dl>
   </figure>;
 }
 
-export default function Scoreboard({ data, harnesses }: { data: Benchmark; harnesses: Harness[] }) {
-  const measured = data.tasks.find(t => results(data, t.id).series.length > 0);
-  const [task, select] = useState(measured?.id ?? data.tasks[0]?.id ?? '');
-  const options = data.tasks.map(t => taskOption(t.id, t.title));
-  const { series, entries } = results(data, task);
-  const opencode = harnesses.find(h => h.id === 'opencode');
-  const selected = data.tasks.find(t => t.id === task);
-  const models = [...new Set(entries.map(e => e.agent.model).filter(Boolean))];
+function Trace({ entry, unit }: { entry: Entry; unit: string }) {
+  const { name, model, logo, trials } = entry;
+  const [index, select] = useState(() => initialRun(trials));
+  const trial = trials[index];
+  return <div className="cr-trace">
+    <div className="cr-selection">
+      <div className="cr-agent"><img alt="" width="30" height="30" src={logo} />{name}</div>
+      <div className="cr-pager">
+        <Button size="icon-sm" variant="ghost" aria-label="Previous run"
+          onClick={() => select((index + trials.length - 1) % trials.length)}><ChevronLeft /></Button>
+        <span aria-live="polite">Run {index + 1} of {trials.length}</span>
+        <Button size="icon-sm" variant="ghost" aria-label="Next run"
+          onClick={() => select((index + 1) % trials.length)}><ChevronRight /></Button>
+      </div>
+    </div>
+    <div className="cr-run-id"><span>{model}</span><span>{trial.sandbox}</span></div>
+    <Curve key={trial.sandbox} unit={unit} {...trial} />
+  </div>;
+}
+
+function Board({ task, rounds }: { task: Task; rounds: number }) {
+  const [agent, select] = useState(task.entries[0].id);
+  const entry = task.entries.find(e => e.id === agent)!;
+  const { improved, tied, worse, unpaired } = task.outcomes;
+  return <>
+    <div className="cr-board">
+      <div className="cr-brief">
+        <h3>{task.title}</h3>
+        <p>First to last round across {improved + tied + worse + unpaired} runs</p>
+        <dl className="cr-totals">
+          <div><dt>Improved</dt><dd>{improved}</dd></div>
+          <div><dt>Tied</dt><dd>{tied}</dd></div>
+          <div><dt>Worse</dt><dd>{worse}</dd></div>
+          <div><dt>Incomplete</dt><dd>{unpaired}</dd></div>
+        </dl>
+        <p>Rounds scored by agent</p>
+        <SegmentedControl className="cr-choices" aria-label="Benchmark agent" value={agent} onValueChange={select} fill
+          options={task.entries.map(e => ({ value: e.id, label: <span className="cr-option">
+            <img alt="" width="22" height="22" src={e.logo} />
+            <span>{e.name}</span><small>{e.scored} of {e.attempts}</small>
+          </span> }))} />
+      </div>
+      <Trace key={agent} entry={entry} unit={task.unit} />
+    </div>
+    <div className="cr-method">
+      <p>Incomplete runs lack a score in round 1 or {rounds}. Agents used different models and ran different numbers of times.</p>
+      <details><summary>Read the prompt</summary><p>{task.prompt}</p></details>
+    </div>
+  </>;
+}
+
+export default function Scoreboard({ data }: { data: HillClimb }) {
+  const { tasks, agents, rounds, scored, attempts, fleet } = data;
+  const [id, select] = useState(tasks.find(t => t.outcomes.improved)?.id ?? tasks[0].id);
+  const task = tasks.find(t => t.id === id)!;
   return <>
     <div className="cr-board-header">
-      <h2 className="display" id="benchmark-title">Benchmark agents on your code.</h2>
-      <p className="lead">Give each agent the same task in a fresh sandbox. Keep the model fixed to see what changes when you switch agents.</p>
+      <h2 className="display" id="benchmark-title">Run a hill climb with {count(fleet.agents)} sandboxes.</h2>
+      <p className="lead">We gave {agents} coding agents the same {tasks.length} tasks.
+        After each round, the agent got feedback and another try with its files intact.</p>
     </div>
-    {selected && <div className="cr-matrix" data-circuit="">
-      <SegmentedControl aria-label="Benchmark task" value={selected.id} onValueChange={select} options={options} fill />
-      <div className="cr-board" aria-live="polite">
-        <div className="cr-brief">
-          <h3>{selected.title}</h3>
-          <p>{selected.prompt}</p>
-          {series.length > 0 && <div className="cr-legend">
-            {series.map(({ name, color }) => <span key={name}><i style={{ backgroundColor: color }} />{name}</span>)}
-          </div>}
-          <a className="jump" href="/examples/?example=evals%2Fcompare-harnesses#quickstart-title" data-cta="run-benchmark">
-            Run the benchmark <span aria-hidden="true">→</span>
-          </a>
-        </div>
-        {series.length > 0
-          ? <Chart series={series} title="Score" />
-          : <div className="cr-comparison">
-            {models.length === 1 && <div className="cr-model">{models[0]}</div>}
-            <svg viewBox="0 0 600 64" preserveAspectRatio="none" aria-hidden="true">
-              {entries.map(({ agent }, i) => {
-                const x = 600 * (i + .5) / entries.length;
-                return <Wire key={agent.id} d={'M300 0 C300 56 ' + x + ' 8 ' + x + ' 64'} />;
-              })}
-            </svg>
-            <div className="cr-outcomes">
-              {entries.map(({ agent, run }) => {
-                const logo = harnesses.find(h => h.id === agent.harness)?.logo;
-                return <div key={agent.id}>
-                  <div className="cr-agent">{logo && <img src={logo} alt="" width="32" height="32" />}{agent.name}</div>
-                  {models.length > 1 && <small>{agent.model}</small>}
-                  <span className="cr-verdict">{run.score === 1 ? 'Fixed' : run.score === 0 ? 'Unresolved' : 'Score ' + run.score}</span>
-                  {typeof run.cost_usd === 'number' && <span>Prompt cost <b>${run.cost_usd.toFixed(4)}</b></span>}
-                  {run.sandbox && <small>{run.sandbox}</small>}
-                </div>;
-              })}
-            </div>
-          </div>}
-      </div>
-    </div>}
-    {!measured && <article className="cr-row cr-reverse cr-climb">
-      <div className="cr-prose">
-        <h3>Run a hill climb.</h3>
-        <p>Send each score back to the agent in the same sandbox. It can change one thing and try again.</p>
-        <blockquote>Use your evolve skill. Build a hill-climbing loop that makes the perfect toast.</blockquote>
-        <a className="jump" href="/?watch=opencode#terminal" data-cta="watch-climb">
-          {opencode && <img src={opencode.logo} alt="" width="24" height="24" />}
-          Watch OpenCode <span aria-hidden="true">→</span>
-        </a>
-      </div>
-      <Chart series={toast} title="Toast score" isToast />
-    </article>}
+    <div className="cr-matrix">
+      <dl className="cr-scale">
+        <div><dt>Running at once</dt><dd>{count(fleet.concurrent_peak)}</dd></div>
+        <div><dt>Rounds scored</dt><dd>{count(scored)} <small>of {count(attempts)}</small></dd></div>
+        <div><dt>Sandbox compute</dt><dd>${fleet.compute_usd.toFixed(2)}</dd></div>
+      </dl>
+      <SegmentedControl aria-label="Benchmark task" value={task.id} onValueChange={select} options={tasks.map(t =>
+        ({ value: t.id, label: t.label }))} fill />
+      <Board key={task.id} task={task} rounds={rounds} />
+    </div>
+    <div className="cr-reproduce">
+      <p>Compute excludes model calls and subscriptions.</p>
+      <a className="jump" data-cta="run-benchmark" href="https://github.com/tangle-network/tangle-website/blob/e55459bee5fb6440ba294dbd53764b1cd49524b9/src/data/harness-benchmark.README.md#reproduce">
+        Run the benchmark <span aria-hidden="true">↗</span>
+      </a>
+    </div>
   </>;
 }

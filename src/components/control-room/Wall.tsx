@@ -1,18 +1,17 @@
-import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '@tangle-network/ui/primitives';
 import { writeClipboard } from '@tangle-network/ui/code-presentation';
 import { AgentRunCard, TerminalStage, Wire, useRunClock } from '@tangle-network/ui/story';
 import { story, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
-import { useProfile } from './useProfile';
-
-const subjects: Record<string, string> = {
-  'claude-code': 'Build a company', codex: 'Ship time travel', prime: 'Fix the microwave',
-  opencode: 'Perfect the toast', pi: 'Center a div', hermes: 'Find π’s last digit',
-};
+import { useProfile, taskNames } from './useProfile';
 
 type Bank = { agents: Harness[]; active: Harness; choose: (id: string) => void };
+
+// Reserve the longest cast's ticket height, including while the short Pi
+// prompt is selected. The clicked sockets stay under the pointer.
+const reserve = STORY_ORDER.map(id => story[id].prompt).sort((a, b) => b.length - a.length)[0];
 
 function Ticket({ agent }: { agent: Harness }) {
   const [copied, setCopied] = useState('');
@@ -43,7 +42,10 @@ function Ticket({ agent }: { agent: Harness }) {
       </Button>
     </div>
     <div className="cr-assignment">
-      <p className="sr-ticket-p" id="wall-prompt" aria-live="polite">{prompt}</p>
+      <div className="sr-ticket-p">
+        <p id="wall-prompt" aria-live="polite">{prompt}</p>
+        <span aria-hidden="true" data-reserve={reserve} />
+      </div>
       <span className="cr-stamp" aria-hidden="true" />
     </div>
   </div>;
@@ -94,6 +96,14 @@ function useSockets() {
 // not a verdict on its task. No check count or estimated completion is used.
 const Rack = memo(function Rack({ agents, active, choose, clock, still }: Bank & { clock: number; still: boolean }) {
   const { ref, routes } = useSockets();
+  // The shared card hides the visible clock with clock=false but its title
+  // and aria-label keep ticking. Use the actual task and location as its name.
+  useLayoutEffect(() => {
+    ref.current?.querySelectorAll('.sr-card[title]').forEach(el => {
+      el.removeAttribute('title');
+      el.removeAttribute('aria-label');
+    });
+  }, [ref, clock, still]);
   const position = (id: string) => {
     const { durationMs } = story[id];
     const offset = id === 'codex' ? 4200 : 0;
@@ -115,7 +125,7 @@ const Rack = memo(function Rack({ agents, active, choose, clock, still }: Bank &
           const { sandboxId, durationMs } = story[agent.id];
           const at = position(agent.id);
           return <div key={agent.id} className="sr-fan-slot" style={{ '--position': at / durationMs } as CSSProperties}>
-            <AgentRunCard agent={agent} sandboxId={sandboxId} lastLine={subjects[agent.id]}
+            <AgentRunCard agent={agent} sandboxId={sandboxId} lastLine={taskNames[agent.id]}
               status={at >= durationMs ? 'stopped' : 'working'} elapsedMs={at} clock={false} still={still}
               selected={agent === active} pinned={agent === active} onSelect={() => choose(agent.id)} />
           </div>;
@@ -133,7 +143,7 @@ const Rack = memo(function Rack({ agents, active, choose, clock, still }: Bank &
     <div className="cr-screen" id="agent-screen">
       <TerminalStage activeId={active.id} clockMs={position(active.id)} clock={false} sandbox="tangle"
         runs={[{ id: active.id, agent: { ...active, model: { name: clip.model } }, sandboxId: clip.sandboxId,
-          startMs: 0, status: 'working', terminal: { kind: 'cast', src: clip.cast } }]} />
+          startMs: 0, status: position(active.id) >= clip.durationMs ? 'stopped' : 'working', terminal: { kind: 'cast', src: clip.cast } }]} />
     </div>
   </>;
 });
