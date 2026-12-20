@@ -1,57 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, Link2, SquareTerminal } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Link2, SquareTerminal } from 'lucide-react';
 import { TerminalReplay } from '@tangle-network/ui/marketing';
 import { CodeBlock, CopyButton, SegmentedControl } from '@tangle-network/ui/primitives';
-import { AgentRunCard, Wire, useRunClock, terminalTheme, type CodeLanguage } from '@tangle-network/ui/story';
+import { useRunClock, terminalTheme, type CodeLanguage } from '@tangle-network/ui/story';
 import { story, STORY_INSTALL, STORY_ORDER, type StoryClip } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
-import { Circuit } from './Circuit';
-
-const titles: Record<string, string> = {
-  codex: 'Ship time travel',
-  'claude-code': 'Build a company',
-  prime: 'Fix my microwave',
-  opencode: 'Perfect the toast',
-  pi: 'Center a div',
-  hermes: 'Find π’s last digit',
-};
-
-function Rack({ agents, active, choose }: { agents: Harness[]; active: Harness; choose: (id: string) => void }) {
-  return (
-    <div className="al-rack" role="group" aria-label="Choose an agent and task">
-      <svg className="al-fan wide" viewBox="0 0 1200 104" preserveAspectRatio="none" data-circuit="" aria-hidden="true">
-        {agents.map(({ id }, i) => {
-          const from = 845 + i * 11;
-          const to = (i + .5) * 1200 / agents.length + (i / (agents.length - 1) - .5) * 14;
-          const y = 32 + i * 8;
-          const r = Math.min(24, Math.abs(from - to) / 2) * Math.sign(to - from);
-          return <Wire key={id} d={'M' + from + ' 0 V' + (y - Math.abs(r)) +
-            ' Q' + from + ' ' + y + ' ' + (from + r) + ' ' + y + ' H' + (to - r) +
-            ' Q' + to + ' ' + y + ' ' + to + ' ' + (y + Math.abs(r)) + ' V104'}
-            data-picked={active.id === id || undefined} onClick={() => choose(id)} />;
-        })}
-      </svg>
-      <svg className="al-fan narrow" viewBox="0 0 360 430" preserveAspectRatio="none" data-circuit="" aria-hidden="true">
-        <Wire d="M180 0 V366" />
-        {agents.map(({ id }, i) => {
-          const y = 90 + Math.floor(i / 2) * 138;
-          return <Wire key={id} d={'M180 ' + (y - 32) + ' V' + (y - 12) + ' Q180 ' + y + ' ' + (i % 2 ? 194 : 166) + ' ' + y + ' h' + (i % 2 ? 18 : -18)}
-            data-picked={active.id === id || undefined} onClick={() => choose(id)} />;
-        })}
-      </svg>
-      {agents.map(agent => (
-        <AgentRunCard key={agent.id} agent={agent} sandboxId={'Tangle · ' + story[agent.id].sandboxId.split('-')[1]}
-          selected={active.id === agent.id} pinned={active.id === agent.id}
-          status="working" elapsedMs={0} clock={false} lastLine={titles[agent.id]} onSelect={() => choose(agent.id)} />
-      ))}
-    </div>
-  );
-}
+import { Circuit, Rail } from './Circuit';
+import AgentRack from './AgentRack';
 
 const steps = [
-  { title: 'Keep your skills with your agent.', body: 'Save the model, instructions and skills in a profile you can use again.' },
-  { title: 'Give it a clean workspace.', body: 'Tangle starts a new Linux sandbox with your profile, your login and a spending limit.' },
-  { title: 'Send the prompt.', body: 'An interactive session lets you follow the work as it happens and step in from your terminal.' },
+  { title: 'Define your agent.', body: 'Put the model, skills and instructions in a profile. Tangle loads it into every sandbox you start with it.' },
+  { title: 'Start a sandbox.', body: 'Give the agent a Linux machine, pass in its login as a secret and set a limit on what it can spend.' },
+  { title: 'Send the prompt.', body: 'The program sends your prompt and prints a private link. Open it in Tangle Sandbox to follow the run.' },
 ];
 
 // Each window is an excerpt of the shipped SDK example, not a retyped example.
@@ -83,16 +43,17 @@ function Editors({ id, take }: { id: string; take: StoryClip }) {
     <div className="al-editors wrap">
       {steps.map(({ title, body }, i) => (
         <div key={title}>
-          {i > 0 && <Circuit from={i === 1 ? .25 : .78} to={i === 1 ? .78 : .25} />}
+          {i > 0 && <Circuit from={i === 1 ? .25 : .78} to={i === 1 ? .78 : .25} continueOnPhone />}
           <article className={'al-station ' + (i === 1 ? 'al-right' : '')} data-station="">
             <div className="al-explain">
+              <Rail right={i === 1} />
               <h3>{title}</h3>
               <p>{body}</p>
               {i === 0 && <SegmentedControl aria-label="Example language" value={language} onValueChange={(value: CodeLanguage) => setLanguage(value)}
                 options={[{ value: 'typescript', label: 'TypeScript' }, { value: 'python', label: 'Python' }]} />}
             </div>
-            <div className="al-editor">
-              <CodeBlock className="al-source" code={windows[i]} language={language} light label={file} showLineNumbers>
+            <div className="al-editor" key={file}>
+              <CodeBlock className="al-source" code={windows[i]} language={language} light label={file}>
                 <CopyButton text={take[language]} label="Copy file" aria-label={'Copy the complete ' + file + ' program'} />
               </CodeBlock>
               {i === 0 && <div className="al-install" data-theme="dark">
@@ -104,7 +65,7 @@ function Editors({ id, take }: { id: string; take: StoryClip }) {
           </article>
         </div>
       ))}
-      <Circuit from={.25} to={.73} />
+      <Circuit from={.25} to={.73} continueOnPhone />
     </div>
   );
 }
@@ -138,9 +99,9 @@ function WatchLink({ agent }: { agent: Harness }) {
     <div className="al-share">
       <Link2 aria-hidden="true" size={18} />
       <a href={url || '#watch'} target="_blank" rel="noopener noreferrer" aria-label={'Open ' + agent.name + ' recording in a new tab'}>
-        {url.replace(/^https?:\/\//, '')}
+        Open {agent.name} replay <ArrowUpRight size={16} aria-hidden="true" />
       </a>
-      <CopyButton text={url} aria-label="Copy link to this recording" />
+      <CopyButton text={url} label="Copy link" aria-label="Copy link to this recording" />
     </div>
   );
 }
@@ -150,18 +111,31 @@ export default function Assembly({ harnesses }: { harnesses: Harness[] }) {
   const [selected, setSelected] = useState('codex');
   const active = agents.find(agent => agent.id === selected) ?? agents[0];
   const take = story[active.id];
+  function choose(id: string) {
+    setSelected(id);
+    const link = new URL(location.href);
+    link.searchParams.set('watch', id);
+    if (link.hash === '#watch') link.hash = 'agents';
+    history.replaceState(history.state, '', link);
+  }
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const id = new URLSearchParams(location.search).get('watch');
-    if (id && STORY_ORDER.includes(id)) setSelected(id);
+    if (id && STORY_ORDER.includes(id)) {
+      setSelected(id);
+      if (location.hash === '#watch') requestAnimationFrame(() => document.getElementById('watch')?.scrollIntoView());
+    }
     setReady(true);
   }, []);
   return (
     <>
       <div className="al-choose wrap">
-        <Circuit from={.13} to={.73} className="al-lead-in" />
+        <Circuit from={.13} to={.73} className="al-lead-in" continueOnPhone />
         <div className="al-choice">
-          <h2 id="agents-title" className="display">Bring the agent you already use.</h2>
+          <div className="al-input">
+            <Rail right />
+            <h2 id="agents-title" className="display">Bring the agent you already use.</h2>
+          </div>
           <div aria-live="polite" className="al-ticket" data-theme="light">
             <div className="al-ticket-top">
               <img src={active.logo} width={26} height={26} alt="" />
@@ -171,34 +145,35 @@ export default function Assembly({ harnesses }: { harnesses: Harness[] }) {
             <p>{take.prompt}</p>
           </div>
         </div>
-        <Rack agents={agents} active={active} choose={setSelected} />
-        <Circuit from={(agents.indexOf(active) + .5) / agents.length} to={.25} className="al-crossing" />
+        <AgentRack agents={agents} active={active} choose={choose} />
+        <Circuit from={(agents.indexOf(active) + .5) / agents.length} to={.25} className="al-crossing" continueOnPhone />
       </div>
       <div className="daylight al-floor" data-theme="light">
         <Editors id={active.id} take={take} />
         <div className="wrap">
           <article id="watch" className="al-watch" data-station="">
             <div className="al-explain">
-              <h3>Watch from your terminal.</h3>
-              <p>The same session opens in Tangle Sandbox. The live link is private to your account.</p>
+              <Rail right />
+              <h3>Step in from your terminal.</h3>
+              <p>Attach to the session to steer {active.name} as it works. You can share this replay with a teammate.</p>
               <a className="mk-btn mk-primary" href={active.launchHref ?? '/agent/'} data-cta="agent-setup" data-track="agent-setup">
                 Set up {active.name} <span aria-hidden="true">→</span>
               </a>
+              <ul className="hs-others" aria-label="Other agents you can run">
+                {harnesses.filter(h => !story[h.id]).map(h => (
+                  <li key={h.id}>
+                    <a href={h.launchHref ?? '/agent/'} aria-label={'Set up ' + h.name} title={h.name} data-track={'agent-other:' + h.id}>
+                      <img src={h.logo} alt="" width="28" height="28" loading="lazy" /><span>{h.name}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </div>
             <div className="al-playback">
               {ready ? <Watch key={active.id} agent={active} take={take} /> : <div className="al-loading" />}
               <WatchLink agent={active} />
             </div>
           </article>
-          <ul className="hs-others" aria-label="Other agents you can run">
-            {harnesses.filter(h => !story[h.id]).map(h => (
-              <li key={h.id}>
-                <a href={h.launchHref ?? '/agent/'} aria-label={'Set up ' + h.name} data-track={'agent-other:' + h.id}>
-                  <img src={h.logo} alt="" width="28" height="28" loading="lazy" />{h.name}
-                </a>
-              </li>
-            ))}
-          </ul>
         </div>
       </div>
     </>

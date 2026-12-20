@@ -1,39 +1,66 @@
 import { Wire } from '@tangle-network/ui/story';
 
-// A fixed viewBox across the gap, with separate phone routing so the conductors stay
-// distinct at touch widths. The outer two carry regular pulses, the centre follows scroll.
-export function Circuit({ from, to, className = '' }: { from: number; to: number; className?: string }) {
+const strands = [-7, 0, 7];
+const rail = 0.055;
+
+function Port({ x, bottom = false }: { x: number; bottom?: boolean }) {
+  return (
+    <g transform={'translate(' + x + ' ' + (bottom ? 128 : 0) + ') rotate(' + (bottom ? 180 : 0) + ')'}>
+      <rect className="al-tie" x="-14" y="-2" width="28" height="13" rx="3" />
+      <rect className="al-socket" x="-19" y="-3" width="38" height="9" rx="3" />
+      {strands.map(dx => <rect className="al-pin" key={dx} x={dx - 1.5} y="0" width="3" height="3.5" />)}
+    </g>
+  );
+}
+
+function bend(x: number, y: number, dx: number) {
+  if (x === y) return 'M' + (x + dx) + ' 0 V128';
+  const direction = Math.sign(y - x);
+  const radius = Math.min(Math.abs(y - x) / 3, 38);
+  const mid = 64 - dx * direction;
+  return 'M' + (x + dx) + ' 0 V' + (64 - radius) +
+    ' Q' + (x + dx) + ' ' + mid + ' ' + (x + radius * direction) + ' ' + mid +
+    ' H' + (y - radius * direction) + ' Q' + (y + dx) + ' ' + mid + ' ' + (y + dx) + ' ' + (64 + radius) + ' V128';
+}
+
+type Props = { from: number; to: number; className?: string; continueOnPhone?: boolean };
+
+export function Circuit({ from, to, className = '', continueOnPhone }: Props) {
   return (
     <div className={'al-gap ' + className} aria-hidden="true">
       {[1200, 360].map(width => {
         const phone = width < 600;
-        const x = width * (phone ? (from > .5 ? .78 : .22) : from);
-        const y = width * (phone ? (to > .5 ? .78 : .22) : to);
-        const direction = Math.sign(y - x);
-        const radius = Math.min(Math.abs(y - x) / 3, 38);
+        const aisle = phone && className === 'al-crossing';
+        const x = aisle ? 184 : width * (phone ? (from > .5 ? .78 : .22) : from);
+        const end = continueOnPhone ? rail : .22;
+        const y = width * (phone ? (to > .5 ? 1 - end : end) : to);
         return (
           <svg className={phone ? 'narrow' : 'wide'} data-circuit="" key={width} viewBox={'0 0 ' + width + ' 128'} preserveAspectRatio="none">
-            {[-1, 0, 1].map(i => {
-              const dx = i * 7;
-              const mid = 64 - dx * direction;
-              const d = 'M' + (x + dx) + ' 0 V' + (64 - radius) + ' Q' + (x + dx) + ' ' + mid + ' ' + (x + radius * direction) + ' ' + mid
-                + ' H' + (y - radius * direction) + ' Q' + (y + dx) + ' ' + mid + ' ' + (y + dx) + ' ' + (64 + radius) + ' V128';
-              return <Wire key={i} d={d} variant="bundle" className={i === 0 ? 'al-trace' : undefined} />;
-            })}
+            {strands.map(dx =>
+              <Wire key={dx} d={bend(x, y, dx)} variant="bundle" className={!dx ? 'al-trace' : undefined} pathLength={!dx ? 900 : undefined} />
+            )}
             {Math.abs(y - x) > 130 && <g transform={'translate(' + ((x + y) / 2) + ' 64)'}>
               {[-14, 14].map(dx => <rect key={dx} className="al-tie" x={dx} y="-13" width="5" height="26" rx="2" />)}
               <circle className="al-jewel" cx="2" cy="0" r="5" />
             </g>}
-            {[x, y].map((cx, i) =>
-              <g key={i} transform={'translate(' + cx + ' ' + (128 * i) + ') rotate(' + (i * 180) + ')'}>
-                <rect className="al-tie" x="-14" y="-2" width="28" height="13" rx="3" />
-                <rect className="al-socket" x="-19" y="-3" width="38" height="9" rx="3" />
-                {[0, 1, 2].map(pin => <rect className="al-pin" key={pin} x={pin * 7 - 8.5} y="0" width="3" height="3.5" />)}
-              </g>
-            )}
+            <Port x={x} />
+            {(!phone || !continueOnPhone) && <Port x={y} bottom />}
           </svg>
         );
       })}
     </div>
+  );
+}
+
+// On a stacked layout the words come between one editor and the next.
+// Continue down their outer edge to plug into the window itself.
+export function Rail({ right = false }: { right?: boolean }) {
+  return (
+    <svg className="al-rail" aria-hidden="true" data-circuit="" viewBox="0 0 360 128" preserveAspectRatio="none">
+      {strands.map(dx => {
+        const x = 360 * (right ? 1 - rail : rail) + dx;
+        return <Wire key={dx} d={'M' + x + ' 0 V128'} variant="bundle" pathLength={360} className={!dx ? 'al-trace' : undefined} />;
+      })}
+    </svg>
   );
 }
