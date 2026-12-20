@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import {
   Button, Select, SelectContent, SelectItem, SelectTrigger, SegmentedControl,
 } from '@tangle-network/ui/primitives';
 import type { Agent, Campaign, Worker } from './climb';
 import { confidence, improvementInterval } from '../../data/climb-measures';
-import ScorePlot from './ScorePlot';
+import ScorePlot, { formatClimbScore } from './ScorePlot';
 import RunDetails from './RunDetails';
 
 function AgentName({ agent }: { agent: Agent }) {
@@ -33,9 +33,9 @@ const questions: Record<string, string> = {
 const units: Record<string, string> = {
   traffic: 'Requests per second', audio: 'Energy (% of perfect sync)', bakery: 'Daily profit ($)',
 };
-type Selection = { task: string; index: number; round: number; opener?: HTMLButtonElement };
+type Selection = { task: string; index: number; round: number; opener?: HTMLButtonElement; example?: boolean };
 
-export default function Hill({ tasks, agents, rounds }: Campaign) {
+export default function Hill({ tasks, agents, rounds, children }: Campaign & { children: ReactNode }) {
   const [active, setActive] = useState(tasks[0].id);
   const [agent, filter] = useState('all');
   const [round, pickRound] = useState(rounds);
@@ -51,7 +51,14 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
     return { task, workers, improved, interval: improvementInterval(improved, workers.length) };
   }), [tasks, agent]);
   const totals = finish(groups.flatMap(g => g.workers));
-  const viewed = groups.find(g => g.task.id === selection?.task);
+  // Use the first complete traffic run in file order. Keep the example
+  // independent of the comparison filter, including when the filter changes.
+  const traffic = tasks.find(t => t.id === 'traffic')!;
+  const exampleIndex = traffic.workers.findIndex(w => w.scores.every(score => score != null));
+  const exampleScores = traffic.workers[exampleIndex]?.scores;
+  const viewed = selection?.example
+    ? { task: traffic, workers: traffic.workers }
+    : groups.find(g => g.task.id === selection?.task);
 
   useEffect(() => {
     const params = new URL(location.href).searchParams;
@@ -71,70 +78,84 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
     }
   }, [tasks, rounds]);
 
-  return <div className="climb-board" id="benchmark-run">
-    <div className="climb-heading">
-      <h3 className="display">How the scores changed</h3>
-      <Select value={agent} onValueChange={filter}>
-        <SelectTrigger size="lg" aria-label="Filter by coding agent">
-          {current ? <AgentName agent={current} /> : 'All coding agents'}
-        </SelectTrigger>
-        <SelectContent className="light">
-          <SelectItem value="all">All coding agents</SelectItem>
-          {agents.map(a => <SelectItem value={a.id} key={a.id} textValue={a.name}>
-            <AgentName agent={a} />
-          </SelectItem>)}
-        </SelectContent>
-      </Select>
+  return <>
+    <div className="climb-question">
+      <div>
+        <h3 className="display">How often did another try pay off?</h3>
+        <p className="lead">Each sandbox gets {rounds} tries at a traffic, audio or bakery simulation. A run improves if it beats its opening score at least once.</p>
+        {exampleScores && <Button type="button" variant="bare" className="climb-example" aria-haspopup="dialog"
+          onClick={event => inspect({ task: traffic.id, index: exampleIndex, round: 2, opener: event.currentTarget, example: true })}>
+          <span>Follow one traffic run from {formatClimbScore(exampleScores[0]!)} to {formatClimbScore(exampleScores.at(-1)!)} requests per second</span>
+          <ArrowRight size={17} />
+        </Button>}
+      </div>
+      {children}
     </div>
-    <div className="climb-sheet">
-      <div className="climb-key">
-        <span className="mean-key">Average</span>
-        {!current?.free && <span className="plan-key">Plan model</span>}
-        {(!current || current.free) && <span className="free-key">Free model</span>}
+    <div className="climb-board" id="benchmark-run">
+      <div className="climb-heading">
+        <h3 className="display">How the scores changed</h3>
+        <Select value={agent} onValueChange={filter}>
+          <SelectTrigger size="lg" aria-label="Filter by coding agent">
+            {current ? <AgentName agent={current} /> : 'All coding agents'}
+          </SelectTrigger>
+          <SelectContent className="light">
+            <SelectItem value="all">All coding agents</SelectItem>
+            {agents.map(a => <SelectItem value={a.id} key={a.id} textValue={a.name}>
+              <AgentName agent={a} />
+            </SelectItem>)}
+          </SelectContent>
+        </Select>
       </div>
-      <div className="climb-picker">
-        <SegmentedControl fill aria-label="Benchmark task" value={active} onValueChange={setActive}
-          options={tasks.map(t => ({ value: t.id, label: t.label }))} />
+      <div className="climb-sheet">
+        <div className="climb-key">
+          <span className="mean-key">Average</span>
+          {!current?.free && <span className="plan-key">Plan model</span>}
+          {(!current || current.free) && <span className="free-key">Free model</span>}
+        </div>
+        <div className="climb-picker">
+          <SegmentedControl fill aria-label="Benchmark task" value={active} onValueChange={setActive}
+            options={tasks.map(t => ({ value: t.id, label: t.label }))} />
+        </div>
+        <div className="climb-plots">
+          {groups.map(({ task, workers, improved, interval }) =>
+            <section className="climb-task" data-task={task.id} data-active={active === task.id || undefined} key={task.id}>
+              <div className="climb-target">
+                <h4>{task.label}</h4>
+                <p className="climb-brief">{questions[task.id]}</p>
+                <div className="climb-unit">{units[task.id] ?? task.unit}</div>
+              </div>
+              <ScorePlot task={task} workers={workers} rounds={rounds} free={free}
+                selected={round} onSelect={pickRound} />
+              <div className="climb-spent">Compute <b>${workers.reduce((sum, w) => sum + w.compute, 0).toFixed(4)}</b></div>
+              <div className="climb-interval">
+                <a href="#intervals">{confidence} interval</a>
+                <b>{interval}</b>
+              </div>
+              <Button variant="bare" type="button" className="climb-open"
+                aria-label={'View ' + task.label + ' runs'} aria-haspopup="dialog"
+                onClick={event => inspect({ task: task.id, index: 0, round, opener: event.currentTarget })}>
+                <span><b>{improved} of {workers.length}</b> improved</span>
+                <span>Runs <ArrowRight size={16} /></span>
+              </Button>
+            </section>)}
+        </div>
+        <div className="climb-finish" aria-live="polite">
+          <strong>All tasks · Final vs. first</strong>
+          <span><b>{totals.higher}</b> higher</span>
+          <span><b>{totals.tied}</b> tied</span>
+          <span><b>{totals.lower}</b> lower</span>
+          <span><b>{totals.missing}</b> missing either score</span>
+        </div>
       </div>
-      <div className="climb-plots">
-        {groups.map(({ task, workers, improved, interval }) =>
-          <section className="climb-task" data-task={task.id} data-active={active === task.id || undefined} key={task.id}>
-            <div className="climb-target">
-              <h4>{task.label}</h4>
-              <p className="climb-brief">{questions[task.id]}</p>
-              <div className="climb-unit">{units[task.id] ?? task.unit}</div>
-            </div>
-            <ScorePlot task={task} workers={workers} rounds={rounds} free={free}
-              selected={round} onSelect={pickRound} />
-            <div className="climb-spent">Compute <b>${workers.reduce((sum, w) => sum + w.compute, 0).toFixed(4)}</b></div>
-            <div className="climb-interval">
-              <a href="#intervals">{confidence} interval</a>
-              <b>{interval}</b>
-            </div>
-            <Button variant="bare" type="button" className="climb-open"
-              aria-label={'View ' + task.label + ' runs'} aria-haspopup="dialog"
-              onClick={event => inspect({ task: task.id, index: 0, round, opener: event.currentTarget })}>
-              <span><b>{improved} of {workers.length}</b> improved</span>
-              <span>Runs <ArrowRight size={16} /></span>
-            </Button>
-          </section>)}
-      </div>
-      <div className="climb-finish" aria-live="polite">
-        <strong>All tasks · Final vs. first</strong>
-        <span><b>{totals.higher}</b> higher</span>
-        <span><b>{totals.tied}</b> tied</span>
-        <span><b>{totals.lower}</b> lower</span>
-        <span><b>{totals.missing}</b> missing either score</span>
-      </div>
+      {selection && viewed && <RunDetails {...viewed} agents={agents} selection={selection} onClose={() => {
+        if (!selection.opener) {
+          const url = new URL(location.href);
+          url.searchParams.delete('run');
+          url.searchParams.delete('round');
+          history.replaceState(history.state, '', url);
+        }
+        inspect(undefined);
+      }} />}
     </div>
-    {selection && viewed && <RunDetails {...viewed} agents={agents} selection={selection} onClose={() => {
-      if (!selection.opener) {
-        const url = new URL(location.href);
-        url.searchParams.delete('run');
-        url.searchParams.delete('round');
-        history.replaceState(history.state, '', url);
-      }
-      inspect(undefined);
-    }} />}
-  </div>;
+  </>;
 }

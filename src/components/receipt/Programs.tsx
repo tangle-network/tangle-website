@@ -71,7 +71,8 @@ function Programs({ agents, agent, forward, reverse, revision }: {
       <div className="job-copy">
         <h3 className="display">Open a live terminal.</h3>
         <p className="lead">Pick a running sandbox with your coding agent signed in. Enter its ID to get two links.</p>
-        <p className="lead">Open <code>webUrl</code> and select <b>Connect to agent</b> to type in the browser. Share only <code>watchUrl</code>. Anyone with it can read your prompt and watch the terminal.</p>
+        <p className="lead">Open <code>webUrl</code> and select <b>Connect to agent</b> to type in the browser.
+          Share only <code>watchUrl</code>. Anyone with it can read your prompt and watch the terminal.</p>
         <details>
           <summary>Stop sharing the terminal</summary>
           <p className="lead">In the same shell, enter the <code>watchLinkId</code> from the command output.</p>

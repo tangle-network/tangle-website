@@ -75,8 +75,10 @@ export default function RunDetails({ task, workers, agents, selection, onClose }
         </div>
         {turn ? <>
           <p>{turn.prompt}</p>
-          <div><strong>Answer</strong><samp>{turn.output || 'No submission'}</samp></div>
-          {turn.output && <p>{turn.feedback}</p>}
+          {turn.output ? <>
+            <div><strong>Answer</strong><samp>{turn.output}</samp></div>
+            <p>{turn.feedback}</p>
+          </> : <p>The sandbox returned no answer this round.</p>}
         </> : <p>{history === undefined ? 'Loading the prompt…' : 'The prompt is unavailable.'}</p>}
       </div>
       <div className="climb-source">

@@ -5,6 +5,17 @@ import { TerminalReplay } from '@tangle-network/ui/marketing';
 import { TerminalStage, terminalTheme, useRunClock, type AgentRef } from '@tangle-network/ui/story';
 import { onApproach } from './on-approach';
 
+const terminalStyles = stageStyles + `
+  .xterm-rows[data-held] { position: absolute; inset: 0; pointer-events: none; }
+  .xterm .xterm-dim { opacity: .84; }
+  .sr-stage .mk-term[data-readable] .mk-term-screen {
+    /* xterm changes its inline height as rows wrap. Keep its viewport
+       stable so the replay can follow the cursor within the stage. */
+    min-height: var(--screen-height); max-height: var(--screen-height);
+    overflow-x: hidden; overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--mauve-7) transparent;
+  }`;
+
 // In readable mode xterm resets the visible rows when a new, reflowed
 // frame arrives. Chromium can paint between that reset and xterm's next
 // animation frame. Reuse the detached spans during that gap. This buffer
@@ -48,16 +59,7 @@ function Screen({ children }: { children: ReactNode }) {
   return (
     <div ref={host} className="job-display">
       {screen && createPortal(<>
-        <style>{stageStyles + `
-          .xterm-rows[data-held] { position: absolute; inset: 0; pointer-events: none; }
-          .xterm .xterm-dim { opacity: .84; }
-          .sr-stage .mk-term[data-readable] .mk-term-screen {
-            /* xterm changes its inline height as rows wrap. Keep its viewport
-               stable so the replay can follow the cursor within the stage. */
-            min-height: var(--screen-height); max-height: var(--screen-height);
-            overflow-x: hidden; overflow-y: auto;
-            scrollbar-width: thin; scrollbar-color: var(--mauve-7) transparent;
-          }`}</style>
+        <style>{terminalStyles}</style>
         <div className="sr-stage" style={{ display: 'contents' }}>{children}</div>
       </>, screen)}
     </div>
@@ -69,9 +71,14 @@ type Clip = { cast: string; sandboxId: string; durationMs: number; model?: strin
 type Props = { agent: AgentRef; clip: Clip; start?: number; active?: boolean };
 
 const Terminal = memo(function Terminal({ agent, clip, start = 0, active = true }: Props) {
-  const { ref, clockMs } = useRunClock({ endMs: clip.durationMs - start, holdMs: 2400, atMs: active ? undefined : 0 });
+  const endMs = clip.durationMs - start;
+  const { ref, clockMs } = useRunClock({ endMs, holdMs: 2400, atMs: active ? undefined : 0 });
+  // Batch the cursor and spinner updates in each short slice of the cast.
+  // Never round away the final output or the reduced-motion frame.
+  const frameMs = 200;
+  const position = clockMs >= endMs ? clip.durationMs : start + Math.floor(clockMs / frameMs) * frameMs;
   return <div className="job-terminal" ref={ref} aria-hidden={!active}>
-    <Frame active={active} agent={agent} clip={clip} position={start + Math.floor(clockMs / 100) * 100} />
+    <Frame active={active} agent={agent} clip={clip} position={position} />
   </div>;
 });
 export default Terminal;
@@ -83,7 +90,8 @@ const Frame = memo(function Frame({ agent, clip, position }: Props & { position:
   const replay = (
     <Screen>
       <TerminalReplay src={clip.cast} title={agent.name + ' on Tangle'} readable
-        revealText={clip.model && position < 5500 ? 'Use your' : undefined}
+        revealText={agent.id === 'codex' && position < 13050 ? 'I’ll use the harden' :
+          clip.model && position < 5500 ? 'Use your' : undefined}
         positionMs={position} fontSize={clip.model ? 15 : 14} theme={terminalTheme} />
     </Screen>
   );

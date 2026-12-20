@@ -354,8 +354,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       svg.querySelectorAll('[data-strand] .sr-wire-pulse').length >= 3 && [...svg.querySelectorAll('.sr-wire-pulse')].every(p =>
         p.getTotalLength() > 0 && getComputedStyle(p).animationName === 'none'))),
       'Cable lights rest with reduced motion', item);
-    await clip.locator('.xterm-rows').waitFor();
-    await panel.locator('.mk-term[data-state="controlled"] .xterm-rows').nth(names.length - 1).waitFor({ state: 'attached' });
+    await clip.locator('.xterm-rows:not([data-held])').waitFor();
+    await panel.locator('.mk-term[data-state="controlled"] .xterm-rows:not([data-held])').nth(names.length - 1).waitFor({ state: 'attached' });
     check(await panel.locator('.xterm-rows:not([data-held])').count() === names.length, 'Every recording is preloaded in its own screen', item);
     if (!phone) {
       const board = await agents.boundingBox();
@@ -413,7 +413,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await race.scrollIntoViewIfNeeded();
     for (const name of ['OpenCode', 'Claude Code']) {
       if (phone) await race.getByRole('radio', { name }).click();
-      await race.locator('.mk-term[aria-label^="' + name + ' "] .xterm-rows').waitFor();
+      await race.locator('.mk-term[aria-label^="' + name + ' "] .xterm-rows:not([data-held])').waitFor();
     }
     check((await race.innerText()).includes('bench/parse.js'), 'Both terminals work on the file in the Sandbox diff', item);
     await cables.first().scrollIntoViewIfNeeded();
@@ -451,6 +451,12 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       'A reader can end live viewing with the CLI', item);
     await page.locator('#web-terminal summary').click();
     const bench = page.locator('#benchmark');
+    await bench.locator('.climb-example').click();
+    await page.getByRole('dialog').locator('samp').waitFor();
+    check(await page.locator('.climb-attempts button').nth(1).getAttribute('aria-pressed') === 'true',
+      'The worked traffic example opens its first round with feedback', item);
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
     const chart = bench.locator('.climb-task:visible').first();
     await chart.scrollIntoViewIfNeeded();
     await chart.locator('.score-bins svg').first().waitFor();

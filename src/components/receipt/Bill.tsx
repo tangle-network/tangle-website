@@ -4,7 +4,8 @@ import { Button, Input, SegmentedControl, Select, SelectContent, SelectItem, Sel
 import { Wire } from '@tangle-network/ui/story';
 import { range, shapes, workload } from '../../data/sandbox-sizes.mjs';
 import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
-import { DAYS, examples, inRange, linkedWorkload, money, number, receipt, unitPrice } from '../pricing/estimate.mjs';
+import { DAYS, examples, inRange, linkedWorkload, money, number, receipt } from '../pricing/estimate.mjs';
+import { hourExact } from '../home/price';
 import ShareLink from './ShareLink';
 
 type Props = { rates: Parameters<typeof receipt>[0]; maxDisk: number };
@@ -59,7 +60,7 @@ function Comparison({ bill, monthly, query }: { bill: Estimate; monthly: boolean
         <dd>{total == null ? <small>{reason}</small> : money(total / (monthly ? 1 : DAYS))}</dd>
       </div>)}
     </dl>
-    <p>Full CPU use, before plans, credits, network and model fees. <a href={'/pricing/?' + query + '#compare'}>Monthly breakdown</a>.</p>
+    <p>Full CPU use. Excludes plans, credits, network and model fees. <a href={'/pricing/?' + query + '#compare'}>Monthly breakdown</a>.</p>
     <p className="till-threshold">{threshold && threshold > 0 ?
       <>At <b>{number(threshold)} GiB</b> of disk per sandbox or more, EC2 costs less than Tangle on this schedule.</> :
       <>Keep files on a volume between runs. You only pay for sandbox disk while the sandbox runs.</>}</p>
@@ -102,13 +103,19 @@ export default function Bill({ rates, maxDisk }: Props) {
   };
   const [cpu, memory, diskLine, minimum, storage] = bill.lines;
   const lines = [cpu, memory, diskLine, storage];
-  const netFee = (plan.fee - credit) / (monthly ? 1 : DAYS);
-  const feeLabel = plan.fee ? plan.name + ' after credit' : 'Plan fee';
+  // Always reserve two lines. At the hourly floor the first one explains
+  // the extra charge, and the second carries the plan's net cost.
+  const scale = monthly ? 1 : DAYS;
+  const planLine = plan.fee ? plan.name + ' plan' : plan.name;
+  const adjustments = minimum.month > 0
+    ? [{ name: 'To reach ' + money(rates.minChargeHourUsd) + '/h', amount: minimum[period] },
+       { name: plan.fee ? plan.name + ' after credit' : planLine, amount: (plan.fee - credit) / scale }]
+    : [{ name: planLine, amount: plan.fee / scale }, { name: 'Usage credit', amount: credit ? -credit / scale : 0 }];
   const totalHours = monthly ? bill.machineHours : bill.dailyHours;
   return <div className="wrap till-layout">
     <div className="till-intro">
       <h2 className="display" id="bill-title">What will your sandboxes cost?</h2>
-      <p className="lead">One sandbox can run several agents. Keep big files on a volume for {money(rates.volumeStorage.usdPerGbMonth)} per GB a month, even between runs.</p>
+      <p className="lead">One sandbox can run several agents. Give each sandbox a volume to keep files between runs for {money(rates.volumeStorage.usdPerGbMonth)} per GB a month.</p>
       <div className="till-examples" role="group" aria-label="Try a monthly budget">
         {examples(rates).map(example =>
           <Button variant="outline" key={example.sandboxes} onClick={() => useExample(example)}
@@ -155,8 +162,7 @@ export default function Bill({ rates, maxDisk }: Props) {
             {line.id === 'volume' ? number(volume) + ' GB volume' : line.name}
             <i />{money(line[period])}
           </div>)}
-          <div>Minimum adjustment<i />{money(minimum[period])}</div>
-          <div>{feeLabel}<i />{money(netFee)}</div>
+          {adjustments.map(({ name, amount }) => <div key={name}>{name}<i />{money(amount)}</div>)}
         </div>
         <div className="till-total" aria-live="polite" aria-atomic="true">
           <div>{monthly ? DAYS + ' days' : 'Per day'}
@@ -164,7 +170,7 @@ export default function Bill({ rates, maxDisk }: Props) {
           </div>
           <strong data-long={bill[period] >= 1000000 || undefined}>{money(bill[period])}</strong>
         </div>
-        <p className="till-fees">{unitPrice(bill.hourly)} per sandbox hour before volume storage and model calls.</p>
+        <p className="till-fees">{hourExact(bill.hourly)} per sandbox hour before volume storage and model calls.</p>
         <div className="till-rates">
           <a href="#pricing" data-track="hero-price-basis" data-cta="hero-price-basis">Plans <span aria-hidden="true">↓</span></a>
           <Button type="button" variant="bare" onClick={() => window.print()}><Printer size={15} />Print</Button>

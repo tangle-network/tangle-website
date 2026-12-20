@@ -115,7 +115,7 @@ export default function RunBook({ harnesses, children, forward, reverse, revisio
           {agents.map(h => <Terminal key={h.id} agent={h} clip={story[h.id]} active={h === selected} start={starts[h.id]} />)}
         </div>
         <div className="control-links">
-          <a className="mk-btn mk-ghost" href="#program">See the code <span aria-hidden="true">↓</span></a>
+          <a className="mk-btn mk-ghost" href="#program">Run {selected.name} from code <span aria-hidden="true">↓</span></a>
           <div className="job-others" aria-label="Set up another agent">
             {harnesses.filter(h => !story[h.id]).map(h =>
               <a href={h.launchHref ?? '/agent/'} key={h.id} data-track={'agent-other:' + h.id}>

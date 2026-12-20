@@ -69,6 +69,7 @@ export default function SourcePane({ title, agents, initial, file, revision }: P
   const [language, switchTo] = useState<Language>('typescript');
   const [expanded, expand] = useState(false);
   const region = useRef<HTMLPreElement>(null);
+  const scrolled = useRef(false);
   const id = useId();
   const agent = agents.find(a => a.id === picked) ?? initial;
   const { path, source, focus, end, command } = file(agent.id, language);
@@ -79,12 +80,15 @@ export default function SourcePane({ title, agents, initial, file, revision }: P
   const snippet = all.slice(from, last < 0 ? undefined : last).join('\n').trimEnd();
   const displayed = expanded ? source.trimEnd() : snippet;
   // Expand around the working line, so a short snippet grows into the
-  // surrounding program instead of an empty editor.
+  // surrounding program. Touching scrollTop forces a layout even if the
+  // pane is off screen. Leave untouched snippets alone during agent changes.
   useLayoutEffect(() => {
+    if (!expanded && !scrolled.current) return;
     const pre = region.current!;
     const start = pre.querySelector<HTMLElement>('[data-focus]');
-    pre.scrollTop = expanded && start ? Math.max(0, start.offsetTop - 16) : 0;
-    pre.scrollLeft = 0;
+    const top = expanded && start ? Math.max(0, start.offsetTop - parseFloat(getComputedStyle(pre).paddingTop)) : 0;
+    pre.scrollTo({ top, left: 0, behavior: 'instant' });
+    scrolled.current = top > 0;
   }, [expanded, from, displayed]);
   const url = 'https://github.com/tangle-network/tangle-website/blob/' + revision + '/' + path + '#L' + (from + 1);
   const reset = () => {
@@ -111,7 +115,9 @@ export default function SourcePane({ title, agents, initial, file, revision }: P
       </div>
     </div>
     {command && <div className="source-command"><code>{command}</code><CopySource key={command} text={command} label="run command" /></div>}
-    <pre id={id} ref={region} role="region" tabIndex={0} aria-label={languages[language] + (expanded ? ' file' : ' snippet')} style={codePreStyle}
+    <pre id={id} ref={region} role="region" tabIndex={0} style={codePreStyle}
+      onScroll={e => { scrolled.current = e.currentTarget.scrollTop !== 0 || e.currentTarget.scrollLeft !== 0; }}
+      aria-label={languages[language] + (expanded ? ' file' : ' snippet')}
       data-language={language}><Source source={displayed} language={language} line={expanded ? 1 : from + 1} focus={from + 1} /></pre>
     <div className="source-actions">
       <Button type="button" size="md" variant="ghost" aria-controls={id} aria-expanded={expanded}
