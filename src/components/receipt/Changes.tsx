@@ -15,7 +15,8 @@ type File = {
 export default function Changes({ branch, file }: { branch: string; file: File }) {
   const host = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
-  useEffect(() => onApproach(host.current!, () => setReady(true)), []);
+  // Let the diff load and highlight while the reader watches the parser above it.
+  useEffect(() => onApproach(host.current!, () => setReady(true), 1400), []);
   return (
     <div ref={host} className="job-change">
       {ready && <Suspense>

@@ -1,6 +1,6 @@
 // Prepare a heavy view shortly before it appears. Keep it loaded when the
 // visitor scrolls back so their place in the diff or the recording survives.
-export function onApproach(node: Element, load: () => void) {
+export function onApproach(node: Element, load: () => void, distance = 600) {
   if (typeof IntersectionObserver === 'undefined') {
     load();
     return;
@@ -9,7 +9,7 @@ export function onApproach(node: Element, load: () => void) {
     if (!entry.isIntersecting) return;
     observer.disconnect();
     load();
-  }, { rootMargin: '600px 0px' });
+  }, { rootMargin: distance + 'px 0px' });
   observer.observe(node);
   return () => observer.disconnect();
 }
