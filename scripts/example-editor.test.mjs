@@ -387,7 +387,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       'The Python program runs the same profile and prints the same link', item);
     await panel.getByRole('tab', { name: 'TypeScript' }).click();
     await clip.scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => document.querySelector('#agents .mk-term')?.innerText.trim().length > 40);
+    await page.waitForFunction(() => document.querySelector('#agents .monitor').shadowRoot.querySelector('.mk-term')?.innerText.trim().length > 40);
     const rested = await clip.innerText();
     await page.waitForTimeout(1000);
     check(await clip.innerText() === rested && await agents.locator('time, .transport').count() === 0,
@@ -417,7 +417,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await switchTo('Pi', 'pi');
     await clip.scrollIntoViewIfNeeded();
     const playing = await clip.innerText();
-    await page.waitForFunction(before => document.querySelector('#agents .mk-term').innerText !== before, playing);
+    await page.waitForFunction(before => document.querySelector('#agents .monitor').shadowRoot.querySelector('.mk-term').innerText !== before, playing);
     check(await draft.locator('[data-cta=agent-setup]').getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=pi',
       'Sandbox setup follows the agent on screen', item);
     for (const [name, id, sandbox] of [

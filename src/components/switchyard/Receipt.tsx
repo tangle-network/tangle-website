@@ -34,9 +34,10 @@ export default function Receipt({rows}: {rows: PriceRow[]}) {
     </div>
     <SegmentedControl value={days} onValueChange={setDays} options={periods} aria-label="Run time" fill/>
     <div className="hours" role="status">{issue ??
-      <span title={'$' + rate + ' per hour'}>
-        {quantity.toLocaleString('en-US')} {quantity === 1 ? 'hour' : 'hours'} at about {rateCents(rate)} each
-      </span>}
+      <>
+        <span>{quantity.toLocaleString('en-US')} machine {quantity === 1 ? 'hour' : 'hours'}</span>
+        <span title={'$' + rate + ' per hour'}>{rateCents(rate)} per hour</span>
+      </>}
     </div>
     <dl aria-live="polite">
       {rows.map(row => <div className={row.ours ? 'ours' : ''} key={row.name}>

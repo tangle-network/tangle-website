@@ -1,4 +1,6 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import monitorStyles from './monitor.css?inline';
 import { TerminalReplay, terminalTheme } from '@tangle-network/ui/marketing';
 import { ProgramEditor, TerminalStage, useRunClock } from '@tangle-network/ui/story';
 import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
@@ -27,18 +29,35 @@ function ReplayLink({id}: {id: string}) {
   </button>;
 }
 
+// Xterm reads each new glyph's width synchronously. Keep its changing
+// rows in their own style scope so each measurement stays in the terminal.
+function Monitor({children}: {children: ReactNode}) {
+  const host = useRef<HTMLDivElement>(null);
+  const [root, setRoot] = useState<ShadowRoot>();
+  useEffect(() => {
+    const el = host.current!;
+    setRoot(el.shadowRoot ?? el.attachShadow({mode: 'open'}));
+  }, []);
+  return <div className="monitor" ref={host}>
+    {root && createPortal(<>
+      <style>{monitorStyles}</style>
+      <div className="sr-stage reader">{children}</div>
+    </>, root)}
+  </div>;
+}
+
 function Console({agent}: {agent: Harness}) {
   const clip = story[agent.id];
   const [paused, pause] = useState<number>();
   const {ref, clockMs, still} = useRunClock({endMs: clip.durationMs, holdMs: 2400, atMs: paused});
   // Replay at the recorded width and wrap only the visible frame. Keep
   // the prompt in view during the opening screen, then follow the cursor.
-  const node = <div className="monitor">
+  const node = <Monitor>
     <TerminalReplay src={clip.cast} title={agent.name + ' in ' + clip.sandboxId}
       positionMs={clockMs} readable fontSize={14} theme={terminalTheme}
       revealText={clockMs < 3500 ? clip.prompt.slice(0, 12) : undefined}/>
     <p className="cue" aria-hidden="true">{clip.prompt}</p>
-  </div>;
+  </Monitor>;
   return <div ref={ref}>
     <TerminalStage runs={[{
       id: agent.id, agent: {...agent, model: {name: clip.model}}, sandboxId: clip.sandboxId,
