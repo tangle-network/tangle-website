@@ -2,9 +2,8 @@ import { useState, type ComponentProps } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
-import {
-  Button, SegmentedControl, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@tangle-network/ui/primitives';
+import { WorkFilter } from '@tangle-network/ui/chat';
+import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import type { HillClimb } from '../../data/hill-climb';
 import './scoreboard.css';
 
@@ -68,20 +67,15 @@ function Trace({ entry, unit }: { entry: Entry; unit: string }) {
     <div className="cr-selection">
       <div className="cr-agent"><img alt="" width="30" height="30" src={logo} />{name}</div>
       <div className="cr-pager">
-        <Button size="icon-sm" variant="ghost" aria-label="Previous run"
+        <Button size="icon" variant="ghost" aria-label="Previous run"
           onClick={() => select((index + trials.length - 1) % trials.length)}><ChevronLeft /></Button>
-        <Select value={String(index)} onValueChange={value => select(Number(value))}>
-          <SelectTrigger size="sm" aria-label="Choose a sandbox run">
-            <SelectValue>Run {index + 1} of {trials.length}</SelectValue>
-          </SelectTrigger>
-          <SelectContent position="popper">
-            {trials.map(({ sandbox, scores }, i) =>
-              <SelectItem key={sandbox} value={String(i)}>
-                Run {i + 1} · {scoreText(scores[0])} → {scoreText(scores[scores.length - 1])}
-              </SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Button size="icon-sm" variant="ghost" aria-label="Next run"
+        <div className="cr-picker">
+          <WorkFilter label="Choose a sandbox run" value={String(index)} onChange={value => select(Number(value))}
+            options={trials.map(({ scores }, i) => ({
+              value: String(i), label: 'Run ' + (i + 1) + ' · ' + scoreText(scores[0]) + ' → ' + scoreText(scores[scores.length - 1]),
+            }))} />
+        </div>
+        <Button size="icon" variant="ghost" aria-label="Next run"
           onClick={() => select((index + 1) % trials.length)}><ChevronRight /></Button>
       </div>
     </div>
@@ -139,7 +133,7 @@ export default function Scoreboard({ data }: { data: HillClimb }) {
     </div>
     <div className="cr-matrix">
       <dl className="cr-scale">
-        <div><dt>Peak at once</dt><dd>{count(fleet.concurrent_peak)}</dd></div>
+        <div><dt>Peak concurrency</dt><dd>{count(fleet.concurrent_peak)}</dd></div>
         <div><dt>Rounds scored</dt><dd>{count(scored)} <small>of {count(attempts)}</small></dd></div>
         <div><dt>Sandbox compute</dt><dd>${fleet.compute_usd.toFixed(2)}</dd></div>
       </dl>

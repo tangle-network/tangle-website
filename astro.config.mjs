@@ -75,7 +75,8 @@ export default defineConfig({
             if (selector.includes(':is(:where(.group') && selector.includes(':has(')) {
               rule.selector = selector.replace(/^(&|\.group-has-.*):is\((:where\(\.group.*?\):has\(.+\)) \*\)$/, '$2 $1');
             }
-            if (selector === '.qs-workbench [data-run-row]:has(> button > :nth-child(3):not([data-run-row-duration])) > button > :nth-child(2)') {
+            if (selector.includes('[data-run-row]:has(')
+              && selector.replace(/\s/g, '') === '.qs-workbench[data-run-row]:has(>button>:nth-child(3):not([data-run-row-duration]))>button>:nth-child(2)') {
               rule.selector = '.qs-workbench [data-run-row] > button > :nth-child(2):has(+ span:not([data-run-row-duration]))';
             }
           },
