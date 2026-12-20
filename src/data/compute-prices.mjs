@@ -1,6 +1,9 @@
 // Public USD compute and disk prices rechecked 2026-12-20 UTC. Compare usage at
 // full load, before subscriptions, credits, network, I/O and model calls. Use
-// the same 30 days of storage on every row, even for part-time compute.
+// a disk per sandbox, plus the same account-wide volume storage on every row.
+// Tangle general pool and volumeStorage: https://sandbox.tangle.tools/v1/pricing/sandboxes
+// Attached volume bytes are already part of a sandbox's disk. Only the
+// detached balance accrues a separate fee: https://docs.tangle.tools/sandbox/volumes
 import { e2bHourly } from './e2b-bill.mjs';
 import { shapes } from './sandbox-sizes.mjs';
 import { priceLines } from './price-lines.mjs';
@@ -117,7 +120,7 @@ export function comparisonPrices(bill) {
     const providers = [tanglePrice(0), ec2, ...machines[0].sandboxes];
     return providers.map(provider => quote(provider, null, null, null));
   }
-  const { machine, machineHours, storedHours, rates, lines } = bill;
+  const { machine, machineHours, periodHours, sandboxes, rates, lines } = bill;
   const { cpu, memory, diskGB, volumeGB } = machine;
   const [north, e, d, m, v] = hourlyPrices(cpu, memory);
   const aws = instances.find(row => row.cpu === cpu && row.memory === memory);
@@ -128,18 +131,19 @@ export function comparisonPrices(bill) {
   const vercelSize = (cpu === 1 || cpu % 2 === 0) && memory === vercel.ramPerCpu * cpu;
   // Normalize GB-month prices to the same month as Tangle's public meter.
   // Block volumes must fit the requested bytes in whole GiB.
-  const months = storedHours / rates.volumeStorage.hoursPerMonth;
+  const months = periodHours / rates.volumeStorage.hoursPerMonth;
+  const diskHours = periodHours * sandboxes;
   const volumeGiB = volumeGB * rates.volumeStorage.bytesPerGb / 2 ** 30;
   const [cpuLine, ramLine, diskLine, minimum, volumeLine] = lines;
   return [
     quote(tanglePrice(bill.hourly), cpuLine.month + ramLine.month + minimum.month, diskLine.month, volumeLine.month),
-    quote(ec2, aws ? computeCost(aws, machineHours) : null, gp3 * diskGB * months,
+    quote(ec2, aws ? computeCost(aws, machineHours) : null, gp3 * diskGB * sandboxes * months,
       gp3 * Math.ceil(volumeGiB) * months, aws?.instance),
     quote(north, nfSize ? computeCost(north, machineHours) : null, 0, northflank.volume * Math.ceil(volumeGiB) * months,
       nfSize && higherQuota ? 'Needs higher quota' : ''),
     quote(e, e2bSize ? computeCost(e, machineHours) : null, diskGB <= e2b.disk ? 0 : null, volumeGB ? null : 0,
       diskGB > e2b.disk ? `${e2b.disk} GiB included` : ''),
-    quote(d, computeCost(d, machineHours), Math.max(0, diskGB - daytona.freeDisk) * daytona.disk * storedHours, 0),
+    quote(d, computeCost(d, machineHours), Math.max(0, diskGB - daytona.freeDisk) * daytona.disk * diskHours, 0),
     quote(m, computeCost(m, machineHours), diskGB <= modal.disk ? 0 : null, volumeGiB * modal.volume * months),
     quote(v, vercelSize ? computeCost(v, machineHours) : null, diskGB <= vercel.disk ? 0 : null, volumeGB * vercel.volume * months,
       diskGB > vercel.disk ? `${vercel.disk} GB included` : ''),
@@ -154,12 +158,12 @@ export function comparisonPrices(bill) {
  */
 export function diskCrossover(bill, aws) {
   if (aws.compute == null || aws.volume == null) return null;
-  const { machine, rates, dedicated, machineHours, storedHours } = bill;
-  const awsDisk = gp3 * storedHours / rates.volumeStorage.hoursPerMonth;
+  const { machine, rates, dedicated, machineHours, periodHours, sandboxes } = bill;
+  const awsDisk = gp3 * periodHours * sandboxes / rates.volumeStorage.hoursPerMonth;
   const slope = rates.diskGBHourUsd * machineHours - awsDisk;
   if (slope <= 0) return null;
   const cpuRate = dedicated ? rates.dedicatedCpuCoreHourUsd : rates.cpuCoreHourUsd;
   const base = (machine.cpu * cpuRate + machine.memory * rates.memoryGBHourUsd) * machineHours;
-  const volumes = machine.volumeGB * rates.volumeStorage.usdPerGbMonth * storedHours / rates.volumeStorage.hoursPerMonth;
+  const volumes = machine.volumeGB * rates.volumeStorage.usdPerGbMonth * periodHours / rates.volumeStorage.hoursPerMonth;
   return Math.floor((aws.compute + aws.volume - base - volumes) / slope) + 1;
 }

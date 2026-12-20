@@ -1,4 +1,5 @@
-import { DataTable } from '@tangle-network/ui/primitives';
+import { useState } from 'react';
+import { DataTable, SegmentedControl } from '@tangle-network/ui/primitives';
 import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
 import { DAYS, money, number, type receipt } from './estimate.mjs';
 import './receipt.css';
@@ -9,7 +10,7 @@ const count = (n: number) => `${number(n)} ${n === 1 ? 'sandbox' : 'sandboxes'}`
 
 // Reserve all line items while an input is being edited, including the plan
 // fee, the credit and the hourly minimum, even when their amounts are zero.
-const pending = ['CPU', 'Memory', 'Sandbox disk', 'Hourly minimum', 'Durable volume']
+const pending = ['CPU', 'Memory', 'Sandbox disk', 'To reach minimum', 'Durable volumes']
   .map(name => ({ id: name, name, day: null, month: null }));
 
 export function ComputeBill({ bill }: { bill: Bill | null }) {
@@ -27,7 +28,7 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
           <strong>{bill ? `${number(bill.machineHours)} sandbox hours` : '—'}</strong>
         </div>
         <p className="est-rate">
-          <b>{bill ? '$' + bill.hourly.toFixed(4) : '—'}</b> per running hour, plus volumes
+          <b>{bill ? '$' + bill.hourly.toFixed(4) : '—'}</b> per sandbox-hour
         </p>
         <DataTable<Bill['lines'][number] | typeof pending[number]>
           label="Sandbox charges" className="est-charges" surface="none" layout="scroll" density="compact"
@@ -53,6 +54,12 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
 }
 
 type Comparison = { bill: Bill | null; volumeRate: number; maxDisk: number };
+const columns = [
+  { value: 'month', label: 'Total' },
+  { value: 'compute', label: 'Compute' },
+  { value: 'disk', label: 'Disk' },
+  { value: 'volume', label: 'Volumes' },
+];
 
 function difference(bill: Bill | null, maxDisk: number, rows: ReturnType<typeof comparisonPrices>) {
   if (!bill) return 'Complete the estimate to compare disk costs.';
@@ -69,19 +76,22 @@ function difference(bill: Bill | null, maxDisk: number, rows: ReturnType<typeof 
 }
 
 export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
+  const [column, setColumn] = useState('month');
   const price = (amount: number | null) => !bill ? '—' : amount === 0 ? 'Included' : usd(amount);
   const machine = bill?.machine;
   const rows = comparisonPrices(bill);
   return (
-    <section className="est-providers" id="compare" data-theme="website" aria-label="Provider prices">
+    <section className="est-providers" id="compare" data-theme="website" aria-label="Provider prices" data-show={column}>
       <div className="est-compare-head">
         <h3>{DAYS} days of compute and storage</h3>
         <p>Full CPU use, before plan fees and credits</p>
       </div>
       <p className="est-spec">
         <span>{bill ? `${count(bill.sandboxes)} × ${bill.hours} h/day` : '—'}</span>
-        <span>{machine ? `${machine.cpu} vCPU · ${machine.memory} GiB RAM · ${machine.diskGB} GiB disk · ${number(machine.volumeGB)} GB volume` : '—'}</span>
+        <span>{machine ? `${machine.cpu} vCPU · ${machine.memory} GiB RAM · ${machine.diskGB} GiB disk · ${number(machine.volumeGB)} GB in volumes` : '—'}</span>
       </p>
+      <SegmentedControl className="est-column" aria-label="Compare monthly charges" fill size="md"
+        options={columns} value={column} onValueChange={setColumn} />
       <DataTable
         label="Compute and storage charges" layout="scroll" density="compact"
         rows={rows} rowKey={row => row.name} rowProps={row => ({ 'data-provider': row.name })}
@@ -94,21 +104,21 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
           ) },
           { key: 'compute', header: 'CPU & memory', align: 'end', cell: row => bill ? usd(row.compute) : '—' },
           { key: 'disk', header: 'Sandbox disk', align: 'end', cell: row => price(row.disk) },
-          { key: 'volume', header: 'Volume', align: 'end', cell: row => machine?.volumeGB ? price(row.volume) : usd(bill && 0) },
+          { key: 'volume', header: 'Volumes', align: 'end', cell: row => machine?.volumeGB ? price(row.volume) : usd(bill && 0) },
           { key: 'month', header: DAYS + ' days', align: 'end',
             cell: row => {
               if (!bill) return '—';
               if (!row.reason) return usd(row.total);
               return <span className="est-unquoted">
                 {row.reason}
-                {row.compute != null && <small>{usd(row.compute)} compute</small>}
+                {row.compute != null && <small>CPU + RAM {usd(row.compute)}</small>}
               </span>;
             } },
         ]}
       />
       <div className="est-advice">
         <strong>{difference(bill, maxDisk, rows)}</strong>
-        <span>On Tangle, keep large files on a durable volume for {money(volumeRate)} per GB-month.</span>
+        <span>Keep large files between runs on a durable volume for {money(volumeRate)} per GB-month.</span>
       </div>
     </section>
   );
