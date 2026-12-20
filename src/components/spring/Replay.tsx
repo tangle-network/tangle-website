@@ -10,6 +10,7 @@ export default function Replay({ run, clockMs, rows = 32 }: Props) {
   const { src } = run.terminal;
   const screen = <TerminalReplay key={src} title={run.agent.name + ' in ' + run.sandboxId}
     src={src} positionMs={Math.min(clockMs, run.endMs ?? Infinity)}
+    revealText={run.agent.id === 'codex' && clockMs < 6400 ? 'time travel' : undefined}
     fontSize={rows === 30 ? 14 : 15} readable theme={terminalTheme} />;
   return <TerminalStage clock={false} sandbox="tangle" rows={rows} clockMs={clockMs}
     runs={[{ ...run, terminal: { kind: 'live', node: screen } }]} />;

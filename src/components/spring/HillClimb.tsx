@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Lines } from '@tangle-network/charts/react';
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@tangle-network/ui/primitives';
+import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import '@tangle-network/charts/react/live.css';
 import { toastTask, type Entry, type Measurements, type Run } from '../../data/hill-climb';
 import type { Harness } from '../../data/harnesses';
@@ -14,11 +14,12 @@ function names(items: Entry[]) {
 function Task({ data, value, onChange }: { data: Measurements; value: string; onChange: (id: string) => void }) {
   const tasks = names(data.tasks);
   const ids = [...new Set(data.runs.map(r => r.task))];
-  if (ids.length === 1) return <strong>{tasks.get(value) ?? value}</strong>;
-  return <Select value={value} onValueChange={onChange}>
-    <SelectTrigger size="lg" aria-label="Benchmark task"><SelectValue /></SelectTrigger>
-    <SelectContent>{ids.map(id => <SelectItem key={id} value={id}>{tasks.get(id) ?? id}</SelectItem>)}</SelectContent>
-  </Select>;
+  const short: Record<string, string> = { 'cli-flag': 'CLI flag', 'null-guard': 'Name', timezone: 'UTC day' };
+  return <>
+    {ids.length > 1 && <SegmentedControl aria-label="Benchmark task" value={value} onValueChange={onChange}
+      options={ids.map(id => ({ value: id, label: short[id] ?? tasks.get(id) ?? id }))} />}
+    <strong>{tasks.get(value) ?? value}</strong>
+  </>;
 }
 
 function displayCost(usd: number) {
@@ -32,7 +33,7 @@ function Observations({ runs, bugs, label }: {
     {runs.map(run => <li key={run.agent}>
       {label(run.agent)}
       <span>{bugs ? (run.score === 1 ? 'Fixed' : 'Unfixed') : 'Score ' + run.score}</span>
-      {run.cost_usd != null && <span>{displayCost(run.cost_usd)}</span>}
+      {run.cost_usd != null && <span aria-label={'Prompt cost ' + displayCost(run.cost_usd)}>{displayCost(run.cost_usd)}</span>}
     </li>)}
   </ul>;
 }
@@ -92,16 +93,20 @@ export default function HillClimb({ data, harnesses }: { data: Measurements; har
     <div className="aside">
       <h3>Benchmark your agents.</h3>
       <p>Give each agent the same task in a fresh sandbox. Score the work, then feed the result back for another try.</p>
-      {!multi && <div className="first-try">
+      {!multi && <div className="first-try" data-theme="light">
+        <div className="first-heading">First try <span>Prompt cost</span></div>
         {picker}
-        <Observations runs={runs} label={label} bugs />
+        <Observations runs={runs} label={label} bugs={runs.every(r => r.score === 1 || r.score === 0)} />
       </div>}
       <a className="mk-btn mk-primary" href="/benchmarks/" data-track="explore-benchmarks">Explore benchmarks →</a>
     </div>
     <figure className="hill" data-theme="light" aria-label={plotted || !multi ? 'Score by round' : 'Task results'}>
-      <figcaption>{multi ? picker : 'Make the perfect toast'}</figcaption>
-      {plotted || !multi ? <Plot key={task} runs={plotted ? runs : toastTask.runs} label={label} />
+      <figcaption>{multi ? picker : <>
+        <span className="task-stamp" data-agent="opencode" aria-hidden="true" />Make the perfect toast
+      </>}</figcaption>
+      {plotted || !multi ? <Plot key={plotted ? task : "toast"} runs={plotted ? runs : toastTask.runs} label={label} />
         : <Observations runs={runs} label={label} bugs={false} />}
+      {!multi && <a className="toast-replay" href="/?run=opencode#agents" data-track="toast-replay">Watch OpenCode make toast →</a>}
     </figure>
   </div>;
 }

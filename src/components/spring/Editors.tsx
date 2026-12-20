@@ -38,9 +38,9 @@ function Share({ id }: { id: string }) {
     } catch { setManual(link); }
   }
   return <div className="share-run">
-    <Button variant="outline" size="lg" onClick={share}>
+    <Button variant="outline" size="lg" onClick={share} aria-label={copied ? 'Link copied' : 'Copy replay link'}>
       {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
-      <span role="status">{copied ? 'Link copied' : 'Copy replay link'}</span>
+      <span aria-live="polite">{copied ? 'Link copied' : 'Copy replay link'}</span>
     </Button>
     {manual && <a href={manual}>{manual}</a>}
   </div>;
@@ -64,11 +64,11 @@ export default function Editors({ agent }: { agent: Harness }) {
         if (!focusLine) throw new Error('Missing ' + step.title + ' in ' + filename);
         return <div className={`step step-${i}`} key={step.title}>
           <h3><step.Icon aria-hidden="true" />{step.title}</h3>
-          <ProgramEditor key={language} programs={{ [language]: { source, focusLine } }}
+          <ProgramEditor key={filename} programs={{ [language]: { source, focusLine } }}
             install={i === 0 ? STORY_INSTALL : undefined} />
           {i < 3 ? <PatchLead index={i} /> : <div className="sp-share">
             <p>Your live terminal is private. Share <a href="#terminal">this replay</a> with anyone.</p>
-            <Share id={agent.id} />
+            <Share key={agent.id} id={agent.id} />
           </div>}
         </div>;
       })}
