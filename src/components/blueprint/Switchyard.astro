@@ -13,8 +13,26 @@ const rib = (n: number, inner = false) => {
 };
 const trellis = range(20).map(i => 'M' + rib(i) + 'L' + rib(i, true) + 'L' + rib(i + 1)).join('');
 const mark = knotSvg({ id: 'station-knot', size: 45 });
+
+// The input plugs into the command row. On phones it follows the left margin
+// back up to that row, which sits above the drawing.
+function incoming(i: number, phone = false) {
+  const port = 208 + i * 8, x = 60 + i * 5, y = 490 + i * 7;
+  const cable = `M${port} 337V${418+i*9}Q${port} ${y} ${134+i*6} ${y}H${x+26}Q${x} ${y} ${x} ${y+26}` +
+    `V${y+65}Q${x} ${y+93} ${x-28} ${y+93}`;
+  if (!phone) return cable + 'H-525';
+  const lead = 10 - i*5;
+  return cable + `H${lead+16}Q${lead} ${y+93} ${lead} ${y+77}V0Q${lead} -18 ${lead+18} -18H${92-i*5}V-145`;
+}
+function outgoing(i: number) {
+  const port = 317 + i*8, x = 514 + i*7, top = 544 - i*7, bottom = 608 + i*7, tail = 337+i*7;
+  return `M${port} 365V${top-29}Q${port} ${top} ${port+30} ${top}H${x-24}Q${x} ${top} ${x} ${top+24}` +
+    `V${bottom-18}Q${x} ${bottom} ${x-18} ${bottom}H${tail+20}Q${tail} ${bottom} ${tail} ${bottom+20}V${i===3?666:702}`;
+}
+const delay = (n: number) => ({ '--wire-offset': `-${n}px` } as CSSProperties);
 ---
-<svg class="bp-plant" viewBox="0 0 800 700" fill="none" data-circuit role="img" aria-label="A cutaway of Tangle’s switchyard. Cables carry a prompt to separate computers and bring each terminal back.">
+<svg class="bp-plant" viewBox="0 0 800 700" fill="none" data-circuit role="img"
+  aria-label="A cutaway of Tangle’s switchyard. Cables carry a prompt to separate computers and bring each terminal back.">
   <defs>
     <pattern id="bp-hatch" width="5" height="5" patternUnits="userSpaceOnUse">
       <path d="M-1 1L1 -1M0 5L5 0M4 6L6 4" stroke="currentColor" stroke-opacity=".48" stroke-width=".7"/>
@@ -113,18 +131,23 @@ const mark = knotSvg({ id: 'station-knot', size: 45 });
     <path d="M365 509V482L420 419V447M404 509V482L460 419V447M384 486V462M441 467V440"/>
     <!-- Bundled conduits from the terminal. -->
     <g class="bp-conduits">
-      {range(7).map(i => <Wire d={`M${208+i*8} 337V${418+i*9}Q${208+i*8} ${490+i*7} ${134+i*6} ${490+i*7}H${86+i*5}Q${60+i*5} ${490+i*7} ${60+i*5} ${516+i*7}V${555+i*7}Q${60+i*5} ${583+i*7} ${32+i*5} ${583+i*7}H-525`} flow={i%2===0?'reverse':'off'} style={{'--wire-offset':`-${i * 41}px`} as CSSProperties} />)}
-      {range(4).map(i => <Wire d={`M${317+i*8} 365V${515-i*7}Q${317+i*8} ${544-i*7} ${347+i*8} ${544-i*7}H${490+i*7}Q${514+i*7} ${544-i*7} ${514+i*7} ${568-i*7}V${590+i*7}Q${514+i*7} ${608+i*7} ${496+i*7} ${608+i*7}H${357+i*7}Q${337+i*7} ${608+i*7} ${337+i*7} ${628+i*7}V702`} flow={i%2===0?'forward':'off'} style={{'--wire-offset':`-${30+i * 63}px`} as CSSProperties} />)}
+      <g class="bp-wide-in">
+        {range(7).map(i => <Wire d={incoming(i)} flow={i%2===0?'reverse':'off'} style={delay(i*41)} />)}
+      </g>
+      <g class="bp-phone-in">
+        {range(3).map(i => <Wire d={incoming(2*i,true)} flow={i===1?'off':'reverse'} style={delay(i*79)} />)}
+      </g>
+      {range(4).map(i => <Wire d={outgoing(i)} flow={i%2===0?'forward':'off'} style={delay(30+i*63)} />)}
     </g>
     <path class="steel" d="M197 323h72v15h-72zM305 350h48v15h-48zM105 483h9v56h-9zM448 518h9v32h-9zM331 663h33v8h-33z"/>
     {range(7).map(i => <circle cx={208+i*8} cy="330" r="1.8" class="lamp"/>)}
     {range(4).map(i => <circle cx={317+i*8} cy="357" r="1.8" class="lamp"/>)}
     <path d="M565 488L747 394M558 488h14m-7-7v14M740 394h14m-7-7v14M73 151h34m-17-17v34M648 67h42m-21-21v42M93 656h42m-21-21v42M665 619h20m-10-10v20"/>
-    <path d="M208 330H28V278H-26M625 269H751V215H704M515 576H696" class="leader"/>
+    <path d="M208 330H28V278H91M625 269H751V215H704M515 576H696" class="leader"/>
     {[[208,330],[625,269],[515,576]].map(([cx,cy]) => <circle cx={cx} cy={cy} r="4" class="lamp"/>)}
   </g>
   <g class="annotations">
-    <text x="-27" y="265">Prompt</text>
+    <text x="24" y="265">Prompt</text>
     <text x="750" y="200" text-anchor="end">Sandbox</text>
     <text x="696" y="561" text-anchor="end">Watch link</text>
   </g>

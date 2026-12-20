@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
-import { SegmentedControl } from '@tangle-network/ui/primitives';
+import { SegmentedControl, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@tangle-network/ui/primitives';
 import { nameFor, toast, type BenchmarkSheet } from '../../data/hill-climb';
 import type { RunOutcome } from '@tangle-network/ui/story';
+import type { Harness } from '../../data/harnesses';
 
 type Comparison = Pick<RunOutcome, 'agent' | 'measure'>;
-type Props = { sheet?: BenchmarkSheet; parser: Comparison[]; task: string };
+type ChartProps = { sheet?: BenchmarkSheet; harnesses: Harness[] };
+type Props = ChartProps & { parser: Comparison[]; task: string };
 
-function Course({ sheet }: Pick<Props, 'sheet'>) {
+function Course({ sheet, harnesses }: ChartProps) {
   const source = sheet || toast;
   const tasks = [...new Set(source.runs.map(run => run.task))];
   const [active, setActive] = useState(tasks[0]);
@@ -18,41 +20,52 @@ function Course({ sheet }: Pick<Props, 'sheet'>) {
   const [follow, setFollow] = useState(ids[0]);
   const selected = ids.includes(follow) ? follow : ids[0];
   const byAgent = new Map<string, [number, number][]>();
+  let min = 0, max = sheet ? -Infinity : 100;
   for (const { agent, round, score } of runs) {
     if (!byAgent.has(agent)) byAgent.set(agent, []);
     byAgent.get(agent)!.push([round, score]);
+    min = Math.min(min, score);
+    max = Math.max(max, score);
   }
   const lines = [...ids.filter(id => id !== selected), selected].map(id => ({
     name: nameFor(source.agents, id), label: (n: number) => `Round ${n}`,
     points: byAgent.get(id)!.sort((a,b) => a[0] - b[0]),
-    color: id === selected ? 'var(--btn-primary-bg)' : 'rgba(101,115,159,.32)',
+    color: id === selected ? 'var(--btn-primary-bg)' : 'color-mix(in srgb, var(--soft) 32%, transparent)',
     marker: id === selected ? 'circle' as const : undefined,
   }));
-  const scores = runs.map(r => r.score);
-  const min = Math.min(0,...scores), max = sheet ? Math.max(...scores) : 100;
   const ticks = [...new Set([min, (min + max) / 2, max])].map(value => ({ value, label: String(+value.toPrecision(4)) }));
+  const mark = (id: string) => {
+    const name = nameFor(source.agents, id);
+    const agent = harnesses.find(h => h.id === id || h.name === name);
+    return <span className="inline-flex items-center gap-2">
+      {agent && <img src={agent.logo} width="24" height="24" alt="" />}{agent?.name || name}
+    </span>;
+  };
   return <>
     <div className="bp-picks">
       {tasks.length > 1 ?
-        <label>Task<select value={task} onChange={e => setActive(e.target.value)}>
-          {tasks.map(id => <option key={id} value={id}>{nameFor(source.tasks, id)}</option>)}
-        </select></label> : <strong>{nameFor(source.tasks, task)}</strong>}
+        <Select value={task} onValueChange={setActive}>
+          <SelectTrigger size="lg" aria-label="Task"><SelectValue /></SelectTrigger>
+          <SelectContent>{tasks.map(id => <SelectItem key={id} value={id}>{nameFor(source.tasks, id)}</SelectItem>)}</SelectContent>
+        </Select> : <strong>{nameFor(source.tasks, task)}</strong>}
       {ids.length > 1 ?
-        <label>Agent<select value={selected} onChange={e => setFollow(e.target.value)}>
-          {ids.map(id => <option key={id} value={id}>{nameFor(source.agents, id)}</option>)}
-        </select></label> : <span>{nameFor(source.agents, selected)}</span>}
+        <Select value={selected} onValueChange={setFollow}>
+          <SelectTrigger size="lg" aria-label="Agent"><SelectValue /></SelectTrigger>
+          <SelectContent>{ids.map(id => <SelectItem key={id} value={id}>{mark(id)}</SelectItem>)}</SelectContent>
+        </Select> : mark(selected)}
     </div>
     <figure aria-label={`Score by round for ${nameFor(source.tasks, task)}`}>
       <div>{sheet ? 'Score' : 'Toast score'}</div>
-      <Lines series={lines} rows={7} axis={String} ticks={ticks} />
+      <Lines series={lines} rows={10} axis={String} ticks={ticks} />
       <div>Round</div>
     </figure>
   </>;
 }
 
-export default function Climb({ sheet, parser, task }: Props) {
+export default function Climb({ sheet, parser, task, harnesses }: Props) {
   const [choice, change] = useState('rounds');
-  const ready = sheet?.runs?.some(r => Number.isFinite(r.score) && Number.isFinite(r.round)) ? sheet : undefined;
+  const rows = sheet?.runs.filter(r => r.agent && r.task && Number.isFinite(r.score) && Number.isFinite(r.round));
+  const ready = sheet && rows?.length ? { ...sheet, runs: rows } : undefined;
   return <section className="wrap bp-split" id="benchmark" aria-labelledby="benchmark-title">
     <div className="bp-caption">
       <h2 id="benchmark-title" className="display">Benchmark agents on your task.</h2>
@@ -62,7 +75,7 @@ export default function Climb({ sheet, parser, task }: Props) {
     <div className="bp-instrument bp-plot" data-theme="light">
       <SegmentedControl value={choice} onValueChange={change} aria-label="Benchmark" size="lg" fill
         options={[{ value: 'rounds', label: 'Hill climb' }, { value: 'parser', label: 'Parser speed' }]} />
-      {choice === 'rounds' ? <Course sheet={ready} /> :
+      {choice === 'rounds' ? <Course sheet={ready} harnesses={harnesses} /> :
         <div className="bp-race">
           <p>{task}</p>
           {parser.map(({ agent, measure }) => <div key={agent.id}>

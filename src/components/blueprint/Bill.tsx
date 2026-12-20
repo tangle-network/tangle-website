@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { SegmentedControl } from '@tangle-network/ui/primitives';
 import { PaintingStage, type PriceRow } from '@tangle-network/ui/story';
-import { STANDARD } from '../home/price';
+import { STANDARD, rateCents } from '../home/price';
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const machines = ['1', '10', '50', '200'].map(value => ({ label: value, value }));
@@ -26,13 +26,14 @@ export default function Bill({ rows }: { rows: PriceRow[] }) {
           <div>Time per agent</div>
           <SegmentedControl value={hours} onValueChange={duration} options={periods} size="lg" fill aria-label="Time per agent" />
         </div>
-        <p>{STANDARD.cpu} vCPU and {STANDARD.memoryGB} GiB of memory per agent.<br />Compute only. Model calls cost extra.</p>
+        <p>{STANDARD.cpu} vCPU and {STANDARD.memoryGB} GiB per agent. Compute only, before credits and model charges.</p>
       </div>
       <div className="bp-receipt" data-theme="light">
         <div className="bp-charge">
           <strong><img src={ours.logo} width="32" height="32" alt="" />{ours.name}</strong>
           <output aria-live="polite">{total(ours)}</output>
-          <span>{agents} × {hours} {hours === '1' ? 'hour' : 'hours'} × ${ours.hourlyUsd} per hour</span>
+          <span>{agents} {agents === '1' ? 'agent' : 'agents'} × {hours} {hours === '1' ? 'hour' : 'hours'}</span>
+          <span>{rateCents(ours.hourlyUsd)} per agent per hour</span>
         </div>
         <ul>
           {rows.filter(row => !row.ours).map(row => <li key={row.name}>

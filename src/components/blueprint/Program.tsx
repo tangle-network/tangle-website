@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
-import { Button } from '@tangle-network/ui/primitives';
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@tangle-network/ui/primitives';
 import { ProgramEditor } from '@tangle-network/ui/story';
 import { profileLine, story, STORY_INSTALL } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
@@ -40,15 +40,31 @@ function Share({ id }: { id: string }) {
 
 // Each editor opens the same runnable file at a different call. Copy always
 // includes imports, auth, cleanup and everything else outside the viewport.
-export default function Program({ agent, mounted }: { agent: Harness; mounted: boolean }) {
+export default function Program({ agent, mounted, agents, choose }: {
+  agent: Harness; mounted: boolean; agents: Harness[]; choose: (id: string) => void;
+}) {
   const clip = story[agent.id];
   return <section className="wrap bp-program" id="program" aria-labelledby="program-title">
-    <Trace start={.71} end={.2} label={agent.name} />
-    <h2 className="display" id="program-title">Run {agent.name} in your app.</h2>
+    <Trace start={.71} end={.2} label="SDK" />
+    <div className="bp-program-head">
+      <h2 className="display" id="program-title">Run an agent in your app.</h2>
+      <div data-theme="light">
+        <Select value={agent.id} onValueChange={choose}>
+          <SelectTrigger size="lg" aria-label="Agent in the program"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {agents.map(item => <SelectItem key={item.id} value={item.id}>
+              <span className="inline-flex items-center gap-2">
+                <img src={item.logo} alt="" width="22" height="22" />{item.name}
+              </span>
+            </SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
     {stages.map(({ title, text, focus, pin }, i) => {
       const file = (source: string, ext: string) => ({ source, filename: `${agent.id}.${ext}`, focusLine: focus(source) });
       return <div className="bp-step" key={pin}>
-        <Trace start={i%2 ? .7 : .26} end={i%2 ? .26 : .7} label={pin} />
+        <Trace start={i%2 ? .7 : .26} end={i%2 ? .26 : .7} narrow={{start: .24, end: .975}} label={pin} />
         <div className="bp-split">
           <div className="bp-caption">
             <h3>{title}</h3>
