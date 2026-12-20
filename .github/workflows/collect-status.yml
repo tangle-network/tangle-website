@@ -2,7 +2,7 @@ name: Collect status history
 
 # Three jobs share this file because the public-app-production runner group admits only this workflow and deploy.yml.
 # The 6-hourly schedule collects status history; the Monday schedule crawls the public sites (job crawl); the Wednesday
-# schedule re-records the home page example runs before check:runs' 30-day limit (job record).
+# schedule replays scripted example events and checks the dated recordings (job record).
 on:
   schedule:
     - cron: '17 */6 * * *'
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: collect (status history), crawl (public sites) or record (example runs)
+        description: collect (status history), crawl (public sites) or record (offline replay)
         type: choice
         options: [collect, crawl, record]
         default: collect
@@ -147,66 +147,26 @@ jobs:
             gh issue close "$number" --comment "The crawl on $(date -u +%F) found no drift."
           fi
 
-  # Weekly re-record of the home page example runs that are 14+ days old, missing, changed or failed, so check:runs
-  # (which warns from day 21 and fails after day 30) never blocks a merge. A failed run never replaces a passing record.
+  # Keep the existing dispatch name. This reader never starts an example,
+  # loads a provider key, publishes a recording or updates a timestamp.
   record:
+    name: Check example replays without a provider
     if: github.ref == 'refs/heads/master' && (github.event.schedule == '41 7 * * 3' || (github.event_name == 'workflow_dispatch' && inputs.job == 'record'))
-    concurrency:
-      group: example-runs
-      cancel-in-progress: false
     runs-on:
       group: public-app-production
       labels: [self-hosted, ci-deploy]
-    timeout-minutes: 60
+    timeout-minutes: 10
     permissions:
-      contents: write
-      pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
+      contents: read
     steps:
-      # Without the key the job records nothing and stays green; check:runs warns from day 21 in every gate.
-      - name: Check for the recorder key
-        id: key
-        env:
-          WEBSITE_EXAMPLE_RECORDER_API_KEY: ${{ secrets.WEBSITE_EXAMPLE_RECORDER_API_KEY }}
-        run: |
-          if [ -n "$WEBSITE_EXAMPLE_RECORDER_API_KEY" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::The repository secret WEBSITE_EXAMPLE_RECORDER_API_KEY is not set, so nothing was re-recorded; check:runs warns from day 21."
-          fi
-
       - uses: actions/checkout@v4
-        if: steps.key.outputs.present == 'true'
         with:
-          ref: master
-
-      - uses: pnpm/action-setup@v4
-        if: steps.key.outputs.present == 'true'
-
+          persist-credentials: false
       - uses: actions/setup-node@v4
-        if: steps.key.outputs.present == 'true'
         with:
           node-version: 22
-          cache: pnpm
-
-      - name: Install the example harness
-        if: steps.key.outputs.present == 'true'
-        run: cd scripts/examples-typecheck && npm ci --no-audit --no-fund
-
-      - name: Re-record due example runs
-        if: steps.key.outputs.present == 'true'
-        env:
-          WEBSITE_EXAMPLE_RECORDER_API_KEY: ${{ secrets.WEBSITE_EXAMPLE_RECORDER_API_KEY }}
-        # Exit 1 means one or more runs failed and kept their old record; publish the ones that passed.
-        run: printf %s "$WEBSITE_EXAMPLE_RECORDER_API_KEY" | node --experimental-strip-types scripts/record-examples.mts --due 14 || echo "failed=1" >> "$GITHUB_ENV"
-
-      - name: Publish the re-recorded runs
-        if: steps.key.outputs.present == 'true'
-        run: bash scripts/publish-example-runs.sh
-
-      - name: Fail when a run could not be re-recorded
-        if: steps.key.outputs.present == 'true' && env.failed == '1'
+      - name: Replay the local streams and verify the checked-in examples
         run: |
-          echo "::error::At least one example run failed to re-record; see the step above. check:runs warns from day 21."
-          exit 1
+          node --test scripts/run-failed.test.mjs
+          node --experimental-strip-types scripts/record-examples.mts --check
+          git diff --exit-code -- src/data/runs
