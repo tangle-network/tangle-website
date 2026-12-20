@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
 import { Button } from '@tangle-network/ui/primitives';
-import { TerminalReplay } from '@tangle-network/ui/marketing';
+import { InstallRow, TerminalReplay } from '@tangle-network/ui/marketing';
 import { ProgramEditor, terminalTheme, useRunClock } from '@tangle-network/ui/story';
 import { story, STORY_INSTALL, STORY_ORDER, type StoryClip } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
@@ -244,7 +244,8 @@ export default function Workbench({ harnesses, activity }: Props) {
           <ProgramEditor programs={programs(agent.id, clip, 'console.log("Watch', 'print(')} />
           <div className="wb-words">
             <h3 id="watch-title">Open the run in your browser.</h3>
-            <p>The program prints a private watch link. Open it with the Tangle account that started the sandbox.</p>
+            <p>The program prints a private watch link. Sign in with the Tangle account that started the sandbox.</p>
+            <InstallRow className="wb-login" command="npx tangle-sandbox auth login" copyLabel="Copy the sandbox login command" />
           </div>
         </article>
         <Bundle from={.27} to={.5} />
