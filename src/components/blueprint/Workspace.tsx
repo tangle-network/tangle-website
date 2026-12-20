@@ -16,11 +16,14 @@ function program(source: string, call: string) {
 const programs = { typescript: program(ts, 'Promise.all('), python: program(py, 'asyncio.gather(') };
 
 export default function Workspace() {
-  const [version, choose] = useState(choices[0].value);
+  const [version, choose] = useState(choices.at(-1)!.value);
   const [mounted, mount] = useState(false);
   useEffect(() => mount(true), []);
   const run = record.runs.find(item => item.id === version)!;
-  const preview = <iframe title={`Midnight Broth ${version}`} key={run.id} sandbox="" srcDoc={run.html} loading="lazy" />;
+  // Keep the exact source in Code and Copy. The static preview never runs
+  // scripts, even if the saved project tries to set a local opening time.
+  const document = run.html.replaceAll('<script>', '<script type="text/plain">');
+  const preview = <iframe title={`Midnight Broth ${version}`} key={run.id} sandbox="" srcDoc={document} />;
   return <section className="bp-split bp-second" id="workspace" aria-labelledby="workspace-title">
     <div className="bp-caption">
       <h3 id="workspace-title">Compare ideas in Sandbox.</h3>

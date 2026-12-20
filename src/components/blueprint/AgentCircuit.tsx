@@ -28,7 +28,8 @@ function Terminal({ agent }: { agent: Harness }) {
     return () => resize.disconnect();
   }, [ref]);
   const replay = <TerminalReplay src={clip.cast} title={`${agent.name} in ${clip.sandboxId}`}
-    fontSize={narrow ? 12 : 13} positionMs={clockMs} readable={narrow} />;
+    fontSize={narrow ? 12 : 13} positionMs={clockMs} readable={narrow}
+    revealText={narrow && clockMs < 7000 ? clip.prompt.slice(0, 14) : undefined} />;
   return <div ref={ref} className="bp-instrument bp-screen">
     <TerminalStage clock={false} clockMs={clockMs} sandbox="tangle"
       runs={[{ id: agent.id, agent: { ...agent, model: { name: clip.model } }, startMs: 0,
