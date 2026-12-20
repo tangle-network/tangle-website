@@ -1,9 +1,11 @@
 # The home page's agent story: how each clip was made
 
-The picker opens on Claude Code, then plays Codex, Prime Agent, OpenCode, Pi and Hermes. It starts again with Claude Code.
+The homepage opens on Codex. Select a card or its wire to watch a different run.
 The other agents open Sandbox directly. Each program prints the link the Tangle CLI calls "Watch & drive"
-(`https://sandbox.tangle.tools/dashboard/sandbox/<sandbox>?interactive=<session>`), which opens the agent's live terminal
-for the account that started the sandbox. The page shows the URL pattern under the clip.
+(`https://sandbox.tangle.tools/dashboard/sandbox/<sandbox>?interactive=<session>&incarnationId=<process>`), which opens the agent's live terminal
+for the account that started the sandbox. The control room shows the URL pattern and the separate read-only link.
+The downloadable programs now read skills from the local `skills/` folder or `SKILLS_DIR`.
+To use the same inputs as a recorded run, point that variable at the pinned skills directory described below.
 
 The page shows the program beside a clip of the run, with the full prompt above the clip.
 The programs are `scripts/examples-typecheck/agents/<agent>.mts`

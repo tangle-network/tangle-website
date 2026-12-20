@@ -5,12 +5,12 @@ import {
   canonicalAgentProfileDigest as digest,
 } from "@tangle-network/agent-interface";
 
-// Our founder's public skills (drewstone/dotfiles), pinned to one
-// commit. Point this at yours.
-const skills = "https://raw.githubusercontent.com/drewstone/" +
-  "dotfiles/8d61ec909cb106eca823a4f678c7501cb2317fde/claude/skills/";
-const read = async (path: string) =>
-  (await fetch(skills + path)).text();
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+// Put the skills you want to send in ./skills, or set SKILLS_DIR.
+const read = (path: string) =>
+  readFile(join(process.env.SKILLS_DIR ?? "skills", path), "utf8");
 
 const profile: AgentProfile = {
   name: "pi-be-ambitious-camera", harness: "pi",
@@ -36,8 +36,6 @@ const profile: AgentProfile = {
       kind: "inline", name: "settings.json",
       content: '{"hideThinkingBlock": true}\n' } }],
   },
-  metadata: { skillSource: "github:drewstone/dotfiles/" +
-    "claude/skills/be-ambitious@8d61ec909cb106eca823a4f678c7501cb2317fde" },
 };
 
 // The GLM Coding Plan login, stored as a sandbox secret.
@@ -56,12 +54,16 @@ try {
     requestedProfileDigest: digest(profile),
     initialPrompt: "Use your be-ambitious skill. Center a div. Prove it " +
       "to the pixel. Make no mistakes." };
-  await tui.start({ ...start, run: runRef({
+  const session = await tui.start({ ...start, run: runRef({
     provider: "tangle-sandbox", environmentId: box.id, sessionId,
     executionId: `interactive-execution-${sessionId}` }, start) });
   // Open this link to watch the agent's terminal live.
+  const target = new URLSearchParams({
+    interactive: session.ref.run.sessionId,
+    incarnationId: session.ref.incarnationId,
+  });
   console.log("Watch it live: https://sandbox.tangle.tools/dashboard/" +
-    `sandbox/${box.id}?interactive=${sessionId}`);
+    `sandbox/${box.id}?${target}`);
   let screen = "", trusted = false;
   const show = (bytes: Uint8Array) => {
     process.stdout.write(bytes);

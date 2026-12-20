@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, AudioLines, Croissant, Network, Pause, Play } from 'lucide-react';
 import { Lines, Histogram } from '@tangle-network/charts/react';
 import { Button, Select, SelectContent, SelectItem, SelectTrigger } from '@tangle-network/ui/primitives';
@@ -31,12 +31,6 @@ function interval(success: number, n: number) {
 function results(workers: Trial[], rounds: number) {
   // Hold the comparison group fixed. Only observed scores can set a new best.
   const comparable = workers.filter(({ scores }) => scores[0] != null && scores.slice(1).some(value => value != null));
-  const improved = workers.filter(({ scores }) => {
-    const first = scores[0];
-    return first != null && scores.some(value => value != null && value > first);
-  }).length;
-  const paired = workers.filter(w => w.scores[0] != null && w.scores[rounds - 1] != null);
-  const higher = paired.filter(w => w.scores[rounds - 1]! > w.scores[0]!).length;
   const cost = workers.reduce((sum, worker) => sum + worker.cost, 0);
   const scores = Array.from({ length: rounds }, (_, i) => comparable.map(w =>
     Math.max(...w.scores.slice(0, i + 1).filter((score): score is number => score != null))));
@@ -48,7 +42,7 @@ function results(workers: Trial[], rounds: number) {
       points: scores.map((values, i) => [i + 1, Math.max(...values)] as [number, number]) },
   ];
   if (series[0].points.every(([, y], i) => y === series[1].points[i][1])) series.pop();
-  return { cost, costs, improved, comparable, higher, paired: paired.length, scores, series };
+  return { cost, costs, comparable, scores, series };
 }
 
 function bins(scores: number[], all: number[]) {
@@ -62,6 +56,53 @@ function bins(scores: number[], all: number[]) {
   return bins;
 }
 
+// Each mark is one real sandbox in a stable order. Keep missing scores
+// separate from ties. The whole strip is one keyboard stop.
+function compared(trial: Trial, round: number) {
+  const start = trial.scores[0];
+  const current = trial.scores[round];
+  const values = trial.scores.slice(0, round + 1).filter((n): n is number => n != null);
+  const best = values.length ? Math.max(...values) : null;
+  return {
+    ...trial, start, current, best, comparable: start != null && current != null,
+    improved: start != null && best != null && best > start,
+    higher: start != null && current != null && current > start,
+  };
+}
+
+const RunStrip = memo(function RunStrip({ runs, agents, unit }: {
+  runs: ReturnType<typeof compared>[]; agents: Study['agents']; unit: string;
+}) {
+  const [selected, select] = useState<number>();
+  const pick = runs[selected ?? 0];
+  const summary = pick && [
+    agents.find(a => a.id === pick.agent)?.name, pick.sandbox,
+    'First ' + (pick.start == null ? '—' : print(pick.start)),
+    'Best ' + (pick.best == null ? '—' : print(pick.best) + ' ' + unit), usd(pick.cost),
+  ].join(' · ');
+  if (!runs.length) return null;
+  return <div className="trial-strip">
+    <div className="trial-rack" onPointerLeave={() => select(undefined)}
+      onPointerMove={event => {
+        if (event.pointerType !== 'mouse') return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        select(Math.max(0, Math.min(runs.length - 1, Math.floor((event.clientX - rect.left) * runs.length / rect.width))));
+      }}>
+      {runs.map((trial, i) => <i key={trial.sandbox} aria-hidden="true" data-picked={selected === i || undefined}
+        data-mark={trial.improved ? 'higher' : trial.comparable ? 'level' : 'missing'} />)}
+      <input aria-label="Inspect a sandbox" aria-valuetext={summary} type="range" min={0} max={runs.length - 1}
+        value={selected ?? 0} onChange={e => select(Number(e.target.value))}
+        onFocus={() => select(i => i ?? 0)} onBlur={() => select(undefined)} />
+    </div>
+    <div className="trial-caption">
+      {selected == null
+        ? <><span data-mark="higher">Beat round 1</span><span data-mark="level">No gain yet</span>
+          <span data-mark="missing">Missing score</span></>
+        : <span>{summary}</span>}
+    </div>
+  </div>;
+});
+
 export default function HillClimb({ data }: { data: Study }) {
   const [taskId, setTask] = useState('traffic');
   const [agentId, setAgent] = useState('all');
@@ -70,6 +111,10 @@ export default function HillClimb({ data }: { data: Study }) {
   const agent = data.agents.find(a => a.id === agentId);
   const workers = useMemo(() => task.workers.filter(w => !agent || w.agent === agent.id), [agent, task]);
   const stats = useMemo(() => results(workers, data.rounds), [workers, data.rounds]);
+  const runs = useMemo(() => workers.map(w => compared(w, round)), [workers, round]);
+  const improved = runs.filter(run => run.improved).length;
+  const paired = runs.filter(run => run.comparable).length;
+  const higher = runs.filter(run => run.higher).length;
   const n = stats.comparable.length;
   const hist = stats.scores[round];
   const [mode, setMode] = useState('score');
@@ -78,11 +123,15 @@ export default function HillClimb({ data }: { data: Study }) {
   const score = (value: number) => task.id === 'bakery' ? '$' + print(value) + ' per day'
     : task.id === 'audio' ? print(value) + '% of perfect sync' : print(value) + ' ' + task.unit;
   const Icon = icons[task.id];
-  const series = stats.series.map(item => ({ ...item, highlight: (x: number) => x === round + 1 }));
+  const ticks = stats.scores.map((_, i) => ({ value: i + 1, label: String(i + 1) }));
+  const series = stats.series.map(item => ({
+    ...item, dots: true, label: (x: number) => 'Round ' + x,
+    highlight: (x: number) => x === round + 1,
+  }));
   useEffect(() => {
     if (!playing) return;
     if (round === data.rounds - 1) { play(false); return; }
-    const timer = window.setTimeout(() => setRound(round + 1), 1250);
+    const timer = window.setTimeout(() => setRound(round + 1), 950);
     return () => window.clearTimeout(timer);
   }, [round, playing, data.rounds]);
   return <div className="experiment light" data-theme="light" id="study">
@@ -100,10 +149,10 @@ export default function HillClimb({ data }: { data: Study }) {
       </Select>
       <Select value={agentId} onValueChange={setAgent}>
         <SelectTrigger size="lg" aria-label="Benchmark harness">
-          {agent ? <span className="sp-agent"><img src={agent.logo} alt="" />{agent.name}</span> : 'All harnesses'}
+          {agent ? <span className="sp-agent"><img src={agent.logo} alt="" />{agent.name}</span> : 'All coding tools'}
         </SelectTrigger>
         <SelectContent className="light">
-          <SelectItem value="all">All harnesses</SelectItem>
+          <SelectItem value="all">All coding tools</SelectItem>
           {data.agents.map(h => <SelectItem value={h.id} key={h.id} textValue={h.name}>
             <span className="inline-flex items-center gap-2"><img width="19" height="19" src={h.logo} alt="" />{h.name}</span>
           </SelectItem>)}
@@ -113,14 +162,15 @@ export default function HillClimb({ data }: { data: Study }) {
     </div>
     <h3 className="objective" aria-live="polite">{task.score}</h3>
     <div className="study-readings">
-      <div><b>{stats.improved} of {workers.length}</b> sandboxes beat round 1</div>
-      <div><b>{stats.higher} of {stats.paired}</b> finished above round 1</div>
-      <div><b>{workers.length - stats.paired}</b> missing a first or last score</div>
-      <div><b>{usd(stats.cost)}</b> sandbox compute</div>
+      <div><b>{improved} of {workers.length}</b> beat round 1 so far</div>
+      <div><b>{higher} of {paired}</b> higher in round {round + 1}</div>
+      <div><b>{workers.length - paired}</b> missing a score to compare</div>
+      <div><b>{usd(stats.cost)}</b> compute for all rounds</div>
     </div>
+    <RunStrip key={task.id + agentId} runs={runs} agents={data.agents} unit={task.unit} />
     <div className="figures">
       <figure>
-        <figcaption>Best score so far</figcaption>
+        <figcaption>Best scores by round</figcaption>
         <div className="rounds" role="group" aria-label="Score by round">
           <Button variant="ghost" aria-label={playing ? 'Pause rounds' : 'Play rounds'}
             title={playing ? 'Pause' : 'Play rounds'} onClick={() => {
@@ -130,12 +180,12 @@ export default function HillClimb({ data }: { data: Study }) {
           Round {stats.scores.map((_, i) => <Button key={i} variant="bare" aria-pressed={round === i}
             aria-label={'Round ' + (i + 1)} onClick={() => { play(false); setRound(i); }}>{i + 1}</Button>)}
         </div>
-        {n > 0 ? <Lines series={series} format={print} rows={11} axis={v => Number.isInteger(v) ? String(v) : ''} />
+        {n > 0 ? <Lines series={series} format={print} rows={10} ticks={ticks} axis={v => 'Round ' + v} />
           : <p className="empty-grades">No sandbox scored in the first round and a later round.</p>}
         <div className="axis">Round {round + 1} median · <b>{n > 0 ? score(median(hist)) : '—'}</b></div>
       </figure>
       <figure>
-        <figcaption>{task.name} · {cost ? 'compute cost' : 'best score'}</figcaption>
+        <figcaption>{task.name} · sandboxes by {cost ? 'cost' : 'score'}</figcaption>
         <div className="chart-options">
           <Select value={mode} onValueChange={m => { play(false); setMode(m); }}>
             <SelectTrigger size="md" aria-label="Histogram measure">
@@ -148,16 +198,18 @@ export default function HillClimb({ data }: { data: Study }) {
           </Select>
         </div>
         {cost || n > 0 ? <Histogram bins={cost ? bins(stats.costs, stats.costs) : bins(hist, stats.scores.flat())}
-          unit={cost ? 'per sandbox' : task.unit} rows={11} color={cost ? '#b56709' : '#644ac9'} format={cost ? usd : print} />
+          unit={cost ? 'per sandbox' : task.unit} rows={10} color={cost ? '#b56709' : '#644ac9'} format={cost ? usd : print} />
           : <p className="empty-grades">Choose a different harness to see its scores.</p>}
         <div className="axis">{cost ? 'Compute for all rounds · USD' : task.unit}</div>
       </figure>
     </div>
     <div className="study-facts">
-      <p>Scores follow {n} sandboxes with a grade in round 1 and at least one later round.
-        Each keeps its best grade so far. The cost chart includes all {workers.length} sandboxes.</p>
-      <p>Shared logins, different models and uneven samples rule out ranking harnesses.
-        The {confidence.percent}% Wilson interval for improvement is {interval(stats.improved, workers.length)} if runs are independent.</p>
+      <p>Scores track the best result for each of {n} sandboxes graded in round 1 and a later round.
+        Costs include all {workers.length}, even those without a score.</p>
+      <p>{round > 0
+        ? <>If runs are independent, the {confidence.percent}% confidence interval for improvement is {interval(improved, workers.length)}. </>
+        : <>Round 1 sets the starting score for each sandbox. </>}
+        Shared logins, different models and uneven samples prevent a fair ranking.</p>
     </div>
     <div className="study-code">
       <span>{agent ? agent.model + ' · ' + agent.billing : data.count + ' sandboxes across all tasks · ' + usd(data.cost)} · Excludes subscriptions</span>

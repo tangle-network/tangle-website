@@ -5,15 +5,15 @@ import { ArrowUpRight, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import { story, STORY_INSTALL } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 
-const files = 'https://github.com/tangle-network/tangle-website/blob/4ab8057625b0737131348dd2ef31c035ec0073aa/scripts/examples-typecheck/agents/';
+const sourceRoot = 'https://github.com/tangle-network/tangle-website/blob/';
 const steps = [
   { title: 'Define the profile', typescript: 'const profile:', python: 'profile =' },
   { title: 'Start a sandbox', typescript: 'const box =', python: 'box =' },
   { title: 'Send the prompt', typescript: 'const sessionId =', python: 'tui =' },
-  { title: 'Open the web terminal', typescript: 'console.log("Watch', python: 'print(' },
+  { title: 'Open the web terminal', typescript: 'const target =', python: 'target = urlencode(' },
 ] as const;
 type Language = 'typescript' | 'python';
-type PickerProps = { agent: Harness; agents: Harness[]; select: (id: string) => void };
+type PickerProps = { revision: string; agent: Harness; agents: Harness[]; select: (id: string) => void };
 
 function Agent({ agent }: { agent: Harness }) {
   return <span className="sp-agent"><img src={agent.logo} alt="" />{agent.name}</span>;
@@ -37,12 +37,12 @@ function snippet(file: string, index: number, language: Language) {
   if (start < 0) throw new Error('Missing step in ' + language + ' program: ' + steps[index].title);
   // A contiguous excerpt of the checked program, including the closing bracket.
   const endings = language === 'typescript'
-    ? [/^};/, /^\s*\}\);/, /start\) \}\);/, /interactive=.+\);/] : [/^}/, /^\)/, /^    \)/, /^    \)/];
+    ? [/^};/, /^\s*\}\);/, /start\) \}\);/, /target\}.\);/] : [/^}/, /^\)/, /^    \)/, /^    \)/];
   const end = lines.findIndex((line, i) => i > start && endings[index].test(line));
   return { source: lines.slice(start, end > start ? end + 1 : start + 12).join('\n'), start: start + 1 };
 }
 
-const Pane = memo(function Pane({ index, agents, agent, select }: PickerProps & { index: number }) {
+const Pane = memo(function Pane({ index, agents, agent, select, revision }: PickerProps & { index: number }) {
   const [language, choose] = useState<Language>('typescript');
   const [expanded, expand] = useState(false);
   const [version, reset] = useState(0);
@@ -86,7 +86,7 @@ const Pane = memo(function Pane({ index, agents, agent, select }: PickerProps & 
     <div className="step-actions">
       <a
         aria-label={`Full file, ${filename}, line ${part.start}`}
-        href={files + filename + '#L' + part.start} target="_blank" rel="noreferrer">Full file <ArrowUpRight aria-hidden /></a>
+        href={sourceRoot + revision + '/scripts/examples-typecheck/agents/' + filename + '#L' + part.start} target="_blank" rel="noreferrer">Full file <ArrowUpRight aria-hidden /></a>
       <Button variant="ghost" size="md" aria-expanded={expanded} aria-controls={id} onClick={() => {
           expand(!expanded);
           if (expanded) {
@@ -100,7 +100,7 @@ const Pane = memo(function Pane({ index, agents, agent, select }: PickerProps & 
   </section>;
 });
 
-export default memo(function Editors({ agent, agents }: { agent: Harness; agents: Harness[] }) {
+export default memo(function Editors({ agent, agents, revision }: Omit<PickerProps, 'select'>) {
   const [chosen, select] = useState(agent.id);
   useEffect(() => {
     // Switching a recording should only draw what the reader can see.
@@ -115,8 +115,9 @@ export default memo(function Editors({ agent, agents }: { agent: Harness; agents
   const current = agents.find(h => h.id === chosen) ?? agent;
   return <section className="blueprint" id="program" aria-labelledby="program-title">
     <h2 className="display" id="program-title">From profile to live terminal<span>.</span></h2>
+    <p className="setup-tip">Use your own plan login and put the skills you want to send in <code>./skills</code>.</p>
     <div className="sp-editor-grid">
-      {steps.map(({ title }, index) => <Pane key={title} agent={current} agents={agents} index={index} select={select} />)}
+      {steps.map(({ title }, index) => <Pane key={title} revision={revision} agent={current} agents={agents} index={index} select={select} />)}
     </div>
   </section>;
 });

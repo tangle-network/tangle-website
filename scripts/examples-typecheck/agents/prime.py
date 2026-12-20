@@ -2,7 +2,8 @@ import json
 import os
 import sys
 import time
-import urllib.request
+from pathlib import Path
+from urllib.parse import urlencode
 
 from tangle_sandbox import (
     BackendConfig,
@@ -11,15 +12,12 @@ from tangle_sandbox import (
     TerminalOutput,
 )
 
-SKILLS = (
-    "https://raw.githubusercontent.com/drewstone/"
-    "dotfiles/8d61ec909cb106eca823a4f678c7501cb2317fde/claude/skills/"
-)
+# Put the skills you want to send in ./skills, or set SKILLS_DIR.
+SKILLS = Path(os.environ.get("SKILLS_DIR", "skills"))
 
 
 def read(path: str) -> str:
-    with urllib.request.urlopen(SKILLS + path) as response:
-        return response.read().decode()
+    return (SKILLS / path).read_text(encoding="utf-8")
 
 
 profile = {
@@ -57,7 +55,7 @@ box = Sandbox().create(
 )
 try:
     tui = box.session().interactive()
-    tui.start(
+    session = tui.start(
         profile=profile,
         initial_prompt=(
             "Use your diagnose skill. Fix the halting problem in my "
@@ -67,9 +65,13 @@ try:
         ),
     )
     # The account that started the sandbox can watch here.
+    target = urlencode({
+        "interactive": session.ref["run"]["sessionId"],
+        "incarnationId": session.ref["incarnationId"],
+    })
     print(
         "Watch it live: https://sandbox.tangle.tools/dashboard/"
-        f"sandbox/{box.id}?interactive={tui.session_id}",
+        f"sandbox/{box.id}?{target}",
         flush=True,
     )
 

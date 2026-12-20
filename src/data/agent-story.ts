@@ -37,7 +37,7 @@ export const profileLine = (source: string) => {
 };
 
 /** What each program prints once the agent starts: a link to its terminal, for the account that started the sandbox. */
-export const WATCH_LINE = 'https://sandbox.tangle.tools/dashboard/sandbox/{sandbox}?interactive={session}';
+export const WATCH_LINE = 'https://sandbox.tangle.tools/dashboard/sandbox/{sandbox}?interactive={session}&incarnationId={process}';
 
 export const story: Record<string, StoryClip> = {
   codex: {

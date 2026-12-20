@@ -40,7 +40,9 @@ function PatchCables({ active, agents, select }: { active: string; agents: Harne
           const bend = (cy - y) * .58;
           return `M${x} ${y} C${x} ${y + bend} ${cx} ${cy - bend} ${cx} ${cy}`;
         }
-        const rail = side < 0 ? 5 : row.offsetWidth - 5;
+        const lane = Math.floor(i / cols);
+        const inset = lane === 1 ? 11 : 1;
+        const rail = side < 0 ? inset : row.offsetWidth - inset;
         const contact = cx + side * card.offsetWidth / 2;
         const entry = cy + card.offsetHeight / 2;
         return `M${x} ${y} C${x} ${y + 38} ${rail} ${y + 12} ${rail} ${y + 68} V${entry - 16} Q${rail} ${entry} ${contact} ${entry}`;
@@ -103,7 +105,7 @@ const Recording = memo(function Recording({ agent, active, onResult }: {
   </div>;
 });
 
-export default function AgentDeck({ harnesses }: { harnesses: Harness[] }) {
+export default function AgentDeck({ harnesses, revision }: { harnesses: Harness[]; revision: string }) {
   const featured = useMemo(() => STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((h): h is Harness => !!h && !!story[h.id]), [harnesses]);
   const others = useMemo(() => harnesses.filter(h => !story[h.id]), [harnesses]);
   const [choice, setChoice] = useState('codex');
@@ -125,7 +127,7 @@ export default function AgentDeck({ harnesses }: { harnesses: Harness[] }) {
       button.setAttribute('aria-label', [name, tasks[id].name, story[id].sandboxId, button.getAttribute('data-status')].join(', '));
       button.removeAttribute('title');
     });
-  }, [choice, finished, harnesses]);
+  }, [choice, finished, featured]);
   const active = featured.find(h => h.id === choice) ?? featured[0];
   if (!active) return null;
   return <>
@@ -165,6 +167,6 @@ export default function AgentDeck({ harnesses }: { harnesses: Harness[] }) {
       </ul>
     </div>
     </div>
-    <Editors agent={active} agents={featured} />
+    <Editors agent={active} agents={featured} revision={revision} />
   </>;
 }

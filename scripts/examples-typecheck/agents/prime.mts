@@ -5,13 +5,12 @@ import {
   canonicalAgentProfileDigest as digest,
 } from "@tangle-network/agent-interface";
 
-const skills = "https://raw.githubusercontent.com/drewstone/" +
-  "dotfiles/8d61ec909cb106eca823a4f678c7501cb2317fde/claude/skills/";
-const read = async (path: string) => {
-  const file = await fetch(skills + path);
-  if (!file.ok) throw new Error(path);
-  return file.text();
-};
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+// Put the skills you want to send in ./skills, or set SKILLS_DIR.
+const read = (path: string) =>
+  readFile(join(process.env.SKILLS_DIR ?? "skills", path), "utf8");
 
 const profile: AgentProfile = {
   name: "microwave-debugger", harness: "prime",
@@ -48,12 +47,16 @@ try {
       "problem in my microwave. Start at t = 60, then " +
       "while t != 0: t -= 7. My burrito has been cooking " +
       "since 1998. Run 12 ticks, fix one line and stop at zero." };
-  await tui.start({ ...start, run: runRef({
+  const session = await tui.start({ ...start, run: runRef({
     provider: "tangle-sandbox", environmentId: box.id, sessionId,
     executionId: `interactive-execution-${sessionId}` }, start) });
   // The account that started the sandbox can watch here.
+  const target = new URLSearchParams({
+    interactive: session.ref.run.sessionId,
+    incarnationId: session.ref.incarnationId,
+  });
   console.log("Watch it live: https://sandbox.tangle.tools/dashboard/" +
-    `sandbox/${box.id}?interactive=${sessionId}`);
+    `sandbox/${box.id}?${target}`);
   const show = (bytes: Uint8Array) => process.stdout.write(bytes);
   const live = await tui.attach({ cols: 120, rows: 32,
     handlers: { onOutput: (_, b) => show(b), onData: show } });

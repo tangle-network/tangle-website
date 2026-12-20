@@ -75,7 +75,7 @@ export default function Bills({ rates, maxDisk }: { rates: ReceiptMeter; maxDisk
             : <span>Model calls billed separately</span>}</div>
         </div>
         <div className="slip-total">
-          <span>{DAYS} days<small>{number(calc.machineHours)} sandbox-hours</small></span>
+          <span>{DAYS} days<small>{number(calc.machineHours)} <span>sandbox-hours</span></small></span>
           <output aria-live="polite" data-long={price.length > 10}>{price}</output>
         </div>
         <div className="slip-tail"><span>${calc.hourly.toFixed(4)} per sandbox-hour</span>
@@ -84,7 +84,7 @@ export default function Bills({ rates, maxDisk }: { rates: ReceiptMeter; maxDisk
       </div>
     </div>
     <div className="comparison">
-      <h3>Same workload, other clouds.</h3>
+      <h3>Compare monthly costs.</h3>
       <div className="example-choices" role="group" aria-label="Worked examples">
         {examples.map(example => <Button variant="bare" key={example.sandboxes}
           aria-pressed={Object.entries(example).every(([key, value]) => job[key as keyof Workload] === value)}
@@ -93,8 +93,8 @@ export default function Bills({ rates, maxDisk }: { rates: ReceiptMeter; maxDisk
         </Button>)}
       </div>
       <p className="basis">
-        {shape.cpu} vCPU · {shape.memory} GiB RAM · {disk} GiB per sandbox<br />
-        {number(sandboxes)} {sandboxes === 1 ? 'sandbox' : 'sandboxes'} × {hours} h/day · {volume} GB in volumes
+        {shape.cpu} vCPU · {shape.memory} GiB RAM · {disk} GiB disk each<br />
+        {number(sandboxes)} {sandboxes === 1 ? 'sandbox' : 'sandboxes'} × {hours} h/day · {volume} GB stored
       </p>
       <div className="cloud-list" role="table" aria-label="Compute and storage charges">
         <div className="cloud-heading" role="row">
@@ -110,7 +110,8 @@ export default function Bills({ rates, maxDisk }: { rates: ReceiptMeter; maxDisk
       </div>
       <p className="breakpoint"><strong>{compareEC2(calc, maxDisk, providers)}</strong></p>
       <p>Full CPU use before plan fees, credits, data transfer and model calls. <a href="/pricing/#estimate">Price a dedicated CPU</a>.</p>
-      <p>Volumes keep files between runs. When detached, they cost <strong>{money(rates.volumeStorage.usdPerGbMonth)} per GB a month</strong> across your account.</p>
+      <p>Volumes keep files between runs. Detached volumes cost{' '}
+        <strong>{money(rates.volumeStorage.usdPerGbMonth)} per GB a month</strong> across your account.</p>
     </div>
   </div>;
 }
