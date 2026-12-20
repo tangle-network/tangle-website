@@ -1,11 +1,11 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger } from '@tangle-network/ui/primitives';
 import { Minus, Plus, Printer, RotateCcw } from 'lucide-react';
-import type { Rates } from '../home/price';
-import { bill, days, examples, sizes, type Workload } from '../../data/sandbox-receipt';
-
-const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format;
-const number = new Intl.NumberFormat('en-US').format;
+import { bill, homeJobs, type ReceiptMeter, type Workload } from '../../data/sandbox-receipt';
+import { shapes, range, volumeLimit } from '../../data/sandbox-sizes.mjs';
+import { comparisonPrices } from '../../data/compute-prices.mjs';
+import { compareEC2 } from '../pricing/compare';
+import { DAYS, money, number } from '../pricing/estimate.mjs';
 
 function Quantity({ label, value, min, max, change }: {
   label: string; value: number; min: number; max: number; change: (n: number) => void;
@@ -33,18 +33,17 @@ function Quantity({ label, value, min, max, change }: {
   </div>;
 }
 
-export default function Bills({ rates }: { rates: Rates }) {
+export default function Bills({ rates, maxDisk }: { rates: ReceiptMeter; maxDisk: number }) {
+  const examples = useMemo(() => homeJobs(rates), [rates]);
   const [job, set] = useState(examples[0]);
   const change = (key: keyof Workload) => (n: number) => set(old => ({ ...old, [key]: n }));
   const { size, hours, sandboxes, disk, volume } = job;
   const calc = bill(rates, job);
-  const shape = sizes[size];
-  const titles = sizes.map(s => s.name + ' · ' + s.cpu + ' vCPU · ' + s.memory + ' GB RAM');
-  const lines = [
-    ['Shared CPU', calc.cpuCost], ['Memory', calc.ramCost], ['Sandbox disk', calc.diskCost],
-    ['Durable volume', calc.volumeCost],
-  ] as const;
-  const price = money(calc.total);
+  const providers = comparisonPrices(calc);
+  const shape = shapes[size];
+  const titles = shapes.map(s => s.name + ' · ' + s.cpu + ' vCPU · ' + s.memory + ' GiB RAM');
+  const price = money(calc.usage);
+  const maxVolume = volumeLimit(rates.volumeStorage.bytesPerGb);
   return <div className="bill-layout" data-theme="light">
     <div className="printer">
       <div className="till-slot" aria-hidden="true" />
@@ -54,8 +53,8 @@ export default function Bills({ rates }: { rates: Rates }) {
           <Button variant="ghost" size="md" onClick={() => set(examples[0])}><RotateCcw />Reset</Button>
         </div>
         <div className="slip-form">
-          <Quantity label="Sandboxes" value={sandboxes} min={1} max={10000} change={change('sandboxes')} />
-          <Quantity label="Hours a day" value={hours} min={1} max={24} change={change('hours')} />
+          <Quantity label="Sandboxes" value={sandboxes} min={range.sandboxes.min} max={range.sandboxes.max} change={change('sandboxes')} />
+          <Quantity label="Hours a day" value={hours} min={1} max={range.hours.max} change={change('hours')} />
           <div className="shape">
             <label htmlFor="receipt-shape">Machine</label>
             <Select value={String(size)} onValueChange={v => change('size')(Number(v))}>
@@ -65,15 +64,18 @@ export default function Bills({ rates }: { rates: Rates }) {
               </SelectContent>
             </Select>
           </div>
-          <Quantity label="Disk (GB)" value={disk} min={1} max={10000} change={change('disk')} />
-          <Quantity label="Volume (GB)" value={volume} min={0} max={10000} change={change('volume')} />
+          <Quantity label="Disk (GiB)" value={disk} min={range.diskGB.min} max={maxDisk} change={change('disk')} />
+          <Quantity label="Volume (GB)" value={volume} min={range.volumeGB.min} max={maxVolume} change={change('volume')} />
         </div>
         <div className="slip-items">
-          {lines.map(([label, amount]) => <div key={label}><span>{label}</span><i />{money(amount)}</div>)}
-          <div className="floor">{calc.floor >= .005 ? <><span>Hourly minimum</span><i />{money(calc.floor)}</> : <span>Model calls billed separately</span>}</div>
+          {calc.lines.filter(line => line.id !== 'minimum').map(line =>
+            <div key={line.id}><span>{line.name}</span><i />{money(line.month)}</div>)}
+          <div className="floor">{calc.lines[3].month > 0
+            ? <><span>Hourly minimum</span><i />{money(calc.lines[3].month)}</>
+            : <span>Model calls billed separately</span>}</div>
         </div>
         <div className="slip-total">
-          <span>{days} days<small>{number(calc.runtime)} sandbox-hours</small></span>
+          <span>{DAYS} days<small>{number(calc.machineHours)} sandbox-hours</small></span>
           <output aria-live="polite" data-long={price.length > 10}>{price}</output>
         </div>
         <div className="slip-tail"><span>${calc.hourly.toFixed(4)} per sandbox-hour</span>
@@ -87,22 +89,28 @@ export default function Bills({ rates }: { rates: Rates }) {
         {examples.map(example => <Button variant="bare" key={example.sandboxes}
           aria-pressed={Object.entries(example).every(([key, value]) => job[key as keyof Workload] === value)}
           onClick={() => set(example)}>
-          <strong>{example.sandboxes} sandboxes</strong><span>{example.disk} GB disk · {money(bill(rates, example).total)}</span>
+          <strong>{example.sandboxes} sandboxes</strong><span>{example.disk} GiB disk · {money(bill(rates, example).usage)}</span>
         </Button>)}
       </div>
-      <p className="basis">{shape.cpu} vCPU · {shape.memory} GB RAM · {disk} GB disk · {volume} GB volume</p>
-      <div className="cloud-list">
-        <div className="cloud-heading"><span>Provider</span><span>CPU + RAM</span><span>With storage</span></div>
-        <div className="cloud ours"><span><img alt="" src="/images/providers/price/tangle-knot.svg" />Tangle</span>
-          <span>{money(calc.cpuCost + calc.ramCost)}</span><b>{price}</b></div>
-        {calc.providers.map(provider => <div className="cloud" key={provider.name}>
-          <span><img src={provider.logo} alt="" />{provider.name}</span>
-          <span>{money(provider.compute)}</span>
-          {typeof provider.total === 'number' ? <b>{money(provider.total)}</b> : <small>{provider.total}</small>}
+      <p className="basis">
+        {shape.cpu} vCPU · {shape.memory} GiB RAM · {disk} GiB per sandbox<br />
+        {number(sandboxes)} {sandboxes === 1 ? 'sandbox' : 'sandboxes'} × {hours} h/day · {volume} GB in volumes
+      </p>
+      <div className="cloud-list" role="table" aria-label="Compute and storage charges">
+        <div className="cloud-heading" role="row">
+          <span role="columnheader">Provider</span><span role="columnheader">CPU + RAM</span><span role="columnheader">With storage</span>
+        </div>
+        {providers.map(row => <div key={row.name} className={row.name === 'Tangle' ? 'cloud ours' : 'cloud'} role="row">
+          <span role="rowheader"><img src={row.logo} alt="" />
+            <span>{row.name}{row.detail && <small>{row.detail}</small>}</span>
+          </span>
+          <span role="cell">{row.compute == null ? '—' : money(row.compute)}</span>
+          <span role="cell">{row.total == null ? <small>{row.reason}</small> : <b>{money(row.total)}</b>}</span>
         </div>)}
       </div>
-      <p>Full CPU use, before plans, credits, data transfer and model calls. Disk runs with each sandbox. Volumes stay all month.</p>
-      <p>Keep large files on a durable volume for <strong>{money(rates.volumeGBMonthUsd)} per GB a month</strong>. They survive when you delete the sandbox.</p>
+      <p className="breakpoint"><strong>{compareEC2(calc, maxDisk, providers)}</strong></p>
+      <p>Full CPU use before plan fees, credits, data transfer and model calls. <a href="/pricing/#estimate">Price a dedicated CPU</a>.</p>
+      <p>Volumes keep files between runs. When detached, they cost <strong>{money(rates.volumeStorage.usdPerGbMonth)} per GB a month</strong> across your account.</p>
     </div>
   </div>;
 }

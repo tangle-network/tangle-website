@@ -2,11 +2,10 @@
  * Trace the UI kit's SVGs once and move a tiny, independently composited lamp
  * along each path. Animating dashoffset repaints the entire illustration.
  */
-function trail(path: SVGPathElement, root: DOMRect) {
-  const ctm = path.getScreenCTM();
+function trail(path: SVGPathElement, root: DOMRect, ctm: DOMMatrix) {
   const length = path.getTotalLength();
-  if (!ctm || !length) return [];
-  const steps = 48;
+  if (!length) return [];
+  const steps = 32;
   const points = Array.from({ length: steps + 1 }, (_, i) => path.getPointAtLength(i * length / steps).matrixTransform(ctm));
   let angle = 0;
   return points.map(({ x, y }, i) => {
@@ -24,14 +23,28 @@ export function lightWires(board: HTMLElement) {
   const visible = new Set<Element>();
   const lamps = new Map<SVGPathElement, { element: HTMLElement; animation: Animation }>();
   let frame = 0;
+  function switchLamp() {
+    for (const [path, { element, animation }] of lamps) {
+      if (element.className !== 'lamp-ticket') continue;
+      const on = path.parentElement!.hasAttribute('data-connected');
+      element.hidden = !on;
+      if (on) animation.play();
+      else animation.pause();
+    }
+  }
   function paint() {
     frame = 0;
     const root = layer.getBoundingClientRect();
-    const next = new Set<SVGPathElement>();
+    const next = new Map<SVGPathElement, Keyframe[]>();
     for (const svg of visible) {
       const on = !document.hidden && !motion.matches;
       svg.toggleAttribute('data-run', on);
-      if (on) svg.querySelectorAll<SVGPathElement>('.sr-wire-pulse').forEach(path => next.add(path));
+      if (!on) continue;
+      // Read all path coordinates together before writing to the overlay.
+      const matrix = (svg as SVGSVGElement).getScreenCTM();
+      if (matrix) svg.querySelectorAll<SVGPathElement>('.sr-wire-pulse').forEach(path => {
+        next.set(path, trail(path, root, matrix));
+      });
     }
     for (const [path, { element, animation }] of lamps) {
       if (!next.has(path)) {
@@ -40,8 +53,7 @@ export function lightWires(board: HTMLElement) {
         lamps.delete(path);
       }
     }
-    for (const path of next) {
-      const frames = trail(path, root);
+    for (const [path, frames] of next) {
       if (!frames.length) continue;
       const lamp = lamps.get(path);
       if (lamp) {
@@ -61,6 +73,7 @@ export function lightWires(board: HTMLElement) {
       });
       lamps.set(path, { element, animation });
     }
+    switchLamp();
   }
   function update() {
     if (!frame) frame = requestAnimationFrame(paint);
@@ -73,9 +86,12 @@ export function lightWires(board: HTMLElement) {
     update();
   });
   board.querySelectorAll('.jumpers,.hall-plate svg,.patch-lead,.patch-cables').forEach(el => watch.observe(el));
-  // React moves the selected branch to the front of the SVG.
+  // All branches keep their geometry. Clicking only turns a pair of lamps on or off.
   const panel = board.querySelector('.patch-cables');
-  if (panel) new MutationObserver(update).observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ['d'] });
+  if (panel) {
+    new MutationObserver(update).observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ['d'] });
+    new MutationObserver(switchLamp).observe(panel, { subtree: true, attributes: true, attributeFilter: ['data-connected'] });
+  }
   motion.addEventListener('change', update);
   document.addEventListener('visibilitychange', update);
   return update;

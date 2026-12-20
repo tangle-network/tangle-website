@@ -1,27 +1,126 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { shapes, volumeLimit, workload } from '../src/data/sandbox-sizes.mjs';
 import { PLANS, sandboxesAtOnce } from '../src/data/plans.mjs';
-import { estimate, money } from '../src/components/pricing/estimate.mjs';
+import { estimate, examples, money, receipt } from '../src/components/pricing/estimate.mjs';
+import { comparisonPrices, computeCost, diskCrossover, machines } from '../src/data/compute-prices.mjs';
 
 const [paygo, pro] = PLANS;
 const limit = sandboxesAtOnce(paygo.features[0]);
 
+// https://sandbox.tangle.tools/v1/pricing/sandboxes, general pool on 2026-12-20.
+const rates = {
+  cpuCoreHourUsd: 0.010445613415710504, dedicatedCpuCoreHourUsd: 0.0313,
+  memoryGBHourUsd: 0.007050789055604591, diskGBHourUsd: 0.0007344571932921447, minChargeHourUsd: 0.04,
+  volumeStorage: { usdPerGbMonth: 0.05, bytesPerGb: 1e9, hoursPerMonth: 730 },
+};
+
+test('the worked months price the same small sandbox with 50 GiB of disk', () => {
+  const [workday, bill] = examples(rates);
+  assert.equal(workday.sandboxes, 48);
+  assert.equal(money(workday.month), '$988.61');
+  assert.ok(workday.month <= workload.budget);
+  assert.equal(bill.machineHours, 144000);
+  assert.equal(money(bill.day), '$411.92');
+  assert.equal(money(bill.month), '$12,357.68');
+  const [ours, ec2, north, e2b, daytona] = comparisonPrices(bill);
+  assert.equal(money(ours.total), money(bill.month));
+  assert.equal(money(ec2.compute), '$14,780.16');
+  assert.equal(money(ec2.total), '$15,569.20');
+  assert.ok(north.total < ours.total);
+  assert.equal(e2b.total, null);
+  assert.equal(e2b.reason, 'No disk rate');
+  assert.equal(money(daytona.disk), money(45 * 0.000108 * 144000));
+  assert.equal(bill.plan.fee, bill.credit);
+  assert.equal(diskCrossover(bill, ec2), 86);
+  for (const diskGB of [2, 20, 85, 86, 100]) {
+    const adjusted = receipt(rates, { ...bill.machine, diskGB }, false, 200, 24);
+    const [here, aws, , other] = comparisonPrices(adjusted);
+    assert.equal(here.total > aws.total, diskGB >= 86);
+    assert.equal(other.total == null, diskGB > 20);
+    if (diskGB === 2) assert.equal(money(adjusted.month), '$7,281.11');
+    if (diskGB === 100) assert.equal(money(aws.total), '$16,358.24');
+  }
+});
+
+test('a half cent rounds up after multiplying the list rate by all machine hours', () => {
+  const machine = machines.find(m => m.cpu === 1);
+  assert.equal(money(computeCost(machine.ec2, 12.5 * 30)), '$19.25');
+  const e2b = machine.sandboxes.find(row => row.name === 'E2B');
+  assert.equal(money(computeCost(e2b, 18.75 * 30)), '$46.58');
+});
+
+test('the receipt adds up at the hourly floor, partial hours and thousands of sandboxes', () => {
+  for (const shape of shapes) {
+    const machine = { ...shape, volumeGB: 50 };
+    for (const dedicated of [false, true]) {
+      if (dedicated && machine.cpu === 1) {
+        assert.throws(() => receipt(rates, machine, dedicated, 1, 1), /pairs/);
+        continue;
+      }
+      for (const [sandboxes, hours] of [[1, 0.25], [101, 0.25], [200, 24], [7423, 8.75], [10000, 24]]) {
+        const bill = receipt(rates, machine, dedicated, sandboxes, hours);
+        assert.equal(money(bill.lines.reduce((sum, line) => sum + line.day, 0)), money(bill.day));
+        assert.equal(money(bill.lines.reduce((sum, line) => sum + line.month, 0)), money(bill.usage));
+        const rows = comparisonPrices(bill);
+        assert.equal(rows.length, 7);
+        assert.ok(rows.every(row => row.logo));
+        assert.equal(money(rows[0].total), money(bill.usage));
+        // Rounding the total can shift a line by one hundredth of a dollar.
+        const stored = machine.volumeGB * 0.05 * 720 / 730;
+        assert.ok(Math.abs(rows[0].volume - stored) < 0.01);
+        for (const row of rows.filter(row => row.total !== null)) {
+          assert.equal(money(row.compute + row.disk + row.volume), money(row.total), row.name);
+        }
+        assert.equal(rows[2].disk, 0);
+        assert.equal(rows[3].total, null);
+        assert.equal(rows[4].volume, 0);
+      }
+    }
+  }
+  const nano = receipt(rates, { ...shapes[0], volumeGB: 0 }, false, 1, 1);
+  assert.equal(nano.hourly, rates.minChargeHourUsd);
+  assert.ok(nano.lines.find(line => line.id === 'minimum').month > 0);
+  const custom = receipt(rates, { cpu: 3, memory: 7, diskGB: 100, volumeGB: 0 }, false, 200, 24);
+  const rows = comparisonPrices(custom);
+  assert.equal(rows[1].total, null);
+  assert.equal(rows[6].total, null);
+  assert.equal(money(rows[4].compute), money((3 * 0.0504 + 7 * 0.0162) * 144000));
+});
+
+test('detached volumes are billed once per account while disks are per sandbox', () => {
+  const max = volumeLimit(rates.volumeStorage.bytesPerGb);
+  assert.equal(max, Math.floor(5 * 10 * 2 ** 30 / 1e9));
+  assert.throws(() => receipt(rates, { ...workload.machine, volumeGB: max + 1 }, false, 1, 1), /allowance/);
+  for (const count of [1, 200]) {
+    const base = receipt(rates, workload.machine, false, count, 4);
+    const stored = receipt(rates, { ...workload.machine, volumeGB: 50 }, false, count, 4);
+    assert.equal(money(stored.month - base.month), '$2.47');
+    const [here, ec2, , e2b, daytona] = comparisonPrices(stored);
+    assert.equal(money(ec2.volume), money(Math.ceil(50e9 / 2 ** 30) * 0.08 * 720 / 730));
+    assert.equal(money(ec2.disk), money(base.machine.diskGB * 0.08 * count * 720 / 730));
+    assert.equal(money(daytona.disk), money((base.machine.diskGB - 5) * 0.000108 * count * 720));
+    assert.equal(money(here.total), money(stored.month));
+    assert.equal(e2b.volume, null);
+  }
+});
+
 test('a month costs 30 days of machine time, rounded only at the end', () => {
-  const result = estimate({ agents: 10, hours: 4, hourly: 0.050567 });
+  const result = estimate({ sandboxes: 10, hours: 4, hourly: 0.050567 });
   assert.equal(result.machineHours, 1200);
   assert.equal(money(result.month), '$60.68');
   assert.equal(result.plan.name, paygo.name);
-  assert.equal(money(estimate({ agents: 10, hours: 0.75, hourly: 0.1 }).month), '$22.50');
+  assert.equal(money(estimate({ sandboxes: 10, hours: 0.75, hourly: 0.1 }).month), '$22.50');
 });
 
 test('the estimate keeps the full bill above the old cap, including cents', () => {
-  const result = estimate({ agents: 200, hours: 24, hourly: 0.050567 });
+  const result = estimate({ sandboxes: 200, hours: 24, hourly: 0.050567 });
   assert.equal(result.month, result.usage);
   assert.equal(money(result.month), '$7,281.65');
 });
 
 test('the lowest eligible plan applies its credit once, up to actual usage', () => {
-  const quote = (agents, hourly) => estimate({ agents, hours: 1, hourly });
+  const quote = (sandboxes, hourly) => estimate({ sandboxes, hours: 1, hourly });
   assert.equal(quote(limit, 0.1).plan.name, paygo.name);
   const paid = quote(limit + 1, 0.1);
   assert.equal(paid.plan.name, pro.name);

@@ -75,6 +75,8 @@ export default function HillClimb({ data }: { data: Study }) {
   const [mode, setMode] = useState('score');
   const [playing, play] = useState(false);
   const cost = mode === 'cost';
+  const score = (value: number) => task.id === 'bakery' ? '$' + print(value) + ' per day'
+    : task.id === 'audio' ? print(value) + '% of perfect sync' : print(value) + ' ' + task.unit;
   const Icon = icons[task.id];
   const series = stats.series.map(item => ({ ...item, highlight: (x: number) => x === round + 1 }));
   useEffect(() => {
@@ -130,10 +132,10 @@ export default function HillClimb({ data }: { data: Study }) {
         </div>
         {n > 0 ? <Lines series={series} format={print} rows={11} axis={v => Number.isInteger(v) ? String(v) : ''} />
           : <p className="empty-grades">No sandbox scored in the first round and a later round.</p>}
-        <div className="axis">Round {round + 1} median · <b>{n > 0 ? print(median(hist)) + ' ' + task.unit : '—'}</b></div>
+        <div className="axis">Round {round + 1} median · <b>{n > 0 ? score(median(hist)) : '—'}</b></div>
       </figure>
       <figure>
-        <figcaption>Sandboxes by {cost ? 'compute cost' : 'best score'}</figcaption>
+        <figcaption>{task.name} · {cost ? 'compute cost' : 'best score'}</figcaption>
         <div className="chart-options">
           <Select value={mode} onValueChange={m => { play(false); setMode(m); }}>
             <SelectTrigger size="md" aria-label="Histogram measure">
@@ -146,14 +148,14 @@ export default function HillClimb({ data }: { data: Study }) {
           </Select>
         </div>
         {cost || n > 0 ? <Histogram bins={cost ? bins(stats.costs, stats.costs) : bins(hist, stats.scores.flat())}
-          unit="sandboxes" rows={11} color={cost ? '#b56709' : '#644ac9'} format={cost ? usd : print} />
+          unit={cost ? 'per sandbox' : task.unit} rows={11} color={cost ? '#b56709' : '#644ac9'} format={cost ? usd : print} />
           : <p className="empty-grades">Choose a different harness to see its scores.</p>}
         <div className="axis">{cost ? 'Compute for all rounds · USD' : task.unit}</div>
       </figure>
     </div>
     <div className="study-facts">
       <p>Scores follow {n} sandboxes with a grade in round 1 and at least one later round.
-        Each kept its best score through round {round + 1}. Costs include every assigned sandbox.</p>
+        Each keeps its best grade so far. The cost chart includes all {workers.length} sandboxes.</p>
       <p>Shared logins, different models and uneven samples rule out ranking harnesses.
         The {confidence.percent}% Wilson interval for improvement is {interval(stats.improved, workers.length)} if runs are independent.</p>
     </div>

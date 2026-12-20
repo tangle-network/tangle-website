@@ -11,7 +11,7 @@ const tasks = [
     score: 'Route as many requests per second as possible before any of six servers overloads.' },
   { id: 'audio', name: 'Sound mix', wave: 'audio', unit: '% of perfect sync',
     score: 'Align six audio channels. Score their combined energy as a percentage of perfect sync.' },
-  { id: 'bakery', name: 'Bakery', wave: 'bakery', unit: '$ per day',
+  { id: 'bakery', name: 'Bakery', wave: 'bakery', unit: 'USD per day',
     score: 'Set daily bake quantities to maximize average profit per day over a hidden year.' },
 ] as const;
 

@@ -1,29 +1,28 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import Closer from '../components/home/Closer.astro';
 import Money from '../components/home/Money';
 import cap from '../components/home/runs/cap-run.json';
 import receipt from '../components/home/runs/cap-receipt.json';
-import Estimate from '../components/pricing/Estimate';
+import SandboxEstimate from '../components/pricing/SandboxEstimate.astro';
 import PlanCompare from '../components/pricing/PlanCompare';
-import { STANDARD, hourText, hourlyPrice, planHref, rateCents, sandboxRates, standardHour } from '../components/home/price';
-import { e2bHourly } from '../data/e2b-bill.mjs';
-import { PLANS, comparisonRows } from '../data/plans.mjs';
-import { egressFeature, loadBilling, stoppedCompute, stoppedFiles, stoppedGpu } from '../data/billing';
+import { planHref, sandboxRates } from '../components/home/price';
+import { money, unitPrice } from '../components/pricing/estimate.mjs';
+import { PLANS, comparisonRows, formatUsdCents } from '../data/plans.mjs';
+import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
+import { egressFeature, loadBilling } from '../data/billing';
 import { fetchPlanLimits, sharedAgentRun } from '../data/plan-limits.mjs';
-import { breadcrumbNode, faqNode } from '../data/schema.mjs';
-import '@tangle-network/ui/styles/story-money.css';
+import { breadcrumbNode } from '../data/schema.mjs';
 import '../components/world/world.css';
 import '../components/pricing/pricing.css';
 
 const [rates, limits, billing] = await Promise.all([sandboxRates(), fetchPlanLimits(), loadBilling()]);
-const standard = standardHour(rates);
-const agentRun = sharedAgentRun(limits);
+const run = sharedAgentRun(limits);
+const first = formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100));
 const plans = PLANS.map((plan) => ({
   id: plan.id, name: plan.name, href: planHref(plan), featured: plan.popular,
 }));
 
-// The identity catalog states the allowance and the price. The egress meter must agree with both.
+// Match the plan's allowance to the data meter.
 for (const [id, card] of Object.entries(billing.egress)) {
   const feature = egressFeature(card);
   if (!PLANS.find((p) => p.id === id)?.features.includes(feature)) {
@@ -31,137 +30,95 @@ for (const [id, card] of Object.entries(billing.egress)) {
   }
 }
 
-// Match the cap replay to the charge and stop counts on the receipt.
 if (cap.firedAt !== receipt.firedAt || cap.capUsd !== receipt.capUsd || cap.billedUsd !== receipt.chargedUsd ||
     receipt.machinesStopped !== receipt.machines || cap.machines.length !== receipt.machines ||
     receipt.overshootUsd !== 0 || receipt.chargedUsd > receipt.capUsd) {
-  throw new Error('pricing: the cap replay and receipt must show all machines stopped within budget');
+  throw new Error('pricing: the cap replay and receipt must show all sandboxes stopped within budget');
 }
 
-const perGbMonth = (n: number) => `$${n.toFixed(2)} per GB-month`;
-const compute = [
-  ['Shared CPU', `${rateCents(rates.cpuCoreHourUsd)} per vCPU-hour`],
-  ['Dedicated CPU', `${rateCents(rates.dedicatedCpuCoreHourUsd)} per vCPU-hour`],
-  ['Memory', `${rateCents(rates.memoryGBHourUsd)} per GB-hour`],
-  ['Disk', `${rateCents(rates.diskGBHourUsd)} per GB-hour`],
-  ['Minimum per machine', `${rateCents(rates.minChargeHourUsd)} an hour`],
-];
-const storage = [
-  ['Volumes', perGbMonth(billing.volumes.usdPerGbMonth)],
-  ['Custom images', perGbMonth(billing.images.usdPerGbMonth)],
-  ['Image pulls', 'Free'],
-  ['Data in', 'Free'],
-];
-
-// Ship the exact rate for each machine to the calculator. Only the displayed figures are rounded.
-const shapes = [[1, 2], [STANDARD.cpu, STANDARD.memoryGB], [4, 8], [8, 16]].map(([cpu, memory]) => ({
-  id: `${cpu}-${memory}`,
-  cpu, memory,
-  shared: hourlyPrice(rates, cpu, memory, STANDARD.diskGB),
-  dedicated: hourlyPrice(rates, cpu, memory, STANDARD.diskGB, true),
-  rival: e2bHourly(cpu, memory),
-}));
-
-const faq: [string, string][] = [
-  ['Is there free credit?', 'No. <a href="https://id.tangle.tools/app/billing">Add prepaid credit</a> before you start your first sandbox.'],
-  ['What does a stopped sandbox cost?', `${stoppedCompute} ${stoppedGpu}`],
-  ['Can I see every charge?', 'Yes. Every charge shows the machine, what you used and how much you paid.'],
-  ['Can I use my own model subscription?', [
-    'Yes. With your own API key or <a href="https://sandbox.tangle.tools/docs/cloud-agents/claude-code">subscription</a>, your provider bills you for model calls.',
-    'Tangle bills you for the machine. Your provider’s terms apply.',
-  ].join(' ')],
-  ['How long do my files stay?', stoppedFiles],
-  ['Can I take my work with me?', [
-    'Yes. <a href="/terms-of-service/">What you build is yours.</a>',
-    '<a href="https://docs.tangle.tools/sandbox/files">Copy your files out</a> through the SDK or the terminal.',
-    'Email hello@tangle.tools to <a href="/privacy-policy/#data-retention">close your account</a>.',
-  ].join(' ')],
+// https://sandbox.tangle.tools/llms.txt and the Sandbox SDK's CreateSandboxOptions:
+// dedicated hosts reserve both hardware threads of whole cores, subject to capacity.
+const cores = [
+  {
+    title: 'Shared', rate: rates.cpuCoreHourUsd,
+    body: 'Your sandbox shares processor time with other sandboxes. Choose shared cores for jobs that often wait on network requests.',
+  },
+  {
+    title: 'Dedicated', rate: rates.dedicatedCpuCoreHourUsd,
+    body: 'Your sandbox gets both threads of each physical core to itself. It needs an even number of vCPUs and enough free cores on one host.',
+  },
 ];
 
 const pricingJsonLd = [
-  faqNode(faq),
   breadcrumbNode([
     { name: 'Home', url: 'https://tangle.tools/' },
     { name: 'Pricing', url: 'https://tangle.tools/pricing/' },
   ]),
 ];
 ---
-<BaseLayout title="Pricing" description="Compare Tangle plans and estimate a month of sandbox compute for your agents." jsonLd={pricingJsonLd}>
-  <div class="world">
+<BaseLayout
+  title="Sandbox pricing"
+  footerTagline="Cloud sandboxes on demand."
+  description="Compare Tangle plans and estimate what your sandboxes, disk and durable volumes will cost each month."
+  jsonLd={pricingJsonLd}
+>
+  <div class="world pricing">
     <section class="pr-top" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
       <div class="wrap">
         <div class="pr-heading">
           <div>
-            <h1 id="pricing-title" class="display">What do you build for?</h1>
-            <p class="lead">{hourText(standard)} an hour for an agent’s computer.</p>
+            <h1 id="pricing-title" class="display">Sandbox pricing</h1>
+            <p class="lead">Buy prepaid credit from {first}. Pay by the second while your sandboxes run.</p>
           </div>
           <a class="mk-btn mk-ghost" href="#estimate" data-cta="pricing-estimate" data-track="pricing-estimate">
             Estimate your month <span aria-hidden="true">↓</span>
           </a>
         </div>
-
         <div class="pr-sheet" data-theme="website" data-slot="card">
           <PlanCompare plans={plans} rows={comparisonRows()} />
-          <div class="pr-rates">
-            <div>
-              <h2>Compute</h2>
-              <dl>
-                {compute.map(([name, price]) => <div><dt>{name}</dt><dd>{price}</dd></div>)}
-                <div><dt>Longest agent run</dt><dd data-limit={agentRun.id}>{agentRun.text}</dd></div>
-              </dl>
-            </div>
-            <div>
-              <h2>Storage and data</h2>
-              <dl>
-                {storage.map(([name, price]) => <div><dt>{name}</dt><dd>{price}</dd></div>)}
-              </dl>
-              <p>GPUs cost the provider’s rate, billed by the second. <a href="https://router.tangle.tools/pricing">Tangle Router</a> bills model calls separately.</p>
-            </div>
+          <div class="pr-terms">
+            <span>Time per run <strong data-limit={run.id}>{run.text}</strong></span>
+            <span>Minimum per sandbox <strong>{money(rates.minChargeHourUsd)}/hour</strong></span>
           </div>
         </div>
       </div>
     </section>
 
     <div class="daylight">
-      <section class="sect" id="estimate" aria-labelledby="estimate-title" data-cta-placement="estimate">
-        <div class="wrap" id="compare">
-          <div class="sect-head">
-            <h2 id="estimate-title" class="display">Estimate your month.</h2>
-          </div>
-          <Estimate client:visible shapes={shapes} />
-        </div>
+      <section id="estimate" class="wrap" aria-labelledby="estimate-title" data-cta-placement="estimate">
+        <SandboxEstimate limits={limits} />
       </section>
 
-      <section class="sect" id="cap" aria-labelledby="cap-title" data-cta-placement="cap">
-        <div class="wrap pr-cap">
-          <div class="sect-head">
-            <h2 id="cap-title" class="display">Set a spending cap.</h2>
-            <p class="lead">
-              Set <code>maxSpendUsd</code> for one sandbox or <a href="https://docs.tangle.tools/sandbox/authentication#limit-what-a-key-can-do">share a budget across an API key</a>.
-              It covers compute and model calls through Tangle Router. At the cap, your machines stop and keep their files.
-            </p>
-          </div>
-          <Money client:visible part="cap" />
+      <section class="wrap pr-cores" aria-labelledby="cores-title">
+        <h2 id="cores-title" class="display">Shared or dedicated?</h2>
+        <div class="pr-core-options">
+          {cores.map(core => (
+            <div>
+              <div class="pr-core-rate">
+                <h3>{core.title}</h3>
+                <span><strong>{unitPrice(core.rate)}</strong> per vCPU-hour</span>
+              </div>
+              <p>{core.body}</p>
+            </div>
+          ))}
         </div>
+        <p class="pr-common">
+          Both options charge {unitPrice(rates.memoryGBHourUsd)} per GiB-hour for memory
+          and {unitPrice(rates.diskGBHourUsd)} per GiB-hour for sandbox disk.
+        </p>
       </section>
 
-      <section class="sect" id="questions" aria-labelledby="questions-title" data-cta-placement="questions">
-        <div class="wrap">
-          <div class="sect-head">
-            <h2 id="questions-title" class="display">Questions.</h2>
-          </div>
-          <div class="faq">
-            {faq.map(([question, answer]) => (
-              <details>
-                <summary>{question}</summary>
-                <div class="answer"><p set:html={answer} /></div>
-              </details>
-            ))}
-          </div>
+      <section class="wrap pr-cap" id="cap" aria-labelledby="cap-title" data-cta-placement="cap">
+        <div class="sect-head">
+          <h2 id="cap-title" class="display">Set a spending cap.</h2>
+          <p class="lead">
+            Limit what <a href="https://docs.tangle.tools/sandbox/cost#cap-what-can-be-spent">one sandbox</a> or{' '}
+            <a href="https://docs.tangle.tools/sandbox/authentication#limit-what-a-key-can-do">one API key</a> can spend on compute and Router calls.
+            Tangle refuses calls that could exceed the cap and stops your sandboxes with their files intact.
+          </p>
         </div>
+        <Money client:visible part="cap" />
       </section>
     </div>
-
-    <Closer />
   </div>
 </BaseLayout>

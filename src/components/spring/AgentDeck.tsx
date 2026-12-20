@@ -52,11 +52,8 @@ function PatchCables({ active, agents, select }: { active: string; agents: Harne
     return () => observer.disconnect();
   }, []);
   return <svg className="patch-cables" ref={ref} viewBox={layout?.viewBox} preserveAspectRatio="none" aria-hidden="true" data-circuit="">
-    {layout?.paths.map((d, i) => ({ d, i, selected: active === agents[i].id }))
-      .sort((a, b) => Number(a.selected) - Number(b.selected))
-      .map(({ d, i, selected }) => <Wire key={agents[i].id} d={d} pathLength={100}
-        onClick={() => select(agents[i].id)} flow={selected ? "forward" : "off"}
-        style={{ animationDelay: -i * .3 + 's' }} data-connected={selected || undefined} />)}
+    {layout?.paths.map((d, i) => <Wire key={agents[i].id} d={d} pathLength={100}
+      onClick={() => select(agents[i].id)} data-connected={active === agents[i].id || undefined} />)}
   </svg>;
 }
 
@@ -100,7 +97,7 @@ const Recording = memo(function Recording({ agent, active, onResult }: {
     const timer = window.setTimeout(() => setCelebrated(true), 1300);
     return () => window.clearTimeout(timer);
   }, [done, celebrated]);
-  return <div className="recording-screen" ref={ref} aria-hidden={!active} inert={!active}>
+  return <div className="recording-screen" ref={ref} aria-hidden={!active}>
     <Frame agent={agent} time={clockMs} done={done} />
     {active && done && !still && !celebrated && <Confetti />}
   </div>;
@@ -108,7 +105,7 @@ const Recording = memo(function Recording({ agent, active, onResult }: {
 
 export default function AgentDeck({ harnesses }: { harnesses: Harness[] }) {
   const featured = useMemo(() => STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((h): h is Harness => !!h && !!story[h.id]), [harnesses]);
-  const others = harnesses.filter(h => !story[h.id]);
+  const others = useMemo(() => harnesses.filter(h => !story[h.id]), [harnesses]);
   const [choice, setChoice] = useState('codex');
   const [finished, setFinished] = useState(false);
   const select = useCallback((id: string) => {

@@ -1,7 +1,9 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SIGN_UP, STANDARD, sandboxRates, standardHour, hourlyPrice } from '../components/home/price';
-import { examples } from '../data/sandbox-receipt';
+import { workload } from '../data/sandbox-sizes.mjs';
+import { loadBilling } from '../data/billing';
+import { fetchPlanLimits } from '../data/plan-limits.mjs';
 import { loadHarnesses } from '../data/harnesses';
 import AgentDeck from '../components/spring/AgentDeck';
 import Products from '../components/spring/Products.astro';
@@ -21,9 +23,10 @@ import '../components/spring/program.css';
 import '../components/spring/study.css';
 import '../components/spring/receipt.css';
 
-const [harnesses, rates] = await Promise.all([loadHarnesses(), sandboxRates()]);
+const [harnesses, rates, billing, limits] = await Promise.all([loadHarnesses(), sandboxRates(), loadBilling(), fetchPlanLimits()]);
+const maxDisk = Math.min(...limits.map(plan => plan.diskGB));
 const hourly = standardHour(rates);
-const workingDisk = examples[0].disk;
+const workingDisk = workload.machine.diskGB;
 const workingHour = hourlyPrice(rates, STANDARD.cpu, STANDARD.memoryGB, workingDisk);
 const pageTitle = 'Cloud sandboxes for AI agents';
 const pageDescription = 'Run coding agents in cloud sandboxes, share a live terminal and compare their work in your browser.';
@@ -57,7 +60,7 @@ const pageDescription = 'Run coding agents in cloud sandboxes, share a live term
           <h1 id="hero-title" class="display">A computer<br/> for every<br/> agent<span>.</span></h1>
           <p class="lead">Run several coding agents in one cloud sandbox.
             About <a href="#why" data-cta="hero-price-basis" data-track="hero-price-basis">{"$" + hourly.toFixed(2)} an hour</a>
-            {' '}with {STANDARD.diskGB} GB of disk, or {"$" + workingHour.toFixed(2)} with {workingDisk} GB.</p>
+            {' '}with {STANDARD.diskGB} GiB of disk, or {"$" + workingHour.toFixed(2)} with {workingDisk} GiB.</p>
           <div class="cta">
             <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
               Create account <span aria-hidden="true">→</span>
@@ -89,7 +92,9 @@ const pageDescription = 'Run coding agents in cloud sandboxes, share a live term
       <section id="why" class="sect" aria-labelledby="why-title" data-cta-placement="why">
         <div class="wrap">
           <h2 class="display" id="why-title">What will your sandboxes cost?</h2>
-          <div id="price-day"><Bills client:visible rates={rates} /></div>
+          <div id="price-day">
+            <Bills client:visible={{ rootMargin: '520px' }} rates={{ ...rates, volumeStorage: billing.volumes }} maxDisk={maxDisk} />
+          </div>
           <div class="duet" id="cap-bill">
             <div class="aside">
               <h3>One limit for the whole team.</h3>
