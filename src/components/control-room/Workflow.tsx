@@ -83,14 +83,19 @@ function Watch({ agent, clip }: { agent: Harness; clip: StoryClip }) {
         <a className={buttonVariants({ size: 'lg' })}
           href={agent.launchHref ?? '/agent/'} data-track="watch-setup" data-cta="watch-setup">Open Sandbox</a>
         <Button variant="outline" size="lg" onClick={share}><Link2 aria-hidden="true" />Share replay</Button>
-        <Button variant="ghost" className="cr-resize" aria-controls="replay-screen" aria-label={resize} title={resize}
-          onClick={() => setWide(!wide)}>
-          {wide ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
-        </Button>
       </div>
       <span className="cr-notice" role="status">{notice}</span>
     </div>
-    <Recording agent={agent} clip={clip} />
+    <div className="cr-monitor">
+      <Recording agent={agent} clip={clip} />
+      <Button variant="ghost" size="icon-sm" className="cr-resize" aria-controls="replay-screen" aria-label={resize} title={resize}
+        onClick={() => {
+          setWide(!wide);
+          requestAnimationFrame(() => document.getElementById('replay-screen')?.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        }}>
+        {wide ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+      </Button>
+    </div>
   </div>;
 }
 

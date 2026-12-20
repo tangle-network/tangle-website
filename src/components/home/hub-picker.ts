@@ -5,6 +5,7 @@ export function wireHub(region: HTMLElement) {
   const panels = [...region.querySelectorAll<HTMLElement>('[data-panel]')];
   const preview = region.querySelector<HTMLElement>('[data-preview]')!;
   const go = region.querySelector<HTMLAnchorElement>('#tpl-go')!;
+  const orbits = region.querySelector<HTMLElement>('.orbits')!;
   const pins = [...region.querySelectorAll<HTMLButtonElement>('[data-provider]')];
   let template = items[0];
   const rays = region.querySelectorAll<SVGGElement>('[data-ray]');
@@ -60,6 +61,7 @@ export function wireHub(region: HTMLElement) {
     for (const panel of panels) panel.hidden = !workflow || panel.dataset.panel !== template.dataset.template;
     preview.hidden = !workflow;
     go.href = template.dataset.href!;
+    orbits.toggleAttribute('data-highlight', pins.some(pin => lit.has(pin.dataset.provider!)));
     for (const pin of pins) {
       const id = pin.dataset.provider!;
       pin.toggleAttribute('data-lit', lit.has(id));

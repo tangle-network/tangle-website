@@ -62,6 +62,26 @@ export default defineConfig({
 
   vite: {
     plugins: [tailwindcss()],
+    // xterm measures each new glyph in a hidden span. In Chromium a :has()
+    // inside :is(... *) or around :nth-child() can restyle the entire page
+    // for each measurement. Keep the same group and run-row relationships,
+    // but match from the group or the adjacent description instead.
+    css: {
+      postcss: {
+        plugins: [{
+          postcssPlugin: 'localize-terminal-style-invalidation',
+          Rule(rule) {
+            const selector = rule.selector;
+            if (selector.includes(':is(:where(.group') && selector.includes(':has(')) {
+              rule.selector = selector.replace(/^(&|\.group-has-.*):is\((:where\(\.group.*?\):has\(.+\)) \*\)$/, '$2 $1');
+            }
+            if (selector === '.qs-workbench [data-run-row]:has(> button > :nth-child(3):not([data-run-row-duration])) > button > :nth-child(2)') {
+              rule.selector = '.qs-workbench [data-run-row] > button > :nth-child(2):has(+ span:not([data-run-row-duration]))';
+            }
+          },
+        }],
+      },
+    },
     ssr: {
       noExternal: ['astro:content'],
     },

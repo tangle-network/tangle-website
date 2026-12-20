@@ -87,6 +87,7 @@ export default function Bill({ rates }: { rates: Rates }) {
       <div className="cr-receipt" role="group" aria-label="Compute receipt">
         <div className="cr-merchant">
           <span className="cr-logo"><img width="30" height="30" src={providers[0].logo} alt="" />Tangle</span>
+          <b className="cr-print-term">{monthly ? DAYS + ' days' : '1 day'} · Estimate</b>
           <SegmentedControl size="sm" aria-label="Billing period" value={period} onValueChange={setPeriod}
             options={[{ value: 'day', label: '1 day' }, { value: 'month', label: DAYS + ' days' }]} />
         </div>

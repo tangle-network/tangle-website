@@ -9,7 +9,7 @@ const labels: Record<string, [string, string]> = {
   pack: ['Rolls', 'Rolls used'],
   tour: ['Tour', 'Round trip in blocks'],
   wire: ['Wire', 'Weighted wire length'],
-  depots: ['Depots', 'Total distance in blocks'],
+  depots: ['Hubs', 'Total distance in blocks'],
 };
 
 export function hillClimb() {
@@ -33,16 +33,20 @@ export function hillClimb() {
         scores[round - 1] = score;
       }
       const trials = [...sandboxes.values()];
+      const paired = { improved: 0, tied: 0, worse: 0 };
       for (const { scores } of trials) {
         if (scores.findIndex(score => score === undefined) !== -1) throw new Error('Missing benchmark round for ' + agent.id);
         const first = scores[0], last = scores[rounds - 1];
         if (first === null || last === null) outcomes.unpaired++;
-        else if (last < first) outcomes.improved++;
-        else if (last > first) outcomes.worse++;
-        else outcomes.tied++;
+        else if (last < first) paired.improved++;
+        else if (last > first) paired.worse++;
+        else paired.tied++;
       }
+      outcomes.improved += paired.improved;
+      outcomes.worse += paired.worse;
+      outcomes.tied += paired.tied;
       return { id: agent.id, name: agent.name, logo: harnessLogo(agent.harness), model: agent.model,
-        scored: rows.filter(row => row.score !== null).length, attempts: rows.length, trials };
+        scored: rows.filter(row => row.score !== null).length, attempts: rows.length, paired, trials };
     }).filter(entry => entry.trials.length);
     return { id, label, title, unit, prompt, outcomes, entries };
   });

@@ -352,7 +352,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0,
       'The wall has no check counts, clocks or playback controls', item);
 
-    // Reduced motion is still on from the editor. Make sure the actual finished frame is visible.
+    // The terminal renderer starts in view. On phones the six cards alone
+    // occupy a screen, so reaching #agents doesn't yet reveal the terminal.
+    await clip.scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelector('#agents .sr-card[data-selected]')?.dataset.status === 'stopped' &&
       document.querySelector('#agents .sr-stage-screen')?.innerText.trim().length > 40);
     const rested = await clip.innerText();
@@ -364,6 +366,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         p.getTotalLength() > 0 && getComputedStyle(p).animationName === 'none'))),
       'The cables connect the painting and the editors and stay still with reduced motion', item);
 
+    await agents.locator('.sr-fan-row').scrollIntoViewIfNeeded();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await agents.locator('.sr-wires .sr-wire-pulse').first().waitFor();
     // A discrete jump by exactly one pitch can leave the light in place even while

@@ -2,7 +2,9 @@ import { useState, type ComponentProps } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
-import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
+import {
+  Button, SegmentedControl, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@tangle-network/ui/primitives';
 import type { HillClimb } from '../../data/hill-climb';
 import './scoreboard.css';
 
@@ -11,6 +13,7 @@ type Entry = Task['entries'][number];
 type Trial = Entry['trials'][number];
 type Plot = ComponentProps<typeof Lines>;
 const count = new Intl.NumberFormat('en-US').format;
+const scoreText = (score: number | null) => score === null ? '—' : count(score);
 const roundLabel = (round: number) => 'Round ' + round;
 
 // Lead with one hill climb while keeping the sample size and every other
@@ -51,7 +54,7 @@ function Curve({ scores, unit }: Trial & { unit: string }) {
     </div>
     <dl className="cr-scores">
       {scores.map((score, index) => <div key={index}>
-        <dt>{roundLabel(index + 1)}</dt><dd>{score === null ? '—' : count(score)}</dd>
+        <dt>{roundLabel(index + 1)}</dt><dd>{scoreText(score)}</dd>
       </div>)}
     </dl>
   </figure>;
@@ -67,12 +70,22 @@ function Trace({ entry, unit }: { entry: Entry; unit: string }) {
       <div className="cr-pager">
         <Button size="icon-sm" variant="ghost" aria-label="Previous run"
           onClick={() => select((index + trials.length - 1) % trials.length)}><ChevronLeft /></Button>
-        <span aria-live="polite">Run {index + 1} of {trials.length}</span>
+        <Select value={String(index)} onValueChange={value => select(Number(value))}>
+          <SelectTrigger size="sm" aria-label="Choose a sandbox run">
+            <SelectValue>Run {index + 1} of {trials.length}</SelectValue>
+          </SelectTrigger>
+          <SelectContent position="popper">
+            {trials.map(({ sandbox, scores }, i) =>
+              <SelectItem key={sandbox} value={String(i)}>
+                Run {i + 1} · {scoreText(scores[0])} → {scoreText(scores[scores.length - 1])}
+              </SelectItem>)}
+          </SelectContent>
+        </Select>
         <Button size="icon-sm" variant="ghost" aria-label="Next run"
           onClick={() => select((index + 1) % trials.length)}><ChevronRight /></Button>
       </div>
     </div>
-    <div className="cr-run-id"><span>{model}</span><span>{trial.sandbox}</span></div>
+    <div className="cr-run-id" aria-live="polite"><span>{model}</span><span>{trial.sandbox}</span></div>
     <Curve key={trial.sandbox} unit={unit} {...trial} />
   </div>;
 }
@@ -81,6 +94,8 @@ function Board({ task, rounds }: { task: Task; rounds: number }) {
   const [agent, select] = useState(task.entries[0].id);
   const entry = task.entries.find(e => e.id === agent)!;
   const { improved, tied, worse, unpaired } = task.outcomes;
+  const paired = entry.paired;
+  const pairs = paired.improved + paired.tied + paired.worse;
   return <>
     <div className="cr-board">
       <div className="cr-brief">
@@ -90,7 +105,7 @@ function Board({ task, rounds }: { task: Task; rounds: number }) {
           <div><dt>Improved</dt><dd>{improved}</dd></div>
           <div><dt>Tied</dt><dd>{tied}</dd></div>
           <div><dt>Worse</dt><dd>{worse}</dd></div>
-          <div><dt>Incomplete</dt><dd>{unpaired}</dd></div>
+          <div><dt>Unpaired</dt><dd>{unpaired}</dd></div>
         </dl>
         <p>Rounds scored by agent</p>
         <SegmentedControl className="cr-choices" aria-label="Benchmark agent" value={agent} onValueChange={select} fill
@@ -98,11 +113,15 @@ function Board({ task, rounds }: { task: Task; rounds: number }) {
             <img alt="" width="22" height="22" src={e.logo} />
             <span>{e.name}</span><small>{e.scored} of {e.attempts}</small>
           </span> }))} />
+        <div className="cr-paired" aria-live="polite">
+          <strong>{entry.name} · {pairs} of {entry.trials.length} paired</strong>
+          {pairs > 0 && <span>{paired.improved} improved · {paired.tied} tied · {paired.worse} worse</span>}
+        </div>
       </div>
       <Trace key={agent} entry={entry} unit={task.unit} />
     </div>
     <div className="cr-method">
-      <p>Incomplete runs lack a score in round 1 or {rounds}. Agents used different models and ran different numbers of times.</p>
+      <p>A pair needs scores in rounds 1 and {rounds}. Models and run counts vary by agent.</p>
       <details><summary>Read the prompt</summary><p>{task.prompt}</p></details>
     </div>
   </>;
@@ -116,11 +135,11 @@ export default function Scoreboard({ data }: { data: HillClimb }) {
     <div className="cr-board-header">
       <h2 className="display" id="benchmark-title">Run a hill climb with {count(fleet.agents)} sandboxes.</h2>
       <p className="lead">We gave {agents} coding agents the same {tasks.length} tasks.
-        After each round, the agent got feedback and another try with its files intact.</p>
+        Each agent kept its files and tried again with a score or an error from the previous round.</p>
     </div>
     <div className="cr-matrix">
       <dl className="cr-scale">
-        <div><dt>Running at once</dt><dd>{count(fleet.concurrent_peak)}</dd></div>
+        <div><dt>Peak at once</dt><dd>{count(fleet.concurrent_peak)}</dd></div>
         <div><dt>Rounds scored</dt><dd>{count(scored)} <small>of {count(attempts)}</small></dd></div>
         <div><dt>Sandbox compute</dt><dd>${fleet.compute_usd.toFixed(2)}</dd></div>
       </dl>

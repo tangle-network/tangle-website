@@ -137,7 +137,7 @@ const Rack = memo(function Rack({ agents, active, choose, clock, still }: Bank &
         const x = 1200 * (i + .5) / agents.length;
         const socket = 600 + (i - (agents.length - 1) / 2) * 10;
         return <Wire key={agent.id} d={'M' + x + ' 0 C' + x + ' 36 ' + socket + ' 28 ' + socket + ' 64'}
-          still={still} flow={agent === active ? 'forward' : 'off'} />;
+          still={still} data-on={agent === active || undefined} flow={agent === active ? 'forward' : 'off'} />;
       })}
     </svg>
     <div className="cr-screen" id="agent-screen">
