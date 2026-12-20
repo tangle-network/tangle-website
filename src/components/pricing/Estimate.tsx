@@ -1,8 +1,8 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Button, Field, Input, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
 import { PaintingStage, Wire } from '@tangle-network/ui/story';
-import { range, shapes, workload } from '../../data/sandbox-sizes.mjs';
-import { examples, linkedWorkload, money, number, receipt } from './estimate.mjs';
+import { range, shapes, volumes, volumeLimit, workload } from '../../data/sandbox-sizes.mjs';
+import { examples, money, number, receipt } from './estimate.mjs';
 import { ComputeBill, ProviderCosts } from './ComputeBill';
 import '@tangle-network/ui/styles/presentation.css';
 import '@tangle-network/ui/styles/story-money.css';
@@ -16,7 +16,7 @@ type Props = {
 };
 type Bill = ReturnType<typeof receipt>;
 
-function draftFor({ sandboxes, hours, machine }: Pick<Bill, 'sandboxes' | 'hours' | 'machine'>) {
+function draftFor({ sandboxes, hours, machine }: Bill) {
   return {
     sandboxes: String(sandboxes), hours: String(hours), cpu: String(machine.cpu), memory: String(machine.memory),
     diskGB: String(machine.diskGB), volumeGB: String(machine.volumeGB),
@@ -26,13 +26,14 @@ type Draft = ReturnType<typeof draftFor>;
 type Key = keyof Draft;
 const labels: Record<Key, string> = {
   sandboxes: 'Sandboxes at once', hours: 'Hours per day', cpu: 'vCPU', memory: 'RAM (GiB)',
-  diskGB: 'Sandbox disk (GiB)', volumeGB: 'Volume (GB)',
+  diskGB: 'Sandbox disk (GiB)', volumeGB: 'Volumes (GB)',
 };
 const sizes = [...shapes.map(s => s.name), 'Custom'].map(name => ({ value: name, label: name }));
 
-function bounds(limits: Props['limits']) {
+function bounds(limits: Props['limits'], bytesPerGb: number) {
   return {
-    sandboxes: range.sandboxes, hours: range.hours, volumeGB: range.volumeGB,
+    sandboxes: range.sandboxes, hours: range.hours,
+    volumeGB: { ...range.volumeGB, max: volumeLimit(bytesPerGb) },
     cpu: { ...range.cpu, max: limits.cpuCores }, memory: { ...range.memory, max: limits.memoryGB },
     diskGB: { ...range.diskGB, max: limits.diskGB },
   };
@@ -45,7 +46,7 @@ function validate(key: Key, raw: string, limits: ReturnType<typeof bounds>, dedi
     if (key === 'hours') return `Use ${min} to ${max} hours in quarter hours.`;
     return `${labels[key]} must be a whole number from ${min} to ${number(max)}.`;
   }
-  if (key === 'cpu' && dedicated && value % range.dedicatedStep) return 'Dedicated cores need an even number of vCPUs.';
+  if (key === 'cpu' && dedicated && value % range.dedicatedStep) return 'Choose Shared or enter an even number of vCPUs.';
 }
 
 function Cables({ active }: { active: boolean }) {
@@ -68,15 +69,8 @@ export default function Estimate({ rates, limits, comparison = true }: Props) {
   const [draft, setDraft] = useState(() => draftFor(presets[1]));
   const [shape, setShape] = useState(workload.machine.name);
   const [cores, setCores] = useState<'shared' | 'dedicated'>('shared');
-  useEffect(() => {
-    const setup = linkedWorkload(new URLSearchParams(location.search), limits.diskGB);
-    if (setup) {
-      setDraft(draftFor(setup));
-      setShape(setup.shape);
-    }
-  }, [limits.diskGB]);
   const dedicated = cores === 'dedicated';
-  const ranges = bounds(limits);
+  const ranges = bounds(limits, rates.volumeStorage.bytesPerGb);
   const keys = Object.keys(draft) as Key[];
   const errors = keys.map(key => validate(key, draft[key], ranges, dedicated));
   const error = errors.find(Boolean);
@@ -145,27 +139,27 @@ export default function Estimate({ rates, limits, comparison = true }: Props) {
       <PaintingStage className="est-stage" painting={{ src: '/images/company-switchyard.webp', focus: [68, 56], zoom: 1.2 }}>
         <div className="est-layout">
           <div className="tg-money est-inputs dark" data-theme="website" data-slot="card">
-            <div>
+            <div className="est-quantities">
               {quantity('sandboxes')}
               {quantity('hours')}
             </div>
             <Field label="Sandbox size" size="lg" htmlFor={id + 'shape'}>
               <SegmentedControl fill className="est-sizes" value={shape} onValueChange={choose} options={sizes} />
             </Field>
-            <div className="est-machine">
-              <Field label={labels.cpu} size="lg" htmlFor={id + 'cpu'}>{input('cpu')}</Field>
-              <Field label={labels.memory} size="lg" htmlFor={id + 'memory'}>{input('memory')}</Field>
-            </div>
             <Field label="CPU type" size="lg" htmlFor={id + 'cores'}>
               <SegmentedControl fill value={cores} onValueChange={setCores}
                 options={[{ value: 'shared', label: 'Shared' }, { value: 'dedicated', label: 'Dedicated' }]} />
             </Field>
+            <div className="est-machine">
+              <Field label={labels.cpu} size="lg" htmlFor={id + 'cpu'}>{input('cpu')}</Field>
+              <Field label={labels.memory} size="lg" htmlFor={id + 'memory'}>{input('memory')}</Field>
+            </div>
             <div className="est-storage">
               <Field label={labels.diskGB} size="lg" htmlFor={id + 'diskGB'}>{input('diskGB')}</Field>
               <Field label={labels.volumeGB} size="lg" htmlFor={id + 'volumeGB'}>{input('volumeGB')}</Field>
             </div>
             <p id={id + 'note'} className="est-note" aria-live="polite" data-invalid={!!error}>
-              {error ?? 'Storage is per sandbox. You pay for durable volumes even when the sandbox is stopped.'}
+              {error ?? `Disk is per sandbox. Enter the GB in unattached volumes (${volumes.count} per account, ${volumes.sizeGiB} GiB each).`}
             </p>
           </div>
           <Cables active={!!bill} />

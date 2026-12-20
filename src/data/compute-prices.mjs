@@ -1,6 +1,9 @@
 // Public USD compute and disk prices rechecked 2026-12-20 UTC. Compare usage at
 // full load, before subscriptions, credits, network, I/O and model calls. Use
-// the same 30 days of storage on every row, even for part-time compute.
+// a disk per sandbox, plus the same account-wide volume storage on every row.
+// Tangle general pool and volumeStorage: https://sandbox.tangle.tools/v1/pricing/sandboxes
+// Attached volume bytes are already part of a sandbox's disk. Only the
+// detached balance accrues a separate fee: https://docs.tangle.tools/sandbox/volumes
 import { e2bHourly } from './e2b-bill.mjs';
 import { shapes } from './sandbox-sizes.mjs';
 import { priceLines } from './price-lines.mjs';
@@ -9,6 +12,7 @@ import { priceLines } from './price-lines.mjs';
 // https://aws.amazon.com/ec2/pricing/on-demand/
 // https://aws.amazon.com/ebs/pricing/
 // https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/20261219005551/us-east-1/index.csv
+// Icon: https://raw.githubusercontent.com/awslabs/aws-icons-for-plantuml/main/dist/Compute/EC2.png
 // Single-AZ gp3, SKU JG3KUJMBRGHV3N8G. Keep the disk between starts.
 // C7a, M7a and R7a sizes within /v1/pricing/limits, never the next size up.
 const gp3 = 0.08;
@@ -54,6 +58,7 @@ const modal = { core: 0.00003942, ram: 0.00000667, disk: 512, volume: 0.09 };
 
 // https://vercel.com/docs/sandbox/pricing — iad1 active vCPU-hour, provisioned
 // memory GB-hour, 64 GB local NVMe included, Drive storage per used GB-month.
+// https://vercel.com/kb/guide/migrate-from-cloudflare-sandbox-to-vercel-sandbox — 2 GB per vCPU.
 const vercel = { cpu: 0.128, ram: 0.0212, ramPerCpu: 2, disk: 64, volume: 0.05 };
 
 const ec2 = { name: 'EC2 On-Demand', logo: '/images/providers/price/ec2.png' };
@@ -101,12 +106,13 @@ export function computeCost(row, machineHours) {
  * @param {number | null} disk
  * @param {number | null} volume
  * @param {string} [detail]
+ * @param {string} [diskReason]
  */
-function quote(provider, compute, disk, volume, detail = '') {
+function quote(provider, compute, disk, volume, detail = '', diskReason = 'No disk rate') {
   // A missing price is not a free resource. Keep the known components visible.
-  const reason = compute == null ? 'No size match' : disk == null ? 'No disk rate' : volume == null ? 'No volume rate' : null;
+  const reason = compute == null ? 'No size match' : disk == null ? diskReason : volume == null ? 'No volume rate' : null;
   const total = compute == null || disk == null || volume == null ? null : compute + disk + volume;
-  const charges = total == null ? [compute, disk, volume] : priceLines([compute, disk, volume], total);
+  const charges = total == null ? [compute, disk, volume] : priceLines([compute, disk], volume, total);
   return { name: provider.name, logo: provider.logo, detail, compute: charges[0], disk: charges[1],
     volume: charges[2], total, reason };
 }
@@ -117,7 +123,7 @@ export function comparisonPrices(bill) {
     const providers = [tanglePrice(0), ec2, ...machines[0].sandboxes];
     return providers.map(provider => quote(provider, null, null, null));
   }
-  const { machine, machineHours, storedHours, rates, lines } = bill;
+  const { machine, machineHours, periodHours, sandboxes, rates, lines } = bill;
   const { cpu, memory, diskGB, volumeGB } = machine;
   const [north, e, d, m, v] = hourlyPrices(cpu, memory);
   const aws = instances.find(row => row.cpu === cpu && row.memory === memory);
@@ -128,21 +134,25 @@ export function comparisonPrices(bill) {
   const vercelSize = (cpu === 1 || cpu % 2 === 0) && memory === vercel.ramPerCpu * cpu;
   // Normalize GB-month prices to the same month as Tangle's public meter.
   // Block volumes must fit the requested bytes in whole GiB.
-  const months = storedHours / rates.volumeStorage.hoursPerMonth;
+  const months = periodHours / rates.volumeStorage.hoursPerMonth;
+  const diskHours = periodHours * sandboxes;
   const volumeGiB = volumeGB * rates.volumeStorage.bytesPerGb / 2 ** 30;
   const [cpuLine, ramLine, diskLine, minimum, volumeLine] = lines;
   return [
-    quote(tanglePrice(bill.hourly), cpuLine.month + ramLine.month + minimum.month, diskLine.month, volumeLine.month),
-    quote(ec2, aws ? computeCost(aws, machineHours) : null, gp3 * diskGB * months,
-      gp3 * Math.ceil(volumeGiB) * months, aws?.instance),
+    quote(tanglePrice(bill.hourly), cpuLine.month + ramLine.month + minimum.month, diskLine.month, volumeLine.month,
+      bill.dedicated ? 'Dedicated CPU' : 'Shared CPU'),
+    quote(ec2, aws ? computeCost(aws, machineHours) : null, gp3 * diskGB * sandboxes * months,
+      gp3 * Math.ceil(volumeGiB) * months, aws?.instance ?? 'Linux, us-east-1'),
     quote(north, nfSize ? computeCost(north, machineHours) : null, 0, northflank.volume * Math.ceil(volumeGiB) * months,
-      nfSize && higherQuota ? 'Needs higher quota' : ''),
+      nfSize && higherQuota ? 'Needs higher quota' : 'Northflank Cloud'),
     quote(e, e2bSize ? computeCost(e, machineHours) : null, diskGB <= e2b.disk ? 0 : null, volumeGB ? null : 0,
-      diskGB > e2b.disk ? `${e2b.disk} GiB included` : ''),
-    quote(d, computeCost(d, machineHours), Math.max(0, diskGB - daytona.freeDisk) * daytona.disk * storedHours, 0),
-    quote(m, computeCost(m, machineHours), diskGB <= modal.disk ? 0 : null, volumeGiB * modal.volume * months),
+      `${e2b.disk} GiB included`),
+    quote(d, computeCost(d, machineHours), Math.max(0, diskGB - daytona.freeDisk) * daytona.disk * diskHours, 0,
+      `${daytona.freeDisk} GiB included`),
+    quote(m, computeCost(m, machineHours), diskGB <= modal.disk ? 0 : null, volumeGiB * modal.volume * months,
+      `${modal.disk} GiB disk`),
     quote(v, vercelSize ? computeCost(v, machineHours) : null, diskGB <= vercel.disk ? 0 : null, volumeGB * vercel.volume * months,
-      diskGB > vercel.disk ? `${vercel.disk} GB included` : ''),
+      `${vercel.disk} GB disk`, 'Disk too large'),
   ];
 }
 
@@ -153,13 +163,14 @@ export function comparisonPrices(bill) {
  * @param {ReturnType<typeof quote>} aws
  */
 export function diskCrossover(bill, aws) {
-  if (aws.compute == null || aws.volume == null) return null;
-  const { machine, rates, dedicated, machineHours, storedHours } = bill;
-  const awsDisk = gp3 * storedHours / rates.volumeStorage.hoursPerMonth;
+  if (aws.total == null) return null;
+  const { machine, rates, dedicated, machineHours, periodHours, sandboxes } = bill;
+  const awsDisk = gp3 * periodHours * sandboxes / rates.volumeStorage.hoursPerMonth;
   const slope = rates.diskGBHourUsd * machineHours - awsDisk;
   if (slope <= 0) return null;
   const cpuRate = dedicated ? rates.dedicatedCpuCoreHourUsd : rates.cpuCoreHourUsd;
   const base = (machine.cpu * cpuRate + machine.memory * rates.memoryGBHourUsd) * machineHours;
-  const volumes = machine.volumeGB * rates.volumeStorage.usdPerGbMonth * storedHours / rates.volumeStorage.hoursPerMonth;
-  return Math.floor((aws.compute + aws.volume - base - volumes) / slope) + 1;
+  const volumes = machine.volumeGB * rates.volumeStorage.usdPerGbMonth * periodHours / rates.volumeStorage.hoursPerMonth;
+  const awsBase = aws.total - machine.diskGB * awsDisk;
+  return Math.floor((awsBase - base - volumes) / slope) + 1;
 }

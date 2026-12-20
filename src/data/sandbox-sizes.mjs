@@ -15,14 +15,22 @@ export const workload = {
   machine: { ...shapes[1], diskGB: 50, volumeGB: 0 },
 };
 
+// https://docs.tangle.tools/sandbox/volumes
+// https://github.com/tangle-network/agent-container/blob/develop/products/sandbox/api/src/cf/d1-sandbox-volumes.ts
+// Each account has one storage allowance. The API caps bytes, while the
+// estimator takes whole decimal GB to match the rate card.
+export const volumes = { count: 5, sizeGiB: 10 };
+/** @param {number} bytesPerGb */
+export const volumeLimit = bytesPerGb => Math.floor(volumes.count * volumes.sizeGiB * 2 ** 30 / bytesPerGb);
+
 // Calculator range, not an account quota. Per-sandbox maxima come from /v1/pricing/limits.
 // Dedicated CPU reserves both hardware threads, so only pairs are available.
-// https://github.com/tangle-network/agent-container/blob/main/products/sandbox/sdk/src/types/lifecycle.ts
+// https://github.com/tangle-network/agent-container/blob/develop/products/sandbox/sdk/src/types/lifecycle.ts
 export const range = {
   sandboxes: { min: 1, max: 10000, step: 1 },
   hours: { min: 0.25, max: HOURS_PER_DAY, step: 0.25 },
   cpu: { min: 1, step: 1 }, dedicatedStep: 2,
   memory: { min: 1, step: 1 },
   diskGB: { min: 1, step: 1 },
-  volumeGB: { min: 0, max: 100000, step: 1 },
+  volumeGB: { min: 0, step: 1 },
 };
