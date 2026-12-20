@@ -1,23 +1,26 @@
 ---
 import { Wire } from '@tangle-network/ui/story';
-import data from '../../data/harness-benchmark.json';
-import report from '../../data/harness-benchmark/summary.json';
+import benchmark from '../../data/harness-benchmark.json';
+import billing from '../../data/harness-benchmark/climb/billing.json';
 import download from '../../data/harness-benchmark.json?url';
 import type { Harness } from '../../data/harnesses';
-import { climb, outcomes } from './climb';
+import CableRun from '../world/CableRun.astro';
+import { climb, repeatedHighs } from './climb';
 import Hill from './Hill';
+import ClimbProgram from './ClimbProgram';
 import './climb.css';
 
 interface Props { harnesses: Harness[] }
 const campaign = climb(Astro.props.harnesses);
-const workers = campaign.tasks.flatMap(t => t.workers);
-const totals = outcomes(workers);
-const paired = workers.length - totals.missing;
-const optimal = report.overall.paired_optimal_first;
-if (report.overall.paired !== paired || report.overall.agents !== workers.length || data.measured !== report.end) {
-  throw new Error('Refresh the benchmark scores and summary together');
-}
-const bill = data.fleet.compute_usd.toFixed(2);
+const { fleet, overall, runs, cohorts } = benchmark.climb;
+const { plan, free } = cohorts.paced.by_route;
+const models = new Set(campaign.agents.map(a => a.model));
+const seconds = Math.round(fleet.wall_seconds);
+const elapsed = Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's';
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format;
+const count = new Intl.NumberFormat('en-US').format;
+const repo = 'https://github.com/tangle-network/tangle-website';
+const revision = '1ec9bb9b8be21d1eb5800b07a42c5ebc048c0d58';
 
 // The five painted runs between the rooms in the Switchyard hill.
 const cables = [
@@ -37,24 +40,46 @@ const cables = [
       </svg>
     </div>
     <div class="wrap">
-      <h2 class="display" id="benchmark-title">{workers.length} sandboxes.<br /><span>${bill} in compute.</span></h2>
-      <p>We benchmarked {campaign.agents.length} coding agents on {campaign.tasks.length} tasks.
-        At the peak, Tangle ran {data.fleet.concurrent_peak} sandboxes at once.
-        Each agent had {campaign.rounds} rounds to improve its answer, with feedback after each try.</p>
-      <p>Model subscriptions cost extra.</p>
+      <h2 class="display" id="benchmark-title"><span>{overall.improved} of {fleet.agents} agents</span><br />beat their first score.</h2>
+      <p>Each agent had {campaign.rounds} rounds to improve on one task, with feedback between rounds and its own Tangle sandbox throughout.</p>
+      <div class="climb-bill">
+        <h3><img src="/images/providers/price/tangle-knot.svg" alt="" width="24" height="24" />One Tangle bill</h3>
+        <div class="till-lines">
+          <div>Coding agents<i />{campaign.agents.length}</div>
+          <div>Sandboxes at once<i />Up to {fleet.concurrent_peak}</div>
+          <div>Elapsed time<i />{elapsed}</div>
+          <div>Model charges<i />{dollars(billing.router_spend.totals.chargedUsd)}</div>
+        </div>
+        <div class="till-total">
+          <div>Sandbox compute<strong>{dollars(fleet.compute_usd)}</strong></div>
+          <small>Excludes existing plan fees.</small>
+        </div>
+      </div>
     </div>
   </div>
   <div class="wrap climb-results light">
-    <div class="climb-heading">
-      <h3 class="display">Can they beat<br /> round one?</h3>
-      <p>Of {workers.length} runs, {paired} scored in both the first and last rounds.
-        In {optimal} of those, the first answer was already optimal.
-        By round {campaign.rounds}, {totals.improved} improved, {totals.tied} tied and {totals.worse} got worse.</p>
+    <Hill client:visible={{ rootMargin: '700px' }} {...campaign} />
+    <div class="climb-limits">
+      <p>When we spaced out requests and got all {campaign.rounds} scores, <strong>{repeatedHighs(plan)}</strong> agents on the plan model set at least two new highs,
+         compared with <strong>{repeatedHighs(free)}</strong> on the free model.</p>
+      <p>Only {models.size} models served all {campaign.agents.length} coding agents, so these results can’t rank the agents.
+        {count(runs.length - overall.scored)} of {count(runs.length)} rounds had no score.</p>
     </div>
-    <Hill client:visible={{ rootMargin: '600px' }} {...campaign} />
-    <div class="climb-method">
-      <span>Agents used different models and ran different numbers of times.</span>
+    <div class="climb-download">
       <a href={download} download="harness-benchmark.json">Download the scores <span aria-hidden="true">↓</span></a>
     </div>
+    <CableRun class="job-cord" from={0.25} to={0.72} strands={3} />
+    <article class="job-scene job-step" id="benchmark-code" aria-labelledby="benchmark-code-title">
+      <div class="job-copy">
+        <h3 class="display" id="benchmark-code-title">Benchmark your own task.</h3>
+        <p class="lead">Bring any coding agent. The program gives each one a sandbox
+          and sends its best answer and latest score back for another try.</p>
+        <div class="cta">
+          <a class="mk-btn mk-primary" href={repo + '/tree/' + revision + '/scripts/harness-benchmark/climb'}>Get the code <span aria-hidden="true">↗</span></a>
+          <a class="mk-btn mk-ghost" href={repo + '/blob/' + revision + '/src/data/harness-benchmark/climb/README.md#reproduce'}>See setup <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <div class="job-editor"><ClimbProgram client:visible={{ rootMargin: '700px' }} /></div>
+    </article>
   </div>
 </section>

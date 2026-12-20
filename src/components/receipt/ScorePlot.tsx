@@ -1,0 +1,96 @@
+import { memo, useMemo, useState } from 'react';
+import { Lines } from '@tangle-network/charts/react';
+import '@tangle-network/charts/react/live.css';
+import { Button } from '@tangle-network/ui/primitives';
+import type { Task, Worker } from './climb';
+
+export const formatClimbScore = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format;
+type Point = [number, number];
+type Group = { workers: Worker[]; free: Set<string>; rounds: number };
+
+function distribution({ workers, free, rounds }: Group) {
+  const planScores: Point[] = [];
+  const freeScores: Point[] = [];
+  const means: Point[][] = [];
+  const samples = Array.from({ length: rounds }, (_, i) => {
+    const round = i + 1;
+    const values: number[] = [];
+    for (const worker of workers) {
+      const value = worker.scores[i];
+      if (value == null) continue;
+      values.push(value);
+      (free.has(worker.agent) ? freeScores : planScores).push([round, value]);
+    }
+    if (!values.length) return { round, count: 0, average: '—', range: '—' };
+    const mean = values.reduce((sum, n) => sum + n, 0) / values.length;
+    // No interpolation across a round without a single submission.
+    const last = means.at(-1);
+    if (last && last.at(-1)![0] === round - 1) last.push([round, mean]);
+    else means.push([[round, mean]]);
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    return { round, count: values.length, average: formatClimbScore(mean),
+      range: low === high ? formatClimbScore(low) : formatClimbScore(low) + '–' + formatClimbScore(high) };
+  });
+  return { planScores, freeScores, means, samples };
+}
+
+// Hold the grid steady across filters. Use a round tick above the simulator's
+// upper bound, independent of which runs produced a score.
+function scale(maximum: number) {
+  const magnitude = 10 ** Math.floor(Math.log10(maximum / 4));
+  const step = Math.ceil(maximum / (4 * magnitude)) * magnitude;
+  return Array.from({ length: 5 }, (_, i) => ({ value: i * step, label: formatClimbScore(i * step) }));
+}
+
+const Chart = memo(function Chart({ data, maximum }: {
+  data: ReturnType<typeof distribution>; maximum: number;
+}) {
+  const dots = [
+    { name: 'Plan model', color: 'var(--iris-9)', dots: true, points: data.planScores },
+    { name: 'Free model', color: 'var(--orange-10)', dots: true, points: data.freeScores },
+  ].filter(s => s.points.length > 0);
+  const averages = data.means.map((points, i) => ({
+    name: 'Average ' + i, color: 'var(--type)', marker: 'circle' as const, points,
+  }));
+  return <div className="climb-marks" aria-hidden="true">
+    <Lines series={[...dots, ...averages]} rows={13} ticks={scale(maximum)} axis={() => ''} />
+  </div>;
+});
+
+export default function ScorePlot({ task, workers, free, rounds }: Group & { task: Task }) {
+  const data = useMemo(() => distribution({ workers, free, rounds }), [workers, free, rounds]);
+  const [selected, pick] = useState(rounds - 1);
+  const sample = data.samples[selected];
+  const describe = (s: typeof sample) => 'Round ' + s.round + (s.count
+    ? ', average ' + s.average + ' ' + task.unit + ', range ' + s.range + ', ' + s.count + ' scores'
+    : ', no scores');
+  return <figure className="climb-figure" aria-label={task.title}>
+    <div className="climb-graph">
+      <Chart data={data} maximum={task.maximum} />
+      <span className="climb-axis">Round</span>
+      <div className="climb-rounds" role="group" aria-label={task.label + ' scores by round'}>
+        {data.samples.map((s, i) =>
+          <Button type="button" variant="bare" key={i} tabIndex={i === selected ? 0 : -1}
+            aria-label={describe(s)} aria-pressed={i === selected}
+            onPointerEnter={event => { if (event.pointerType === 'mouse') pick(i); }}
+            onClick={() => pick(i)} onFocus={() => pick(i)}
+            onKeyDown={event => {
+              const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: rounds - 1 }[event.key];
+              if (next === undefined) return;
+              event.preventDefault();
+              const controls = event.currentTarget.parentElement!.querySelectorAll('button');
+              controls[(next + rounds) % rounds].focus({ preventScroll: true });
+            }}>
+            <span>{s.round}</span>
+          </Button>
+        )}
+      </div>
+    </div>
+    <dl className="climb-readout">
+      <div><dt>Average</dt><dd>{sample.average}</dd></div>
+      <div><dt>Range</dt><dd>{sample.range}</dd></div>
+      <div><dt>Scored</dt><dd>{sample.count}/{workers.length}</dd></div>
+    </dl>
+  </figure>;
+}
