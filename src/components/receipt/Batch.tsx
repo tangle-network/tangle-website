@@ -5,6 +5,7 @@ import { ProgramEditor } from '@tangle-network/ui/story';
 import typescript from '../../../scripts/examples-typecheck/agents/site-versions.mts?raw';
 import python from '../../../scripts/examples-typecheck/agents/site-versions.py?raw';
 import record from '../../data/midnight-broth.json';
+import previewStyles from './preview.css?inline';
 
 function focus(source: string, marker: string) {
   const focusLine = source.split('\n').findIndex(line => line.includes(marker)) + 1;
@@ -21,7 +22,8 @@ const versions = record.runs.map((run, index) => ({
   // Leave scripts off. Resolve #menu and other fragments inside the saved
   // page, or a link in srcdoc navigates the frame to the Tangle homepage.
   html: run.html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace('<head>', '<head><base href="about:srcdoc">'),
+    .replace('<head>', '<head><base href="about:srcdoc">')
+    .replace('</head>', '<style>' + previewStyles + '</style></head>'),
 }));
 
 export default function Batch() {
