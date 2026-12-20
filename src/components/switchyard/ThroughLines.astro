@@ -7,7 +7,7 @@ import { Wire } from '@tangle-network/ui/story';
 // move with the paper, the console and the plan cards as their contents change.
 const connections = [
   { from: ['.yard-sky', .79, .906], to: ['.operator-canvas', .798, .285],
-    compact: { from: ['.yard-sky', .824, .895], to: ['.operator-canvas', .955, .05], edge: true } },
+    compact: { from: ['.yard-sky', .824, .895], to: ['.operator-canvas', .798, .30], edge: true } },
   { from: ['#terminal .sr-stage', .04, 1], to: ['.file-window', .12, 0] },
   { from: ['.file-window', .16, 1], to: ['.scene-loom .canvas', .33, .23],
     compact: { from: ['.parallel-launch .mk-btn', .31, 1], to: ['.scene-loom .canvas', .33, .23] } },
@@ -15,14 +15,17 @@ const connections = [
     compact: { from: ['.draft .mk-ghost', .65, 1], to: ['.scene-hill .canvas', .865, .275] } },
   { from: ['#integrations .tpl-card:not([hidden])', .57, 1], to: ['.scene-meter .canvas', .516, .1],
     compact: { from: ['#integrations .tpl-card:not([hidden])', .78, 1], to: ['.scene-meter .canvas', .51, .175] } },
-  { from: ['.receipt', .62, 1], to: ['.plan-table > li:last-child', .64, 0] },
+  ...['free', 'pro', 'enterprise'].map((plan, branch) => ({
+    from: ['.receipt', .72 + .016 * branch, 1],
+    to: ['.plan-table > li[data-plan="' + plan + '"]', .5, 0], branch, plan,
+  })),
   { from: ['.plan-table > li:first-child', .33, 1], to: ['.scene-gate .canvas', .08, .434] },
 ];
 ---
 <div class="through" aria-hidden="true">
   {connections.map((route) =>
-    <svg class="loom-lead" data-route={JSON.stringify(route)} data-circuit>
-      {[-1,0,1].map(i => <Wire d="M0 0" data-cord={i} flow={i === 0 ? 'reverse' : 'forward'}/>)}
+    <svg class="loom-lead" data-route={JSON.stringify(route)} data-circuit data-plan-lead={'plan' in route ? route.plan : undefined}>
+      {('plan' in route ? [0] : [-1,0,1]).map(i => <Wire d="M0 0" data-cord={i} flow={i === 0 ? 'reverse' : 'forward'}/>)}
       {['a','b'].map(plug =>
         <g data-tip={plug}>
           <rect x="-16" width="32" height="12" rx="3" fill="#191e38" stroke="#b1a68f"/>
@@ -37,7 +40,7 @@ const connections = [
 
 <script>
   type Port = [string, number, number];
-  type Route = {from: Port; to: Port; edge?: boolean};
+  type Route = {from: Port; to: Port; edge?: boolean; branch?: number};
   const container = document.querySelector<HTMLElement>('.through')!;
   const routes = Array.from(container.querySelectorAll<SVGSVGElement>('[data-route]'), svg => ({
     svg, line: JSON.parse(svg.dataset.route!) as Route & {compact?: Route},
@@ -65,7 +68,7 @@ const connections = [
       const height = end.y - start.y;
       const left = Math.min(start.x, end.x) - 22;
       const a = start.x - left, b = end.x - left;
-      const width = route?.edge ? bounds.width - left : Math.abs(a - b) + 44;
+      const width = route?.edge || route?.branch != null ? bounds.width - left : Math.abs(a - b) + 44;
       Object.assign(svg.style, {
         top: start.y + 'px', left: left + 'px', height: height + 'px', width: width + 'px', visibility: 'visible',
       });
@@ -73,8 +76,15 @@ const connections = [
         const dx = Number(wire.dataset.cord) * (compact ? 5 : 8);
         const edge = width - 12 + dx;
         const bend = Math.min(height / 2, 96);
-        const d = route?.edge
-          ? `M${a + dx} 0 C${a + dx} ${bend * .4} ${edge} ${bend * .2} ${edge} ${bend} V${height - bend * .7} Q${edge} ${height - bend * .26} ${b+dx} ${height}`
+        // Run the three price leads together at the right of the heading.
+        // Split them only in the empty space above the plan cards.
+        const fork = route?.branch;
+        const lane = Math.min(bounds.width * .94, (port(['.plan-table', 1, 0])?.x ?? bounds.width) - 18) - left + ((fork ?? 1) - 1) * 9;
+        const y = height - 102 + (fork ?? 0) * 22;
+        const d = fork != null
+          ? `M${a} 0 C${a} 70 ${lane} 36 ${lane} 120 V${y - 30} Q${lane} ${y} ${lane - 30} ${y} H${b + 30} Q${b} ${y} ${b} ${y + 30} V${height}`
+          : route?.edge
+          ? `M${a + dx} 0 C${a + dx} ${bend * .4} ${edge} ${bend * .2} ${edge} ${bend} V${height - bend} C${edge} ${height - bend * .4} ${b+dx} ${height - bend * .64} ${b+dx} ${height}`
           : `M${a + dx} 0 C${a + dx} ${height*.48 + dx} ${b + dx} ${height*.3 + dx} ${b + dx} ${height}`;
         wire.querySelectorAll('path').forEach(path => path.setAttribute('d', d));
       });

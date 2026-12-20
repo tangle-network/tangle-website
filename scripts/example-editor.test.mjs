@@ -447,14 +447,34 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       'The toast plot labels its score and round', item);
     const dataset = JSON.parse(await fs.readFile(join(ROOT, 'src/data/harness-benchmark.json'), 'utf8'));
     await page.waitForFunction(() => !document.querySelector('#hill').closest('astro-island')?.hasAttribute('ssr'));
+    const pick = async (name, option) => {
+      await hill.getByRole('combobox', {name}).click();
+      await page.getByRole('option', {name: option, exact: true}).click();
+    };
+    const checkRun = async (task, agent) => {
+      const rows = dataset.runs.filter(r => r.task === task.id && r.agent === agent.id);
+      const starts = rows.filter(r => r.round === 1);
+      const outcomes = [0, 0, 0, 0];
+      for (const row of starts) {
+        const last = rows.find(r => r.sandbox === row.sandbox && r.round === 4);
+        outcomes[row.score == null || last?.score == null ? 3 : last.score < row.score ? 0 : last.score === row.score ? 1 : 2]++;
+      }
+      const actual = await hill.locator('.outcomes dd').allTextContents();
+      const sandbox = await hill.locator('.pager code').textContent();
+      const values = await hill.locator('.rounds dd').allTextContents();
+      const expected = rows.filter(r => r.sandbox === sandbox).sort((a,b) => a.round - b.round)
+        .map(r => r.score == null ? '—' : r.score.toLocaleString('en-US'));
+      check(actual.join() === outcomes.join() && expected.length === 4 && values.join() === expected.join() &&
+        await hill.locator('.assignment p').textContent() === task.prompt,
+        agent.name + ' shows its own prompt, paired outcomes and round scores for ' + task.id, item);
+    };
     for (const task of dataset.tasks) {
-      await hill.getByRole('combobox', { name: 'Bug to fix' }).selectOption(task.id);
-      const values = await hill.locator('.measurement').allTextContents();
-      const rows = dataset.runs.filter(run => run.task === task.id && run.round === 1);
-      check(values.length === rows.length && rows.every(row => values.some(text => text.includes(row.cost_usd.toFixed(5)) &&
-        text.includes(dataset.agents.find(a => a.id === row.agent).name) && text.includes(row.score === 1 ? 'Fixed' : 'Unfixed'))),
-        'The outcomes and prompt prices match ' + task.id, item);
+      await pick('Benchmark task', task.title);
+      await checkRun(task, dataset.agents.find(a => a.id === 'codex'));
     }
+    await pick('Coding agent', 'Prime Agent');
+    await hill.getByRole('button', {name: 'Next sandbox'}).click();
+    await checkRun(dataset.tasks.at(-1), dataset.agents.find(a => a.id === 'prime'));
     await switchTo('Hermes', 'hermes');
     check(/harness: "hermes"/.test(await code()) && (await ticket()).includes('Use your tdd skill. Find the last digit of pi.'),
       'Each story agent shows its own program and prompt', item);
@@ -512,14 +532,14 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await page.waitForFunction(() => !document.querySelector('.receipt').closest('astro-island')?.hasAttribute('ssr'));
     const bill = why.locator('.ours dd');
     const dollars = async () => Number((await bill.innerText()).replace(/[$,]/g, ''));
-    await why.getByLabel('Sandboxes').fill('200');
-    await why.getByLabel('Hours a day').fill('24');
+    await why.getByRole('spinbutton', {name: 'Sandboxes'}).fill('200');
+    await why.getByRole('spinbutton', {name: 'Hours a day'}).fill('24');
     const day = await dollars();
     await why.getByRole('radio', {name: '30 days'}).click();
     check(day > 0 && Math.abs(await dollars() - day * 30) <= .16, 'A month of compute at the full daily rate', item);
-    await why.getByLabel('Hours a day').fill('4.5');
+    await why.getByRole('spinbutton', {name: 'Hours a day'}).fill('4.5');
     check(Math.abs(await dollars() - day * 30 * 4.5 / 24) <= .04, 'A fractional day changes the bill', item);
-    await why.getByLabel('Sandboxes').fill('');
+    await why.getByRole('spinbutton', {name: 'Sandboxes'}).fill('');
     check(await bill.innerText() === '—', 'An incomplete receipt never shows the previous total', item);
 
     // The checks after this one were written with reduced motion on.

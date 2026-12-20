@@ -37,16 +37,16 @@ function Quantity({label, value, change, invalid, hours}: {
   </div>;
 }
 
-function BillActions({query}: {query: string}) {
+function BillActions({query, disabled}: {query: string; disabled: boolean}) {
   const [label, setLabel] = useState('Copy bill link');
   const [feedback] = useState(() => createCopyFeedback(state => {
     setLabel(state.copied ? 'Link copied' : state.status && !state.pending ? 'Copy failed' : 'Copy bill link');
   }));
   return <div className="bill-actions">
-    <button type="button" onClick={() => window.print()}><Printer size={16} aria-hidden="true"/>Print</button>
-    <button type="button" aria-live="polite" onClick={() => void feedback.copy(new URL('/?' + query + '#why', location.origin).href)}>
+    <Button type="button" variant="bare" size="sm" disabled={disabled} onClick={() => window.print()}><Printer size={16} aria-hidden="true"/>Print</Button>
+    <Button type="button" variant="bare" size="sm" disabled={disabled} aria-live="polite" onClick={() => void feedback.copy(new URL('/?' + query + '#why', location.origin).href)}>
       <Link2 size={16} aria-hidden="true"/>{label}
-    </button>
+    </Button>
   </div>;
 }
 
@@ -69,17 +69,19 @@ export default function Receipt({rates}: {rates: Rates}) {
   const monthly = days === String(DAYS);
   const issue = !validCount(agents) ? 'Enter a whole number of sandboxes.'
     : !validHours(daily) ? 'Enter more than zero and up to 24 hours a day.' : undefined;
-  const bill = issue ? null : receipt(rates, machine, false, agents, daily);
-  const quantity = bill && (monthly ? bill.machineHours : bill.dailyHours);
+  // Keep the rows in place while the user edits. Zero machine hours
+  // leave the standard machine and per-hour rates available for display.
+  const bill = receipt(rates, machine, false, issue ? 0 : agents, issue ? 0 : daily);
+  const quantity = monthly ? bill.machineHours : bill.dailyHours;
   const query = new URLSearchParams({agents: String(agents), hours: String(daily), days}).toString();
   const duration = daily === 24 ? (monthly ? 'around the clock' : 'all day')
     : number.format(daily) + (daily === 1 ? ' hour' : ' hours') + (monthly ? ' a day' : '');
 
   return <>
-    <h2 id="meter-title" className="display">{bill && agents < 1e6
+    <h2 id="meter-title" className="display">{!issue && agents < 1e6
       ? <>Run {number.format(agents)} {agents === 1 ? 'agent' : 'agents'}<br/>{duration}.</>
       : 'What will your agents cost?'}</h2>
-    <div className="register" data-theme="website">
+    <div className="register" data-theme="website" data-plan={issue ? undefined : bill.plan.name}>
       <div className="paper-feed" aria-hidden="true"/>
       <div className="slip receipt" role="group" aria-label="Compute estimate">
         <div className="merchant">
@@ -91,42 +93,41 @@ export default function Receipt({rates}: {rates: Rates}) {
           <span aria-hidden="true">×</span>
           <Quantity label="Hours a day" value={hours} invalid={!validHours(daily)} change={setHours} hours/>
         </div>
-        {bill ? <dl className="charges">
-          {bill.lines.map(line => <div key={line.name}><dt>{line.name}</dt><dd>{money(monthly ? line.month : line.day)}</dd></div>)}
-        </dl> : <div id="bill-error" role="alert">{issue}</div>}
+        <dl className="charges">
+          {bill.lines.map(line => <div key={line.name}><dt>{line.name}</dt><dd>{issue ? '—' : money(monthly ? line.month : line.day)}</dd></div>)}
+        </dl>
         <dl className="subtotal" aria-live="polite" aria-atomic="true">
           <div className="ours">
-            <dt>Compute{quantity != null && <small>{number.format(quantity)} machine {quantity === 1 ? 'hour' : 'hours'}</small>}</dt>
-            <dd>{bill ? money(monthly ? bill.usage : bill.dailyHours * bill.hourly) : '—'}</dd>
+            <dt>Compute<small>{issue ? <span id="bill-error" role="alert">{issue}</span>
+              : <>{number.format(quantity)} machine {quantity === 1 ? 'hour' : 'hours'}</>}</small></dt>
+            <dd>{!issue ? money(monthly ? bill.usage : bill.dailyHours * bill.hourly) : '—'}</dd>
           </div>
         </dl>
-        {bill && quantity != null && <>
-          <div className="inference">Model inference <span>Billed separately</span></div>
-          <div className="bill-clouds">
-            <h3>Other clouds at full load</h3>
-            {comparisonPrices(machine, bill.hourly).filter(row => !('ours' in row)).map(row =>
-              <details key={row.name} name="cloud">
-                <summary>
-                  <img src={row.logo} width="20" height="20" alt=""/>{row.name}
-                  <ChevronDown size={16} aria-hidden="true"/><i/>
-                  <span>{money(computeCost(row, quantity))}</span>
-                </summary>
-                <p>{'instance' in row && <>{row.instance} · us-east-1 · </>}{rate.format(row.hourlyUsd)} × {number.format(quantity)} h</p>
-              </details>
-            )}
-          </div>
-          <div className="bill-plan">
-            <a href="#pricing">{bill.plan.name} ↓</a>
-            <a href="/pricing/#compare">Compare rates →</a>
-          </div>
-          {monthly && bill.plan.fee > 0 && <dl className="charges plan-items">
-            <div><dt>Monthly fee</dt><dd>{money(bill.plan.fee)}</dd></div>
-            <div><dt>Usage credit</dt><dd>−{money(bill.credit)}</dd></div>
-            <div><dt>With plan</dt><dd>{money(bill.month)}</dd></div>
-          </dl>}
-          <p className="bill-print">{number.format(agents)} sandboxes × {number.format(daily)} h/day × {days} {monthly ? 'days' : 'day'}</p>
-          <BillActions key={query} query={query}/>
-        </>}
+        <div className="inference">Model inference <span>Billed separately</span></div>
+        <div className="bill-clouds">
+          <h3>Other clouds at full load</h3>
+          {comparisonPrices(machine, bill.hourly).filter(row => !('ours' in row)).map(row =>
+            <details key={row.name} name="cloud">
+              <summary>
+                <img src={row.logo} width="20" height="20" alt=""/>{row.name}
+                <ChevronDown size={16} aria-hidden="true"/><i/>
+                <span>{issue ? '—' : money(computeCost(row, quantity))}</span>
+              </summary>
+              <p>{'instance' in row && <>{row.instance} · us-east-1 · </>}{rate.format(row.hourlyUsd)} × {issue ? '—' : number.format(quantity)} h</p>
+            </details>
+          )}
+        </div>
+        <div className="bill-plan">
+          <a href="#pricing">{issue ? 'Plans' : bill.plan.name} ↓</a>
+          <a href="/pricing/#compare">Compare rates →</a>
+        </div>
+        {!issue && monthly && bill.plan.fee > 0 && <dl className="charges plan-items">
+          <div><dt>Monthly fee</dt><dd>{money(bill.plan.fee)}</dd></div>
+          <div><dt>Usage credit</dt><dd>−{money(bill.credit)}</dd></div>
+          <div><dt>With plan</dt><dd>{money(bill.month)}</dd></div>
+        </dl>}
+        <p className="bill-print">{number.format(agents)} sandboxes × {number.format(daily)} h/day × {days} {monthly ? 'days' : 'day'}</p>
+        <BillActions key={query} query={query} disabled={!!issue}/>
       </div>
     </div>
   </>;

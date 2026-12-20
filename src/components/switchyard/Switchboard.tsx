@@ -186,7 +186,7 @@ export default function Switchboard({harnesses, children}: {harnesses: Harness[]
             <h2 className="display">Build ambitious projects from a prompt.</h2>
             <p className="lead">Watch {active.name} in your terminal. Send a teammate a link to the replay.</p>
             {children}
-            <a href="#program" className="quiet">See the {active.name} code →</a>
+            <a href="#program" className="quiet">Run {active.name} from code →</a>
           </div>
           <div data-jack="screen" className="console">
             {ready && <Console key={active.id} agent={active}/>}
