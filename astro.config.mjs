@@ -3,9 +3,16 @@ import { defineConfig } from 'astro/config';
 
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
+import { satteri, satteriHighlightPlugin } from '@astrojs/markdown-satteri';
 import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import { readFileSync, readdirSync } from 'node:fs';
+
+// Pass the original fence to the blog's MDX pre component. Brand highlights it once, using the
+// same grammar and presentation as the verified examples embedded in the article.
+const codeFences = satteriHighlightPlugin(async (source, language) => ({
+  type: 'element', tagName: 'pre', properties: { source, language }, children: [],
+}), undefined);
 
 const buildRevision = process.env.TANGLE_BUILD_REVISION?.trim();
 
@@ -36,7 +43,10 @@ export default defineConfig({
   // "internal controls visible in marketing flow" on /sandbox, /browser-agent,
   // /brand-kit. Re-enable with ASTRO_DEV_TOOLBAR=1.
   devToolbar: { enabled: process.env.ASTRO_DEV_TOOLBAR === '1' },
-  integrations: [react(), mdx(), sitemap({
+  integrations: [react(), mdx({
+    syntaxHighlight: false,
+    processor: satteri({ hastPlugins: [codeFences] }),
+  }), sitemap({
     serialize: (item) => {
       const slug = new URL(item.url).pathname.match(/^\/blog\/([^/]+)\/?$/)?.[1];
       const date = slug && postDates.get(slug);

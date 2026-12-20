@@ -1,30 +1,39 @@
 ---
-// A verified example from src/examples, shown byte for byte in a post. `pnpm check:examples` typechecks the file
-// against the published packages and `pnpm check:runs` proves it ran on production from these exact bytes.
-import { sourceDigest } from '../../scripts/example-digest.mjs';
-import { Code } from 'astro:components';
+import { CopyChip } from '@tangle-network/ui/primitives';
+import { subjects } from '../data/examples';
+import CodeFence from './code/CodeFence.astro';
 
 interface Props { path: string; title?: string }
 const { path, title } = Astro.props;
-const files = import.meta.glob<string>('../examples/*/*.mts', { query: '?raw', import: 'default', eager: true });
-const records = import.meta.glob<{ source: { sha256: string }; run: { id: string; recordedAt: string; exitCode: number; costUsd: number | null; sdk: Record<string, string> } }>('../data/runs/*/*.json', { import: 'default', eager: true });
-const code = files[`../examples/${path}.mts`];
-if (!code) throw new Error(`<Example path="${path}">: src/examples/${path}.mts does not exist`);
-const record = records[`../data/runs/${path}.json`];
-const run = record && record.source.sha256 === sourceDigest(code) ? record.run : undefined;
+// The linked editor attaches a run only when the source digest matches and the run succeeded.
+const [topic, file] = path.split('/');
+const example = subjects.find(subject => subject.id === topic)?.ideas.find(idea => idea.id === file);
+if (!example?.run) throw new Error(`Blog example ${path} needs a successful run for this source`);
+const { code, filename = `${example.id}.mts` } = example;
 ---
 <figure class="example">
   <figcaption>
-    <span class="example-title">{title ?? `src/examples/${path}.mts`}</span>
-    {run && <a class="example-proof" href={`/examples/?example=${encodeURIComponent(path)}#quickstart-title`}>View result</a>}
+    <span class:list={{ filename: !title }}>{title ?? filename}</span>
+    <span class="example-actions">
+      <a href={`/examples/?example=${encodeURIComponent(path)}#quickstart-title`}>View result</a>
+      <CopyChip client:visible text={code} label={`Copy ${filename}`} />
+    </span>
   </figcaption>
-  <Code code={code.trimEnd()} lang="ts" theme="github-dark" />
+  <CodeFence source={code.trimEnd()} language={filename.endsWith('.tsx') ? 'tsx' : 'typescript'} />
 </figure>
 
 <style>
-  .example { margin: 1.5em 0; }
-  .example figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem 1rem; margin-bottom: 0.5rem; font-size: 0.85rem; line-height: 1.45; color: var(--text-muted); }
-  .example-title { font-family: var(--font-mono); color: var(--text-secondary); }
-  .example-proof { color: var(--accent-text); }
-  .example :global(pre) { margin: 0; }
+  .example { margin: 1.75rem 0; }
+  .example figcaption {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.5rem;
+    font-family: var(--font-sans);
+    font-size: var(--font-size-sm);
+    line-height: 1.45;
+  }
+  .filename { font-family: var(--font-mono); }
+  .example-actions { display: flex; align-items: center; gap: 1rem; margin-left: auto; }
 </style>

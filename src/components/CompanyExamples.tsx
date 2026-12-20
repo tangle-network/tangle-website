@@ -1,8 +1,6 @@
 import { ExampleWorkbench, type ExampleSubject } from '@tangle-network/ui/marketing';
-import {
-  Button, DropdownMenu, DropdownMenuContent,
-  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
-} from '@tangle-network/ui/primitives';
+import { Button } from '@tangle-network/ui/primitives';
+import { ExampleTopicPicker } from './SiteMenus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './company-examples.css';
 
@@ -26,30 +24,6 @@ const guides: Record<string, string> = {
   fleets: 'sandbox/agents-fleet',
   runtime: 'sandbox/other-providers',
 };
-
-function Picker({ label, value, options, choose }: {
-  label: string; value: string; options: { id: string; label: string }[]; choose: (value: string) => void;
-}) {
-  const current = options.find(item => item.id === value);
-  const [open, setOpen] = useState(false);
-  return <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
-    <DropdownMenuTrigger asChild
-      // A touch release can land on a menu item when Radix opens the menu on pointer-down.
-      onPointerDownCapture={event => { if (event.button === 0 && !event.ctrlKey) event.stopPropagation(); }}
-      onClick={() => setOpen(value => !value)}><Button variant="outline" aria-label={`${label}, ${current?.label}`}>
-      <span>{current?.label}</span><span aria-hidden="true">▾</span>
-    </Button></DropdownMenuTrigger>
-    <DropdownMenuContent align="start" sideOffset={4} className="ce-menu" aria-label={label}>
-      <DropdownMenuRadioGroup value={value}>
-        {options.map(item => (
-          <DropdownMenuRadioItem className="ce-option" value={item.id} key={item.id} onSelect={() => choose(item.id)}>
-            {item.label}
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
-    </DropdownMenuContent>
-  </DropdownMenu>;
-}
 
 export default function CompanyExamples({ firstTopup, subjects: shell, initial, src }: Props) {
   const [full, setFull] = useState<ExampleSubject[] | null>(null);
@@ -158,7 +132,7 @@ export default function CompanyExamples({ firstTopup, subjects: shell, initial, 
         {subjects.map(item => <Button variant="ghost" size="sm" type="button" key={item.id} aria-pressed={item.id === subject.id} onClick={() => void chooseSubject(item.id)}>{item.label}</Button>)}
       </nav>
       <div className="ce-pickers">
-        <Picker label="Topic" value={subject.id} options={subjects} choose={id => void chooseSubject(id)} />
+        <ExampleTopicPicker label="Topic" value={subject.id} options={subjects} choose={id => void chooseSubject(id)} />
       </div>
       {loading && <p role="status" className="ce-feedback">Loading example…</p>}
       {failed && <div className="ce-feedback" role="alert">
