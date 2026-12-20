@@ -1,4 +1,5 @@
 import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
+import { hundredths } from '../../data/price-lines.mjs';
 import { money, type receipt } from './estimate.mjs';
 
 type Bill = ReturnType<typeof receipt>;
@@ -7,7 +8,7 @@ export function compareEC2(bill: Bill | null, maxDisk: number, rows: ReturnType<
   if (!bill) return 'Complete the estimate to compare disk costs.';
   const [own, aws] = rows;
   if (aws.total == null || own.total == null) return 'No matching EC2 size.';
-  const delta = Math.round(aws.total * 100) - Math.round(own.total * 100);
+  const delta = hundredths(aws.total) - hundredths(own.total);
   const threshold = diskCrossover(bill, aws);
   if (delta < 0) return `EC2 costs ${money(-delta / 100)} less this month.`;
   if (delta === 0) return 'EC2 and Tangle cost the same at this size.';

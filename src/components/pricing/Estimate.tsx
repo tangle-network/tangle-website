@@ -159,7 +159,7 @@ export default function Estimate({ rates, limits, comparison = true }: Props) {
               <Field label={labels.volumeGB} size="lg" htmlFor={id + 'volumeGB'}>{input('volumeGB')}</Field>
             </div>
             <p id={id + 'note'} className="est-note" aria-live="polite" data-invalid={!!error}>
-              {error ?? `Disk is per sandbox. Count detached volumes once per account, up to ${volumes.count} of ${volumes.sizeGiB} GiB each.`}
+              {error ?? `Disk is per sandbox. Enter the GB in unattached volumes (${volumes.count} per account, ${volumes.sizeGiB} GiB each).`}
             </p>
           </div>
           <Cables active={!!bill} />

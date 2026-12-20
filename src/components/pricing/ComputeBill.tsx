@@ -75,7 +75,9 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
       </div>
       <p className="est-spec">
         <span>{bill ? `${count(bill.sandboxes)} × ${bill.hours} h/day` : '—'}</span>
-        <span>{machine ? `${machine.cpu} vCPU · ${machine.memory} GiB RAM · ${machine.diskGB} GiB disk · ${number(machine.volumeGB)} GB in volumes` : '—'}</span>
+        <span>{machine
+          ? `${machine.cpu} vCPU · ${machine.memory} GiB RAM · ${machine.diskGB} GiB disk · ${number(machine.volumeGB)} GB in volumes`
+          : '—'}</span>
       </p>
       <SegmentedControl className="est-column" aria-label="Compare monthly charges" fill size="md"
         options={columns} value={column} onValueChange={setColumn} />
@@ -86,7 +88,7 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
           { key: 'provider', header: 'Provider', primary: true, cell: row => (
             <div className="est-brand">
               <span className="tg-mark"><img src={row.logo} alt="" width="32" height="32" /></span>
-              <span>{row.name}{row.detail && <small>{row.detail}</small>}</span>
+              <span>{row.name}<small>{row.detail || '—'}</small></span>
             </div>
           ) },
           { key: 'compute', header: 'CPU & memory', align: 'end', cell: row => bill ? usd(row.compute) : '—' },

@@ -66,11 +66,11 @@ export function receipt(rates, machine, dedicated, sandboxes, hours) {
     { id: 'ram', name: `${memory} GiB memory`, cost: costs.memory * bill.machineHours },
     { id: 'disk', name: `${diskGB} GiB sandbox disk`, cost: costs.disk * bill.machineHours },
     { id: 'minimum', name: 'To reach minimum', cost: costs.minimum * bill.machineHours },
-    { id: 'volume', name: `${number(volumeGB)} GB in volumes`, cost: storage },
   ];
-  const day = priceLines(items.map((item) => item.cost / DAYS), bill.usage / DAYS);
-  const month = priceLines(items.map((item) => item.cost), bill.usage);
-  const lines = items.map(({ id, name }, i) => ({ id, name, day: day[i], month: month[i] }));
+  const day = priceLines(items.map(item => item.cost / DAYS), storage / DAYS, bill.usage / DAYS);
+  const month = priceLines(items.map(item => item.cost), storage, bill.usage);
+  const volumeRow = { id: 'volume', name: `${number(volumeGB)} GB in volumes` };
+  const lines = [...items, volumeRow].map(({ id, name }, i) => ({ id, name, day: day[i], month: month[i] }));
   return { ...bill, machine, dedicated, rates, lines, periodHours };
 }
 
