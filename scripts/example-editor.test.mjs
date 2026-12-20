@@ -659,7 +659,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         '.est-stage,.est-bill,.est-providers,.est-providers th,.est-charges th'
       ), el => {
         const { x, y, width, height } = el.getBoundingClientRect();
-        return [x, Math.round(y + scrollY), width, height];
+        return width ? [x, Math.round(y + scrollY), width, height] : null;
       }));
       const dimensions = JSON.stringify(await frame());
       await dailyHours.fill('');
@@ -689,8 +689,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       const dedicated = await monthlyPrice();
       check(dedicated > shared && (await estimate.locator('.est-charges').innerText()).includes('dedicated') &&
         (await ec2.innerText()).includes('c7a.large'), 'Dedicated cores change the bill at the same size', item);
-      await estimate.getByRole('combobox', { name: /Size/ }).click();
-      await page.getByRole('option', { name: /Large/ }).click();
+      await estimate.getByRole('radio', { name: 'Large' }).click();
       const amountsFit = await estimate.locator('.est-total b, .tangle-data-table-scroll, td[data-align="end"]')
         .evaluateAll(cells => cells.every(el => el.scrollWidth <= el.clientWidth + 1));
       check(await monthlyPrice() > dedicated && (await ec2.innerText()).includes('c7a.2xlarge') && amountsFit,

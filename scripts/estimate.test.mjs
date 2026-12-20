@@ -66,7 +66,12 @@ test('the receipt adds up at the hourly floor, partial hours and thousands of sa
         assert.equal(rows.length, 7);
         assert.ok(rows.every(row => row.logo));
         assert.equal(money(rows[0].total), money(bill.usage));
-        assert.equal(money(rows[0].volume), money(sandboxes * 100 * 0.05 * 720 / 730));
+        // Rounding the total can shift a line by one hundredth of a dollar.
+        const stored = sandboxes * 100 * 0.05 * 720 / 730;
+        assert.ok(Math.abs(rows[0].volume - stored) < 0.01);
+        for (const row of rows.filter(row => row.total !== null)) {
+          assert.equal(money(row.compute + row.disk + row.volume), money(row.total), row.name);
+        }
         assert.equal(rows[2].disk, 0);
         assert.equal(rows[3].total, null);
         assert.equal(rows[4].volume, 0);

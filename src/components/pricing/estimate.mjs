@@ -1,6 +1,7 @@
 import { PLANS, sandboxesAtOnce } from '../../data/plans.mjs';
 import { hourlyBreakdown } from '../../data/sandbox-hour.mjs';
-import { workload, range } from '../../data/sandbox-sizes.mjs';
+import { priceLines } from '../../data/price-lines.mjs';
+import { workload, range, HOURS_PER_DAY } from '../../data/sandbox-sizes.mjs';
 
 export const DAYS = workload.days;
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -35,21 +36,6 @@ export function estimate({ sandboxes, hours, hourly, storage = 0 }) {
 }
 
 /**
- * Split the rounded subtotal by largest remainder so the printed lines add up.
- * @param {number[]} values
- * @param {number} total
- */
-function amounts(values, total) {
-  const exact = values.map((v) => v * 100);
-  const cents = exact.map(Math.floor);
-  const left = Math.round(total * 100) - cents.reduce((a, b) => a + b, 0);
-  const order = exact.map((value, i) => ({ i, remainder: value - cents[i] }))
-    .sort((a, b) => b.remainder - a.remainder);
-  for (const { i } of order.slice(0, left)) cents[i]++;
-  return cents.map((value) => value / 100);
-}
-
-/**
  * @typedef {{cpu:number, memory:number, diskGB:number, volumeGB:number}} Machine
  * @typedef {Parameters<typeof hourlyBreakdown>[0] & {volumeStorage:{usdPerGbMonth:number, hoursPerMonth:number, bytesPerGb:number}}} Meter
  */
@@ -69,18 +55,18 @@ export function receipt(rates, machine, dedicated, sandboxes, hours) {
   if (dedicated && cpu % range.dedicatedStep) throw new Error('Dedicated CPUs require pairs of vCPUs');
   const costs = hourlyBreakdown(rates, cpu, memory, diskGB, dedicated);
   const volume = rates.volumeStorage;
-  const storedHours = sandboxes * DAYS * range.hours.max;
+  const storedHours = sandboxes * DAYS * HOURS_PER_DAY;
   const storage = volumeGB * volume.usdPerGbMonth * storedHours / volume.hoursPerMonth;
   const bill = estimate({ sandboxes, hours, hourly: costs.hourly, storage });
   const items = [
     { id: 'cpu', name: `${cpu} ${dedicated ? 'dedicated' : 'shared'} vCPU`, cost: costs.processor * bill.machineHours },
     { id: 'ram', name: `${memory} GiB memory`, cost: costs.memory * bill.machineHours },
     { id: 'disk', name: `${diskGB} GiB sandbox disk`, cost: costs.disk * bill.machineHours },
-    { id: 'minimum', name: 'Minimum adjustment', cost: costs.minimum * bill.machineHours },
-    { id: 'volume', name: `${number(volumeGB)} GB durable volume`, cost: storage },
+    { id: 'minimum', name: 'Hourly minimum', cost: costs.minimum * bill.machineHours },
+    { id: 'volume', name: `${number(volumeGB)} GB volume`, cost: storage },
   ];
-  const day = amounts(items.map((item) => item.cost / DAYS), bill.usage / DAYS);
-  const month = amounts(items.map((item) => item.cost), bill.usage);
+  const day = priceLines(items.map((item) => item.cost / DAYS), bill.usage / DAYS);
+  const month = priceLines(items.map((item) => item.cost), bill.usage);
   const lines = items.map(({ id, name }, i) => ({ id, name, day: day[i], month: month[i] }));
   return { ...bill, machine, dedicated, rates, lines, storedHours };
 }
