@@ -43,8 +43,8 @@ function CostDistribution({ task, workers }: {task: Task; workers: Worker[]}) {
       ? <Histogram bins={bins} unit="compute per sandbox" format={money} rows={10} color="var(--iris-9)" />
       : <p>No recorded compute bills.</p>}
     <p className="cost-axis">Compute per sandbox (USD)</p>
-    <span className="sr-only">{bins.map(bin => money(bin.lo) + ' to ' + money(bin.hi) + ', ' + bin.n + ' sandboxes').join('. ')}</span>
-    <small>Model charges excluded. {unknown ? unknown + ' sandboxes with unknown bills excluded.' : 'Every sandbox has a recorded compute bill.'}</small>
+    <span className="sr-only">{bins.map(bin => money(bin.lo) + ' to ' + money(bin.hi) + ', ' + bin.n + (bin.n === 1 ? ' sandbox' : ' sandboxes')).join('. ')}</span>
+    <small>Model charges excluded. {unknown ? unknown + (unknown === 1 ? ' sandbox with an unknown bill excluded.' : ' sandboxes with unknown bills excluded.') : 'Every sandbox has a recorded compute bill.'}</small>
   </figure>;
 }
 

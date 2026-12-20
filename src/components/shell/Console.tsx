@@ -10,9 +10,13 @@ type Turn = { output: string | null; round: number; score: number | null; sandbo
 type Task = { title: string; answerLabel: string; prompt: string; unit: string; histories: Record<string, Turn[]> };
 type Props = { agents: LaunchAgent[]; tasks: Task[]; bills: Record<string,number>; hourly: number; machine: LaunchMachine };
 
-function resultLabel(turn: Turn | undefined, unit: string) {
+function resultLabel(turn: Turn | undefined, unit: string, compact = false) {
   if (!turn) return 'Awaiting result';
-  return turn.score === null ? 'No score returned' : turn.score.toLocaleString() + ' ' + unit;
+  if (turn.score === null) return 'No score returned';
+  const number = turn.score.toLocaleString('en-US', { maximumFractionDigits: compact ? 2 : 5 });
+  if (compact && unit === 'USD/day') return '$' + number + '/day';
+  if (compact && unit === '% of coherent energy') return number + '%';
+  return number + ' ' + (compact && unit === 'requests/s' ? 'req/s' : unit);
 }
 
 export default function Console({ agents, tasks, bills, machine, hourly }: Props) {
@@ -44,7 +48,7 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
       name: agent.name,
       answer: sample ? latest?.output ?? undefined : title,
       sandbox: turns?.[0]?.sandbox,
-      score: sample ? resultLabel(latest, sample.unit) : title ? 'Ready to launch' : 'Waiting for task',
+      score: sample ? resultLabel(latest, sample.unit, true) : title ? 'Ready to launch' : 'Waiting for task',
     };
   });
   function chooseDraft(value: string) {
@@ -74,7 +78,7 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
   }
   return <div className="conductor-console">
     <header className="conductor-header">
-      <div className="conductor-title"><Layers3 size={17} aria-hidden="true"/><strong>Workspace</strong><span>/</span> New task</div>
+      <div className="conductor-title"><Layers3 size={17} aria-hidden="true"/><strong>Workspace</strong><span className="conductor-crumb">/</span><span className="conductor-crumb">New task</span></div>
     <div className="conductor-examples">
       <Select value={sample?.title ?? ''} onValueChange={chooseDraft}>
         <SelectTrigger aria-label="Choose an example task" size="sm">Example tasks</SelectTrigger>
@@ -90,7 +94,9 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
       controls={<details className="conductor-picker" ref={picker} onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
       }} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus(); } }}>
-        <summary><Terminal size={15}/>{chosen.map(agent => agent.name).join(' + ')}<ChevronDown size={13}/></summary>
+        <summary>
+          <Terminal size={15}/><span>{chosen.map(agent => agent.name).join(' + ')}</span><ChevronDown size={13}/>
+        </summary>
         <fieldset><legend>Coding agents</legend>{agents.map(agent => <label key={agent.id}>
           <Checkbox checked={picked.includes(agent.id)} disabled={picked.length === 1 && picked[0] === agent.id}
           aria-label={agent.name} onCheckedChange={checked => toggleAgent(agent.id,checked === true)}/><AgentMark id={agent.id}/><span>{agent.name}<small>{agent.model}</small></span></label>)}</fieldset>
