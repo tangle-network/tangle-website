@@ -630,52 +630,67 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await page.locator('[data-cta="pricing-estimate"]').click();
       await page.waitForFunction(() => !document.querySelector('#estimate astro-island')?.hasAttribute('ssr'));
       const estimate = page.locator('#estimate .est');
-      const agentCount = estimate.getByRole('spinbutton', { name: 'Agents at once' });
+      const sandboxCount = estimate.getByRole('spinbutton', { name: 'Sandboxes at once' });
       const dailyHours = estimate.getByRole('spinbutton', { name: 'Hours per day' });
       const total = estimate.locator('.est-total b');
       const monthlyPrice = async () => Number((await total.innerText()).replace(/[$,]/g, ''));
       const sliders = estimate.getByRole('slider');
       const ec2 = estimate.locator('[data-provider="EC2 On-Demand"]');
-      check(await agentCount.inputValue() === '200' && await dailyHours.inputValue() === '24' &&
-        (await estimate.locator('.est-time').innerText()).includes('144,000 machine hours') &&
+      check(await sandboxCount.inputValue() === '200' && await dailyHours.inputValue() === '24' &&
+        (await estimate.locator('.est-time').innerText()).includes('144,000 sandbox hours') &&
         (await estimate.locator('.est-extras').innerText()).includes('Billed separately') &&
-        (await ec2.innerText()).includes('c7a.large'), 'The initial receipt prices 200 machines all day and excludes inference', item);
+        (await ec2.innerText()).includes('c7a.large'), 'The initial receipt prices 200 sandboxes all day and excludes inference', item);
       await estimate.locator('#compare').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await page.locator('#estimate').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-      check(await agentCount.evaluate(input => {
+      check(await sandboxCount.evaluate(input => {
         const r = input.getBoundingClientRect();
         return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === input;
-      }), 'The agent count is reachable after returning from the provider comparison', item);
+      }), 'The sandbox count is reachable after returning from the provider comparison', item);
       await sliders.first().press('Home');
       await dailyHours.fill('1');
-      check(await agentCount.inputValue() === '1' && await sliders.last().getAttribute('aria-valuenow') === '1',
-        'Input and slider agree on one agent for one hour a day', item);
+      check(await sandboxCount.inputValue() === '1' && await sliders.last().getAttribute('aria-valuenow') === '1',
+        'Input and slider agree on one sandbox for one hour a day', item);
       const rate = Number((await estimate.locator('.est-rate b').innerText()).slice(1));
       check(rate > 0 && Math.abs(await monthlyPrice() - 30 * rate) < 0.01,
         'One hour a day costs 30 hours at the displayed rate', item);
-      check(await estimate.getByRole('spinbutton').count() === 2 && await estimate.getByLabel(/usage cap/i).count() === 0,
-        'The only numeric inputs are agents and hours', item);
+      check(await estimate.getByRole('spinbutton').count() === 6 && await estimate.getByLabel(/usage cap/i).count() === 0,
+        'Estimate compute and storage without a spending cap', item);
+      const frame = () => estimate.evaluate(node => Array.from(node.querySelectorAll(
+        '.est-stage,.est-bill,.est-providers,.est-providers th,.est-charges th'
+      ), el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x, Math.round(y + scrollY), width, height];
+      }));
+      const dimensions = JSON.stringify(await frame());
       await dailyHours.fill('');
       check(await total.innerText() === '—' && await dailyHours.getAttribute('aria-invalid') === 'true',
         'Editing an empty field hides the previous quote', item);
-      await agentCount.fill('77');
+      await sandboxCount.fill('77');
       await dailyHours.fill('4.5');
       check(await monthlyPrice() > 200 && await sliders.first().getAttribute('aria-valuenow') === '77' &&
-        await ec2.locator('[data-column="continuous"]').isVisible(),
-        'An exact count and a partial day show the full month alongside 24/7 EC2', item);
-      await agentCount.fill('101');
+        JSON.stringify(await frame()) === dimensions,
+        'An exact count and a partial day show the full month without moving the columns', item);
+      const disk = estimate.getByRole('spinbutton', { name: /Sandbox disk/ });
+      await estimate.getByRole('button', { name: /Around the clock/ }).click();
+      await disk.fill('100');
+      check((await estimate.locator('.est-advice').innerText()).includes('EC2 costs') &&
+        JSON.stringify(await frame()) === dimensions, 'Larger disks can make EC2 cheaper without moving the comparison', item);
+      await estimate.getByRole('spinbutton', { name: /Volume/ }).fill('80');
+      check((await estimate.locator('.est-bill').innerText()).includes('80 GB'), 'Volume storage is a separate charge', item);
+      await sandboxCount.fill('101');
       check((await estimate.locator('.est-merchant').innerText()).includes('Pro') &&
         (await estimate.locator('dl').innerText()).includes('Usage credit'), 'The paid plan includes a usage credit', item);
       await sliders.first().press('End');
       await sliders.last().press('End');
       const shared = await monthlyPrice();
-      check(await agentCount.inputValue() === '10000' && await dailyHours.inputValue() === '24' && shared > 100000,
+      check(await sandboxCount.inputValue() === '10000' && await dailyHours.inputValue() === '24' && shared > 100000,
         'Both sliders reach the full month at maximum load', item);
       await estimate.getByRole('radio', { name: 'Dedicated' }).click();
       const dedicated = await monthlyPrice();
       check(dedicated > shared && (await estimate.locator('.est-charges').innerText()).includes('dedicated') &&
         (await ec2.innerText()).includes('c7a.large'), 'Dedicated cores change the bill at the same size', item);
-      await estimate.getByRole('radio', { name: /8 vCPU/ }).click();
+      await estimate.getByRole('combobox', { name: /Size/ }).click();
+      await page.getByRole('option', { name: /Large/ }).click();
       const amountsFit = await estimate.locator('.est-total b, .tangle-data-table-scroll, td[data-align="end"]')
         .evaluateAll(cells => cells.every(el => el.scrollWidth <= el.clientWidth + 1));
       check(await monthlyPrice() > dedicated && (await ec2.innerText()).includes('c7a.2xlarge') && amountsFit,

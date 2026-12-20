@@ -1,91 +1,109 @@
 import { DataTable } from '@tangle-network/ui/primitives';
-import { comparisonPrices, computeCost, type machines } from '../../data/compute-prices.mjs';
-import { DAYS, money, type receipt } from './estimate.mjs';
+import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
+import { DAYS, money, number, type receipt } from './estimate.mjs';
+import './receipt.css';
 
 type Bill = ReturnType<typeof receipt>;
-type Machine = typeof machines[number];
-const number = new Intl.NumberFormat('en-US');
-const rate = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 9 });
-const count = (n: number) => `${number.format(n)} ${n === 1 ? 'machine' : 'machines'}`;
+const usd = (value?: number | null) => value == null ? '—' : money(value);
+const count = (n: number) => `${number(n)} ${n === 1 ? 'sandbox' : 'sandboxes'}`;
+
+// Reserve all line items while an input is being edited, including the plan
+// fee, the credit and the hourly minimum, even when their amounts are zero.
+const pending = ['CPU', 'Memory', 'Sandbox disk', 'Minimum adjustment', 'Durable volume']
+  .map(name => ({ id: name, name, day: null, month: null }));
 
 export function ComputeBill({ bill }: { bill: Bill | null }) {
-  const month = bill ? money(bill.month) : '—';
+  const month = usd(bill?.month);
   return (
-    <section className="est-bill" aria-label="Compute receipt" data-theme="website">
-      <div className="est-merchant">
-        <img src="/images/providers/price/tangle-knot.svg" alt="" width="32" height="32" />
-        Tangle
-        {bill && <span>{bill.plan.name}</span>}
-      </div>
-      {bill ? (
-        <>
-          <div className="est-time">
-            <span>{count(bill.agents)} × {bill.hours}&nbsp;h/day × {DAYS}&nbsp;days</span>
-            <strong>{number.format(bill.machineHours)} machine hours</strong>
-          </div>
-          <p className="est-rate">
-            <span><b>{rate.format(bill.hourly)}</b> per machine-hour</span>
-            <span>Billed by the second</span>
-          </p>
-          <DataTable
-            label="Machine charges" className="est-charges" surface="none" layout="scroll" density="compact"
-            rows={bill.lines} rowKey={line => line.name}
-            columns={[
-              { key: 'item', header: 'Item', primary: true, cell: line => line.name },
-              { key: 'day', header: '1 day', align: 'end', cell: line => money(line.day) },
-              { key: 'month', header: DAYS + ' days', align: 'end', cell: line => money(line.month) },
-            ]}
-          />
-          <dl className="est-extras">
-            {bill.plan.fee > 0 && (
-              <>
-                <div><dt>{bill.plan.name} monthly fee</dt><dd>{money(bill.plan.fee)}</dd></div>
-                <div><dt>Usage credit</dt><dd>−{money(bill.credit)}</dd></div>
-              </>
-            )}
-            <div><dt>Model inference</dt><dd>Billed separately</dd></div>
-          </dl>
-        </>
-      ) : <p className="est-empty">Enter the number of agents and hours per day to see the bill.</p>}
-      <div className="est-totals" data-long={month.length > 10 || undefined} aria-live="polite" aria-atomic="true">
-        <p className="est-daily"><span>Per day</span><b>{bill ? money(bill.day) : '—'}</b></p>
-        <p className="est-total"><span>Per month</span><b>{month}</b></p>
-      </div>
-    </section>
+    <div className="est-printer">
+      <section className="est-bill" aria-label="Sandbox receipt" data-theme="website">
+        <div className="est-merchant">
+          <img src="/images/providers/price/tangle-knot.svg" alt="" width="32" height="32" />
+          Tangle
+          <span>{bill?.plan.name ?? '—'}</span>
+        </div>
+        <div className="est-time">
+          <span>{bill ? `${count(bill.sandboxes)} × ${bill.hours} h/day × ${DAYS} days` : '—'}</span>
+          <strong>{bill ? `${number(bill.machineHours)} sandbox hours` : '—'}</strong>
+        </div>
+        <p className="est-rate">
+          <b>{bill ? '$' + bill.hourly.toFixed(4) : '—'}</b> per sandbox-hour
+        </p>
+        <DataTable<Bill['lines'][number] | typeof pending[number]>
+          label="Sandbox charges" className="est-charges" surface="none" layout="scroll" density="compact"
+          rows={bill?.lines ?? pending} rowKey={line => line.id}
+          columns={[
+            { key: 'item', header: 'Item', primary: true, cell: line => line.name },
+            { key: 'day', header: '1 day', align: 'end', cell: line => usd(line.day) },
+            { key: 'month', header: DAYS + ' days', align: 'end', cell: line => usd(line.month) },
+          ]}
+        />
+        <dl className="est-extras">
+          <div><dt>Monthly fee</dt><dd>{usd(bill?.plan.fee)}</dd></div>
+          <div><dt>Usage credit</dt><dd>{bill?.credit ? '−' : ''}{usd(bill?.credit)}</dd></div>
+          <div><dt>Model calls</dt><dd>Billed separately</dd></div>
+        </dl>
+        <div className="est-totals" data-long={month.length > 10 || undefined} aria-live="polite" aria-atomic="true">
+          <p className="est-daily"><span>Per day</span><b>{usd(bill?.day)}</b></p>
+          <p className="est-total"><span>Per month</span><b>{month}</b></p>
+        </div>
+      </section>
+    </div>
   );
 }
 
-export function ProviderCosts({ machine, bill }: { machine: Machine; bill: Bill }) {
-  const rows = comparisonPrices(machine, bill.hourly);
+type Comparison = { bill: Bill | null; volumeRate: number; maxDisk: number };
+
+function difference(bill: Bill | null, maxDisk: number, rows: ReturnType<typeof comparisonPrices>) {
+  if (!bill) return 'Complete the estimate to compare disk costs.';
+  const [own, aws] = rows;
+  if (aws.total == null || own.total == null) return 'No matching size in the EC2 comparison.';
+  const delta = Math.round(aws.total * 100) - Math.round(own.total * 100);
+  const threshold = diskCrossover(bill, aws);
+  if (delta < 0) return `EC2 costs ${money(-delta / 100)} less at this size.`;
+  if (delta === 0) return 'EC2 and Tangle cost the same at this size.';
+  if (threshold && threshold > bill.machine.diskGB && threshold <= maxDisk) {
+    return `EC2 costs less from ${threshold} GiB of sandbox disk.`;
+  }
+  return `Tangle costs ${money(delta / 100)} less than EC2 at this size.`;
+}
+
+export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
+  const price = (amount: number | null) => !bill ? '—' : amount === 0 ? 'Included' : usd(amount);
+  const machine = bill?.machine;
+  const rows = comparisonPrices(bill);
   return (
-    <div className="tg-money est-providers" id="compare">
+    <section className="est-providers" id="compare" data-theme="website" aria-label="Provider prices">
       <div className="est-compare-head">
-        <h3>{DAYS} days of compute</h3>
-        <p>
-          <span>{count(bill.agents)} × {bill.hours} h/day</span>
-          <span>{machine.cpu} vCPU at full load · {machine.memory} GiB RAM</span>
-        </p>
+        <h3>{DAYS} days of compute and storage</h3>
+        <p>Full load, before plan fees and credits</p>
       </div>
+      <p className="est-spec">
+        <span>{bill ? `${count(bill.sandboxes)} × ${bill.hours} h/day` : '—'}</span>
+        <span>{machine ? `${machine.cpu} vCPU · ${machine.memory} GiB RAM · ${machine.diskGB} GiB disk · ${number(machine.volumeGB)} GB volume` : '—'}</span>
+      </p>
       <DataTable
-        label="Compute list prices" surface="none" layout="stack"
+        label="Compute and storage charges" surface="none" layout="scroll" density="compact"
         rows={rows} rowKey={row => row.name} rowProps={row => ({ 'data-provider': row.name })}
         columns={[
           { key: 'provider', header: 'Provider', primary: true, cell: row => (
             <div className="est-brand">
               <span className="tg-mark"><img src={row.logo} alt="" width="32" height="32" /></span>
               <span>{row.name}</span>
-              {row === machine.ec2 && <small>{machine.ec2.instance} · us-east-1</small>}
+              {row.instance && <small>{row.instance}</small>}
             </div>
           ) },
-          { key: 'hour', header: 'Machine-hour', align: 'end', cell: row => rate.format(row.hourlyUsd) },
-          { key: 'day', header: '1 day', align: 'end', cell: row => money(computeCost(row, bill.dailyHours)) },
-          { key: 'month', header: DAYS + ' days', align: 'end', cell: row => money(computeCost(row, bill.machineHours)) },
-          bill.hours !== 24 && {
-            key: 'continuous', header: '24/7 for ' + DAYS + ' days', label: 'At 24 h/day', align: 'end',
-            cell: row => money(computeCost(row, bill.agents * 24 * DAYS)),
-          },
+          { key: 'compute', header: 'CPU & memory', align: 'end', cell: row => bill ? usd(row.compute) : '—' },
+          { key: 'disk', header: 'Sandbox disk', align: 'end', cell: row => price(row.disk) },
+          { key: 'volume', header: 'Volume', align: 'end', cell: row => machine?.volumeGB ? price(row.volume) : usd(bill && 0) },
+          { key: 'month', header: DAYS + ' days', align: 'end',
+            cell: row => bill ? row.reason ? <span className="est-unquoted">{row.reason}</span> : usd(row.total) : '—' },
         ]}
       />
-    </div>
+      <div className="est-advice">
+        <strong>{difference(bill, maxDisk, rows)}</strong>
+        <span>Keep large files on a durable volume for {money(volumeRate)} per GB-month.</span>
+      </div>
+    </section>
   );
 }
