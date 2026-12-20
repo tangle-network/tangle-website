@@ -35,7 +35,7 @@ const units: Record<string, string> = {
 };
 type Selection = { task: string; index: number; round: number; opener?: HTMLButtonElement; example?: boolean };
 
-export default function Hill({ tasks, agents, rounds, children }: Campaign & { children: ReactNode }) {
+export default function Hill({ tasks, agents, rounds, children, shell = false }: Campaign & { children: ReactNode; shell?: boolean }) {
   const [active, setActive] = useState(tasks[0].id);
   const [agent, filter] = useState('all');
   const [round, pickRound] = useState(rounds);
@@ -81,8 +81,8 @@ export default function Hill({ tasks, agents, rounds, children }: Campaign & { c
   return <>
     <div className="climb-question">
       <div>
-        <h3 className="display">How often did another try pay off?</h3>
-        <p className="lead">Each sandbox gets {rounds} tries at a traffic, audio or bakery simulation. A run improves if it beats its opening score at least once.</p>
+        {shell ? <h2>Does another round improve the result?</h2> : <h3 className="display">How often did another try pay off?</h3>}
+        <p className="lead">Each sandbox tunes traffic, audio or bakery settings for {rounds} rounds. Higher throughput, louder sound or more profit beats the opening score.</p>
         {exampleScores && <Button type="button" variant="bare" className="climb-example" aria-haspopup="dialog"
           onClick={event => inspect({ task: traffic.id, index: exampleIndex, round: 2, opener: event.currentTarget, example: true })}>
           <span>Follow one traffic run from {formatClimbScore(exampleScores[0]!)} to {formatClimbScore(exampleScores.at(-1)!)} requests per second</span>

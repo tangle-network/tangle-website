@@ -1,0 +1,42 @@
+---
+import { Layers3 } from 'lucide-react';
+import { sandboxRates, hourlyPrice, SIGN_UP } from '../home/price';
+import { workload } from '../../data/sandbox-sizes.mjs';
+import study from '../../data/harness-benchmark.json';
+import Console from './Console';
+import '@tangle-network/ui/styles/presentation.css';
+import './conductor.css';
+
+const machine = workload.machine;
+const hourly = hourlyPrice(await sandboxRates(), machine.cpu, machine.memory, machine.diskGB);
+const agents = study.climb.agents.filter(agent => ['codex','opencode','pi'].includes(agent.id));
+const tasks = study.climb.tasks.map(task => ({
+  title: task.title, unit: task.unit,
+  histories: Object.fromEntries(agents.map(agent => {
+    const turns = study.climb.runs.filter(row => row.task === task.id && row.agent === agent.id);
+    const sandbox = turns.find(row => row.score !== null)?.sandbox ?? turns[0].sandbox;
+    return [agent.id, turns.filter(row => row.sandbox === sandbox).map(({round, score, sandbox, seconds, cost_usd}) => ({ round, score, sandbox, seconds, cost: cost_usd }))];
+  })),
+}));
+---
+<section class="conductor" aria-labelledby="hero-title" data-cta-placement="hero">
+  <div class="site-wrap">
+    <div class="conductor-heading">
+      <h1 id="hero-title">Put your agents<br/>to work <em>in parallel.</em></h1>
+      <div><p>Give each coding agent a cloud sandbox. Send a task, follow the work, and see what it costs.</p>
+        <a class="conductor-start" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">Start a sandbox <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+    <div class="conductor-frame">
+      <div class="conductor-desk">
+        <div class="conductor-title"><Layers3 size={17} aria-hidden="true" /><strong>Workspace</strong><span>/</span> New task</div>
+        <Console client:load agents={agents.map(({id,name,model}) => ({id,name,model}))} tasks={tasks} hourly={hourly} machine={machine}/>
+      </div>
+      <svg class="conductor-paint" viewBox="0 0 1654 923" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Inside Tangle’s painted switchyard, cables run from a central machine to individual workstations.">
+        <defs><linearGradient id="conductor-cable" x1="0" x2="1"><stop stop-color="#abbafa"/><stop offset=".38" stop-color="#c3cafc" stop-opacity=".76"/><stop offset="1" stop-color="#a7b5e9" stop-opacity="0"/></linearGradient></defs>
+        <image href="/images/company-switchyard.webp" width="1654" height="923"/>
+        <path d="M-40 709 C150 632 333 626 555 593 S854 511 951 356" fill="none" stroke="url(#conductor-cable)" stroke-width="3"/>
+      </svg>
+    </div>
+  </div>
+</section>

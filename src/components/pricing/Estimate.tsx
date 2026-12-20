@@ -13,6 +13,7 @@ type Props = {
   rates: Parameters<typeof receipt>[0];
   limits: { cpuCores: number; memoryGB: number; diskGB: number };
   comparison?: boolean;
+  initialExample?: 'workday' | 'fleet';
 };
 type Bill = ReturnType<typeof receipt>;
 
@@ -63,10 +64,10 @@ function Cables({ active }: { active: boolean }) {
 }
 
 // Use the same quote and fixed receipt on /pricing/ or inside a home section.
-export default function Estimate({ rates, limits, comparison = true }: Props) {
+export default function Estimate({ rates, limits, comparison = true, initialExample = 'fleet' }: Props) {
   const id = useId();
   const presets = useMemo(() => examples(rates), [rates]);
-  const [draft, setDraft] = useState(() => draftFor(presets[1]));
+  const [draft, setDraft] = useState(() => draftFor(presets[initialExample === 'workday' ? 0 : 1]));
   const [shape, setShape] = useState(workload.machine.name);
   const [cores, setCores] = useState<'shared' | 'dedicated'>('shared');
   const dedicated = cores === 'dedicated';
