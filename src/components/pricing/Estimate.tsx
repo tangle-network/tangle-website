@@ -70,7 +70,9 @@ export default function Estimate({ shapes }: { shapes: Shape[] }) {
         <div className="est-inputs">
           {agents.field}
           {hours.field}
-          <Field label="Machine" htmlFor={machineId} aside={<span>{shape.memory} GB RAM · {STANDARD.diskGB} GB disk</span>}>
+          <Field label="Machine" htmlFor={machineId} aside={
+            <span className="tracking-tight">{shape.memory}&#8239;GB RAM · {STANDARD.diskGB}&#8239;GB disk</span>
+          }>
             <SegmentedControl
               fill value={machine} onValueChange={setMachine}
               options={shapes.map((s) => ({
