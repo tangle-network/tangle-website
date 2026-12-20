@@ -7,10 +7,10 @@ type Row = { id: string; label: string; cells: { text: string; feature?: string 
 // A server-rendered comparison. Narrow screens keep the same column order, with each row heading above its values.
 export default function PlanCompare({ plans, rows }: { plans: Column[]; rows: Row[] }) {
   return (
-    <Table wrapperProps={{ className: 'pr-columns' }} role="table" className="pr-plans" aria-label="Plans and prices" data-plan-table>
+    <Table variant="comparison" wrapperProps={{ className: 'pr-columns' }} className="pr-plans" aria-label="Plans and prices" data-plan-table>
       <TableHeader>
         <TableRow>
-          <TableHead scope="col" className="pr-corner">Plan</TableHead>
+          <TableHead scope="col">Plan</TableHead>
           {plans.map((plan) => (
             <TableHead scope="col" key={plan.id} data-plan={plan.id} data-featured={plan.featured || undefined}>
               <a href={plan.href} data-cta={`plan-${plan.id}`} data-track={`plan-${plan.id}`}>

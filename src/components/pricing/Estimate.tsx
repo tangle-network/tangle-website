@@ -72,16 +72,16 @@ export default function Estimate({ shapes }: { shapes: Shape[] }) {
           {hours.field}
           <Field label="Machine" htmlFor={machineId} aside={<span>{shape.memory} GB RAM · {STANDARD.diskGB} GB disk</span>}>
             <SegmentedControl
-              id={machineId} fill aria-label="Machine" value={machine} onValueChange={setMachine}
+              fill value={machine} onValueChange={setMachine}
               options={shapes.map((s) => ({
                 value: s.id,
-                label: <>{s.cpu} vCPU<span className="sr-only">, {s.memory} GB RAM</span></>,
+                label: <span>{s.cpu} <span className="whitespace-nowrap">vCPU</span><span className="sr-only">, {s.memory} GB RAM</span></span>,
               }))}
             />
           </Field>
           <Field label="Cores" htmlFor={coresId}>
             <SegmentedControl
-              id={coresId} fill aria-label="Cores" value={cores} onValueChange={setCores}
+              fill value={cores} onValueChange={setCores}
               options={[{ value: 'shared', label: 'Shared' }, { value: 'dedicated', label: 'Dedicated' }]}
             />
           </Field>
