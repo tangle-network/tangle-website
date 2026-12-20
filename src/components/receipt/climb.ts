@@ -48,9 +48,13 @@ export function climb(harnesses: Harness[]) {
     const workers = Array.from(runs.values()).sort((a, b) => order[change(a)] - order[change(b)]);
     return { id, label, title, prompt, unit, workers };
   });
-  const agents = data.agents.map(({ id, name, model, harness }) => ({
-    id, name, model, logo: harnesses.find(h => h.id === harness)?.logo,
-  }));
+  const agents = data.agents.map(({ id, name, model, harness }) => {
+    // Grok participated in the benchmark but isn't in the launch gallery.
+    // Its mark is from @lobehub/icons-static-svg in the Sandbox UI lockfile.
+    const logo = harness === 'grok' ? '/images/harness/grok.svg' : harnesses.find(h => h.id === harness)?.logo;
+    if (!logo) throw new Error('Missing benchmark logo for ' + name);
+    return { id, name, model, logo };
+  });
   return { tasks, agents, rounds };
 }
 

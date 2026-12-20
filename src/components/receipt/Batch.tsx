@@ -55,9 +55,9 @@ export default function Batch() {
           </div>
           <div className="batch-list" role="group" aria-label="View the page each sandbox made">
             {versions.map(run => (
-              <button type="button" key={run.id} aria-pressed={selected === run} onClick={() => select(run)}>
+              <Button type="button" variant="bare" key={run.id} aria-pressed={selected === run} onClick={() => select(run)}>
                 <b>{run.label}</b><span>{run.sandboxId}</span><i />{cents(run.machineUsd)}
-              </button>
+              </Button>
             ))}
           </div>
           <div className="job-subtotal">Compute <b>{(total * 100).toFixed(2)}¢</b></div>

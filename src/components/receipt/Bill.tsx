@@ -175,7 +175,7 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
             <a href={tangle.href} data-track="hero-price-basis" data-cta="hero-price-basis">
               {plan.name} <span aria-hidden="true">↓</span>
             </a>
-            <button type="button" onClick={() => window.print()}><Printer size={15} />Print</button>
+            <Button type="button" variant="bare" onClick={() => window.print()}><Printer size={15} />Print</Button>
             <ShareLink key={link} href={link} subject="bill" />
           </div>
           <p className="till-print">Compute estimate · tangle.tools<br />Model costs are separate.</p>

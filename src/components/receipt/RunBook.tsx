@@ -34,14 +34,33 @@ type Bank = { agents: Harness[]; selected: Harness; choose: (id: string) => void
 function Switchboard({ agents, selected, choose }: Bank) {
   const board = useRef<HTMLDivElement>(null);
   const [paths, setPaths] = useState<string[]>([]);
+  const [inlet, feed] = useState<string[]>([]);
   useEffect(() => {
     const root = board.current!;
     const ticket = root.querySelector<HTMLElement>('.job-ticket')!;
+    const connector = document.querySelectorAll('.till-tail [data-plug]')[1];
     const plugs = [...root.querySelectorAll<SVGPathElement>('.job-art .sr-wire-core')];
     const cards = [...root.querySelectorAll<HTMLElement>('.sr-card')];
     const resize = new ResizeObserver(() => {
       const { width, top, left } = root.getBoundingClientRect();
       const compact = cards[2].offsetTop !== cards[0].offsetTop;
+      if (connector) {
+        // Pick up the actual plug. CableRun changes its bends on phones.
+        const end = connector.getBoundingClientRect();
+        const paper = ticket.getBoundingClientRect();
+        const gutter = Math.min(30, left / 2);
+        feed([-1, 0, 1].map(i => {
+          const x = end.left + end.width / 2 - left + i * 6;
+          const outside = -gutter + i * Math.min(5, gutter / 2);
+          const y = paper.top - top + 37 - i * 6;
+          const bend = Math.min(gutter / 2, 15) - i * 2;
+          const cross = 24 - i * 6;
+          return 'M' + x + ' 0 Q' + x + ' ' + cross + ' ' + (x - 16) + ' ' + cross +
+            ' H' + (outside + 14) + ' Q' + outside + ' ' + cross + ' ' + outside + ' ' + (cross + 14) +
+            ' V' + (y - bend) + ' Q' + outside + ' ' + y + ' ' + (outside + bend) + ' ' + y +
+            ' H' + (paper.left - left + 1);
+        }));
+      }
       setPaths(cards.map((el, i) => {
         const box = el.getBoundingClientRect();
         const x = box.left - left + box.width / 2;
@@ -90,6 +109,7 @@ function Switchboard({ agents, selected, choose }: Bank) {
         </div>
       </div>
       <svg className="job-fan" aria-hidden="true">
+        {inlet.map((d, i) => <Wire key={i} d={d} variant="bundle" flow={i === 1 ? 'reverse' : 'forward'} />)}
         {paths.map((d, i) => <Wire key={agents[i].id} d={d} data-hot={agents[i].id === selected.id || undefined}
           flow={agents[i].id === selected.id ? 'both' : 'forward'} onClick={() => choose(agents[i].id)} />)}
       </svg>

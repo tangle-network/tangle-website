@@ -507,10 +507,18 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await design.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => document.activeElement?.matches('.batch-window button'), null, { timeout: 3000 });
     const bench = page.locator('#benchmark');
-    await bench.scrollIntoViewIfNeeded();
-    await bench.getByRole('figure').locator('svg').first().waitFor();
+    // The painted hill fills a phone viewport before the chart's island is in view.
+    const chart = bench.getByRole('figure');
+    await chart.scrollIntoViewIfNeeded();
+    await chart.locator('svg').first().waitFor();
     check((await bench.innerText()).includes('score') && (await bench.innerText()).includes('Round'),
       'The hill climb labels its score and round', item);
+    await bench.getByRole('radio', { name: 'Wiring' }).click();
+    const gap = bench.getByRole('button', { name: /Missing first or last score/ });
+    await gap.click();
+    check(await gap.getAttribute('aria-pressed') === 'true' &&
+      (await chart.locator('ol b').allTextContents()).includes('—') && !await chart.locator('polyline').count(),
+      'Missing rounds stay empty and do not create an invented trend', item);
     check((await page.locator('#sandbox').innerText()).includes('bench/parse.js'), 'Review the parser patch inside Sandbox', item);
     // The checks after this one were written with reduced motion on.
     await page.emulateMedia({ reducedMotion: 'reduce' });

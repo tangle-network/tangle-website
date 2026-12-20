@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
+import { Button } from '@tangle-network/ui/primitives';
 
 // Only share the public inputs. Never carry a sandbox token, tracking
 // parameters or another part of the current URL into the copied link.
@@ -13,8 +14,8 @@ export default function ShareLink({ href, subject }: { href: string; subject: st
   useEffect(() => () => feedback.dispose(), [feedback]);
   return failed
     ? <a className="quiet" href={href}>Open {subject} ↗</a>
-    : <button type="button" className="quiet" aria-live="polite"
+    : <Button type="button" variant="bare" className="quiet" aria-live="polite"
         onClick={() => void feedback.copy(new URL(href, location.origin).href)}>
         {copied ? 'Link copied' : 'Copy ' + subject + ' link'}
-      </button>;
+      </Button>;
 }

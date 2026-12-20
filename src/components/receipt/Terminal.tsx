@@ -19,8 +19,8 @@ function Screen({ children }: { children: ReactNode }) {
       {screen && createPortal(<>
         <style>{stageStyles + `
           .sr-stage .mk-term[data-readable] .mk-term-screen {
-            max-height: var(--screen-height); overflow-x: hidden; overflow-y: auto;
-            scrollbar-width: thin; scrollbar-color: #46485f transparent;
+            height: var(--screen-height); overflow-x: hidden; overflow-y: auto;
+            scrollbar-width: thin; scrollbar-color: var(--mauve-7) transparent;
           }`}</style>
         <div className="sr-stage" style={{ display: 'contents' }}>{children}</div>
       </>, screen)}
