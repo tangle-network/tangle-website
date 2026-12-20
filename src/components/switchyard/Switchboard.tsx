@@ -8,7 +8,7 @@ import { profileLine, story, STORY_INSTALL, STORY_ORDER } from '../../data/agent
 import type { Harness } from '../../data/harnesses';
 import PatchLeads from './PatchLeads';
 import Scenery from './Scenery';
-import { Pause, Play } from 'lucide-react';
+import ControlRoom from './ControlRoom';
 
 const BrowserDesk = memo(lazy(() => import('./BrowserDesk')));
 const tasks: Record<string, string> = {
@@ -48,8 +48,7 @@ function Monitor({children}: {children: ReactNode}) {
 
 function Console({agent}: {agent: Harness}) {
   const clip = story[agent.id];
-  const [paused, pause] = useState<number>();
-  const {ref, clockMs, still} = useRunClock({endMs: clip.durationMs, holdMs: 2400, atMs: paused});
+  const {ref, clockMs} = useRunClock({endMs: clip.durationMs, holdMs: 2400});
   // Replay at the recorded width and wrap only the visible frame. Keep
   // the prompt in view during the opening screen, then follow the cursor.
   const node = <Monitor>
@@ -62,13 +61,9 @@ function Console({agent}: {agent: Harness}) {
     <TerminalStage runs={[{
       id: agent.id, agent: {...agent, model: {name: clip.model}}, sandboxId: clip.sandboxId,
       startMs: 0, status: 'working', terminal: {kind: 'live', node},
-    }]} prompt={tasks[agent.id]} clockMs={clockMs} clock={false} sandbox="tangle"/>
+    }]} prompt={clip.prompt} clockMs={clockMs} clock={false} sandbox="tangle"/>
     <div className="replay-controls">
-      {!still && <button type="button" className="transport" onClick={() => pause(paused === undefined ? clockMs : undefined)}>
-        {paused === undefined ? <Pause aria-hidden="true" size={15}/> : <Play aria-hidden="true" size={15}/>}
-        {paused === undefined ? 'Pause' : 'Play'}
-      </button>}
-      <a href="#agents">Change agent</a>
+      <a href="#agent-picks">↑ Change agent</a>
       <ReplayLink id={agent.id}/>
     </div>
   </div>;
@@ -156,17 +151,14 @@ export default function Switchboard({harnesses, children}: {harnesses: Harness[]
 
   return <>
     <section className="room racks" aria-labelledby="agents-title" id="agents" data-cta-placement="agents">
+      <ControlRoom active={agents.indexOf(active)}/>
       <Scenery name="racks"/>
       <div className="wrap distribution">
         <PatchLeads cables={agents.flatMap(({id}, index) => [
           {from: ['task','bottom',.25+index*.1], to: [id,'top',.5], lit: id === active.id, onSelect: () => select(id)},
           {from: [id,'bottom',.5], to: ['screen','top',.14+index*.12], lit: id === active.id, onSelect: () => select(id)},
         ])}/>
-        <div className="dispatch">
-          <div>
-            <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
-            <p className="lead">Choose an agent to watch its run on Tangle.</p>
-          </div>
+        <div className="dispatch" id="agent-picks">
           <article className="slip" data-jack="task" aria-live="polite">
             <div><img src={active.logo} alt="" width="24" height="24"/><b>Task for {active.name}</b>
               <a href="#terminal">Watch ↓</a>
@@ -176,14 +168,14 @@ export default function Switchboard({harnesses, children}: {harnesses: Harness[]
         </div>
         <div className="ports" role="group" aria-label="Agent replays">
           {agents.map(agent => <button type="button" data-jack={agent.id} key={agent.id}
-            className="sr-card" data-status="working" data-selected={active.id === agent.id || undefined}
+            className="sr-card" data-status={active.id === agent.id ? 'working' : 'idle'} data-selected={active.id === agent.id || undefined}
             aria-controls="terminal" aria-pressed={active.id === agent.id} onClick={() => select(agent.id)}>
             <span className="sr-card-h">
               <img src={agent.logo} alt="" width="30" height="30"/><strong>{agent.name}</strong>
               <span className="sr-lamp" aria-hidden="true"/>
             </span>
             <span className="job">{tasks[agent.id]}</span>
-            <span className="sr-bar" data-busy="true" aria-hidden="true"><i/></span>
+            <span className="sr-bar" data-busy={active.id === agent.id || undefined} aria-hidden="true"><i/></span>
             <span className="location" title={story[agent.id].sandboxId}>
               Tangle · {story[agent.id].sandboxId.split('-')[1].toUpperCase()} · {story[agent.id].sandboxId.slice(-4)}
             </span>
@@ -192,9 +184,9 @@ export default function Switchboard({harnesses, children}: {harnesses: Harness[]
         <div className="station" id="terminal">
           <div className="station-copy">
             <h2 className="display">Build ambitious projects from a prompt.</h2>
-            <p className="lead">Watch {active.name} in your terminal. The sandbox keeps running when you close your laptop.</p>
+            <p className="lead">Watch {active.name} in your terminal. Send a teammate a link to the replay.</p>
             {children}
-            <a href="#program" className="quiet">Run {active.name} from code →</a>
+            <a href="#program" className="quiet">See the {active.name} code →</a>
           </div>
           <div data-jack="screen" className="console">
             {ready && <Console key={active.id} agent={active}/>}
@@ -211,8 +203,8 @@ export default function Switchboard({harnesses, children}: {harnesses: Harness[]
       <Scenery name="desk"/>
       <div className="wrap station workbench">
         <div className="station-copy">
-          <h2 id="desk-title" className="display">Open the work in Sandbox.</h2>
-          <p className="lead">Send the same brief to four sandboxes at once. In the web app, open each site and inspect the files Claude Code wrote.</p>
+          <h2 id="desk-title" className="display">One prompt. Four designs.</h2>
+          <p className="lead">Tangle starts four sandboxes in parallel. Each gets the same brief. Open the designs and their code in the Sandbox web app.</p>
         </div>
         {ready && <Suspense><BrowserDesk/></Suspense>}
       </div>

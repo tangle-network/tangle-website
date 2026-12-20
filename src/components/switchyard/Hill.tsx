@@ -64,8 +64,10 @@ export default function Hill({logos}: {logos: Record<string, string>}) {
   return <section id="hill" className="room climb" aria-labelledby="hill-title">
     <Scenery name="hill"/>
     <div className="wrap">
-      <h2 className="display" id="hill-title">Benchmark your agents.</h2>
-      <p className="lead">Compare agents in separate sandboxes or follow one agent as it tries again.</p>
+      <div className="hill-intro">
+        <h2 className="display" id="hill-title">Benchmark your agents.</h2>
+        <p className="lead">Run the same task in separate sandboxes. Give each agent its score and another try.</p>
+      </div>
       <div className="instrument" data-theme="website">
         <Compare logos={logos}/>
         <ToastClimb/>
