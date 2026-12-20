@@ -507,8 +507,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         'Editing an empty field hides the previous quote', item);
       await agentCount.fill('77');
       await dailyHours.fill('4.5');
-      check(await monthlyPrice() > 200 && await sliders.first().getAttribute('aria-valuenow') === '77',
-        'An exact count between slider marks and a partial hour give the full month', item);
+      check(await monthlyPrice() > 200 && await sliders.first().getAttribute('aria-valuenow') === '77' &&
+        await ec2.locator('[data-column="continuous"]').isVisible(),
+        'An exact count and a partial day show the full month alongside 24/7 EC2', item);
       await agentCount.fill('101');
       check((await estimate.locator('.est-merchant').innerText()).includes('Pro') &&
         (await estimate.locator('dl').innerText()).includes('Usage credit'), 'The paid plan includes a usage credit', item);
@@ -522,9 +523,10 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       check(dedicated > shared && (await estimate.locator('.est-charges').innerText()).includes('dedicated') &&
         (await ec2.innerText()).includes('c7a.large'), 'Dedicated cores change the bill at the same size', item);
       await estimate.getByRole('radio', { name: /8 vCPU/ }).click();
-      check(await monthlyPrice() > dedicated && (await ec2.innerText()).includes('c7a.2xlarge') &&
-        await total.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
-        'The largest machine shows its full price', item);
+      const amountsFit = await estimate.locator('.est-total b, .tangle-data-table-scroll, td[data-align="end"]')
+        .evaluateAll(cells => cells.every(el => el.scrollWidth <= el.clientWidth + 1));
+      check(await monthlyPrice() > dedicated && (await ec2.innerText()).includes('c7a.2xlarge') && amountsFit,
+        'The largest bill and provider amounts fit without horizontal scrolling', item);
       await page.locator('#cap').scrollIntoViewIfNeeded();
       await page.locator('#cap .tg-cb').waitFor();
 

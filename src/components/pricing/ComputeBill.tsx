@@ -9,6 +9,7 @@ const rate = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD'
 const count = (n: number) => `${number.format(n)} ${n === 1 ? 'machine' : 'machines'}`;
 
 export function ComputeBill({ bill }: { bill: Bill | null }) {
+  const month = bill ? money(bill.month) : '—';
   return (
     <section className="est-bill" aria-label="Compute receipt" data-theme="website">
       <div className="est-merchant">
@@ -46,9 +47,9 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
           </dl>
         </>
       ) : <p className="est-empty">Enter the number of agents and hours per day to see the bill.</p>}
-      <div className="est-totals" aria-live="polite" aria-atomic="true">
+      <div className="est-totals" data-long={month.length > 10 || undefined} aria-live="polite" aria-atomic="true">
         <p className="est-daily"><span>Per day</span><b>{bill ? money(bill.day) : '—'}</b></p>
-        <p className="est-total"><span>Per month</span><b>{bill ? money(bill.month) : '—'}</b></p>
+        <p className="est-total"><span>Per month</span><b>{month}</b></p>
       </div>
     </section>
   );
