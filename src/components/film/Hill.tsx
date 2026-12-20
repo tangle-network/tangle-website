@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@tangle-network/ui/primitives';
+import { SegmentedControl } from '@tangle-network/ui/primitives';
 import type { Harness } from '../../data/harnesses';
 import { scores } from '../../data/toast-score';
 
@@ -11,6 +11,7 @@ export type BenchmarkData = { tasks: Label[]; agents: Label[]; runs: Run[]; meas
 const key = (label: Label) => typeof label === 'string' ? label : label.id;
 const name = (label: Label) => typeof label === 'string' ? label : label.name ?? label.title ?? label.label ?? label.id;
 const palette = ['var(--btn-primary-bg)', 'var(--teal-10)', 'var(--orange-10)', 'var(--pink-10)', 'var(--blue-10)'];
+const short: Record<string, string> = { 'cli-flag': 'CLI flag', 'null-guard': 'Name', timezone: 'UTC day' };
 
 type Series = { name: string; logo?: string; points: [number, number][] };
 
@@ -76,12 +77,9 @@ export default function Hill({ benchmark, agents }: { benchmark: BenchmarkData; 
             data-cta="benchmarks" data-track="benchmarks">{binary ? 'Get the code' : 'Explore benchmarks'}</a>
         </div>
         <div className="chartboard taskboard" data-theme="website">
-          <Select value={task} onValueChange={choose}>
-            <SelectTrigger aria-label="Benchmark task" size="lg"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {tasks.map(t => <SelectItem key={key(t)} value={key(t)}>{name(t)}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <SegmentedControl value={task} onValueChange={choose} size="lg" aria-label="Benchmark task"
+            options={tasks.map(t => ({ value: key(t), label: short[key(t)] ?? name(t) }))} />
+          <h3>{name(tasks.find(t => key(t) === task)!)}</h3>
           {multi ? <Plot key={task} series={series} /> :
             <dl aria-live="polite">
               {series.map(s => {
