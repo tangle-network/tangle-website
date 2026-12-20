@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
 import {
@@ -59,6 +59,17 @@ export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {
   const agents = useMemo(() => STORY_ORDER.map(id => harnesses.find(h => h.id === id))
     .filter((h): h is Harness => !!h && !!story[h.id]), [harnesses]);
   const runs = useMemo(() => agents.map(runFor), [agents]);
+  const casting = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // RunFanout hides the timer visually but still includes it in its tooltip.
+    // Let each button announce its visible agent, sandbox and task instead.
+    const group = casting.current?.querySelector('.sr-fan-row');
+    group?.setAttribute('aria-label', 'Agent recordings');
+    group?.querySelectorAll('.sr-card').forEach(card => {
+      card.removeAttribute('title');
+      card.removeAttribute('aria-label');
+    });
+  }, [runs]);
   const [selected, setSelected] = useState('codex');
   const [language, setLanguage] = useState<CodeLanguage>('typescript');
   const active = agents.find(h => h.id === selected) ?? agents[0];
@@ -89,7 +100,7 @@ export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {
   return <>
     <section id="agents" className="exchange" aria-labelledby="agents-title" data-cta-placement="agents">
       <div className="site-wrap">
-        <div className="casting" data-circuit="">
+        <div className="casting" data-circuit="" ref={casting}>
           <h2 id="agents-title" className="scene-title">Bring the agent you already use.</h2>
           <RunFanout task={{ text: clip.prompt }} runs={runs} clockMs={0} clock={false}
             activeId={active.id} pinnedId={active.id} onSelect={select} />

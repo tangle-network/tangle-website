@@ -351,7 +351,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await agents.locator('.sr-wires .sr-wire-pulse').first().waitFor();
     check((await cards.locator('strong').allInnerTexts()).join(',') === 'Claude Code,Codex,Prime Agent,OpenCode,Pi,Hermes' &&
       await cards.evaluateAll(nodes => nodes.every(card => card.querySelector('.sr-card-id')?.textContent.includes('sandbox-') &&
-        card.querySelector('.sr-card-line')?.textContent.trim() && card.querySelector('img'))),
+        card.querySelector('.sr-card-line')?.textContent.trim() && card.querySelector('img') && !card.title && !card.querySelector('time'))),
       'Each recorded agent has its own card, task and sandbox', item);
     check(await cables.count() >= 12 && await cables.evaluateAll(nodes => nodes.every(svg =>
       svg.querySelectorAll('.sr-wire-pulse').length >= 3 && [...svg.querySelectorAll('.sr-wire-pulse')].every(p =>
@@ -416,7 +416,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await page.waitForFunction(before => document.querySelector('#terminal .xterm-rows')?.textContent !== before, playing);
     if (engine === chromium) {
       await agents.getByRole('button', { name: 'Copy replay link' }).click();
-      await agents.getByText('Link copied', { exact: true }).waitFor();
+      await page.waitForFunction(async link => await navigator.clipboard.readText() === link, base + '/?watch=prime#terminal');
       check(await page.evaluate(() => navigator.clipboard.readText()) === base + '/?watch=prime#terminal',
         'A public replay link selects the shown agent', item);
     }
@@ -440,8 +440,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       if (engine === chromium) {
         const watch = program.locator('#watch');
         await watch.getByRole('button', { name: 'Copy the ' + language + ' program' }).click();
-        await watch.getByText('Copied', { exact: true }).waitFor();
         const full = await fs.readFile(join(ROOT, 'scripts/examples-typecheck/agents/prime.' + suffix), 'utf8');
+        await page.waitForFunction(async source => await navigator.clipboard.readText() === source, full);
         check(await page.evaluate(() => navigator.clipboard.readText()) === full, language + ' copies the entire program', item);
       }
     }
@@ -449,7 +449,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const build = page.locator('#use-cases');
     await build.locator('#terminal-view').scrollIntoViewIfNeeded();
     await build.locator('[data-state="controlled"]').waitFor();
-    await build.locator('.agent-label').getByText('OpenCode', { exact: true }).click();
+    await build.locator('.agent-label').filter({ hasText: 'OpenCode' }).click();
     check((await build.locator('.sr-stage-location').textContent()).includes('sandbox-us1-52072cc53e81') &&
       (await build.locator('blockquote').textContent()).includes('/evolve'), 'Two terminals share the same prompt', item);
     await build.locator('.workbench').getByText('Code', { exact: true }).first().click();
@@ -462,11 +462,18 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       !(await page.locator('#benchmark').innerText()).includes('Tests passed'), 'Plot score by round', item);
     const bill = page.locator('#bill');
     await bill.scrollIntoViewIfNeeded();
+    await bill.locator('astro-island:not([ssr])').waitFor({ state: 'attached' });
     await bill.getByText('1', { exact: true }).click();
     const single = await bill.locator('.ours dd').innerText();
     await bill.getByText('200', { exact: true }).click();
     check(single !== await bill.locator('.ours dd').innerText() && await bill.locator('img[src*="/images/providers/price/"]').count() >= 5 &&
       !(await bill.innerText()).includes('This is the price across'), 'The day receipt changes with the agent count and names each provider', item);
+    await bill.locator('.line-items').click();
+    await bill.locator('.parts').waitFor();
+    const amount = s => Number(s.replace(/[$,]/g, ''));
+    const parts = (await bill.locator('.parts dd').allTextContents()).map(amount);
+    check(parts.length >= 3 && Math.abs(parts.reduce((sum, value) => sum + value, 0) - amount(await bill.locator('.ours dd').innerText())) < .01,
+      'CPU, memory and disk charges add up to the displayed total', item);
     // The checks after this one were written with reduced motion on.
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
