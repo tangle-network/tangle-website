@@ -32,6 +32,7 @@ type Selection = { task: string; index: number; round: number; opener?: HTMLButt
 export default function Hill({ tasks, agents, rounds }: Campaign) {
   const [active, setActive] = useState(tasks[0].id);
   const [agent, filter] = useState('all');
+  const [round, pickRound] = useState(rounds);
   const [selection, inspect] = useState<Selection>();
   const current = agents.find(a => a.id === agent);
   const free = useMemo(() => new Set(agents.filter(a => a.free).map(a => a.id)), [agents]);
@@ -51,14 +52,15 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
     const linked = params.get('run');
     if (!linked) return;
     const requested = Number(params.get('round'));
-    const round = Number.isInteger(requested) && requested > 0 && requested <= rounds ? requested : 1;
+    const linkedRound = Number.isInteger(requested) && requested > 0 && requested <= rounds ? requested : 1;
     for (const task of tasks) {
       const worker = task.workers.find(w => w.sandbox === linked);
       if (!worker) continue;
       const group = task.workers.filter(w => w.agent === worker.agent);
       filter(worker.agent);
       setActive(task.id);
-      inspect({ task: task.id, index: group.indexOf(worker), round });
+      pickRound(linkedRound);
+      inspect({ task: task.id, index: group.indexOf(worker), round: linkedRound });
       break;
     }
   }, [tasks, rounds]);
@@ -70,7 +72,7 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
         <SelectTrigger size="lg" aria-label="Filter by coding agent">
           {current ? <AgentName agent={current} /> : 'All coding agents'}
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="light">
           <SelectItem value="all">All coding agents</SelectItem>
           {agents.map(a => <SelectItem value={a.id} key={a.id} textValue={a.name}>
             <AgentName agent={a} />
@@ -85,24 +87,25 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
         {(!current || current.free) && <span className="free-key">Free model</span>}
       </div>
       <div className="climb-picker">
-        <SegmentedControl aria-label="Benchmark task" value={active} onValueChange={setActive}
+        <SegmentedControl fill aria-label="Benchmark task" value={active} onValueChange={setActive}
           options={tasks.map(t => ({ value: t.id, label: t.label }))} />
       </div>
       <div className="climb-plots">
         {groups.map(({ task, workers, improved }) =>
           <section className="climb-task" data-task={task.id} data-active={active === task.id || undefined} key={task.id}>
             <h4>{task.label}</h4><p>{units[task.id] ?? task.unit}</p>
-            <ScorePlot task={task} workers={workers} rounds={rounds} free={free} />
+            <ScorePlot task={task} workers={workers} rounds={rounds} free={free}
+              selected={round} onSelect={pickRound} />
             <Button variant="bare" type="button" className="climb-open"
               aria-label={'View ' + task.label + ' runs'} aria-haspopup="dialog"
-              onClick={event => inspect({ task: task.id, index: 0, round: 1, opener: event.currentTarget })}>
+              onClick={event => inspect({ task: task.id, index: 0, round, opener: event.currentTarget })}>
               <span><b>{improved} of {workers.length}</b> beat round 1</span>
               <span>View runs <ArrowRight size={16} /></span>
             </Button>
           </section>)}
       </div>
       <div className="climb-finish" aria-live="polite">
-        <strong>All tasks · Round 1 to {rounds}</strong>
+        <strong>All tasks · Round {rounds} vs. round 1</strong>
         <span><b>{totals.higher}</b> higher</span>
         <span><b>{totals.tied}</b> tied</span>
         <span><b>{totals.lower}</b> lower</span>

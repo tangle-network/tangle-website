@@ -67,13 +67,13 @@ export default function RunDetails({ task, workers, agents, selection, onClose }
           </Button>)}
       </div>
       <div className="climb-turn" aria-live="polite">
-        <div><strong>Round {round + 1}</strong>
+        <div><strong>Prompt</strong>
           <span>{value == null ? 'No score' : formatClimbScore(value) + ' ' + task.unit}</span>
         </div>
         {turn ? <>
           <p>{turn.prompt}</p>
           <div><strong>Answer</strong><samp>{turn.output || 'No submission'}</samp></div>
-          <p>{turn.feedback}</p>
+          {turn.output && <p>{turn.feedback}</p>}
         </> : <p>{history === undefined ? 'Loading the prompt…' : 'The prompt is unavailable.'}</p>}
       </div>
       <div className="climb-source">

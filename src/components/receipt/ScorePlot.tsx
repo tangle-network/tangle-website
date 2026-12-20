@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
 import { Button } from '@tangle-network/ui/primitives';
@@ -39,7 +39,7 @@ function distribution({ workers, free, rounds }: Group) {
 // upper bound, independent of which runs produced a score.
 function scale(maximum: number) {
   const magnitude = 10 ** Math.floor(Math.log10(maximum / 4));
-  const step = Math.ceil(maximum / (4 * magnitude)) * magnitude;
+  const step = Math.ceil(maximum / (2 * magnitude)) * magnitude / 2;
   return Array.from({ length: 5 }, (_, i) => ({ value: i * step, label: formatClimbScore(i * step) }));
 }
 
@@ -58,10 +58,15 @@ const Chart = memo(function Chart({ data, maximum }: {
   </div>;
 });
 
-export default function ScorePlot({ task, workers, free, rounds }: Group & { task: Task }) {
+interface PlotProps extends Group {
+  task: Task;
+  selected: number;
+  onSelect: (round: number) => void;
+}
+
+export default function ScorePlot({ task, workers, free, rounds, selected, onSelect }: PlotProps) {
   const data = useMemo(() => distribution({ workers, free, rounds }), [workers, free, rounds]);
-  const [selected, pick] = useState(rounds - 1);
-  const sample = data.samples[selected];
+  const sample = data.samples[selected - 1];
   const describe = (s: typeof sample) => 'Round ' + s.round + (s.count
     ? ', average ' + s.average + ' ' + task.unit + ', range ' + s.range + ', ' + s.count + ' scores'
     : ', no scores');
@@ -71,10 +76,10 @@ export default function ScorePlot({ task, workers, free, rounds }: Group & { tas
       <span className="climb-axis">Round</span>
       <div className="climb-rounds" role="group" aria-label={task.label + ' scores by round'}>
         {data.samples.map((s, i) =>
-          <Button type="button" variant="bare" key={i} tabIndex={i === selected ? 0 : -1}
-            aria-label={describe(s)} aria-pressed={i === selected}
-            onPointerEnter={event => { if (event.pointerType === 'mouse') pick(i); }}
-            onClick={() => pick(i)} onFocus={() => pick(i)}
+          <Button type="button" variant="bare" key={i} tabIndex={s.round === selected ? 0 : -1}
+            aria-label={describe(s)} aria-pressed={s.round === selected}
+            onPointerMove={event => { if (event.pointerType === 'mouse') onSelect(s.round); }}
+            onClick={() => onSelect(s.round)} onFocus={() => onSelect(s.round)}
             onKeyDown={event => {
               const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: rounds - 1 }[event.key];
               if (next === undefined) return;
