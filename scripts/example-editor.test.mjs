@@ -457,7 +457,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         outcomes[row.score == null || last?.score == null ? 3 : last.score < row.score ? 0 : last.score === row.score ? 1 : 2]++;
       }
       const actual = await hill.locator('.outcomes dd').allTextContents();
-      const sandbox = await hill.locator('.pager code').textContent();
+      const sandbox = await hill.getByRole('button', { name: 'Copy result link' }).textContent();
       const values = await hill.locator('.rounds dd').allTextContents();
       const expected = rows.filter(r => r.sandbox === sandbox).sort((a,b) => a.round - b.round)
         .map(r => r.score == null ? '—' : r.score.toLocaleString('en-US'));
@@ -472,6 +472,15 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await hill.getByRole('radio', {name: 'Prime Agent'}).click();
     await hill.getByRole('button', {name: 'Next sandbox'}).click();
     await checkRun(dataset.tasks.at(-1), dataset.agents.find(a => a.id === 'prime'));
+    if (engine === chromium) {
+      const result = hill.getByRole('button', { name: 'Copy result link' });
+      const sandbox = await result.textContent();
+      await result.click();
+      await hill.getByRole('button', { name: 'Link copied' }).waitFor();
+      const link = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+      check(link.origin === base && link.searchParams.get('result') === sandbox && link.hash === '#benchmark-result',
+        'The result link opens the selected benchmark sandbox', item);
+    }
     await switchTo('Hermes', 'hermes');
     check(/harness: "hermes"/.test(await code()) && (await ticket()).includes('Use your tdd skill. Find the last digit of pi.'),
       'Each story agent shows its own program and prompt', item);
