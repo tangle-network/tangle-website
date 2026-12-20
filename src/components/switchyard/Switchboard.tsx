@@ -31,15 +31,22 @@ function Console({agent}: {agent: Harness}) {
   const clip = story[agent.id];
   const [paused, pause] = useState<number>();
   const {ref, clockMs, still} = useRunClock({endMs: clip.durationMs, holdMs: 2400, atMs: paused});
-  // Replay at the original width internally, then wrap the visible frame. Resizing
-  // an interactive terminal directly would move the cursor in the recording.
+  const [wrap, setWrap] = useState(() => matchMedia('(max-width: 1249px)').matches);
+  useEffect(() => {
+    const narrow = matchMedia('(max-width: 1249px)');
+    const update = () => setWrap(narrow.matches);
+    narrow.addEventListener('change', update);
+    return () => narrow.removeEventListener('change', update);
+  }, []);
+  // The original terminal runs at its recorded width. Reflow its visible
+  // frame on small screens without moving the cursor inside the recording.
   const node = <TerminalReplay src={clip.cast} title={agent.name + ' in ' + clip.sandboxId}
     positionMs={clockMs} readable fontSize={13} theme={terminalTheme}/>;
   return <div ref={ref}>
     <TerminalStage runs={[{
       id: agent.id, agent: {...agent, model: {name: clip.model}}, sandboxId: clip.sandboxId,
-      startMs: 0, status: 'working', terminal: {kind: 'live', node},
-    }]} clockMs={clockMs} clock={false} sandbox="tangle"/>
+      startMs: 0, status: 'working', terminal: wrap ? {kind: 'live', node} : {kind: 'cast', src: clip.cast},
+    }]} prompt={tasks[agent.id]} clockMs={clockMs} clock={false} sandbox="tangle"/>
     <div className="replay-controls">
       {!still && <button type="button" className="transport" onClick={() => pause(paused === undefined ? clockMs : undefined)}>
         {paused === undefined ? <Pause aria-hidden="true" size={15}/> : <Play aria-hidden="true" size={15}/>}
@@ -103,7 +110,7 @@ function Program({agent, ready}: {agent: Harness; ready: boolean}) {
   </section>;
 }
 
-export default function Switchboard({harnesses, login}: {harnesses: Harness[]; login: ReactNode}) {
+export default function Switchboard({harnesses, children}: {harnesses: Harness[]; children: ReactNode}) {
   const agents = STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((agent): agent is Harness => !!agent);
   const others = harnesses.filter(h => !story[h.id]);
   const [selected, select] = useState('codex');
@@ -121,8 +128,8 @@ export default function Switchboard({harnesses, login}: {harnesses: Harness[]; l
       <Scenery name="racks"/>
       <div className="wrap distribution">
         <PatchLeads cables={agents.flatMap(({id}, index) => [
-          {from: ['task','bottom',.25+index*.1], to: [id,'top',.5], lit: id === active.id},
-          {from: [id,'bottom',.5], to: ['screen','top',.14+index*.12], lit: id === active.id},
+          {from: ['task','bottom',.25+index*.1], to: [id,'top',.5], lit: id === active.id, onSelect: () => select(id)},
+          {from: [id,'bottom',.5], to: ['screen','top',.14+index*.12], lit: id === active.id, onSelect: () => select(id)},
         ])}/>
         <div className="dispatch">
           <div>
@@ -139,7 +146,7 @@ export default function Switchboard({harnesses, login}: {harnesses: Harness[]; l
         <div className="ports" role="group" aria-label="Agent replays">
           {agents.map(agent => <button type="button" data-jack={agent.id} key={agent.id}
             className="sr-card" data-status="working" data-selected={active.id === agent.id || undefined}
-            aria-pressed={active.id === agent.id} onClick={() => select(agent.id)}>
+            aria-controls="terminal" aria-pressed={active.id === agent.id} onClick={() => select(agent.id)}>
             <span className="sr-card-h">
               <img src={agent.logo} alt="" width="30" height="30"/><strong>{agent.name}</strong>
               <span className="sr-lamp" aria-hidden="true"/>
@@ -153,7 +160,7 @@ export default function Switchboard({harnesses, login}: {harnesses: Harness[]; l
           <div className="station-copy">
             <h2 className="display">Build ambitious projects from a prompt.</h2>
             <p className="lead">Start {active.name} from your terminal. Your sandbox keeps running when you close your laptop.</p>
-            {login}
+            {children}
             <a href="#program" className="quiet">Run {active.name} from code →</a>
           </div>
           <div data-jack="screen" className="console">

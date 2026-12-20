@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CodeSurface, PanelHeader, PillTabs } from '@tangle-network/sandbox-ui/workbench';
 import { SegmentedControl } from '@tangle-network/ui/primitives';
+import { Maximize2, X } from 'lucide-react';
 import { ProgramEditor } from '@tangle-network/ui/story';
 import record from '../../data/midnight-broth.json';
 import typescript from '../../../scripts/examples-typecheck/agents/site-versions.mts?raw';
@@ -22,10 +23,35 @@ const programs = {
 // preview can't answer those, so omit the clocks and their loading indicators.
 const preview = (html: string) => html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
   .replace(/<head>/i, '<head>' + policy)
-  .replace('</head>', '<style>.status,.clock,[role="status"]{display:none!important} *{animation:none!important}</style></head>');
+  .replace('</head>', '<style>#navPill,.status,.clock,[role="status"],.countdown,#countdown,.now{display:none!important} *{animation:none!important}</style></head>');
+
+// Each thumbnail is the initial viewport of this exact file at 1152 × 734.
+// Expand to read the rest of the page at the visitor's own viewport width.
+function Preview({run}: {run: typeof record.runs[number]}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const title = 'Midnight Broth ' + run.id;
+  return <>
+    <button className="file-thumbnail" type="button" onClick={() => {
+      setOpen(true);
+      dialog.current?.showModal();
+    }} aria-haspopup="dialog" aria-label={'Open ' + title}>
+      <img width="1152" height="734" src={'/images/switchyard/' + run.id + '.webp'} alt={title}/>
+      <span><Maximize2 size={16} aria-hidden="true"/> Open preview</span>
+    </button>
+    <dialog ref={dialog} className="site-preview" aria-label={title} onClose={() => setOpen(false)}
+      onClick={event => { if (event.currentTarget === event.target) dialog.current?.close(); }}>
+      <div>
+        <span>{run.sandboxId}</span>
+        <button type="button" onClick={() => dialog.current?.close()} aria-label="Close preview"><X size={21}/></button>
+      </div>
+      {open && <iframe title={title} sandbox="" srcDoc={preview(run.html)}/>}
+    </dialog>
+  </>;
+}
 
 export default function BrowserDesk() {
-  const [id, setId] = useState(record.runs.at(-1)!.id);
+  const [id, setId] = useState(record.runs[0].id);
   const [view, setView] = useState('preview');
   const run = record.runs.find(item => item.id === id)!;
   // Sandbox's own file controls over the actual output, isolated from the
@@ -46,8 +72,7 @@ export default function BrowserDesk() {
     </PanelHeader>
     <div className="file-content" key={run.id}>
       {view === 'preview'
-        ? <iframe title={'Midnight Broth ' + run.id} sandbox=""
-          srcDoc={preview(run.html)}/>
+        ? <Preview run={run}/>
         : <CodeSurface filename="index.html" code={run.html} wrap/>}
     </div>
     <div className="file-foot"><span>{run.sandboxId}</span><span>${run.machineUsd.toFixed(6)} compute</span></div>

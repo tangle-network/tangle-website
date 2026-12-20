@@ -1,77 +1,76 @@
 import { useState } from 'react';
+import { Check, ChevronDown } from 'lucide-react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
+import benchmark from '../../data/harness-benchmark.json';
 import Scenery from './Scenery';
-import { evolveRun } from '../../data/benchmark';
 
-type Named = string | {id: string; name?: string; label?: string; title?: string; prompt?: string};
-type Round = {task: string; agent: string; round: number; score: number};
-type Benchmark = {tasks: Named[]; agents: Named[]; runs: Round[]; source: string; measured: string};
-function label(items: Named[], id: string) {
-  const item = items.find(x => typeof x === 'string' ? x === id : x.id === id);
-  return typeof item === 'string' ? item : item?.name ?? item?.label ?? item?.title ?? item?.prompt ?? id;
-}
-
-// Only the consecutive rounds printed by OpenCode for seed 7 in
+// Only the consecutive scores printed by OpenCode for seed 7 in
 // opencode-toast.cast. The recording skips the next rounds.
 const toast: [number, number][] = [[1,6.76],[2,14.92],[3,21.02],[4,35.84],[5,59.11],[6,80.62],[7,95.19]];
 
-function Scores({points, title, ticks}: {points: [number, number][]; title: string; ticks: number[]}) {
-  return <figure aria-label={title + ' by round'}>
-    <figcaption>{title}</figcaption>
-    <Lines series={[{ name: title, label: round => 'Round ' + round, points,
-      color: 'var(--btn-primary-bg)', marker: 'circle' }]} rows={6}
-      axis={String} ticks={ticks.map(value => ({value, label: String(value)}))}/>
-    <div>Round</div>
-  </figure>;
+function ToastClimb() {
+  return <>
+    <div className="readout">
+      <h3>Make the perfect toast.</h3>
+      <a href="/?watch=opencode#terminal"><img src="/images/harness/opencode.svg" alt="" width="21" height="21"/> Watch OpenCode ↗</a>
+    </div>
+    <figure aria-label="Toast score by round">
+      <figcaption>Toast score</figcaption>
+      <Lines series={[{ name: 'Toast score', label: round => 'Round ' + round, points: toast,
+        color: 'var(--btn-primary-bg)', marker: 'circle' }]} rows={11}
+        axis={String} ticks={[0,50,100].map(value => ({value, label: String(value)}))}/>
+      <div>Round</div>
+    </figure>
+  </>;
 }
 
-function Measured({data}: {data: Benchmark}) {
-  const tasks = [...new Set(data.runs.map(run => run.task))];
-  const [task, setTask] = useState(tasks[0]);
-  const runs = data.runs.filter(run => run.task === task);
-  const agents = [...new Set(runs.map(run => run.agent))];
-  const [chosen, setAgent] = useState(agents[0]);
-  const agent = agents.includes(chosen) ? chosen : agents[0];
-  const points = runs.filter(run => run.agent === agent).sort((a,b) => a.round - b.round)
-    .map(({round, score}): [number, number] => [round, score]);
-  const scores = runs.map(run => run.score);
-  const ticks = [...new Set([Math.min(0,...scores), Math.max(...scores)])];
-  return <div className="instrument" data-theme="website">
-    <label>Task <select value={task} onChange={event => setTask(event.target.value)}>
-      {tasks.map(id => <option key={id} value={id}>{label(data.tasks, id)}</option>)}
-    </select></label>
-    <label>Agent <select value={agent} onChange={event => setAgent(event.target.value)}>
-      {agents.map(id => <option key={id} value={id}>{label(data.agents, id)}</option>)}
-    </select></label>
-    <Scores points={points} title="Score" ticks={ticks}/>
+function Compare({logos}: {logos: Record<string, string>}) {
+  const [task, setTask] = useState(benchmark.tasks[0].id);
+  const runs = benchmark.runs.filter(run => run.task === task);
+  const rounds = [...new Set(runs.map(run => run.round))].sort((a,b) => a - b);
+  const [selected, setRound] = useState(rounds[0]);
+  const round = rounds.includes(selected) ? selected : rounds[0];
+  return <div className="compare">
+    <div className="readout">
+      <h3>Give both agents the same bug.</h3>
+      <a href="/examples/?example=evals/compare-harnesses#quickstart-title">Get the code ↗</a>
+    </div>
+    <div className="assignment">
+      <select id="assignment" value={task} aria-label="Bug to fix" onChange={event => setTask(event.target.value)}>
+        {benchmark.tasks.map(({id,title}) => <option key={id} value={id}>{title}</option>)}
+      </select>
+      <ChevronDown aria-hidden="true" size={18}/>
+    </div>
+    {rounds.length > 1 && <label>Round <select value={round} onChange={event => setRound(Number(event.target.value))}>
+      {rounds.map(n => <option value={n} key={n}>{n}</option>)}
+    </select></label>}
+    <div className="readout price-key"><span>Round {round}</span><span>Prompt cost</span></div>
+    <div aria-live="polite">
+      {runs.filter(run => run.round === round).map(run => {
+        const agent = benchmark.agents.find(a => a.id === run.agent);
+        return <div className="measurement" key={run.sandbox}>
+          <span>{logos[run.agent] && <img src={logos[run.agent]} alt="" width="22" height="22"/>}{agent?.name ?? run.agent}</span>
+          <span className="verdict">{run.score === 1 && <Check size={16} aria-hidden="true"/>}
+            {run.score === 1 ? 'Fixed' : 'Unfixed'}</span>
+          <span title={'$' + run.cost_usd}>${run.cost_usd.toFixed(5)}</span>
+        </div>;
+      })}
+    </div>
   </div>;
 }
 
-export default function Hill({benchmark}: {benchmark?: unknown}) {
-  const data = benchmark as Benchmark | undefined;
+export default function Hill({logos}: {logos: Record<string, string>}) {
   return <section id="hill" className="room climb" aria-labelledby="hill-title">
     <Scenery name="hill"/>
     <div className="wrap">
-      <h2 className="display" id="hill-title">Which agent climbs higher?</h2>
-      <p className="lead">Give agents the same task in separate sandboxes. Measure each attempt against the same goal.</p>
-      {data?.runs.length ? <Measured data={data}/> : <div className="instrument" data-theme="website">
-        <div className="readout">
-          <h3>Make the perfect toast.</h3>
-          <a href="/?watch=opencode#terminal"><img src="/images/harness/opencode.svg" alt="" width="22" height="22"/> OpenCode ↗</a>
-        </div>
-        <Scores points={toast} title="Toast score" ticks={[0,50,100]}/>
-        <div className="readout">
-          <h3>Speed up the same parser.</h3>
-          <a href="/runs/five-agents/">Watch both ↗</a>
-        </div>
-        {evolveRun.outcomes.map(({agent, measure}) => <div className="measurement" key={agent.id}>
-          <img src={agent.logo} width="22" height="22" alt=""/>{agent.name}
-          <span>{measure?.before} → {measure?.after}</span>
-        </div>)}
-      </div>}
+      <h2 className="display" id="hill-title">Benchmark your agents.</h2>
+      <p className="lead">Compare agents in separate sandboxes or follow one agent as it tries again.</p>
+      <div className="instrument" data-theme="website">
+        <Compare logos={logos}/>
+        <ToastClimb/>
+      </div>
       <a href="/benchmarks/" className="mk-btn mk-ghost">Explore benchmarks →</a>
     </div>
   </section>;
 }
-

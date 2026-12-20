@@ -3,13 +3,13 @@ import { Wire } from '@tangle-network/ui/story';
 
 type Edge = 'left' | 'right' | 'top' | 'bottom';
 type Jack = [string, Edge, number];
-type Connection = { from: Jack; to: Jack; lit?: boolean; strands?: number };
+type Connection = { from: Jack; to: Jack; lit?: boolean; strands?: number; onSelect?: () => void };
 
 // Measure ports in the same coordinate space as the leads. Changing the agent, a
 // font loading or a phone rotating can all move a socket without a page reload.
 export default function PatchLeads({ cables }: { cables: Connection[] }) {
   const svg = useRef<SVGSVGElement>(null);
-  const [paths, setPaths] = useState<{ d: string; lit?: boolean }[]>([]);
+  const [paths, setPaths] = useState<{ d: string; lit?: boolean; onSelect?: () => void }[]>([]);
 
   useEffect(() => {
     const board = svg.current!.parentElement!;
@@ -30,7 +30,7 @@ export default function PatchLeads({ cables }: { cables: Connection[] }) {
         const y = rect.top - origin.top + rect.height * (vertical ? Number(side === 'bottom') : fraction);
         return { x, y, vertical };
       }
-      setPaths(cables.flatMap(({ from, to, lit, strands = 1 }) => {
+      setPaths(cables.flatMap(({ from, to, lit, onSelect, strands = 1 }) => {
         const a = locate(from, 0), b = locate(to, 1);
         return Array.from({ length: strands }, (_, i) => {
           const offset = (i - (strands - 1) / 2) * 7;
@@ -39,7 +39,7 @@ export default function PatchLeads({ cables }: { cables: Connection[] }) {
           const bend = a.vertical
             ? `${x} ${y + (v-y)*0.66} ${u} ${v - (v-y)*0.66}`
             : `${x + (u-x)*0.8} ${y} ${u - (u-x)*0.8} ${v}`;
-          return { d: `M${x} ${y} C${bend} ${u} ${v}`, lit };
+          return { d: `M${x} ${y} C${bend} ${u} ${v}`, lit, onSelect };
         });
       }));
     }
@@ -50,7 +50,7 @@ export default function PatchLeads({ cables }: { cables: Connection[] }) {
   }, [cables]);
 
   return <svg ref={svg} className="patch-leads" aria-hidden="true">
-    {paths.map(({d,lit}, i) => <Wire key={i} d={d} className={lit ? 'energized' : ''}
+    {paths.map(({d,lit,onSelect}, i) => <Wire key={i} onClick={onSelect} d={d} className={lit ? 'energized' : ''}
       flow={lit ? 'forward' : i % 2 ? 'reverse' : 'forward'} />)}
   </svg>;
 }
