@@ -83,7 +83,7 @@ export default function RunBook({ harnesses, children, forward, reverse, revisio
   return <>
     <section id="agents" className="control" aria-labelledby="agents-title" data-cta-placement="agents">
       <div className="control-art" aria-hidden="true">
-        <img src="/images/control-room.webp" alt="" width="1774" height="887" />
+        <img src="/images/company-switchyard-mobile.webp" alt="" width="760" height="597" />
       </div>
       <div className="wrap">
         <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
