@@ -12,7 +12,7 @@ const AGENTS: Scale = {
 };
 const HOURS: Scale = {
   label: 'Hours a day, each', marks: [0.25, 8, 16, 24], step: 0.25, scale: 'linear',
-  error: 'Enter 0.25 to 24 hours in quarter hours.',
+  error: 'Use quarter hours from 0.25 to 24.',
 };
 const number = new Intl.NumberFormat('en-US');
 
@@ -101,7 +101,7 @@ export default function Estimate({ shapes }: { shapes: Shape[] }) {
           {cores === 'shared' && (
             <p className="est-rival">
               <span className="tg-mark" data-size="sm"><img src="/images/providers/price/e2b.svg" alt="" /></span>
-              E2B CPU and memory <b>{hourExact(shape.rival)}/hr</b>
+              E2B CPU and RAM <b>{hourExact(shape.rival)}/hr</b>
             </p>
           )}
           <a className="est-cap" href="#cap">Set a spending cap <span aria-hidden="true">↓</span></a>
