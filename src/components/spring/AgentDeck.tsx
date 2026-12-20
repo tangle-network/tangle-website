@@ -47,8 +47,8 @@ function PatchCables({ active, agents, select }: { active: string; agents: Harne
         const entry = cy + card.offsetHeight / 2;
         // Take the outer wires sideways first. Bending all six down together
         // on a narrow panel puts their click targets on top of one another.
-        const elbow = x + side * grid.width * .26;
-        return `M${x} ${y} C${elbow} ${y + 8} ${rail} ${y + 2} ${rail} ${y + 44} V${entry - 16} Q${rail} ${entry} ${contact} ${entry}`;
+        const elbow = x + side * grid.width * (lane === 1 ? .20 : .31);
+        return `M${x} ${y} C${elbow} ${y + (lane === 1 ? 16 : 4)} ${rail} ${y + (lane === 1 ? 12 : 2)} ${rail} ${y + 44} V${entry - 16} Q${rail} ${entry} ${contact} ${entry}`;
       });
       setLayout({ viewBox: `0 0 ${board.width} ${board.height}`, paths });
     }

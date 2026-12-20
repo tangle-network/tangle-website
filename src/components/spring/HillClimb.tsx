@@ -78,6 +78,7 @@ const RunStrip = memo(function RunStrip({ runs, agents, unit }: {
   const summary = pick && [
     agents.find(a => a.id === pick.agent)?.name, pick.sandbox,
     'First ' + (pick.start == null ? '—' : print(pick.start)),
+    'Now ' + (pick.current == null ? '—' : print(pick.current)),
     'Best ' + (pick.best == null ? '—' : print(pick.best) + ' ' + unit), usd(pick.cost),
   ].join(' · ');
   if (!runs.length) return null;
@@ -97,7 +98,7 @@ const RunStrip = memo(function RunStrip({ runs, agents, unit }: {
     <div className="trial-caption">
       {selected == null
         ? <><span data-mark="higher">Above round 1</span><span data-mark="level">Same or lower</span>
-          <span data-mark="missing">No pair</span></>
+          <span data-mark="missing">Missing score</span></>
         : <span>{summary}</span>}
     </div>
   </div>;
@@ -163,7 +164,7 @@ export default function HillClimb({ data }: { data: Study }) {
     <div className="study-readings">
       <div><b>{improved} of {workers.length}</b> beat round 1 so far</div>
       <div><b>{higher} of {paired}</b> above start in round {round + 1}</div>
-      <div><b>{workers.length - paired}</b> missing a paired score</div>
+      <div><b>{workers.length - paired}</b> missing a score</div>
       <div><b>{usd(stats.cost)}</b> compute for all rounds</div>
     </div>
     <RunStrip key={task.id + agentId} runs={runs} agents={data.agents} unit={task.unit} />
