@@ -125,7 +125,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const planes = await controls.evaluate(root => ['.qs-source', '.qs-machine'].map(selector => getComputedStyle(root.querySelector(selector)).backgroundColor));
     check(new Set(planes).size === 2 && planes.every(color => color !== 'rgba(0, 0, 0, 0)'), 'Source and output have distinct surfaces', item);
     check(await editor.locator('.qs-actions .qs-run-id, .qs-actions .qs-stamp, .qs-actions .qs-clock').evaluateAll(nodes => nodes.every(node => !node.getClientRects().length)), 'Run metadata does not create a toolbar', item);
-    if (name === 'desktop') {
+    if (width > 680) {
       const sourceEdge = (await editor.locator('.qs-source').boundingBox());
       const resultEdge = (await editor.locator('.qs-machine').boundingBox());
       check(Math.abs(sourceEdge.y + sourceEdge.height - resultEdge.y - resultEdge.height) <= 1, 'Source and output end together in the desktop editor', item);
@@ -362,12 +362,25 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(!await page.getByText(/(copy replay link|share replay)/i).count(), 'No replay-sharing controls', item);
     const homeEstimate = page.locator('#price-day .est');
     await homeEstimate.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => !!document.querySelector('#price-day astro-island:not([ssr])'));
     const homeDisk = homeEstimate.getByRole('spinbutton', { name: /Sandbox disk/ });
     check(Number(await homeDisk.inputValue()) >= 50, 'The homepage quotes a realistic disk', item);
     const before = await homeEstimate.locator('.est-total b').innerText();
     await homeDisk.fill('100');
     check((await homeEstimate.locator('.est-total b').innerText()) !== before, 'Disk storage changes the bill', item);
 
+    const travelling = async pulses => {
+      const positions = pulses.map(() => new Set());
+      for (let frame = 0; frame < 30; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        pulses.forEach((pulse, i) => {
+          const style = getComputedStyle(pulse);
+          if (style.stroke !== 'none') positions[i].add(style.strokeDashoffset);
+        });
+        if (positions.length && positions.every(p => p.size >= 3)) return true;
+      }
+      return false;
+    };
     // The prompt dialog is a client:load island; before it hydrates, the closer link is a plain link to /agent/.
     const sheet = page.locator('#quick-start');
     await page.waitForFunction(() => !document.querySelector('[data-quick-start-root] astro-island')?.hasAttribute('ssr'));
