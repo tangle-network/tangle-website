@@ -3,16 +3,16 @@ import { TerminalStage, terminalTheme, type AgentRun } from '@tangle-network/ui/
 
 type Props = { run: AgentRun; clockMs: number; rows?: number };
 
-// Feed the original cast to the shared wrapping replay. Its offscreen xterm keeps the recording's
-// native columns for cursor movement while the reader's view wraps at the available width.
 function focus(run: AgentRun, time: number) {
   // Some full-screen apps park the cursor in a status bar well below the output.
   if (run.id === 'opencode') return time >= 7800 && time < 9900 ? 'PERFECT' : '┃';
   if (run.id === 'opencode-evolve') return '┃';
   if (run.id === 'pi') return time < 24000 ? 'box' : 'pixel';
-  if (run.id === 'codex' && time < 6400) return 'time travel';
+  if (run.id === 'codex') return time < 13_200 ? 'Ship time' : 'Paradox';
 }
 
+// The offscreen xterm keeps the recording's native columns for cursor movement
+// while the shared replay wraps at the available width.
 export default function Replay({ run, clockMs, rows = 32 }: Props) {
   if (run.terminal?.kind !== 'cast') return null;
   const { src } = run.terminal;

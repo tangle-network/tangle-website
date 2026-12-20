@@ -480,10 +480,22 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await workbench.getByText('Diff', { exact: true }).first().waitFor();
     check((await workbench.innerText()).includes('parse.js'), 'Sandbox opens on the edited parser', item);
     const files = build.locator('#sandbox');
+    // Copy from Code. Diff's own Copy action deliberately returns a patch.
+    const codeTab = workbench.getByRole('tab', { name: 'Code' });
+    const copyFile = workbench.getByRole('button', { name: 'Copy file' });
+    if (engine === chromium) {
+      await codeTab.click();
+      await copyFile.click();
+      await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('function isWord('));
+    }
     await files.getByRole('radio', { name: 'OpenCode' }).click();
-    await workbench.getByText('Code', { exact: true }).first().waitFor();
-    check((await workbench.innerText()).includes('parse.js') && (await workbench.innerText()).includes('lines.join'),
-      'The second sandbox opens the unchanged parser', item);
+    check(await codeTab.getAttribute('aria-selected') === 'true' && (await workbench.innerText()).includes('parse.js'),
+      'The second sandbox opens the original parser', item);
+    if (engine === chromium) {
+      const original = await fs.readFile(join(ROOT, 'src/data/parse-before.js.txt'), 'utf8');
+      await copyFile.click();
+      await page.waitForFunction(async (source) => await navigator.clipboard.readText() === source, original);
+    }
     const hill = page.locator('#benchmark');
     await hill.scrollIntoViewIfNeeded();
     await hill.locator('figure svg').first().waitFor();
