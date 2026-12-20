@@ -19,8 +19,11 @@ The earlier Storybook example uses a separate recording.
 | v3 | sandbox-us1-e7476e4ded5c | 1,648 | 56,293 | 620087a1983c9e807e03fa756b7c8ab37e6238530e38095afc5c514768154c06 |
 | v4 | sandbox-us1-8f485f741374 | 1,667 | 64,701 | 99c4ce48ac015a7b6196611a5bf16085180d84b784fe74610a97577b14b02186 |
 
-[SiteVersions](../../src/components/home/SiteVersions.tsx) scales all starts and finishes by the
-same factor to fit the last finish into four seconds. The times printed on the cards are unscaled.
+[Workspace](../../src/components/one-wire/Workspace.tsx) shows one saved page at a time in the
+Sandbox app viewer. The [static preview route](../../src/pages/recordings/midnight-broth/%5Bversion%5D.htm.ts)
+removes scripts, reveals the menus and hides widgets that need a live clock. The original fixture stays intact.
+The two PNGs in `public/recordings/midnight-broth/` are first frames of v2. To refresh them, capture only
+the preview iframe in Chromium at 1440 and 390 px viewport widths with device scale factor 1.
 
 ## The programs shown on the page
 

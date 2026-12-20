@@ -459,8 +459,14 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await build.locator('blockquote').textContent() === versions.prompt, 'The Sandbox web app shows the prompt', item);
     for (const [i, run] of versions.runs.entries()) {
       await build.getByRole('radio').nth(i).click();
-      await build.locator('iframe[src$="/' + run.id + '.htm"]').waitFor();
-      check((await build.locator('.ow-app-foot').innerText()).includes(run.sandboxId), 'Show the matching sandbox for ' + run.id, item);
+      const preview = build.frameLocator('iframe[src$="/' + run.id + '.htm"]');
+      await preview.locator('#menu h2').waitFor();
+      check(await preview.locator('#menu h2').evaluate(el => {
+        for (let node = el; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return false;
+        return true;
+      }) && await preview.locator('#status:visible, #navPill:visible, .clock:visible').count() === 0 &&
+        (await build.locator('.ow-app-foot').innerText()).includes(run.sandboxId),
+        'Show the matching sandbox and a readable static menu for ' + run.id, item);
     }
     await build.getByRole('button', { name: 'See the code' }).click();
     const program = page.locator('.ow-source .sc-standalone');
