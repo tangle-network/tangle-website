@@ -5,7 +5,8 @@ import { ChatSidebarRow } from '@tangle-network/ui/chat';
 import { Button } from '@tangle-network/ui/primitives';
 import { story } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
-import Terminal from '../receipt/Terminal';
+import SessionScreen from './SessionScreen';
+import type { Poster } from '../../data/session-frames';
 import SourcePane, { CopySource, Source } from '../code/SourcePane';
 
 const subjects: Record<string, string> = {
@@ -17,7 +18,7 @@ const parts = [
   { title: 'Sandbox', focus: /^(const )?box = /, end: /^try/ },
   { title: 'Session', focus: /^(?:  const sessionId|    tui = box\.session)/, end: /^  (?:const show|  def show)/ },
 ];
-const starts: Record<string, number> = { codex: 4900, prime: 7550 };
+
 
 function Signal() {
   const path = useRef<SVGPathElement>(null);
@@ -49,21 +50,14 @@ function Signal() {
   </svg>;
 }
 
-export default function Studio({ agents, revision }: { agents: Harness[]; revision: string }) {
+export default function Studio({ agents, revision, posters }: { agents: Harness[]; revision: string; posters: Record<string, Poster> }) {
   const [id, choose] = useState('codex');
   const [code, showCode] = useState(false);
   const [step, setStep] = useState(0);
-  const [clipReady, prime] = useState(false);
-  const board = useRef<HTMLDivElement>(null);
   const active = agents.find(a => a.id === id) ?? agents[0];
   useEffect(() => {
     const linked = new URL(location.href).searchParams.get('agent');
     if (linked && agents.some(a => a.id === linked)) choose(linked);
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { prime(true); observer.disconnect(); }
-    }, { rootMargin: '240px' });
-    if (board.current) observer.observe(board.current);
-    return () => observer.disconnect();
   }, [agents]);
   if (!active) return null;
   const clip = story[active.id];
@@ -73,7 +67,7 @@ export default function Studio({ agents, revision }: { agents: Harness[]; revisi
     'read -r -p "Sandbox ID: " box',
     'tangle agent prompt "$box" ' + JSON.stringify(clip.prompt) + ' --interactive --share --json',
   ].join('\n');
-  return <div className="studio" ref={board}>
+  return <div className="studio">
     <aside className="studio-rail" aria-label="Recorded tasks">
       <div className="studio-eyebrow">Saved sessions</div>
       <div className="studio-choices">{agents.map(a =>
@@ -95,12 +89,9 @@ export default function Studio({ agents, revision }: { agents: Harness[]; revisi
           <span className="studio-eyebrow">Prompt for {active.name}</span>
           <p>{clip.prompt}</p>
         </div>
-        <Signal />
+        <Signal key={active.id} />
         <div className="studio-screen dark" id="terminal">
-          {agents.map(a => (clipReady || a === active) &&
-            <div key={a.id} className="studio-take" aria-hidden={active !== a}>
-              <Terminal agent={a} clip={story[a.id]} active={!code && a === active} start={starts[a.id]} />
-            </div>)}
+          {!code && <SessionScreen key={active.id} agent={active} poster={posters[active.id]} />}
         </div>
       </div>
       {code && <div className="studio-editor" id="program">
