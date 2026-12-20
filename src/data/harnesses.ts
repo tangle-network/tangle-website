@@ -7,7 +7,7 @@ export const HARNESSES_URL = 'https://sandbox.tangle.tools/harnesses.json';
 export type Harness = {
   id: string;
   name: string;
-  /** A pinned copy under /images/harness/. */
+  /** The image URL for this shared product mark. */
   logo: string;
   /** Registry destination for a new sandbox with this agent selected, when offered. */
   launchHref?: string;
@@ -40,7 +40,7 @@ export function loadHarnesses(): Promise<Harness[]> {
     const working = body.harnesses.filter((h) => h.capture?.ok === true);
     return working.map(({ id, name, launchHref }) => {
       const logo = logos[id];
-      if (!logo) throw new Error(`harnesses: no pinned logo for "${id}"; add it to public/images/harness/ and to logos in src/data/harnesses.ts`);
+      if (!logo) throw new Error(`harnesses: no pinned logo for "${id}"; register its shared mark in the image route and in src/data/harnesses.ts`);
       const setup = `https://sandbox.tangle.tools/dashboard/new?harness=${encodeURIComponent(id)}`;
       return { id, name, logo: `/images/harness/${logo}`, launchHref: launchHref === setup ? setup : undefined };
     });
