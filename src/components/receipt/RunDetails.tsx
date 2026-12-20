@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Histogram } from '@tangle-network/charts/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, Dialog, DialogContent, DialogTitle } from '@tangle-network/ui/primitives';
 import type { Agent, Task, Worker } from './climb';
@@ -11,6 +12,42 @@ type Props = {
   selection: { index: number; round: number; opener?: HTMLButtonElement };
 };
 
+const money = new Intl.NumberFormat('en-US', {
+  style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 5,
+}).format;
+
+function CostDistribution({ task, workers }: {task: Task; workers: Worker[]}) {
+  const { bins, unknown } = useMemo(() => {
+    // Keep the task's dollar ranges fixed when a visitor filters by harness.
+    const valid = (cost: number | null | undefined): cost is number =>
+      typeof cost === 'number' && Number.isFinite(cost) && cost >= 0;
+    const knownCosts = task.workers.map(w => w.compute).filter(valid);
+    const maximum = Math.max(0, ...knownCosts);
+    const ideal = maximum ? maximum / 6 : 1;
+    const magnitude = 10 ** Math.floor(Math.log10(ideal));
+    const width = magnitude * ([1, 2, 2.5, 5, 10].find(n => n >= ideal / magnitude) ?? 10);
+    const bins = Array.from({length: Math.max(1, Math.ceil(maximum / width))}, (_, i) => ({
+      lo: i * width, hi: (i + 1) * width, n: 0,
+    }));
+    let unknown = 0;
+    for (const {compute} of workers) {
+      if (valid(compute)) bins[Math.min(bins.length - 1, Math.floor(compute / width))].n++;
+      else unknown++;
+    }
+    return {bins, unknown};
+  }, [task, workers]);
+  return <figure className="climb-cost-histogram">
+    <figcaption>{task.label} · {workers.length} sandboxes</figcaption>
+    <p>Sandboxes</p>
+    {workers.length > unknown
+      ? <Histogram bins={bins} unit="compute per sandbox" format={money} rows={10} color="var(--iris-9)" />
+      : <p>No recorded compute bills.</p>}
+    <p className="cost-axis">Compute per sandbox (USD)</p>
+    <span className="sr-only">{bins.map(bin => money(bin.lo) + ' to ' + money(bin.hi) + ', ' + bin.n + ' sandboxes').join('. ')}</span>
+    <small>Model charges excluded. {unknown ? unknown + ' sandboxes with unknown bills excluded.' : 'Every sandbox has a recorded compute bill.'}</small>
+  </figure>;
+}
+
 export default function RunDetails({ task, workers, agents, selection, onClose }: Props) {
   const [index, show] = useState(() => {
     const i = selection.index;
@@ -21,6 +58,7 @@ export default function RunDetails({ task, workers, agents, selection, onClose }
   const [round, pick] = useState(selection.round - 1);
   const [history, setHistory] = useState<History | null>();
   const [open, setOpen] = useState(true);
+  const [costOpen, setCostOpen] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const worker = workers[index];
   const { sandbox, scores } = worker;
@@ -83,8 +121,12 @@ export default function RunDetails({ task, workers, agents, selection, onClose }
       </div>
       <div className="climb-source">
         <span>{sandbox}</span>
-        <strong>${worker.compute.toFixed(5)} compute</strong>
+        <strong>{Number.isFinite(worker.compute) ? money(worker.compute) + ' compute' : 'Compute bill unavailable'}</strong>
       </div>
+      <details className="climb-cost-details" open={costOpen} onToggle={event => setCostOpen(event.currentTarget.open)}>
+        <summary>Compare sandbox costs</summary>
+        {costOpen && <CostDistribution task={task} workers={workers} />}
+      </details>
     </DialogContent>
   </Dialog>;
 }
