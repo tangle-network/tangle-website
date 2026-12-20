@@ -1,3 +1,4 @@
+import { Button } from '@tangle-network/ui/primitives';
 import { lazy, Suspense } from 'react';
 import { ArrowUpRight, Download } from 'lucide-react';
 
@@ -66,6 +67,6 @@ export default function RunSetup(props: Props) {
     <Suspense fallback={<p>Loading script…</p>}>
       <CodeBlock label="run-sandboxes.sh" language="bash" light={false} code={script}/>
     </Suspense>
-    <button onClick={download}><Download size={16}/> Download script</button>
+    <Button variant="bare" onClick={download}><Download size={16}/> Download script</Button>
   </>;
 }

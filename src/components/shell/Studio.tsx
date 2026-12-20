@@ -30,9 +30,9 @@ function Signal() {
     return data;
   };
   return <svg className="studio-signal" viewBox="0 0 128 32" width="128" height="32" aria-hidden="true">
-    <path ref={path} d="M14 0 C14 28 114 4 114 32" stroke="var(--studio-signal)" strokeWidth="3" fill="none"/>
+    <path ref={path} d="M14 0 C14 28 114 4 114 32" stroke="var(--chat-gold)" strokeWidth="3" fill="none"/>
     <path ref={hit} d="M14 0 C14 28 114 4 114 32" stroke="transparent" strokeWidth="18" fill="none"
-      style={{ touchAction: 'none', cursor: 'grab' }}
+      className="studio-signal-hit"
       onPointerDown={e => {
         const handle = e.currentTarget;
         if (!e.isPrimary || e.button !== 0) return;

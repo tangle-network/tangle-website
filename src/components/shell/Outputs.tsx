@@ -1,5 +1,6 @@
+import { Button } from '@tangle-network/ui/primitives';
 import { useRef, useState, type PointerEvent } from 'react';
-import { Terminal } from 'lucide-react';
+import AgentMark from './AgentMark';
 
 type Destination = {id: string; name: string; sandbox?: string; answer?: string; score: string};
 type Bend = {x: number; y: number};
@@ -50,18 +51,18 @@ export default function Outputs({destinations, answerLabel, running, disabled, o
         </g>;
       })}
     </svg>
-    <div className="conductor-destinations" style={{gridTemplateColumns:`repeat(${destinations.length},minmax(0,1fr))`}}>
+    <div className="conductor-destinations" >
       {destinations.map((destination,i) =>
-        <button className={'conductor-destination wire-' + i} key={destination.id}
+        <Button variant="bare" className={'conductor-destination wire-' + i} key={destination.id}
           type="button" disabled={disabled} onClick={() => onInspect(destination.id)}
           aria-label={(destination.sandbox ? 'Inspect ' : 'Set up ') + destination.name + ' sandbox'}
           title={destination.sandbox ?? destination.name}>
-        <span className="conductor-terminal-title"><Terminal size={13} aria-hidden="true"/><strong>{destination.name}</strong></span>
+        <span className="conductor-terminal-title"><AgentMark id={destination.id}/><strong>{destination.name}</strong></span>
         <span className="conductor-output-label">{answerLabel ?? 'Task'}</span>
         <samp className="conductor-answer" title={destination.answer}>{destination.answer ? '› ' + destination.answer : '—'}</samp>
         <span className="conductor-output-value">{destination.score}</span>
         <small>{destination.sandbox ?? 'Planned sandbox'}</small>
-      </button>)}
+      </Button>)}
     </div>
   </div>;
 }

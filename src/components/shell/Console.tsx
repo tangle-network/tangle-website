@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChatComposer, RunningWorkStrip } from '@tangle-network/ui/chat';
 import { Layers3, ArrowUp, ChevronDown, ChevronRight, Play, RotateCcw, Terminal, X } from 'lucide-react';
-import { Button, Checkbox, Select, SelectContent, SelectItem, SelectTrigger } from '@tangle-network/ui/primitives';
+import { Button, Checkbox, Dialog, DialogClose, DialogContent, DialogTitle, Select, SelectContent, SelectItem, SelectTrigger } from '@tangle-network/ui/primitives';
+import AgentMark from './AgentMark';
 import Outputs from './Outputs';
 import RunSetup, {type LaunchAgent, type LaunchMachine} from './RunSetup';
 
@@ -20,7 +21,7 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
   const [frame, setFrame] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const [inspected, inspect] = useState<string>();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const picker = useRef<HTMLDetailsElement>(null);
   const chosen = agents.filter(agent => picked.includes(agent.id));
   const title = draft.trim();
@@ -60,10 +61,8 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
     const timer = window.setTimeout(() => setFrame(previous => (previous ?? 0) + 1), 1000);
     return () => clearTimeout(timer);
   }, [active, frame]);
-  useEffect(() => {
-    if (open) dialog.current?.showModal(); else dialog.current?.close();
-  }, [open]);
   function showDetails(id?: string) {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     inspect(id);
     setOpen(true);
   }
@@ -94,7 +93,7 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
         <summary><Terminal size={15}/>{chosen.map(agent => agent.name).join(' + ')}<ChevronDown size={13}/></summary>
         <fieldset><legend>Coding agents</legend>{agents.map(agent => <label key={agent.id}>
           <Checkbox checked={picked.includes(agent.id)} disabled={picked.length === 1 && picked[0] === agent.id}
-          aria-label={agent.name} onCheckedChange={checked => toggleAgent(agent.id,checked === true)}/><span>{agent.name}<small>{agent.model}</small></span></label>)}</fieldset>
+          aria-label={agent.name} onCheckedChange={checked => toggleAgent(agent.id,checked === true)}/><AgentMark id={agent.id}/><span>{agent.name}<small>{agent.model}</small></span></label>)}</fieldset>
       </details>}
       actions={<Button variant="bare" type="button" className="conductor-send" disabled={!draft.trim()} onClick={send}>{sample ? <Play size={14}/> : <ArrowUp size={15}/>} {sample ? 'Play run' : 'Set up run'}</Button>}/>
     <Outputs destinations={destinations} answerLabel={sample?.answerLabel} running={active} disabled={!title} onInspect={showDetails} />
@@ -106,9 +105,17 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
       {machine.cpu} vCPU, {machine.memory} GiB RAM and {machine.diskGB} GiB disk for{' '}
       <b>${hourly.toFixed(4)} per sandbox-hour</b>
     </a>
-    <dialog className="conductor-dialog" aria-labelledby="conductor-detail-title" ref={dialog} onClose={() => setOpen(false)} onClick={event => { if(event.target === dialog.current) setOpen(false); }}>
-      <div className="conductor-dialog-body"><Button variant="bare" className="conductor-close" aria-label="Close run details" onClick={() => setOpen(false)}><X size={18}/></Button>
-      <h2 id="conductor-detail-title">{title}</h2>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="conductor-dialog" hideCloseButton aria-describedby={undefined}
+        onCloseAutoFocus={event => {
+          if (opener.current?.isConnected) {
+            event.preventDefault();
+            opener.current.focus();
+          }
+        }}>
+      <div className="conductor-dialog-body">
+        <DialogClose asChild><Button variant="ghost" size="icon-sm" className="conductor-close" aria-label="Close run details"><X size={18}/></Button></DialogClose>
+        <DialogTitle>{title}</DialogTitle>
       {open && sample && <>
         <details className="conductor-prompt"><summary>Opening prompt</summary><p>{sample.prompt}</p></details>
         <p>Recorded sandbox rounds</p>
@@ -128,6 +135,7 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
       {open && !sample && <RunSetup task={title}
         agents={inspected ? chosen.filter(agent => agent.id === inspected) : chosen} machine={machine} />}
       </div>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   </div>;
 }

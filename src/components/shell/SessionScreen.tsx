@@ -59,7 +59,7 @@ export default function SessionScreen({agent, poster}: {agent: Harness; poster: 
   return <TerminalStage clock={false} clockMs={frame.ms} sandbox="tangle" runs={[{
     id: agent.id, agent:{...agent, model:{name:clip.model}}, sandboxId:clip.sandboxId,
     status:'working', startMs:0, terminal:{kind:'live',node:
-      <pre className="studio-transcript" tabIndex={0} role="region" aria-label={agent.name + ' terminal output'} ref={ref}>
+      <pre className="studio-transcript font-mono text-sm leading-relaxed" tabIndex={0} role="region" aria-label={agent.name + ' terminal output'} ref={ref}>
         {frame.lines.map((line,i) => <span key={i} data-cursor={i === frame.cursor || undefined} data-accent={line.accent || undefined}>{line.text || ' '}</span>)}
       </pre>},
   }]} />;
