@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TerminalStage } from '@tangle-network/ui/story';
 import type { Harness } from '../../data/harnesses';
 import type { Recording, Poster } from '../../data/session-frames';
@@ -56,17 +56,11 @@ export default function SessionScreen({agent, poster}: {agent: Harness; poster: 
       motion.removeEventListener('change', play);
     };
   }, [agent.id, poster]);
-  useLayoutEffect(() => {
-    const viewport = ref.current!;
-    if (viewport.matches(':hover,:focus')) return;
-    const line = viewport.children[frame.cursor] as HTMLElement | undefined;
-    if (line) viewport.scrollTop = Math.max(0,line.offsetTop - viewport.clientHeight * .65);
-  }, [frame]);
   return <TerminalStage clock={false} clockMs={frame.ms} sandbox="tangle" runs={[{
     id: agent.id, agent:{...agent, model:{name:clip.model}}, sandboxId:clip.sandboxId,
     status:'working', startMs:0, terminal:{kind:'live',node:
       <pre className="studio-transcript" tabIndex={0} role="region" aria-label={agent.name + ' terminal output'} ref={ref}>
-        {frame.lines.map((line,i) => <span key={i} data-accent={line.accent || undefined}>{line.text || ' '}</span>)}
+        {frame.lines.map((line,i) => <span key={i} data-cursor={i === frame.cursor || undefined} data-accent={line.accent || undefined}>{line.text || ' '}</span>)}
       </pre>},
   }]} />;
 }
