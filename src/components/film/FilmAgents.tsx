@@ -52,7 +52,7 @@ function Share({ id }: { id: string }) {
     url.hash = 'terminal';
     void feedback.copy(url.href);
   };
-  return <Button variant="outline" size="lg" onClick={copy}><Link2 aria-hidden="true" /> <span role="status">{label}</span></Button>;
+  return <Button variant="outline" size="display" onClick={copy}><Link2 aria-hidden="true" /> <span role="status">{label}</span></Button>;
 }
 
 export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {
@@ -105,7 +105,7 @@ export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {
           </div>
           <ul className="supporting" aria-label="Other agents on Tangle">
             {others.map(h => <li key={h.id}>
-              <a href={h.launchHref ?? '/agent/'} data-track={`agent-other:${h.id}`}>
+              <a href={h.launchHref ?? '/agent/'} aria-label={`Set up ${h.name}`} data-track={`agent-other:${h.id}`}>
                 <img src={h.logo} alt="" width="28" height="28" loading="lazy" />{h.name}
               </a>
             </li>)}
@@ -124,7 +124,7 @@ export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {
                 options={[{ value: 'typescript', label: 'TypeScript' }, { value: 'python', label: 'Python' }]}
                 onValueChange={value => setLanguage(value === 'python' ? 'python' : 'typescript')} />}
               {id === 'watch' && <>
-                <p>Follow your run live with the private link from Sandbox. Share this replay with anyone.</p>
+                <p>The link from Sandbox is private. You can share this replay with anyone.</p>
                 <div className="screen-actions">
                   <a className="mk-btn mk-primary" href="#terminal">Watch {active.name}</a>
                   <Share key={active.id} id={active.id} />
