@@ -89,15 +89,15 @@ const RunStrip = memo(function RunStrip({ runs, agents, unit }: {
         select(Math.max(0, Math.min(runs.length - 1, Math.floor((event.clientX - rect.left) * runs.length / rect.width))));
       }}>
       {runs.map((trial, i) => <i key={trial.sandbox} aria-hidden="true" data-picked={selected === i || undefined}
-        data-mark={trial.improved ? 'higher' : trial.comparable ? 'level' : 'missing'} />)}
+        data-mark={trial.comparable ? (trial.higher ? 'higher' : 'level') : 'missing'} />)}
       <input aria-label="Inspect a sandbox" aria-valuetext={summary} type="range" min={0} max={runs.length - 1}
         value={selected ?? 0} onChange={e => select(Number(e.target.value))}
         onFocus={() => select(i => i ?? 0)} onBlur={() => select(undefined)} />
     </div>
     <div className="trial-caption">
       {selected == null
-        ? <><span data-mark="higher">Beat round 1</span><span data-mark="level">No gain yet</span>
-          <span data-mark="missing">Missing score</span></>
+        ? <><span data-mark="higher">Above round 1</span><span data-mark="level">Same or lower</span>
+          <span data-mark="missing">No pair</span></>
         : <span>{summary}</span>}
     </div>
   </div>;
@@ -123,9 +123,8 @@ export default function HillClimb({ data }: { data: Study }) {
   const score = (value: number) => task.id === 'bakery' ? '$' + print(value) + ' per day'
     : task.id === 'audio' ? print(value) + '% of perfect sync' : print(value) + ' ' + task.unit;
   const Icon = icons[task.id];
-  const ticks = stats.scores.map((_, i) => ({ value: i + 1, label: String(i + 1) }));
   const series = stats.series.map(item => ({
-    ...item, dots: true, label: (x: number) => 'Round ' + x,
+    ...item, label: (x: number) => 'Round ' + x,
     highlight: (x: number) => x === round + 1,
   }));
   useEffect(() => {
@@ -158,13 +157,13 @@ export default function HillClimb({ data }: { data: Study }) {
           </SelectItem>)}
         </SelectContent>
       </Select>
-      <span className="peak">Peak for this task · <strong>{task.peak} sandboxes at once</strong></span>
+      <span className="peak">Task peak · <strong>{task.peak} sandboxes at once</strong></span>
     </div>
     <h3 className="objective" aria-live="polite">{task.score}</h3>
     <div className="study-readings">
       <div><b>{improved} of {workers.length}</b> beat round 1 so far</div>
-      <div><b>{higher} of {paired}</b> higher in round {round + 1}</div>
-      <div><b>{workers.length - paired}</b> missing a score to compare</div>
+      <div><b>{higher} of {paired}</b> above start in round {round + 1}</div>
+      <div><b>{workers.length - paired}</b> missing a paired score</div>
       <div><b>{usd(stats.cost)}</b> compute for all rounds</div>
     </div>
     <RunStrip key={task.id + agentId} runs={runs} agents={data.agents} unit={task.unit} />
@@ -180,7 +179,8 @@ export default function HillClimb({ data }: { data: Study }) {
           Round {stats.scores.map((_, i) => <Button key={i} variant="bare" aria-pressed={round === i}
             aria-label={'Round ' + (i + 1)} onClick={() => { play(false); setRound(i); }}>{i + 1}</Button>)}
         </div>
-        {n > 0 ? <Lines series={series} format={print} rows={10} ticks={ticks} axis={v => 'Round ' + v} />
+        {n > 0 ? <Lines series={series} format={print} rows={10}
+          axis={v => Number.isInteger(v) ? 'Round ' + v : ''} />
           : <p className="empty-grades">No sandbox scored in the first round and a later round.</p>}
         <div className="axis">Round {round + 1} median · <b>{n > 0 ? score(median(hist)) : '—'}</b></div>
       </figure>

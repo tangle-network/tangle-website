@@ -86,7 +86,8 @@ const Pane = memo(function Pane({ index, agents, agent, select, revision }: Pick
     <div className="step-actions">
       <a
         aria-label={`Full file, ${filename}, line ${part.start}`}
-        href={sourceRoot + revision + '/scripts/examples-typecheck/agents/' + filename + '#L' + part.start} target="_blank" rel="noreferrer">Full file <ArrowUpRight aria-hidden /></a>
+        href={sourceRoot + revision + '/scripts/examples-typecheck/agents/' + filename + '#L' + part.start}
+        target="_blank" rel="noreferrer">Full file <ArrowUpRight aria-hidden /></a>
       <Button variant="ghost" size="md" aria-expanded={expanded} aria-controls={id} onClick={() => {
           expand(!expanded);
           if (expanded) {
@@ -108,8 +109,8 @@ export default memo(function Editors({ agent, agents, revision }: Omit<PickerPro
       if (!entry.isIntersecting) return;
       select(agent.id);
       observer.disconnect();
-    }, { rootMargin: '80px' });
-    observer.observe(document.querySelector('#program')!);
+    }, { rootMargin: '40px' });
+    observer.observe(document.querySelector('.sp-editor-grid')!);
     return () => observer.disconnect();
   }, [agent.id]);
   const current = agents.find(h => h.id === chosen) ?? agent;
