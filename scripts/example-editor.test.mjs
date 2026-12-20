@@ -356,7 +356,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       check(shared === home + '?benchmark=toast&round=1#benchmark', 'Copy just the public task and selected round', item);
     }
     await ticket('parser').click();
-    check((await board.locator('.dials').innerText()).includes('5.9×') && (await board.locator('.dials').innerText()).includes('Stopped') &&
+    const parser = await board.locator('.dials').innerText();
+    check(parser.includes('5.9×') && parser.includes('224 ms') && parser.includes('Stopped') &&
       await board.locator('.score-action a').getAttribute('href') === '#workbench', 'The parser links the two outcomes to the patch', item);
     await ticket('campaign').click();
     const data = JSON.parse(await fs.readFile(join(ROOT, 'src/data/harness-benchmark.json'), 'utf8'));
@@ -388,7 +389,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await brief.waitFor({ state: 'hidden' });
 
     const agents = page.locator('#agents');
-    const panel = agents.locator('#terminal');
+    const panel = agents.locator('.terminal-rack');
     const clip = panel.locator('.sr-stage [data-state="controlled"]');
     const caption = () => panel.locator('.sr-stage-prompt').innerText();
     const program = page.locator('#program');

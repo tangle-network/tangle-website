@@ -23,7 +23,7 @@ function Replay({ harness }: { harness: Harness }) {
     id, agent: { id, name, logo, model: { name: clip.model } },
     startMs: 0, sandboxId: clip.sandboxId, terminal: { kind: 'cast', src: clip.cast },
   };
-  return <div ref={ref} className="run-screen" data-socket="screen" data-agent={id}>
+  return <div ref={ref} className="run-screen" id="terminal" data-socket="screen" data-agent={id}>
     <TerminalStage runs={[run]} clockMs={clockMs} clock={false} sandbox="tangle" prompt={clip.prompt} />
   </div>;
 }
@@ -34,7 +34,7 @@ export default function AgentLab({ harnesses, children, login }: { harnesses: Ha
   const [selected, setSelected] = useState('opencode');
   useEffect(() => {
     const requested = new URLSearchParams(location.search).get('agent');
-    if (requested) setSelected(requested);
+    if (requested && STORY_ORDER.includes(requested)) setSelected(requested);
   }, []);
   const active = agents.find(h => h.id === selected) ?? agents[0];
   if (!active) return null;
@@ -48,9 +48,9 @@ export default function AgentLab({ harnesses, children, login }: { harnesses: Ha
     <section className="wrap lab" id="agents" aria-labelledby="agents-title" data-cta-placement="agents">
       <div className="lab-copy">
         <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
-        <p className="lead">Build a project from a prompt. Run several agents at once and switch between their terminals as they work.</p>
+        <p className="lead">Start a project with a prompt. Switch between your agents’ terminals as they work or open their changes in Sandbox.</p>
       </div>
-      <div id="terminal" className="terminal-rack">
+      <div className="terminal-rack">
         <Connections rack active={active.id} onPick={pick} />
         <div className="agent-ports" role="group" aria-label="Choose a terminal">
           {agents.map(h => <Button key={h.id} variant="bare" type="button" className="agent-port"
