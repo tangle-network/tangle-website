@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { CapBill, PaintingStage, PriceDay, type CapCall, type CapCharge, type CapMachine, type PriceRow } from '@tangle-network/ui/story';
 import cap from './runs/cap-run.json';
 
@@ -15,8 +14,6 @@ const machines: CapMachine[] = cap.machines.map((m) => ({ stopMs: m.stopMs, stop
 const model = { name: cap.model.replace(/^openai\//, ''), logo: '/images/models/openai.svg' };
 
 export default function Money({ part, rows = [], machine = { cpu: 2, memoryGb: 4 } }: Props) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   if (part === 'price') {
     return (
       <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [4, 92], zoom: 1.5 }}>
@@ -26,7 +23,7 @@ export default function Money({ part, rows = [], machine = { cpu: 2, memoryGb: 4
   }
   return (
     <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [64, 40], zoom: 1.9 }}>
-      {mounted ? <CapBill plain capUsd={cap.capUsd} charges={charges} calls={calls} machines={machines} model={model} /> : <div className="cap-wait" />}
+      <CapBill plain capUsd={cap.capUsd} charges={charges} calls={calls} machines={machines} model={model} />
     </PaintingStage>
   );
 }
