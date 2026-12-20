@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from 'react';
 import type { Harness } from '../../data/harnesses';
 import { story } from '../../data/agent-story';
-import SourcePane, { CopySource } from '../code/SourcePane';
+import SourcePane, { CopySource, Source } from '../code/SourcePane';
 
 const steps = [
   {
@@ -34,6 +34,19 @@ const cli = [
   '  --interactive --share --json',
 ].join('\n');
 
+const revoke = [
+  'printf "watchLinkId: "',
+  'read -r link && tangle sandbox share revoke "$box" "$link"',
+].join('\n');
+
+function Shell({ title, commands }: { title: string; commands: string }) {
+  return <div className="shell-window dark" data-code-scheme="dark">
+    <div><strong><img src="/images/providers/price/tangle-knot.svg" alt="" width="24" height="24"/>{title}</strong>
+      <CopySource text={commands} label={title + ' commands'} /></div>
+    <pre tabIndex={0}><Source source={commands} language="bash" /></pre>
+  </div>;
+}
+
 function Programs({ agents, agent, forward, reverse, revision }: {
   agents: Harness[]; agent: Harness; forward: ReactNode; reverse: ReactNode; revision: string;
 }) {
@@ -57,14 +70,15 @@ function Programs({ agents, agent, forward, reverse, revision }: {
     <article className="job-scene job-step job-flip" id="web-terminal">
       <div className="job-copy">
         <h3 className="display">Open a live terminal.</h3>
-        <p className="lead">Pick a running sandbox with your coding agent signed in. Open <code>webUrl</code> and select <b>Connect to agent</b> to type in the browser.</p>
-        <p className="lead">Share only <code>watchUrl</code>. Anyone with the link can see the prompt and terminal output, but only you can type.</p>
+        <p className="lead">Pick a running sandbox with your coding agent signed in. Enter its ID to get two links.</p>
+        <p className="lead">Open <code>webUrl</code> and select <b>Connect to agent</b> to type in the browser. Share only <code>watchUrl</code>. Anyone with it can read your prompt and watch the terminal.</p>
+        <details>
+          <summary>Stop sharing the terminal</summary>
+          <p className="lead">In the same shell, enter the <code>watchLinkId</code> from the command output.</p>
+          <Shell title="Revoke access" commands={revoke} />
+        </details>
       </div>
-      <div className="shell-window dark" data-code-scheme="dark">
-        <div><strong><img src="/images/providers/price/tangle-knot.svg" alt="" width="24" height="24"/>Tangle CLI</strong>
-          <CopySource text={cli} label="CLI commands" /></div>
-        <pre tabIndex={0}><code>{cli}</code></pre>
-      </div>
+      <Shell title="Tangle CLI" commands={cli} />
     </article>
   </section>;
 }

@@ -81,13 +81,13 @@ export default function RunBook({ harnesses, children, forward, reverse, revisio
   }, [agents]);
 
   return <>
-    <section id="agents" className="control" aria-labelledby="agents-title" data-cta-placement="agents" data-circuit="">
+    <section id="agents" className="control" aria-labelledby="agents-title" data-cta-placement="agents">
       <div className="control-art" aria-hidden="true">
         <img src="/images/control-room.webp" alt="" width="1774" height="887" />
       </div>
       <div className="wrap">
         <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
-        <div className="patch" ref={board}>
+        <div className="patch" ref={board} data-circuit="">
           <div className="assignment" aria-live="polite" aria-atomic="true">
             {agents.map(h => <div key={h.id} className="order-slip light" aria-hidden={h.id !== selected.id}>
               <strong><img width="23" height="23" src={h.logo} alt="" /> Task for {h.name}</strong>

@@ -1,7 +1,7 @@
 import { PLANS, sandboxesAtOnce } from '../../data/plans.mjs';
 import { hourlyBreakdown } from '../../data/sandbox-hour.mjs';
 import { priceLines } from '../../data/price-lines.mjs';
-import { workload, range, HOURS_PER_DAY } from '../../data/sandbox-sizes.mjs';
+import { workload, range, shapes, HOURS_PER_DAY } from '../../data/sandbox-sizes.mjs';
 
 export const DAYS = workload.days;
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -77,4 +77,34 @@ export function examples(rates) {
   const perSandbox = receipt(rates, machine, false, 1, workday).month;
   const count = Math.floor(budget / perSandbox);
   return [receipt(rates, machine, false, count, workday), receipt(rates, machine, false, sandboxes, hours)];
+}
+
+/**
+ * Public workload fields shared by the receipt, the print link and /pricing/.
+ * @param {string} text
+ * @param {{min:number,max:number,step:number}} bounds
+ */
+export function inRange(text, { min, max, step }) {
+  return /^\d+(\.\d+)?$/.test(text) && +text >= min && +text <= max && Number.isInteger(+text / step);
+}
+
+/**
+ * @param {URLSearchParams} params
+ * @param {number} maxDisk
+ */
+export function linkedWorkload(params, maxDisk) {
+  const count = params.get('sandboxes') ?? params.get('agents') ?? '';
+  const time = params.get('hours') ?? '';
+  if (!inRange(count, range.sandboxes) || !inRange(time, range.hours)) return;
+  const size = shapes.find(s => s.name === params.get('size')) ?? workload.machine;
+  const d = params.get('disk') ?? '';
+  const v = params.get('volume') ?? '';
+  return {
+    shape: size.name, sandboxes: +count, hours: +time,
+    machine: {
+      cpu: size.cpu, memory: size.memory,
+      diskGB: inRange(d, { ...range.diskGB, max: maxDisk }) ? +d : workload.machine.diskGB,
+      volumeGB: inRange(v, range.volumeGB) ? +v : workload.machine.volumeGB,
+    },
+  };
 }

@@ -32,7 +32,7 @@ export function CopySource({ text, label }: { text: string; label: string }) {
   const [status, show] = useState('');
   const feedback = useMemo(() => createCopyFeedback(state => show(state.copied ? 'Copied' : state.status)), []);
   useEffect(() => () => feedback.dispose(), [feedback]);
-  return <Button type="button" variant="ghost" size="sm" aria-label={'Copy ' + label} onClick={() => void feedback.copy(text)}>
+  return <Button type="button" variant="ghost" size="md" aria-label={'Copy ' + label} onClick={() => void feedback.copy(text)}>
     {status === 'Copied' ? <Check /> : <Copy />}<span aria-live="polite">{status || 'Copy'}</span>
   </Button>;
 }
@@ -41,8 +41,8 @@ export function CopySource({ text, label }: { text: string; label: string }) {
 // apply stale tokens to a different example after a quick language switch.
 type Lines = Awaited<ReturnType<typeof highlightCode>>;
 const tokens = new Map<string, Promise<Lines>>();
-const Source = memo(function Source({ source, language, line, focus }: {
-  source: string; language: Language; line: number; focus: number;
+export const Source = memo(function Source({ source, language, line = 1, focus }: {
+  source: string; language: Language | 'bash'; line?: number; focus?: number;
 }) {
   const code = useRef<HTMLElement>(null);
   const [result, setResult] = useState<{ key: string; lines: Lines }>();
@@ -114,11 +114,11 @@ export default function SourcePane({ title, agents, initial, file, revision }: P
     <pre id={id} ref={region} role="region" tabIndex={0} aria-label={languages[language] + (expanded ? ' file' : ' snippet')} style={codePreStyle}
       data-language={language}><Source source={displayed} language={language} line={expanded ? 1 : from + 1} focus={from + 1} /></pre>
     <div className="source-actions">
-      <Button type="button" size="sm" variant="ghost" aria-controls={id} aria-expanded={expanded}
+      <Button type="button" size="md" variant="ghost" aria-controls={id} aria-expanded={expanded}
         onClick={() => expand(!expanded)}>
         {expanded ? <ChevronUp /> : <ChevronDown />}{expanded ? 'Collapse' : 'Expand'}
       </Button>
-      <Button type="button" size="sm" variant="ghost" onClick={reset}><RotateCcw /> Reset</Button>
+      <Button type="button" size="md" variant="ghost" onClick={reset}><RotateCcw /> Reset</Button>
       <CopySource key={displayed} text={displayed} label={expanded ? "file" : "snippet"} />
       <a href={url} target="_blank" rel="noreferrer">Full file <ArrowUpRight aria-hidden size={16} /></a>
     </div>

@@ -16,7 +16,7 @@ export default function Parser({ clips, prompt }: { clips: Clip[]; prompt: strin
   const [id, select] = useState(clips[0].agent.id);
   const both = useSyncExternalStore(subscribe, () => wide().matches, () => false);
   return (
-    <section className="wrap job-parser" id="parser" aria-labelledby="parser-title" data-circuit="">
+    <section className="wrap job-parser" id="parser" aria-labelledby="parser-title">
       <div className="job-copy">
         <h2 className="display" id="parser-title">One prompt, two terminals.</h2>
         <p className="lead">Each agent gets a fresh copy of your repo. Both can edit the same file at the same time.</p>
@@ -28,7 +28,7 @@ export default function Parser({ clips, prompt }: { clips: Clip[]; prompt: strin
             ) }))} />
         </div>
       </div>
-      <svg className="branch-pair" viewBox="0 0 1200 68" preserveAspectRatio="none" aria-hidden="true">
+      <svg className="branch-pair" data-circuit="" viewBox="0 0 1200 68" preserveAspectRatio="none" aria-hidden="true">
         <Wire d="M586 0 V15 Q586 32 569 32 H310 Q293 32 293 49 V68" />
         <Wire d="M597 0 V20 Q597 42 575 42 H314 Q304 42 304 52 V68" flow="off" />
         <Wire d="M614 0 V15 Q614 32 631 32 H890 Q907 32 907 49 V68" flow="off" />
@@ -38,7 +38,7 @@ export default function Parser({ clips, prompt }: { clips: Clip[]; prompt: strin
         {clips.map(clip => <Terminal key={clip.agent.id} active={both || clip.agent.id === id} clip={clip} agent={clip.agent}
           start={clip.agent.id === 'claude-code' ? 36800 : 21700} />)}
       </div>
-      <svg className="branch-pair" viewBox="0 0 1200 86" preserveAspectRatio="none" aria-hidden="true">
+      <svg className="branch-pair" data-circuit="" viewBox="0 0 1200 86" preserveAspectRatio="none" aria-hidden="true">
         <Wire d="M293 0 V86" flow="off" />
         <Wire d="M304 0 V86" />
         <Wire d="M896 0 V20 Q896 38 878 38 H335 Q315 38 315 60 V86" />

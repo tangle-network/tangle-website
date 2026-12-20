@@ -4,15 +4,12 @@ import { Button, Input, SegmentedControl, Select, SelectContent, SelectItem, Sel
 import { Wire } from '@tangle-network/ui/story';
 import { range, shapes, workload } from '../../data/sandbox-sizes.mjs';
 import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
-import { DAYS, examples, money, number, receipt, unitPrice } from '../pricing/estimate.mjs';
+import { DAYS, examples, inRange, linkedWorkload, money, number, receipt, unitPrice } from '../pricing/estimate.mjs';
 import ShareLink from './ShareLink';
 
 type Props = { rates: Parameters<typeof receipt>[0]; maxDisk: number };
 type Bounds = { min: number; max: number; step: number };
 type Estimate = ReturnType<typeof receipt>;
-
-const allowed = (text: string, { min, max, step }: Bounds) =>
-  /^\d+(\.\d+)?$/.test(text) && +text >= min && +text <= max && Number.isInteger(+text / step);
 
 function Quantity({ label, value, bounds, change }: {
   label: string; value: number; bounds: Bounds; change: (next: number) => void;
@@ -21,7 +18,7 @@ function Quantity({ label, value, bounds, change }: {
   const [draft, setDraft] = useState<string>();
   const { min, max, step } = bounds;
   const text = draft ?? String(value);
-  const invalid = !allowed(text, bounds);
+  const invalid = !inRange(text, bounds);
   return <div className="till-qty">
     <label htmlFor={id}>{label}</label>
     <span className="till-on-paper">{number(value)}</span>
@@ -32,7 +29,7 @@ function Quantity({ label, value, bounds, change }: {
         onFocus={e => e.target.select()} onChange={e => {
           const next = e.target.value;
           setDraft(next);
-          if (allowed(next, bounds)) change(+next);
+          if (inRange(next, bounds)) change(+next);
         }}
         onBlur={() => setDraft(undefined)} aria-invalid={invalid} aria-describedby={invalid ? id + '-error' : undefined} />
       <Button type="button" variant="ghost" size="icon-sm" aria-label={'Increase ' + label.toLowerCase()}
@@ -42,7 +39,7 @@ function Quantity({ label, value, bounds, change }: {
   </div>;
 }
 
-function Comparison({ bill, monthly }: { bill: Estimate; monthly: boolean }) {
+function Comparison({ bill, monthly, query }: { bill: Estimate; monthly: boolean; query: string }) {
   const rows = comparisonPrices(bill);
   const aws = rows[1];
   const threshold = diskCrossover(bill, aws);
@@ -50,6 +47,7 @@ function Comparison({ bill, monthly }: { bill: Estimate; monthly: boolean }) {
   return <div className="till-compare" id="cloud-rates">
     <h3>Same setup for {monthly ? DAYS + ' days' : 'one day'}</h3>
     <p className="till-config">
+      <span>{number(bill.sandboxes)} {bill.sandboxes === 1 ? 'sandbox' : 'sandboxes'} · {bill.hours} h/day</span>
       <span>{cpu} vCPU · {memory} GiB RAM</span>
       <span>{number(diskGB)} GiB disk · {number(volumeGB)} GB volume</span>
     </p>
@@ -61,7 +59,7 @@ function Comparison({ bill, monthly }: { bill: Estimate; monthly: boolean }) {
         <dd>{total == null ? <small>{reason}</small> : money(total / (monthly ? 1 : DAYS))}</dd>
       </div>)}
     </dl>
-    <p>Full CPU use, before plans, credits, network and model fees. <a href="/pricing/#compare">Compare charges</a>.</p>
+    <p>Full CPU use, before plans, credits, network and model fees. <a href={'/pricing/?' + query + '#compare'}>Monthly breakdown</a>.</p>
     <p className="till-threshold">{threshold && threshold > 0 ?
       <>At <b>{number(threshold)} GiB</b> of disk per sandbox or more, EC2 costs less than Tangle on this schedule.</> :
       <>Keep files on a volume between runs. You only pay for sandbox disk while the sandbox runs.</>}</p>
@@ -81,23 +79,19 @@ export default function Bill({ rates, maxDisk }: Props) {
   const bill = receipt(rates, { ...size, diskGB: disk, volumeGB: volume }, false, sandboxes, hours);
   const { plan, credit } = bill;
   const monthly = period === 'month';
-  const link = '/?sandboxes=' + sandboxes + '&hours=' + hours + '&size=' + shape + '&disk=' + disk +
-    '&volume=' + volume + '&days=' + (monthly ? DAYS : 1) + '#price-day';
+  const query = 'sandboxes=' + sandboxes + '&hours=' + hours + '&size=' + shape + '&disk=' + disk + '&volume=' + volume;
+  const link = '/?' + query + '&days=' + (monthly ? DAYS : 1) + '#price-day';
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const count = params.get('sandboxes') ?? params.get('agents') ?? '';
-    const time = params.get('hours') ?? '';
-    if (!allowed(count, range.sandboxes) || !allowed(time, range.hours)) return;
-    setSandboxes(+count);
-    setHours(+time);
+    const setup = linkedWorkload(params, maxDisk);
+    if (!setup) return;
+    setSandboxes(setup.sandboxes);
+    setHours(setup.hours);
     setPeriod(params.get('days') === '1' ? 'day' : 'month');
-    const preset = shapes.find(s => s.name === params.get('size'));
-    if (preset) setShape(preset.name);
-    const d = params.get('disk') ?? '';
-    const v = params.get('volume') ?? '';
-    if (allowed(d, diskRange)) setDisk(+d);
-    if (allowed(v, range.volumeGB)) setVolume(+v);
-  }, []);
+    setShape(setup.shape);
+    setDisk(setup.machine.diskGB);
+    setVolume(setup.machine.volumeGB);
+  }, [maxDisk]);
   const useExample = (example: Estimate) => {
     setSandboxes(example.sandboxes);
     setHours(example.hours);
@@ -118,7 +112,7 @@ export default function Bill({ rates, maxDisk }: Props) {
       <div className="till-examples" role="group" aria-label="Try a monthly budget">
         {examples(rates).map(example =>
           <Button variant="outline" key={example.sandboxes} onClick={() => useExample(example)}
-            aria-pressed={sandboxes === example.sandboxes && hours === example.hours && shape === machine.name &&
+            aria-pressed={monthly && sandboxes === example.sandboxes && hours === example.hours && shape === machine.name &&
               disk === machine.diskGB && volume === machine.volumeGB} size="lg">
             <strong>{money(example.month)} a month</strong>
             <span>{example.sandboxes} sandboxes · {example.hours} h/day</span>
@@ -126,7 +120,7 @@ export default function Bill({ rates, maxDisk }: Props) {
         )}
       </div>
     </div>
-    <Comparison bill={bill} monthly={monthly} />
+    <Comparison bill={bill} monthly={monthly} query={query} />
     <div className="till-register" data-theme="website">
       <svg className="till-wires" aria-hidden="true" viewBox="0 0 500 200" preserveAspectRatio="none">
         {[0, 7, 14, 21, 28].map(n =>
@@ -146,6 +140,7 @@ export default function Bill({ rates, maxDisk }: Props) {
           <Quantity value={hours} label="Hours per day" bounds={range.hours} change={setHours} />
           <div className="till-machine">
             <span>Machine</span>
+            <span className="till-on-paper">{shape}</span>
             <Select value={shape} onValueChange={setShape}>
               <SelectTrigger size="md" aria-label="Machine size"><SelectValue /></SelectTrigger>
               <SelectContent className="light">{shapes.map(s =>
@@ -160,7 +155,8 @@ export default function Bill({ rates, maxDisk }: Props) {
             {line.id === 'volume' ? number(volume) + ' GB volume' : line.name}
             <i />{money(line[period])}
           </div>)}
-          <div>{minimum.month > 0 ? 'Minimum charge' : feeLabel}<i />{money(minimum[period] + netFee)}</div>
+          <div>Minimum adjustment<i />{money(minimum[period])}</div>
+          <div>{feeLabel}<i />{money(netFee)}</div>
         </div>
         <div className="till-total" aria-live="polite" aria-atomic="true">
           <div>{monthly ? DAYS + ' days' : 'Per day'}

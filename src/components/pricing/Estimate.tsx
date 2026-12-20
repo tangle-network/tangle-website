@@ -1,8 +1,8 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, Field, Input, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
 import { PaintingStage, Wire } from '@tangle-network/ui/story';
 import { range, shapes, workload } from '../../data/sandbox-sizes.mjs';
-import { examples, money, number, receipt } from './estimate.mjs';
+import { examples, linkedWorkload, money, number, receipt } from './estimate.mjs';
 import { ComputeBill, ProviderCosts } from './ComputeBill';
 import '@tangle-network/ui/styles/presentation.css';
 import '@tangle-network/ui/styles/story-money.css';
@@ -16,7 +16,7 @@ type Props = {
 };
 type Bill = ReturnType<typeof receipt>;
 
-function draftFor({ sandboxes, hours, machine }: Bill) {
+function draftFor({ sandboxes, hours, machine }: Pick<Bill, 'sandboxes' | 'hours' | 'machine'>) {
   return {
     sandboxes: String(sandboxes), hours: String(hours), cpu: String(machine.cpu), memory: String(machine.memory),
     diskGB: String(machine.diskGB), volumeGB: String(machine.volumeGB),
@@ -68,6 +68,13 @@ export default function Estimate({ rates, limits, comparison = true }: Props) {
   const [draft, setDraft] = useState(() => draftFor(presets[1]));
   const [shape, setShape] = useState(workload.machine.name);
   const [cores, setCores] = useState<'shared' | 'dedicated'>('shared');
+  useEffect(() => {
+    const setup = linkedWorkload(new URLSearchParams(location.search), limits.diskGB);
+    if (setup) {
+      setDraft(draftFor(setup));
+      setShape(setup.shape);
+    }
+  }, [limits.diskGB]);
   const dedicated = cores === 'dedicated';
   const ranges = bounds(limits);
   const keys = Object.keys(draft) as Key[];
