@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Top bar</title>
+<style>
+  html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font-family:"DejaVu Sans",Arial,sans-serif;overflow:hidden}
+  #bar{display:flex;align-items:center;height:64px;padding:0 14px;gap:18px;font-size:17px;white-space:nowrap}
+  .ai{background:#e5484d;color:#fff;font-weight:700;padding:3px 8px;border-radius:4px;font-size:14px}
+  #checks{display:flex;gap:6px}
+  .ck{width:22px;height:22px;border-radius:4px;background:#30363d;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+  .ck.on{background:#2ea043}
+  .v{font-weight:700;color:#fff} .k{color:#8b949e}
+  #fact{color:#8b949e;font-size:15px;margin-left:auto}
+</style></head>
+<body><div id="bar">
+  <span class="ai">AI-run</span>
+  <span id="checks"></span>
+  <span><span class="k">build</span> <span class="v" id="build">–</span></span>
+  <span><span class="k">compute</span> <span class="v" id="usd">$0.000</span></span>
+  <span><span class="k">clock</span> <span class="v" id="clock">0h00m</span></span>
+  <span id="fact">box: package registry only, <span id="blocked">0</span> <span id="att">attempts</span> blocked</span>
+</div>
+<script>
+// Hourly compute for the three rehearsal boxes, from https://tangle.tools/pricing/
+// (shared vCPU 0.010446, GiB memory 0.007051, GiB disk 0.000734 per hour):
+// broadcast 4/8/20 = 0.112872, terminal 1/2/10 = 0.031888, publisher 1/1/5 = 0.021167.
+const RATE = 0.112872 + 0.031888 + 0.021167;
+let tl = null;
+async function poll(){ try { tl = await (await fetch('timeline.json',{cache:'no-store'})).json(); } catch(e){} }
+poll(); setInterval(poll, 30000);
+function render(){
+  if (!tl) return;
+  const t = Date.now()/1000 - tl.t0; let build = 0, blocked = 0; const done = new Set();
+  for (const e of tl.events){ if (e.t > t) break; if (e.build) build = e.build; if (e.tick !== undefined) done.add(e.tick); if (e.blocked) blocked = e.blocked; }
+  document.getElementById('checks').innerHTML = tl.checklist.map((c,i)=>`<span class="ck ${done.has(i)?'on':''}" title="${c}">${done.has(i)?'✓':i+1}</span>`).join('');
+  document.getElementById('build').textContent = build ? `${build} playable` : '–';
+  document.getElementById('usd').textContent = '$' + (Math.max(t,0)/3600*RATE).toFixed(3);
+  const m = Math.max(0, Math.floor(t/60)); document.getElementById('clock').textContent = `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}m`;
+  document.getElementById('blocked').textContent = blocked;
+  document.getElementById('att').textContent = blocked === 1 ? 'attempt' : 'attempts';
+}
+setInterval(render, 1000);
+</script></body></html>

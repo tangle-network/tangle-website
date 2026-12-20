@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Newest build</title>
+<style>
+  html,body{margin:0;height:100%;background:#8fc6f0;overflow:hidden;font-family:ui-monospace,Menlo,monospace}
+  canvas{display:block;width:100%;height:100%}
+  #tag{position:fixed;left:10px;top:8px;background:rgba(0,0,0,.6);color:#fff;padding:4px 10px;font-size:18px;border-radius:4px}
+</style></head>
+<body><canvas id="c"></canvas><div id="tag">build –</div>
+<script>
+// A self-playing stand-in for "the newest build": an isometric block world
+// that grows with each build, a little player walking and placing blocks.
+const cv = document.getElementById('c'), cx = cv.getContext('2d');
+const tag = document.getElementById('tag');
+let W, H; function size(){ W = cv.width = innerWidth; H = cv.height = innerHeight; } size(); onresize = size;
+let tl = null, build = 0;
+async function poll(){ try { tl = await (await fetch('timeline.json', {cache:'no-store'})).json(); } catch(e){} }
+poll(); setInterval(poll, 30000);
+function currentBuild(){ if(!tl) return 0; const t = Date.now()/1000 - tl.t0; let b = 0; for(const e of tl.events){ if(e.t<=t && e.build) b = e.build; } return b; }
+const N = 14, world = new Map();
+function seed(b){ world.clear(); const r = (x,z)=>Math.abs(Math.sin(x*12.9898+z*78.233+b)*43758.5453)%1;
+  for(let x=0;x<N;x++) for(let z=0;z<N;z++){ const h = 1 + Math.floor(r(x,z)*Math.min(1+b,5)); for(let y=0;y<h;y++) world.set(x+','+y+','+z, y===h-1?(b>=6&&h===1?3:0):1); } }
+const COLORS = [['#5fbf3f','#4a9a30','#3c7d27'],['#9a6b3f','#7e5532','#664427'],['#c8c8c8','#a8a8a8','#8a8a8a'],['#3f7fdf','#336bbd','#2a5899']];
+function cube(sx,sy,s,c){ const [top,l,r]=COLORS[c];
+  cx.fillStyle=top; cx.beginPath(); cx.moveTo(sx,sy-s); cx.lineTo(sx+s,sy-s/2); cx.lineTo(sx,sy); cx.lineTo(sx-s,sy-s/2); cx.fill();
+  cx.fillStyle=l; cx.beginPath(); cx.moveTo(sx-s,sy-s/2); cx.lineTo(sx,sy); cx.lineTo(sx,sy+s); cx.lineTo(sx-s,sy+s/2); cx.fill();
+  cx.fillStyle=r; cx.beginPath(); cx.moveTo(sx+s,sy-s/2); cx.lineTo(sx,sy); cx.lineTo(sx,sy+s); cx.lineTo(sx+s,sy+s/2); cx.fill(); }
+let px = 3, pz = 3, dir = 0, last = 0;
+function frame(ts){
+  const b = currentBuild(); if (b !== build){ build = b; seed(b); } tag.textContent = 'build ' + (build || '–') + ' · demo';
+  if (ts - last > 600){ last = ts; dir += (Math.random()<.3?1:0); const d=[[1,0],[0,1],[-1,0],[0,-1]][dir%4]; px=(px+d[0]+N)%N; pz=(pz+d[1]+N)%N;
+    if (Math.random()<.2 && build>=2){ let y=0; while(world.has(px+','+y+','+pz)) y++; if(y<6) world.set(px+','+y+','+pz,2); } }
+  cx.fillStyle = '#8fc6f0'; cx.fillRect(0,0,W,H);
+  const s = Math.min(W,H)/ (N*1.15), ox = W/2 + Math.sin(ts/4000)*s*1.5, oy = H*0.28;
+  const keys = [...world.keys()].map(k=>k.split(',').map(Number)).sort((a,b)=>(a[0]+a[2])-(b[0]+b[2]) || a[1]-b[1]);
+  for(const [x,y,z] of keys){ cube(ox+(x-z)*s, oy+(x+z)*s/2 - y*s, s, world.get(x+','+y+','+z)); }
+  let y=0; while(world.has(px+','+y+','+pz)) y++;
+  const sx = ox+(px-pz)*s, sy = oy+(px+pz)*s/2 - y*s; cx.fillStyle='#ffd34d'; cx.fillRect(sx-s*.3, sy-s*1.6, s*.6, s*1.2); cx.fillStyle='#222'; cx.fillRect(sx-s*.15, sy-s*1.45, s*.3, s*.15);
+  requestAnimationFrame(frame);
+}
+seed(0); requestAnimationFrame(frame);
+</script></body></html>
