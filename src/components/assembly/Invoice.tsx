@@ -18,7 +18,7 @@ export default function Invoice({ rows }: { rows: PriceRow[] }) {
           <SegmentedControl aria-label="Machine runtime" value={hours} onValueChange={setHours}
           options={[{ value: '1', label: 'Hour' }, { value: '24', label: 'Day' }, { value: '168', label: 'Week' }]} />
         </div>
-        <small>{agents} × {hours} hours of compute</small>
+        <small>{agents} × {hours} {hours === '1' ? 'hour' : 'hours'} of compute</small>
         <dl aria-live="polite">
           {rows.map(row => (
             <div key={row.name} className={row.ours ? 'al-ours' : ''}>

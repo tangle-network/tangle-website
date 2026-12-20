@@ -26,16 +26,19 @@ function bend(x: number, y: number, dx: number) {
 type Props = { from: number; to: number; className?: string; continueOnPhone?: boolean };
 
 export function Circuit({ from, to, className = '', continueOnPhone }: Props) {
+  const bank = className === 'al-crossing';
+  // At tablet widths the bank is stacked but the editors still alternate.
+  const sizes = bank ? [1200, 840, 360] : [1200, 360];
   return (
     <div className={'al-gap ' + className} aria-hidden="true">
-      {[1200, 360].map(width => {
+      {sizes.map(width => {
         const phone = width < 600;
-        const aisle = phone && className === 'al-crossing';
-        const x = aisle ? 184 : width * (phone ? (from > .5 ? .78 : .22) : from);
+        const aisle = bank && width < 1200;
+        const x = width * (aisle ? 184 / 360 : phone ? (from > .5 ? .78 : .22) : from);
         const end = continueOnPhone ? rail : .22;
-        const y = width * (phone ? (to > .5 ? 1 - end : end) : to);
+        const y = width * (phone && to !== .5 ? (to > .5 ? 1 - end : end) : to);
         return (
-          <svg className={phone ? 'narrow' : 'wide'} data-circuit="" key={width} viewBox={'0 0 ' + width + ' 128'} preserveAspectRatio="none">
+          <svg className={phone ? 'narrow' : width === 840 ? 'tablet' : 'wide'} data-circuit="" key={width} viewBox={'0 0 ' + width + ' 128'} preserveAspectRatio="none">
             {strands.map(dx =>
               <Wire key={dx} d={bend(x, y, dx)} variant="bundle" className={!dx ? 'al-trace' : undefined} pathLength={!dx ? 900 : undefined} />
             )}

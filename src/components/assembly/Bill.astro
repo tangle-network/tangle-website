@@ -1,11 +1,15 @@
 ---
-import Money from '../home/Money';
+import { PaintingStage } from '@tangle-network/ui/story';
+import cap from '../home/runs/cap-run.json';
 import { priceDayRows } from '../../data/price-day';
 import { STANDARD_LABEL } from '../home/price';
 import { Circuit, Rail } from './Circuit';
 import Invoice from './Invoice';
 
 const rows = await priceDayRows();
+const cents = (usd: number) => (usd * 100).toFixed(3) + '¢';
+const charged = cap.requests.filter(r => r.state === 'charged').length;
+const refused = cap.requests.filter(r => r.state === 'refused');
 ---
 <section id="why" aria-labelledby="why-title" data-cta-placement="why">
   <div class="wrap">
@@ -15,7 +19,7 @@ const rows = await priceDayRows();
         <Rail />
         <h2 class="display" id="why-title">What does a sandbox cost?</h2>
         <p>Each agent gets {STANDARD_LABEL}. Use your own model key or subscription and pay Tangle for the machine alone.</p>
-        <a href="/pricing/" class="jump" data-track="price-day">Estimate your bill <span aria-hidden="true">→</span></a>
+        <a href="/pricing/#estimate" class="jump" data-track="price-day">Estimate your month <span aria-hidden="true">→</span></a>
       </div>
       <div class="al-sum"><Invoice client:visible rows={rows} /></div>
     </article>
@@ -23,10 +27,24 @@ const rows = await priceDayRows();
     <article class="al-station al-right" id="cap-bill" data-station>
       <div class="al-explain">
         <Rail right />
-        <h3>Give the whole team one spending limit.</h3>
-        <p>Set a budget for the key your agents share. Tangle stops a request before it can put you over budget.</p>
+        <h3>Set one limit for the whole team.</h3>
+        <p>Put a budget on the key your agents share. Tangle blocks calls that would take you over it.</p>
+        <a href="/pricing/#cap" class="jump" data-track="spend-cap">Set a spending cap <span aria-hidden="true">→</span></a>
       </div>
-      <div class="al-sum"><Money client:visible part="cap" /></div>
+      <div class="al-sum">
+        <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [64, 39], zoom: 1.75 }}>
+          <div class="al-stub" data-theme="light">
+            <img src="/images/providers/price/tangle-knot.svg" alt="Tangle" width="48" height="48" />
+            <dl>
+              <div><dt>Spending cap</dt><dd>{'$' + cap.capUsd.toFixed(2)}</dd></div>
+              <div><dt>{cap.sandboxes} sandboxes</dt><dd>{cents(cap.billedComputeUsd)}</dd></div>
+              <div><dt>{charged} model calls</dt><dd>{cents(cap.billedModelUsd)}</dd></div>
+              <div><dt>{refused.length} calls blocked</dt><dd>{cents(refused.reduce((total, r) => total + r.usd, 0))}</dd></div>
+              <div><dt>Total charged</dt><dd>{cents(cap.billedUsd)}</dd></div>
+            </dl>
+          </div>
+        </PaintingStage>
+      </div>
     </article>
     <Circuit from={.73} to={.25} />
   </div>

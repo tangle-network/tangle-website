@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Expand, Link2, SquareTerminal } from 'lucide-react';
 import { TerminalReplay } from '@tangle-network/ui/marketing';
 import {
@@ -144,7 +144,19 @@ export default function Assembly({ harnesses }: { harnesses: Harness[] }) {
   const [selected, setSelected] = useState('codex');
   const active = agents.find(agent => agent.id === selected) ?? agents[0];
   const take = story[active.id];
+  const ticket = useRef<HTMLDivElement>(null);
+  const edge = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    // Keep the buttons under the pointer when the prompt wraps to a different number of lines.
+    if (edge.current !== null && ticket.current) {
+      const shift = ticket.current.getBoundingClientRect().bottom - edge.current;
+      if (Math.abs(shift) > 1) window.scrollBy({ top: shift, behavior: 'instant' });
+      edge.current = null;
+    }
+  }, [selected]);
   function choose(id: string) {
+    if (id === selected) return;
+    edge.current = ticket.current?.getBoundingClientRect().bottom ?? null;
     setSelected(id);
     const link = new URL(location.href);
     link.searchParams.set('watch', id);
@@ -164,7 +176,7 @@ export default function Assembly({ harnesses }: { harnesses: Harness[] }) {
     <>
       <div className="al-choose wrap">
         <Circuit from={.13} to={.73} className="al-lead-in" continueOnPhone />
-        <div className="al-choice">
+        <div className="al-choice" ref={ticket}>
           <div className="al-input">
             <Rail right />
             <h2 id="agents-title" className="display">Bring the agent you already use.</h2>
