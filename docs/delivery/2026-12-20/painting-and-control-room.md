@@ -10,7 +10,7 @@ Start with the reader’s action. Frame it with one physical location, drawn in 
 
 A wide image, its mask and its SVG share a bounding box. The SVG viewBox is the painting’s native pixel grid. Trace each cable’s centre line from one physical connector to another. If the canvas changes aspect ratio, supply a separately traced path. The signal should stay inside the painted conductor throughout the trip. Reserve amber for the selected route. Give unselected routes a violet core with a dark outer stroke. On pale blueprint paper, use a darker travelling light. Keep the grid quieter than a line number.
 
-Use the Bricolage display face for large headings and short task labels. Use the existing sans for paragraphs and controls, then mono for exact prompts, output and amounts. Keep running prose out of the painting. The hero has room for the outcome, a short explanation, the primary action and a route to the object people want to try.
+Use Inter from the brand sans token for headings, body text, task labels and controls. Use the brand mono for exact prompts, output and amounts. Keep the playful details in the artwork and motion. Keep running prose out of the painting. The hero has room for the outcome, a short explanation, the primary action and a route to the object people want to try.
 
 ## What the wires mean
 
