@@ -148,24 +148,22 @@ function SandboxView() {
 }
 
 export default function Workflow({ harnesses }: { harnesses: Harness[] }) {
-  const [id, setId] = useState('codex');
+  const [id, setId] = useState<string | null>(null);
   const agents = STORY_ORDER.map((key) => harnesses.find((h) => h.id === key)).filter((h): h is Harness => !!h);
-  const active = agents.find((h) => h.id === id) ?? agents[0];
+  const active = agents.find((h) => h.id === (id ?? 'codex')) ?? agents[0];
   const clip = story[active.id];
   useEffect(() => {
     const chosen = new URL(location.href).searchParams.get('watch');
-    if (chosen && STORY_ORDER.includes(chosen)) {
-      setId(chosen);
-      if (location.hash === '#terminal') {
-        requestAnimationFrame(() => {
-          const target = matchMedia('(max-width: 979px)').matches ? 'replay-screen' : 'terminal';
-          document.getElementById(target)?.scrollIntoView({ block: 'center', behavior: 'instant' });
-        });
-      }
+    setId(chosen && STORY_ORDER.includes(chosen) ? chosen : 'codex');
+    if (chosen && location.hash === '#terminal') {
+      requestAnimationFrame(() => {
+        const target = matchMedia('(max-width: 979px)').matches ? 'replay-screen' : 'terminal';
+        document.getElementById(target)?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      });
     }
   }, []);
   return <div className="cr-story">
-    <div className="cr-program">
+    <div className="cr-program" data-opening={id === null || undefined}>
       <div className="cr-switch">
         <SegmentedControl aria-label="Agent profile" value={active.id} onValueChange={setId}
           variant="tabs" options={agents.map(h => ({ value: h.id,
