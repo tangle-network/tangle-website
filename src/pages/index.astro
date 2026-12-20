@@ -1,11 +1,13 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SIGN_UP, sandboxRates } from '../components/home/price';
-import { homeBars, under } from '../data/price-chart';
-import Harnesses from '../components/harnesses/Harnesses.astro';
-import BuildStory from '../components/home/BuildStory.astro';
+import { SIGN_UP, sandboxRates, rateCents, standardHour, STANDARD_LABEL } from '../components/home/price';
+import { priceDayRows } from '../data/price-day';
+import { loadHarnesses } from '../data/harnesses';
+import Switchboard from '../components/switchyard/Switchboard';
+import Hill from '../components/switchyard/Hill';
+import Receipt from '../components/switchyard/Receipt';
+import CableRun from '../components/world/CableRun.astro';
 import HubMap from '../components/home/HubMap.astro';
-import WhyTangle from '../components/home/WhyTangle.astro';
 import PlanSection from '../components/home/PlanSection.astro';
 import Closer from '../components/home/Closer.astro';
 import '../components/world/world.css';
@@ -14,10 +16,10 @@ import '@tangle-network/ui/styles/story-money.css';
 
 const pageTitle = 'Cloud sandboxes for AI agents';
 const pageDescription = 'Run Claude Code, Codex or your own agent in an isolated Linux sandbox. Start a fresh machine for each task or keep a workspace for each customer.';
-const CLI = 'npx tangle-sandbox auth login';
-// The price line names the smallest fraction of E2B's hourly rate that the served Tangle rate is still under.
-const [tangle, e2b] = homeBars(await sandboxRates());
-const share = under(tangle.hourly / e2b.hourly);
+import '../components/switchyard/painting.css';
+const [harnesses, prices, rates] = await Promise.all([loadHarnesses(), priceDayRows(), sandboxRates()]);
+const measurements = import.meta.glob('../data/harness-benchmark.json', { eager: true, import: 'default' });
+const benchmark = measurements['../data/harness-benchmark.json'];
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
@@ -37,56 +39,58 @@ const share = under(tangle.hourly / e2b.hourly);
     }
   }
   </script>
-  <div class="world">
-    <section class="hero" aria-labelledby="hero-title" data-cta-placement="hero">
-      <div class="copyblock">
-        <h1 id="hero-title" class="display">A computer for every agent.</h1>
-        <p class="lead">Run Claude Code, Codex or your own agent on its own cloud computer, for <a href="/pricing/#compare" data-cta="hero-price-basis" data-track="hero-price-basis">under {share} of E2B’s hourly rate</a>.</p>
+  <div class="world switchyard">
+    <section class="yard" aria-labelledby="hero-title" data-cta-placement="hero">
+      <div class="yard-sky" aria-hidden="true">
+        <picture>
+          <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
+          <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
+        </picture>
+        <svg class="yard-trace desktop" viewBox="0 0 1654 923" preserveAspectRatio="none">
+          <path d="M-20 740 C265 638 642 654 818 529 S955 359 1037 358"/>
+          <path d="M97 950 C363 675 534 690 777 592 S909 418 1036 412"/>
+          <path d="M1333 441 C1470 438 1414 532 1274 590 S1030 688 1178 719"/>
+          {[[63,472],[350,554],[655,648],[711,406],[905,19],[1433,52],[1319,344]].map(([cx,cy]) => <circle cx={cx} cy={cy} r="4"/>)}
+        </svg>
+        <svg class="yard-trace mobile" viewBox="0 0 760 597">
+          <path d="M-5 418 C297 369 223 337 310 249 Q332 222 362 225"/>
+          <path d="M-20 478 C298 347 254 387 316 289 Q338 260 362 264"/>
+        </svg>
+      </div>
+      <div class="wrap yard-copy">
+        <h1 id="hero-title" class="display">A computer for<br/> every agent.</h1>
+        <p class="lead">Run coding agents in parallel, each in its own Linux sandbox for <a href="/pricing/#compare" data-cta="hero-price-basis" data-track="hero-price-basis">{rateCents(standardHour(rates))} an hour</a>.</p>
         <div class="cta">
-          <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
-            Create account <span aria-hidden="true">→</span>
-          </a>
-          <button class="mk mk-install" type="button" data-copy={CLI} aria-label="Copy the sandbox login command">
-            <code>{CLI}</code><span class="copy-state" data-copy-state role="status">Copy</span>
-          </button>
+          <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">Create account <span aria-hidden="true">→</span></a>
           <a class="mk-btn mk-ghost" href="/agent/" data-open-start data-cta="hero-prompt" data-track="hero-prompt">Get a setup prompt</a>
         </div>
       </div>
-      <picture class="painting">
-        <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
-        <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
-      </picture>
     </section>
-    <Harnesses />
-    <div class="daylight">
-      <BuildStory />
+    <Switchboard harnesses={harnesses} client:visible />
+    <div class="wrap"><CableRun from={0.74} to={0.23} strands={5} /></div>
+    <Hill client:visible benchmark={benchmark} />
+    <div class="junction">
       <HubMap />
-      <WhyTangle />
-      <PlanSection />
     </div>
-    <Closer />
+    <section class="room meter" aria-labelledby="meter-title">
+      <div class="scenery"><img src="/images/switchyard/meter.webp" alt="" loading="lazy" /></div>
+      <div class="wrap">
+        <div class="meter-counter">
+          <h2 id="meter-title" class="display">What will it cost?</h2>
+          <p class="lead">{STANDARD_LABEL} per sandbox.</p>
+          <Receipt client:visible rows={prices} />
+        </div>
+      </div>
+    </section>
+    <div class="wrap"><CableRun from={0.76} to={0.5} /></div>
+    <div class="tariffs"><PlanSection /></div>
+    <div class="room gate">
+      <div class="scenery"><img src="/images/switchyard/gate.webp" alt="" loading="lazy" />
+        <svg class="yard-trace" viewBox="0 0 1672 941" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M-2 598 C93 807 648 887 837 796"/><circle cx="167" cy="322" r="7"/><circle cx="940" cy="792" r="6"/>
+        </svg>
+      </div>
+      <Closer />
+    </div>
   </div>
 </BaseLayout>
-
-<script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.world [data-copy]')) {
-    let clear: number;
-    const state = button.querySelector<HTMLElement>('[data-copy-state]')!;
-    const idleText = state.textContent;
-    button.addEventListener('click', async () => {
-      window.clearTimeout(clear);
-      try {
-        await navigator.clipboard.writeText(button.dataset.copy!);
-        state.textContent = 'Copied';
-      } catch {
-        const range = document.createRange();
-        range.selectNodeContents(button.querySelector('code')!);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-        state.textContent = 'Selected';
-      }
-      clear = window.setTimeout(() => { state.textContent = idleText; }, 2000);
-    });
-  }
-</script>
