@@ -9,7 +9,7 @@ import { change, outcomes, type Campaign, type Worker } from './climb';
 import ShareLink from './ShareLink';
 
 const number = new Intl.NumberFormat('en-US').format;
-const results = { improved: 'Improved', tied: 'Tied', worse: 'Got worse', missing: 'Missing first or last score' };
+const results = { improved: 'Improved', tied: 'Tied', worse: 'Got worse', missing: 'No first or last score' };
 type Result = keyof typeof results;
 
 function Plot({ scores, unit }: { scores: Worker['scores']; unit: string }) {

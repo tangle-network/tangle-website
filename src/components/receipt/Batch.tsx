@@ -42,7 +42,7 @@ export default function Batch() {
           <blockquote>{record.prompt}</blockquote>
           <div className="batch-code">{ready && <ProgramEditor programs={programs} />}</div>
         </div>
-        <div className="batch-sheet" data-theme="website">
+        <div className="batch-sheet light" data-theme="website">
           <div className="batch-window">
             <img width={1200} height={744} src={'/images/receipt-designs/' + selected.id + '.jpg'}
               alt={'Midnight Broth · ' + selected.label} />

@@ -100,7 +100,7 @@ function Switchboard({ agents, selected, choose }: Bank) {
           </svg>
         </div>
         <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
-        <div className="job-ticket" aria-live="polite">
+        <div className="job-ticket light" aria-live="polite">
           <div>
             <img width="23" height="23" src={selected.logo} alt="" />Task for {selected.name}
             <a href="#terminal">Watch <span aria-hidden="true">↓</span></a>

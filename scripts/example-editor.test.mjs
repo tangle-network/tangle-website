@@ -350,7 +350,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const full = await rivals();
     check(full.some(line => line.includes('EC2 On-Demand')), 'The receipt includes the matching EC2 machine', item);
     await bill.getByRole('radio', { name: '30 days' }).click();
-    check(await amount() === monthly && (await rivals()).every((line, i) => line !== full[i]),
+    check(await bill.getByRole('spinbutton', { name: 'Hours per day' }).inputValue() === '24' &&
+      await amount() === monthly && (await rivals()).every((line, i) => line !== full[i]),
       'A month matches the plan receipt and reprices every cloud', item);
     await bill.getByRole('radio', { name: '1 day' }).click();
     const provider = bill.locator('.till-rivals details').first();
@@ -517,7 +518,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check((await bench.innerText()).includes('score') && (await bench.innerText()).includes('Round'),
       'The hill climb labels its score and round', item);
     await bench.getByRole('radio', { name: 'Wiring' }).click();
-    const gap = bench.getByRole('button', { name: /Missing first or last score/ });
+    const gap = bench.getByRole('button', { name: /No first or last score/ });
     await gap.click();
     check(await gap.getAttribute('aria-pressed') === 'true' &&
       (await chart.locator('ol b').allTextContents()).includes('—') && !await chart.locator('polyline').count(),

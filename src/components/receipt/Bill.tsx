@@ -6,7 +6,7 @@ import { Wire } from '@tangle-network/ui/story';
 import type { CloudRate } from '../../data/price-day';
 import { computeCost } from '../../data/compute-prices.mjs';
 import ShareLink from './ShareLink';
-import { STANDARD, SIGN_UP, type Rates } from '../home/price';
+import { MODEL_BILLING, STANDARD, SIGN_UP, type Rates } from '../home/price';
 import { DAYS, money, receipt } from '../pricing/estimate.mjs';
 
 type Props = { rates: Rates; clouds: CloudRate[] };
@@ -18,6 +18,16 @@ const decimal = new Intl.NumberFormat('en-US');
 const rate = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 9 });
 const machine = { cpu: STANDARD.cpu, memory: STANDARD.memoryGB };
 type Estimate = ReturnType<typeof receipt>;
+
+const providerId = (row: CloudRate) => row.instance ? 'ec2' : row.name.toLowerCase().replaceAll(' ', '-');
+
+// Compare the two amounts as printed on the slip, including half-cent cases.
+const cents = (amount: number) => Number(money(amount).replace(/\D/g, ''));
+function difference(theirs: number, ours: number) {
+  const delta = cents(theirs) - cents(ours);
+  if (delta === 0) return 'Same compute price as Tangle';
+  return money(Math.abs(delta) / 100) + (delta > 0 ? ' more' : ' less') + ' than Tangle for compute';
+}
 
 function Quantity({ label, value, max, step = 1, change }: {
   label: string; value: number; max: number; step?: number; change: (value: number) => void;
@@ -53,7 +63,7 @@ function Quantity({ label, value, max, step = 1, change }: {
 function Month({ bill }: { bill: Estimate }) {
   const { agents, hours, usage, plan, credit, month } = bill;
   return (
-    <aside className="month-paper" aria-labelledby="month-title">
+    <aside className="month-paper light" aria-labelledby="month-title">
       <div className="month-heading">
         <h3 id="month-title">{DAYS} days on {plan.name}</h3>
         <a href="#price-day">Edit <span aria-hidden="true">↑</span></a>
@@ -76,6 +86,7 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
   const [hours, setHours] = useState(24);
   const [period, setPeriod] = useState<'day' | 'month'>('day');
   const [month, setMonth] = useState<HTMLElement | null>(null);
+  const [provider, compare] = useState<string>();
   useEffect(() => {
     setMonth(document.getElementById('month-bill'));
     const params = new URLSearchParams(location.search);
@@ -85,10 +96,13 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
       setAgents(+count);
       setHours(+duration);
       if (params.get('days') === String(DAYS)) setPeriod('month');
+      const target = params.get('compare');
+      if (target && rivals.some(row => providerId(row) === target)) compare(target);
     }
   }, []);
   const monthly = period === 'month';
-  const link = '/?agents=' + agents + '&hours=' + hours + (monthly ? '&days=' + DAYS : '');
+  const link = '/?agents=' + agents + '&hours=' + hours + (monthly ? '&days=' + DAYS : '') +
+    (provider ? '&compare=' + provider + '#cloud-rates' : '');
   const bill = receipt(rates, machine, false, agents, hours);
   const { plan, credit } = bill;
   const span = monthly ? bill.machineHours : bill.dailyHours;
@@ -103,10 +117,9 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
           {allDay ? 'all day ' : ''}for <em>{money(total)}{monthly ? '' : '.'}</em>{monthly && ' a month.'}
         </h1>
         <p className="lead">
-          {allDay ? 'Each agent gets its own Linux sandbox on Tangle.' :
-            'Each agent runs for ' + hours + (hours === 1 ? ' hour' : ' hours') +
-            (monthly ? ' a day for ' + DAYS + ' days' : '') + ' in its own Tangle sandbox.'}
-          {' '}Pay for compute by the second. Model costs are separate.
+          {allDay ? 'Each agent gets a Linux sandbox on Tangle, billed by the second.' :
+            'Each agent gets its own Tangle sandbox for ' + hours + (hours === 1 ? ' hour' : ' hours') +
+            (monthly ? ' a day for ' + DAYS + ' days.' : '.')}
         </p>
         <div className="cta">
           <a className="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
@@ -125,7 +138,7 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
               variant="bundle" flow={n % 2 === 0 ? 'reverse' : 'forward'} />)}
         </svg>
         <div className="till-slot" aria-hidden="true" />
-        <div className="till-slip" aria-label="Compute estimate" role="group">
+        <div className="till-slip light" aria-label="Compute estimate" role="group">
           <div className="till-mark">
             <span><img src={tangle.logo} width="31" height="31" alt=""/>Tangle</span>
             <SegmentedControl aria-label="Billing period" size="sm" value={period} onValueChange={setPeriod}
@@ -135,7 +148,7 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
           <div className="till-quantities">
             <Quantity value={agents} label="Agents" max={agentMax} change={setAgents} />
             <span aria-hidden="true">×</span>
-            <Quantity value={hours} label="Hours each" max={hoursMax} step={0.25} change={setHours} />
+            <Quantity value={hours} label={monthly ? 'Hours per day' : 'Hours each'} max={hoursMax} step={0.25} change={setHours} />
           </div>
           <div className="till-lines">
             {bill.lines.map(line => <div key={line.name}>{line.name}<i />{money(line[period])}</div>)}
@@ -143,6 +156,10 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
               <div>{plan.name} fee<i />{money(plan.fee)}</div>
               <div>Usage credit<i />−{money(credit)}</div>
             </>}
+            <details className="till-models">
+              <summary>Model calls<ChevronDown size={15} aria-hidden="true" /><i /><span>Billed separately</span></summary>
+              <p>{MODEL_BILLING}</p>
+            </details>
           </div>
           <div className="till-total" aria-live="polite" aria-atomic="true">
             <div>{monthly ? 'Month' : 'Compute'}
@@ -150,12 +167,16 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
             </div>
             <strong>{money(total)}</strong>
           </div>
-          <div className="till-rivals">
+          <div className="till-rivals" id="cloud-rates">
             <h2>Same job on other clouds</h2>
             <p>Full CPU usage, before plan fees</p>
             <div className="till-lines">
               {rivals.map(row => (
-                <details key={row.name} name="rate">
+                <details key={row.name} name="rate" open={provider === providerId(row)} onToggle={event => {
+                  const id = providerId(row);
+                  if (event.currentTarget.open) compare(id);
+                  else compare(current => current === id ? undefined : current);
+                }}>
                   <summary>
                     <img src={row.logo} width="20" height="20" alt="" />
                     <span>{row.name}</span>
@@ -165,6 +186,7 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
                   <div className="till-basis">
                     {row.instance && <span>{row.instance} · us-east-1</span>}
                     <span>{rate.format(row.hourlyUsd)} × {decimal.format(span)} {span === 1 ? 'hour' : 'hours'}</span>
+                    <strong>{difference(computeCost(row, span), bill.hourly * span)}</strong>
                     <a href={row.href}>{row.instance ? 'Compare machine sizes' : 'Compare with ' + row.name} <span aria-hidden="true">→</span></a>
                   </div>
                 </details>
@@ -178,7 +200,10 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
             <Button type="button" variant="bare" onClick={() => window.print()}><Printer size={15} />Print</Button>
             <ShareLink key={link} href={link} subject="bill" />
           </div>
-          <p className="till-print">Compute estimate · tangle.tools<br />Model costs are separate.</p>
+          <p className="till-print">
+            {plan.name} · {rate.format(bill.hourly)} per sandbox hour<br />
+            <a href={link}>Reopen this estimate at tangle.tools{link}</a>
+          </p>
         </div>
       </div>
     </div>
