@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import { Lines } from '@tangle-network/charts/react';
@@ -6,6 +6,7 @@ import '@tangle-network/charts/react/live.css';
 import benchmarkFile from '../../data/harness-benchmark.json?url';
 import type { HillData } from '../../data/hill';
 import Scenery from './Scenery';
+import CopyLink from './CopyLink';
 
 // Only the consecutive scores printed by OpenCode for seed 7 in
 // opencode-toast.cast. The recording skips the next rounds.
@@ -50,10 +51,14 @@ function summarize(runs: Worker[]) {
   return counts;
 }
 
-function RunBook({runs, task}: {runs: Worker[]; task: HillData['tasks'][number]}) {
+function RunBook({runs, task, linked}: {runs: Worker[]; task: HillData['tasks'][number]; linked?: string}) {
   // Open to an improvement if there was one. Preserve the original order
   // and position so every trial, including the misses, can be inspected.
-  const [index, setIndex] = useState(() => Math.max(0, runs.findIndex(run => outcome(run) === 'improved')));
+  const [index, setIndex] = useState(() => {
+    const requested = runs.findIndex(run => run.sandbox === linked);
+    if (requested !== -1) return requested;
+    return Math.max(0, runs.findIndex(run => outcome(run) === 'improved'));
+  });
   if (!runs.length) return <p>No runs for this task.</p>;
   const {sandbox, scores} = runs[index];
   const counts = summarize(runs);
@@ -83,7 +88,10 @@ function RunBook({runs, task}: {runs: Worker[]; task: HillData['tasks'][number]}
     <div className="pager">
       <Button variant="outline" size="icon" aria-label="Previous sandbox"
         onClick={() => setIndex((index + runs.length - 1) % runs.length)}><ChevronLeft/></Button>
-      <span>Run {index + 1} of {runs.length}<small>{sandbox}</small></span>
+      <span>Run {index + 1} of {runs.length}
+        <CopyLink className="result-link" href={'/?result=' + encodeURIComponent(sandbox) + '#benchmark-result'}
+          label="Copy result link" caption={sandbox}/>
+      </span>
       <Button variant="outline" size="icon" aria-label="Next sandbox"
         onClick={() => setIndex((index + 1) % runs.length)}><ChevronRight/></Button>
     </div>
@@ -92,15 +100,20 @@ function RunBook({runs, task}: {runs: Worker[]; task: HillData['tasks'][number]}
 
 function Compare({data}: {data: HillData}) {
   const {tasks, agents, workers} = data;
-  const [taskId, setTask] = useState('pack');
-  const [agentId, setAgent] = useState('codex');
-  const task = tasks.find(t => t.id === taskId) ?? tasks[0];
-  const agent = agents.find(a => a.id === agentId) ?? agents[0];
+  const [pick, setPick] = useState<{task: string; agent: string; sandbox?: string}>({task: 'pack', agent: 'codex'});
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('result');
+    const run = workers.find(row => row.sandbox === id);
+    if (run) setPick({task: run.task, agent: run.agent, sandbox: run.sandbox});
+  }, [workers]);
+  const task = tasks.find(t => t.id === pick.task) ?? tasks[0];
+  const agent = agents.find(a => a.id === pick.agent) ?? agents[0];
   const runs = workers.filter(run => run.task === task.id && run.agent === agent.id);
 
-  return <div className="instrument" data-theme="website">
+  return <div className="instrument" id="benchmark-result" data-theme="website">
     <div className="assignment">
-      <SegmentedControl aria-label="Benchmark task" fill size="sm" value={task.id} onValueChange={setTask}
+      <SegmentedControl aria-label="Benchmark task" fill size="sm" value={task.id}
+        onValueChange={task => setPick({task, agent: agent.id})}
         options={tasks.map(t => ({value: t.id, label: <span className="task-label" title={t.title}>{shortName[t.id] ?? t.title}</span>}))}/>
       <h3>{task.title}</h3>
       <details>
@@ -109,7 +122,7 @@ function Compare({data}: {data: HillData}) {
       </details>
     </div>
     <SegmentedControl className="bench-choices" aria-label="Coding agent" size="sm" fill
-      value={agent.id} onValueChange={setAgent} options={agents.map(a => ({
+      value={agent.id} onValueChange={agent => setPick({task: task.id, agent})} options={agents.map(a => ({
         value: a.id,
         label: <span className="bench-choice" title={a.name}>
           <img src={a.logo} alt={a.name} width="21" height="21"/>
@@ -120,7 +133,7 @@ function Compare({data}: {data: HillData}) {
       <strong>{agent.name}</strong>
       <small>{agent.model}</small>
     </div>
-    <RunBook runs={runs} task={task} key={agent.id + task.id}/>
+    <RunBook runs={runs} task={task} linked={pick.sandbox} key={pick.sandbox ?? agent.id + task.id}/>
   </div>;
 }
 

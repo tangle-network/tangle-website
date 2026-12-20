@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
-import { ChevronDown, Link2, Minus, Plus, Printer } from 'lucide-react';
+import { ChevronDown, Minus, Plus, Printer } from 'lucide-react';
 import { Button, Input, SegmentedControl } from '@tangle-network/ui/primitives';
-import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
+import CopyLink from './CopyLink';
 import { comparisonPrices, computeCost, machines } from '../../data/compute-prices.mjs';
 import { STANDARD, type Rates } from '../home/price';
 import { DAYS, money, receipt } from '../pricing/estimate.mjs';
@@ -38,18 +38,11 @@ function Quantity({label, value, change, invalid, hours}: {
 }
 
 function BillActions({query, disabled}: {query: string; disabled: boolean}) {
-  const [label, setLabel] = useState('Copy bill link');
-  const [feedback] = useState(() => createCopyFeedback(state => {
-    setLabel(state.copied ? 'Link copied' : state.status && !state.pending ? 'Copy failed' : 'Copy bill link');
-  }));
   return <div className="bill-actions">
     <Button type="button" variant="bare" disabled={disabled} onClick={() => window.print()}>
       <Printer size={16} aria-hidden="true"/>Print
     </Button>
-    <Button type="button" variant="bare" disabled={disabled} aria-live="polite"
-      onClick={() => void feedback.copy(new URL('/?' + query + '#bill', location.origin).href)}>
-      <Link2 size={16} aria-hidden="true"/>{label}
-    </Button>
+    <CopyLink href={'/?' + query + '#bill'} label="Copy bill link" disabled={disabled}/>
   </div>;
 }
 
@@ -133,7 +126,7 @@ export default function Receipt({rates}: {rates: Rates}) {
           {bill.plan.name} · {number.format(agents)} {agents === 1 ? 'sandbox' : 'sandboxes'} × {number.format(daily)} h/day
           {' '}× {days} {monthly ? 'days' : 'day'}
         </p>
-        <BillActions key={query} query={query} disabled={!!issue}/>
+        <BillActions query={query} disabled={!!issue}/>
       </div>
     </div>
   </>;

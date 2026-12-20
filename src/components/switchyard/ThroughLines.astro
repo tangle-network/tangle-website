@@ -54,6 +54,11 @@ const connections = [
     svg, line: JSON.parse(svg.dataset.route!) as Route & {compact?: Route},
   }));
 
+  // A visible scrollbar changes the container width but CSS media queries
+  // still use the full viewport. Route the plugs by the same breakpoints.
+  const stacked = matchMedia('(max-width: 1000px)');
+  const tabletMeter = matchMedia('(min-width: 720px) and (max-width: 1200px)');
+
   function connect() {
     const bounds = container.getBoundingClientRect();
     if (!bounds.width) return;
@@ -62,7 +67,7 @@ const connections = [
       if (!rect?.width) return;
       return {x: rect.left + rect.width * u - bounds.left, y: rect.top + rect.height * v - bounds.top};
     }
-    const compact = bounds.width <= 1000;
+    const compact = stacked.matches;
     const priceEdge = Math.min(bounds.width * .94, (port(['.plan-table', 1, 0])?.x ?? bounds.width) - 18);
     for (const { svg, line } of routes) {
       const route = compact ? line.compact : line.from ? line : undefined;
@@ -70,7 +75,7 @@ const connections = [
       if (!start || !end || end.y <= start.y) { svg.style.visibility = 'hidden'; continue; }
       // The tablet layout puts the meter heading over the painted conduit.
       // Stop the plug above it while the dial and receipt sit side by side.
-      if (route?.to[0] === '.scene-meter .canvas' && bounds.width >= 720 && bounds.width <= 1200) {
+      if (route?.to[0] === '.scene-meter .canvas' && tabletMeter.matches) {
         const title = port(['#meter-title', 0, 0]);
         if (title) end.y = Math.min(end.y, title.y - 24);
       }
@@ -112,6 +117,8 @@ const connections = [
   const resize = new ResizeObserver(schedule);
   document.querySelectorAll('.switchyard, .switchyard .room, .switchyard .yard, .control-room, .operator-canvas, .workbench, .tariffs, .dispatch, .receipt, .junction .tpl-card, .plan-table')
     .forEach(node => resize.observe(node));
+  stacked.addEventListener('change', schedule);
+  tabletMeter.addEventListener('change', schedule);
   document.fonts.ready.then(schedule);
   window.addEventListener('load', schedule);
 

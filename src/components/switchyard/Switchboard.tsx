@@ -4,7 +4,7 @@ import monitorStyles from './monitor.css?inline';
 import { Button } from '@tangle-network/ui/primitives';
 import { TerminalReplay, terminalTheme } from '@tangle-network/ui/marketing';
 import { ProgramEditor, TerminalStage, useRunClock } from '@tangle-network/ui/story';
-import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
+import CopyLink from './CopyLink';
 import { profileLine, story, STORY_INSTALL, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 import PatchLeads from './PatchLeads';
@@ -18,16 +18,7 @@ const tasks: Record<string, string> = {
 };
 
 function ReplayLink({id}: {id: string}) {
-  const [label, setLabel] = useState('Copy replay link');
-  const [feedback] = useState(() => createCopyFeedback(state => {
-    setLabel(state.copied ? 'Link copied' : state.status && !state.pending ? 'Copy failed' : 'Copy replay link');
-  }));
-  return <Button variant="bare" type="button" className="mk-btn mk-ghost" aria-live="polite"
-    onClick={() => void feedback.copy(new URL('/?watch=' + id + '#terminal', location.origin).href)}>
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <path d="M10 14l4-4m-2-3 2-2a4 4 0 0 1 6 6l-3 3m-5 3-2 2a4 4 0 0 1-6-6l3-3"/>
-    </svg>{label}
-  </Button>;
+  return <CopyLink className="mk-btn mk-ghost" href={'/?watch=' + id + '#terminal'} label="Copy replay link"/>;
 }
 
 // Xterm reads each new glyph's width synchronously. Keep its changing
@@ -133,7 +124,7 @@ function Program({agent}: {agent: Harness}) {
             <div className="cta">
               <a href={agent.launchHref ?? '/agent/'} className="mk-btn mk-primary"
                 data-track="agent-setup" data-cta="agent-setup">Set up {agent.name} →</a>
-              <ReplayLink id={agent.id} key={agent.id}/>
+              <ReplayLink id={agent.id}/>
             </div>
           </>}
         </div>)}
