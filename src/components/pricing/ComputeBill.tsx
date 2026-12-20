@@ -22,7 +22,10 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
             <span>{count(bill.agents)} × {bill.hours} h/day × {DAYS} days</span>
             <strong>{number.format(bill.machineHours)} machine hours</strong>
           </div>
-          <p className="est-rate"><b>{rate.format(bill.hourly)}</b> per machine-hour · Billed by the second</p>
+          <p className="est-rate">
+            <span><b>{rate.format(bill.hourly)}</b> per machine-hour</span>
+            <span>Billed by the second</span>
+          </p>
           <DataTable
             label="Machine charges" className="est-charges" surface="none" layout="scroll" density="compact"
             rows={bill.lines} rowKey={line => line.name}
@@ -56,8 +59,11 @@ export function ProviderCosts({ machine, bill }: { machine: Machine; bill: Bill 
   return (
     <div className="tg-money est-providers" id="compare">
       <div className="est-compare-head">
-        <h3>Compute at full load</h3>
-        <p>{count(bill.agents)} · {machine.cpu} vCPU · {machine.memory} GiB RAM · {bill.hours} h/day</p>
+        <h3>{DAYS} days of compute</h3>
+        <p>
+          <span>{count(bill.agents)} × {bill.hours} h/day</span>
+          <span>{machine.cpu} vCPU at full load · {machine.memory} GiB RAM</span>
+        </p>
       </div>
       <DataTable
         label="Compute list prices" surface="none" layout="stack"
@@ -66,7 +72,8 @@ export function ProviderCosts({ machine, bill }: { machine: Machine; bill: Bill 
           { key: 'provider', header: 'Provider', primary: true, cell: row => (
             <div className="est-brand">
               <span className="tg-mark"><img src={row.logo} alt="" width="32" height="32" /></span>
-              <span>{row.name}{row === machine.ec2 && <small>{machine.ec2.instance} · us-east-1</small>}</span>
+              <span>{row.name}</span>
+              {row === machine.ec2 && <small>{machine.ec2.instance} · us-east-1</small>}
             </div>
           ) },
           { key: 'hour', header: 'Machine-hour', align: 'end', cell: row => rate.format(row.hourlyUsd) },
