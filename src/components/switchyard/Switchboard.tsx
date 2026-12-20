@@ -201,4 +201,3 @@ export default function Switchboard({harnesses, children}: {harnesses: Harness[]
     <Program agent={active}/>
   </>;
 }
-

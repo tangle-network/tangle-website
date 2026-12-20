@@ -70,4 +70,3 @@ export default function Scenery({name}: {name: keyof typeof scenes}) {
     </div>
   </div>;
 }
-

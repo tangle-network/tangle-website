@@ -63,4 +63,3 @@ export default function PatchLeads({ cables }: { cables: Connection[] }) {
       flow={lit ? 'forward' : i % 2 ? 'reverse' : 'forward'} />)}
   </svg>;
 }
-
