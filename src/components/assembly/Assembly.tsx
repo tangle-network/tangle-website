@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Expand, Link2, SquareTerminal } from 'lucide-react';
-import { TerminalReplay } from '@tangle-network/ui/marketing';
+import { ArrowDown, ArrowUpRight, Expand, Link2 } from 'lucide-react';
+import { InstallRow, TerminalReplay } from '@tangle-network/ui/marketing';
 import {
   Button, CodeBlock, CopyButton, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, SegmentedControl,
 } from '@tangle-network/ui/primitives';
@@ -11,8 +11,8 @@ import { Circuit, Rail } from './Circuit';
 import AgentRack from './AgentRack';
 
 const steps = [
-  { title: 'Define your agent.', body: 'Save your model, skills and instructions in a profile. Reuse it in any Tangle sandbox.' },
-  { title: 'Start a sandbox.', body: 'Give the agent a Linux machine, pass in its login as a secret and set a limit on what it can spend.' },
+  { title: 'Define your agent.', body: 'Save the model, skills and instructions in a profile. Reuse it in any Tangle sandbox.' },
+  { title: 'Start a sandbox.', body: 'Sign in to Tangle. Give your agent a Linux machine, store its credentials as a secret and set a spending limit.' },
   { title: 'Send the prompt.', body: 'The program sends your prompt and prints a private link. Open it in Tangle Sandbox to follow the run.' },
 ];
 
@@ -89,11 +89,8 @@ function Editors({ id, take }: { id: string; take: StoryClip }) {
                   <FileView take={take} file={file} language={language} step={i} />
                 </div>
               </CodeBlock>
-              {i === 0 && <div className="al-install" data-theme="dark">
-                <SquareTerminal aria-hidden="true" size={18} />
-                <code>{STORY_INSTALL[language]}</code>
-                <CopyButton aria-label="Copy install command" text={STORY_INSTALL[language]} />
-              </div>}
+              {i === 0 && <InstallRow className="al-command" command={STORY_INSTALL[language]} copyLabel="Copy install command" />}
+              {i === 1 && <InstallRow className="al-command" command="npx tangle-sandbox auth login" copyLabel="Copy Tangle login command" />}
             </div>
           </article>
         </div>

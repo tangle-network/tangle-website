@@ -359,6 +359,14 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       'The cable bundles keep still with reduced motion', item);
     check(await editors.count() === 3 && /harness: "codex"/.test(await code()) && (await code()).includes('new Sandbox()') &&
       (await code()).includes('Watch it live: https://sandbox.tangle.tools/'), 'Profile, machine and live link come from one program', item);
+    const login = agents.getByRole('button', { name: 'Copy Tangle login command' });
+    check(await login.locator('..').locator('code').innerText() === 'npx tangle-sandbox auth login',
+      'The sandbox example includes the CLI login command', item);
+    if (engine === chromium) {
+      await login.click();
+      await login.locator('[data-copy-show="done"]').waitFor();
+      check(await page.evaluate(() => navigator.clipboard.readText()) === 'npx tangle-sandbox auth login', 'Copy the login command', item);
+    }
     const languages = agents.getByRole('radiogroup', { name: 'Example language' });
     for (const [language, suffix] of [['TypeScript', 'mts'], ['Python', 'py']]) {
       await languages.getByRole('radio', {name: language}).click();
