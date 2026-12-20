@@ -55,7 +55,7 @@ const Source = memo(function Source({ source, language, line, focus }: {
         if (current) setResult({ key, lines });
       }).catch(() => tokens.delete(key));
     });
-    return () => { current = false; cancel(); };
+    return () => { current = false; cancel?.(); };
   }, [key, language, source]);
   const lines = result?.key === key ? result.lines : source.split('\n').map(content => [{ content, style: undefined }]);
   return <code ref={code} style={codeTextStyle}>{lines.map((row, i) =>

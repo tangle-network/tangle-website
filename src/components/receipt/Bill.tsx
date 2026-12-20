@@ -42,23 +42,28 @@ function Quantity({ label, value, bounds, change }: {
   </div>;
 }
 
-function Comparison({ bill }: { bill: Estimate }) {
+function Comparison({ bill, monthly }: { bill: Estimate; monthly: boolean }) {
   const rows = comparisonPrices(bill);
   const aws = rows[1];
   const threshold = diskCrossover(bill, aws);
   const { cpu, memory, diskGB, volumeGB } = bill.machine;
   return <div className="till-compare" id="cloud-rates">
-    <h3>Same setup for {DAYS} days</h3>
-    <p>{cpu} vCPU · {memory} GiB RAM · {diskGB} GiB disk · {number(volumeGB)} GB volume</p>
-    <dl>{rows.map(({ logo, name, total, reason }) =>
+    <h3>Same setup for {monthly ? DAYS + ' days' : 'one day'}</h3>
+    <p className="till-config">
+      <span>{cpu} vCPU · {memory} GiB RAM</span>
+      <span>{number(diskGB)} GiB disk · {number(volumeGB)} GB volume</span>
+    </p>
+    <dl>{rows.map(({ logo, name, total, reason, detail }) =>
       <div key={name}>
-        <dt><img src={logo} width="24" height="24" alt="" />{name}</dt>
-        <dd>{total == null ? <small>{reason}</small> : money(total)}</dd>
+        <dt><img src={logo} width="24" height="24" alt="" />
+          <span>{name}{detail && <small>{detail}</small>}</span>
+        </dt>
+        <dd>{total == null ? <small>{reason}</small> : money(total / (monthly ? 1 : DAYS))}</dd>
       </div>)}
     </dl>
-    <p>Full CPU use, before plans, credits, network and model fees. <a href="/pricing/#estimate">Compare the charges</a>.</p>
+    <p>Full CPU use, before plans, credits, network and model fees. <a href="/pricing/#compare">Compare charges</a>.</p>
     <p className="till-threshold">{threshold && threshold > 0 ?
-      <>With this schedule, EC2 costs less than Tangle from <b>{number(threshold)} GiB</b> of disk per sandbox.</> :
+      <>At <b>{number(threshold)} GiB</b> of disk per sandbox or more, EC2 costs less than Tangle on this schedule.</> :
       <>Keep files on a volume between runs. You only pay for sandbox disk while the sandbox runs.</>}</p>
   </div>;
 }
@@ -102,6 +107,10 @@ export default function Bill({ rates, maxDisk }: Props) {
     setPeriod('month');
   };
   const [cpu, memory, diskLine, minimum, storage] = bill.lines;
+  const lines = [cpu, memory, diskLine, storage];
+  const netFee = (plan.fee - credit) / (monthly ? 1 : DAYS);
+  const feeLabel = plan.fee ? plan.name + ' after credit' : 'Plan fee';
+  const totalHours = monthly ? bill.machineHours : bill.dailyHours;
   return <div className="wrap till-layout">
     <div className="till-intro">
       <h2 className="display" id="bill-title">What will your sandboxes cost?</h2>
@@ -109,14 +118,15 @@ export default function Bill({ rates, maxDisk }: Props) {
       <div className="till-examples" role="group" aria-label="Try a monthly budget">
         {examples(rates).map(example =>
           <Button variant="outline" key={example.sandboxes} onClick={() => useExample(example)}
-            aria-pressed={bill.month === example.month} size="lg">
+            aria-pressed={sandboxes === example.sandboxes && hours === example.hours && shape === machine.name &&
+              disk === machine.diskGB && volume === machine.volumeGB} size="lg">
             <strong>{money(example.month)} a month</strong>
             <span>{example.sandboxes} sandboxes · {example.hours} h/day</span>
           </Button>
         )}
       </div>
     </div>
-    <Comparison bill={bill} />
+    <Comparison bill={bill} monthly={monthly} />
     <div className="till-register" data-theme="website">
       <svg className="till-wires" aria-hidden="true" viewBox="0 0 500 200" preserveAspectRatio="none">
         {[0, 7, 14, 21, 28].map(n =>
@@ -146,16 +156,21 @@ export default function Bill({ rates, maxDisk }: Props) {
           <Quantity value={volume} label="Volume (GB)" bounds={range.volumeGB} change={setVolume} />
         </div>
         <div className="till-lines">
-          {[cpu, memory, diskLine, storage].map(line => <div key={line.id}>{line.name}<i />{money(line[period])}</div>)}
-          <div>{minimum.month > 0 ? 'Minimum charge' : plan.name + ' after credit'}<i />{money(minimum[period] + (plan.fee - credit) / (monthly ? 1 : DAYS))}</div>
+          {lines.map(line => <div key={line.id}>
+            {line.id === 'volume' ? number(volume) + ' GB volume' : line.name}
+            <i />{money(line[period])}
+          </div>)}
+          <div>{minimum.month > 0 ? 'Minimum charge' : feeLabel}<i />{money(minimum[period] + netFee)}</div>
         </div>
         <div className="till-total" aria-live="polite" aria-atomic="true">
-          <div>{monthly ? DAYS + ' days' : 'Per day'}<small>{number(monthly ? bill.machineHours : bill.dailyHours)} sandbox hours</small></div>
+          <div>{monthly ? DAYS + ' days' : 'Per day'}
+            <small>{number(totalHours)} sandbox {totalHours === 1 ? 'hour' : 'hours'}</small>
+          </div>
           <strong data-long={bill[period] >= 1000000 || undefined}>{money(bill[period])}</strong>
         </div>
-        <p className="till-fees">{unitPrice(bill.hourly)} per sandbox hour, plus volumes. Model calls cost extra.</p>
+        <p className="till-fees">{unitPrice(bill.hourly)} per sandbox hour before volume storage and model calls.</p>
         <div className="till-rates">
-          <a href="#pricing" data-track="hero-price-basis" data-cta="hero-price-basis">{plan.name} <span aria-hidden="true">↓</span></a>
+          <a href="#pricing" data-track="hero-price-basis" data-cta="hero-price-basis">Plans <span aria-hidden="true">↓</span></a>
           <Button type="button" variant="bare" onClick={() => window.print()}><Printer size={15} />Print</Button>
           <ShareLink key={link} href={link} subject="bill" />
         </div>

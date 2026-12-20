@@ -69,8 +69,9 @@ export default function ScorePlot({ task, workers, free, rounds, selected, onSel
   const sample = data.samples[selected - 1];
   const bins = useMemo(() => {
     // Include the exact maximum in the final interval, never in an extra bin.
-    const step = Math.ceil(task.maximum / 10);
-    const counts = Array.from({ length: 10 }, (_, i) => ({ lo: i * step, hi: (i + 1) * step, n: 0 }));
+    const bins = 9;
+    const step = Math.ceil(task.maximum / bins);
+    const counts = Array.from({ length: bins }, (_, i) => ({ lo: i * step, hi: (i + 1) * step, n: 0 }));
     for (const worker of workers) {
       const value = worker.scores[selected - 1];
       if (value != null) counts[Math.min(counts.length - 1, Math.floor(value / step))].n++;
@@ -88,7 +89,7 @@ export default function ScorePlot({ task, workers, free, rounds, selected, onSel
         {data.samples.map((s, i) =>
           <Button type="button" variant="bare" key={i} tabIndex={s.round === selected ? 0 : -1}
             aria-label={describe(s)} aria-pressed={s.round === selected}
-            onPointerMove={event => { if (event.pointerType === 'mouse') onSelect(s.round); }}
+            onPointerEnter={event => { if (event.pointerType === 'mouse') onSelect(s.round); }}
             onClick={() => onSelect(s.round)} onFocus={() => onSelect(s.round)}
             onKeyDown={event => {
               const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: rounds - 1 }[event.key];

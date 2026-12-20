@@ -18,6 +18,7 @@ function Screen({ children }: { children: ReactNode }) {
     <div ref={host} className="job-display">
       {screen && createPortal(<>
         <style>{stageStyles + `
+          .xterm .xterm-dim { opacity: .84; }
           .sr-stage .mk-term[data-readable] .mk-term-screen {
             /* xterm changes its inline height as rows wrap. Keep its viewport
                stable so the replay can follow the cursor within the stage. */

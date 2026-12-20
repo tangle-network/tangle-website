@@ -4,6 +4,7 @@ import {
   Button, Select, SelectContent, SelectItem, SelectTrigger, SegmentedControl,
 } from '@tangle-network/ui/primitives';
 import type { Agent, Campaign, Worker } from './climb';
+import { confidence, improvementInterval } from '../../data/climb-measures';
 import ScorePlot from './ScorePlot';
 import RunDetails from './RunDetails';
 
@@ -25,9 +26,9 @@ function finish(workers: Worker[]) {
 }
 
 const questions: Record<string, string> = {
-  traffic: 'Route traffic without overloading a server.',
-  audio: 'Bring the audio channels into sync.',
-  bakery: 'Choose how much to bake each day.',
+  traffic: 'Serve more requests before a server overloads.',
+  audio: 'Delay each channel to make the combined sound louder.',
+  bakery: 'Earn more per day without wasting unsold bread.',
 };
 const units: Record<string, string> = {
   traffic: 'Requests per second', audio: 'Energy (% of perfect sync)', bakery: 'Daily profit ($)',
@@ -47,7 +48,7 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
       const first = scores[0];
       return first != null && scores.some(s => s != null && s > first);
     }).length;
-    return { task, workers, improved };
+    return { task, workers, improved, interval: improvementInterval(improved, workers.length) };
   }), [tasks, agent]);
   const totals = finish(groups.flatMap(g => g.workers));
   const viewed = groups.find(g => g.task.id === selection?.task);
@@ -96,24 +97,30 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
           options={tasks.map(t => ({ value: t.id, label: t.label }))} />
       </div>
       <div className="climb-plots">
-        {groups.map(({ task, workers, improved }) =>
+        {groups.map(({ task, workers, improved, interval }) =>
           <section className="climb-task" data-task={task.id} data-active={active === task.id || undefined} key={task.id}>
-            <h4>{task.label}</h4>
-            <p className="climb-brief">{questions[task.id]}</p>
-            <div className="climb-unit">{units[task.id] ?? task.unit}</div>
+            <div className="climb-target">
+              <h4>{task.label}</h4>
+              <p className="climb-brief">{questions[task.id]}</p>
+              <div className="climb-unit">{units[task.id] ?? task.unit}</div>
+            </div>
             <ScorePlot task={task} workers={workers} rounds={rounds} free={free}
               selected={round} onSelect={pickRound} />
             <div className="climb-spent">Compute <b>${workers.reduce((sum, w) => sum + w.compute, 0).toFixed(4)}</b></div>
+            <div className="climb-interval">
+              <a href="#intervals">{confidence} interval</a>
+              <b>{interval}</b>
+            </div>
             <Button variant="bare" type="button" className="climb-open"
               aria-label={'View ' + task.label + ' runs'} aria-haspopup="dialog"
               onClick={event => inspect({ task: task.id, index: 0, round, opener: event.currentTarget })}>
-              <span><b>{improved} of {workers.length}</b> beat round 1</span>
+              <span><b>{improved} of {workers.length}</b> improved</span>
               <span>Runs <ArrowRight size={16} /></span>
             </Button>
           </section>)}
       </div>
       <div className="climb-finish" aria-live="polite">
-        <strong>All tasks · Round {rounds} vs. round 1</strong>
+        <strong>All tasks · Final vs. first</strong>
         <span><b>{totals.higher}</b> higher</span>
         <span><b>{totals.tied}</b> tied</span>
         <span><b>{totals.lower}</b> lower</span>
