@@ -41,7 +41,7 @@ function Preview({run, select}: {run: typeof record.runs[number]; select: (id: s
       <div className="preview-toolbar">
         <DialogTitle>{title}</DialogTitle>
         <SegmentedControl aria-label="Design" value={run.id} onValueChange={select} options={versions} />
-        <code>{run.sandboxId}</code>
+        <small>{run.sandboxId}</small>
       </div>
       <iframe key={run.id} title={title} sandbox="" srcDoc={preview(run.html)}/>
     </DialogContent>

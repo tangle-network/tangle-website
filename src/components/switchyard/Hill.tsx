@@ -83,7 +83,7 @@ function RunBook({runs, task}: {runs: Worker[]; task: HillData['tasks'][number]}
     <div className="pager">
       <Button variant="outline" size="icon" aria-label="Previous sandbox"
         onClick={() => setIndex((index + runs.length - 1) % runs.length)}><ChevronLeft/></Button>
-      <span>Run {index + 1} of {runs.length}<code>{sandbox}</code></span>
+      <span>Run {index + 1} of {runs.length}<small>{sandbox}</small></span>
       <Button variant="outline" size="icon" aria-label="Next sandbox"
         onClick={() => setIndex((index + 1) % runs.length)}><ChevronRight/></Button>
     </div>
@@ -118,7 +118,7 @@ function Compare({data}: {data: HillData}) {
       }))}/>
     <div className="bench-agent">
       <strong>{agent.name}</strong>
-      <code>{agent.model}</code>
+      <small>{agent.model}</small>
     </div>
     <RunBook runs={runs} task={task} key={agent.id + task.id}/>
   </div>;
