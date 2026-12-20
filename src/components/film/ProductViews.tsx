@@ -1,9 +1,8 @@
-import { lazy, Suspense, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SegmentedControl } from '@tangle-network/ui/primitives';
 import { evolveRun } from '../../data/benchmark';
 import Screening from './Screening';
 
-const Workbench = lazy(() => import('./Workbench'));
 const { runs, task, outcomes } = evolveRun;
 const editedRun = outcomes.find(result => result.patch)!;
 const path = editedRun.files![0].path;
@@ -24,12 +23,18 @@ function Trials() {
 type Props = { original: string; edited: string };
 
 export default function ProductViews(props: Props) {
+  // The Sandbox app needs a browser. Its initial HTML is the actual file,
+  // so the page also has a useful view before the interactive diff loads.
+  const [Workbench, load] = useState<typeof import('./Workbench').default>();
+  useEffect(() => {
+    void import('./Workbench').then(module => load(() => module.default));
+  }, []);
   return <section id="use-cases" className="product-views" aria-labelledby="use-cases-title" data-cta-placement="use-cases">
     <div className="site-wrap">
       <article id="terminal-view" className="sequence">
         <div className="dialogue">
           <h2 className="scene-title" id="use-cases-title">One prompt. Two terminals.</h2>
-          <p>Try an ambitious change. Give each agent a sandbox with the same repo and switch between their terminals.</p>
+          <p>Give both agents the same repo in separate sandboxes. Switch between their terminals as they work.</p>
           <blockquote>{task.text}</blockquote>
         </div>
         <Trials />
@@ -37,7 +42,7 @@ export default function ProductViews(props: Props) {
       <article id="sandbox-view" className="sequence">
         <div className="dialogue">
           <h2 className="scene-title">Review it in Sandbox.</h2>
-          <p>Open the file or see exactly what changed.</p>
+          <p>Compare the parser speeds. Open the file Claude Code changed.</p>
           <dl className="results">
             {outcomes.map(({ agent, measure }) => measure && <div key={agent.id}>
               <dt><img src={agent.logo} alt="" width="24" height="24" />{agent.name}</dt>
@@ -53,9 +58,8 @@ export default function ProductViews(props: Props) {
             <strong>Sandbox</strong>
             <span>{editedRun.sandboxId}</span>
           </div>
-          <Suspense fallback={<div className="workbench" role="status">Opening {path}…</div>}>
-            <Workbench {...props} path={path} />
-          </Suspense>
+          {Workbench ? <Workbench {...props} path={path} /> :
+            <div className="workbench original-file">{props.edited}</div>}
         </div>
       </article>
     </div>

@@ -12,7 +12,8 @@ const routes = [
   ['#run .window', '#watch .window', .75, .74],
   ['#watch .window', '#terminal-view .sr-stage', .26, .82],
   ['#terminal-view .sr-stage', '#sandbox-view .monitor', .26, .46],
-  ['#sandbox-view .monitor', '#climb .chartboard', .26, .73],
+  ['#sandbox-view .monitor', '#summit-feed', .26, .5],
+  ['#summit-peak', '#climb .chartboard', .5, .76],
   ['#climb .chartboard', '#comparison .chartboard', .28, .7],
   ['#comparison .chartboard', '#integrations .orbits', .3, .5],
   ['#integrations .hub-inner', '#bill .receipt', .27, .75],
@@ -43,25 +44,30 @@ const routes = [
     const narrow = frame.width <= 960;
     const cuts = links.map(svg => {
       const down = svg.dataset.to === '#terminal';
-      const from = narrow && down ? '.sr-fan-slot:last-child .sr-card' : svg.dataset.from!;
+      const side = down && film.querySelector('.sr-fan')?.hasAttribute('data-narrow');
+      const from = svg.dataset.from!;
       const to = narrow && svg.dataset.from === '#bill .receipt' ? '#pricing .plan:first-child' : svg.dataset.to!;
       const a = film.querySelector(from)?.getBoundingClientRect();
       const b = film.querySelector(to)?.getBoundingClientRect();
       if (!a || !b) return;
-      const start = a.left - frame.left + a.width * (narrow ? .32 : Number(svg.dataset.x));
-      const end = down ? start : b.left - frame.left + b.width * (narrow ? .78 : Number(svg.dataset.y));
-      return { svg, start, end, top: a.bottom - frame.top, height: Math.max(0, b.top - a.bottom) };
+      const startX = narrow && !down ? (to === '#start' ? .81 : .32) : Number(svg.dataset.x);
+      const endX = narrow && to !== '#integrations .orbits' ? .78 : Number(svg.dataset.y);
+      const start = a.left - frame.left + a.width * (side ? 1 : startX);
+      const end = down && !side ? start : b.left - frame.left + b.width * endX;
+      const top = side ? a.top + a.height / 2 : a.bottom;
+      return { svg, start, end, side, top: top - frame.top, height: Math.max(0, b.top - top) };
     });
     for (const cut of cuts) {
       if (!cut) continue;
-      const { svg, start, end, top, height } = cut;
+      const { svg, start, end, top, height, side } = cut;
       const w = Math.abs(end - start);
       const dir = Math.sign(end - start);
       const margin = 24;
       const x = (dir > 0 ? 0 : w) + margin;
       const y = x + end - start;
-      const phoneCut = narrow && height > 165;
-      const bend = phoneCut ? Math.min(height * .5, 84) : height * .48;
+      const hill = svg.dataset.to === '#summit-feed';
+      const phoneCut = narrow && !hill && svg.dataset.to !== '#start' && (side || height > 165);
+      const bend = hill ? Math.min(height * .3, 128) : height * .48;
       const radius = Math.max(0, Math.min(bend - 16, w / 2 - 12, 58));
       const left = Math.min(start, end) - margin;
       const rail = frame.width - left - 8;
@@ -70,9 +76,11 @@ const routes = [
       svg.querySelectorAll('.sr-wire').forEach((wire, n) => {
         const offset = (n - 1) * (narrow ? 4 : 7);
         const d = phoneCut
-          ? `M${x+offset} 0 V16 Q${x+offset} ${56-offset} ${x+40} ${56-offset}
-             H${rail-32} Q${rail+offset} ${56-offset} ${rail+offset} 88
-             V${height-36} Q${rail+offset} ${height-19+offset} ${rail-18} ${height-19+offset}
+          ? (side
+            ? `M${x} ${-offset} H${rail-14} Q${rail+offset} ${-offset} ${rail+offset} 14`
+            : `M${x+offset} 0 V16 Q${x+offset} ${56-offset} ${x+40} ${56-offset}
+               H${rail-32} Q${rail+offset} ${56-offset} ${rail+offset} 88`) +
+            ` V${height-36} Q${rail+offset} ${height-19+offset} ${rail-18} ${height-19+offset}
              H${y+16} Q${y+offset} ${height-19+offset} ${y+offset} ${height-4} V${height}`
           : radius < 10
           ? `M${x + offset} 0 C${x + offset} ${bend} ${y + offset} ${bend} ${y + offset} ${height}`
@@ -82,7 +90,7 @@ const routes = [
       });
       const [cap, foot] = svg.querySelectorAll('.socket');
       const scale = narrow ? .7 : 1;
-      cap.setAttribute('transform', `translate(${x},0) scale(${scale})`);
+      cap.setAttribute('transform', `translate(${x},0) rotate(${side ? -90 : 0}) scale(${scale})`);
       foot.setAttribute('transform', `translate(${y},${height}) rotate(180) scale(${scale})`);
     }
   }
@@ -90,7 +98,7 @@ const routes = [
   ro.observe(film);
   film.querySelectorAll('section, .sequence, .window, .sr-ticket').forEach(el => ro.observe(el));
   const active = new MutationObserver(layCable);
-  active.observe(film.querySelector('.casting')!, { subtree: true, attributeFilter: ['data-selected'] });
+  active.observe(film.querySelector('.casting')!, { subtree: true, attributeFilter: ['data-selected','data-narrow'] });
   const io = new IntersectionObserver(entries => {
     for (const e of entries) e.target.toggleAttribute('data-run', e.isIntersecting);
   });

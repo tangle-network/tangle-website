@@ -13,7 +13,7 @@ export default function Receipt({ rows }: { rows: PriceRow[] }) {
       <span id="agents-per-day">Agents at once</span>
       <SegmentedControl aria-labelledby="agents-per-day" size="lg" options={scenarios} value={count} onValueChange={setCount} />
     </div>
-    <p>24 hours each · {STANDARD.cpu} vCPU · {STANDARD.memoryGB} GiB memory · {STANDARD.diskGB} GB disk</p>
+    <p>24 hours each · {STANDARD.cpu} vCPU · {STANDARD.memoryGB} GiB RAM · {STANDARD.diskGB}&nbsp;GB disk</p>
     <dl aria-live="polite">
       {rows.map(row => <div key={row.name} className={row.ours ? 'ours' : 'rival'}>
         <dt><img width="24" height="24" src={row.logo} alt="" loading="lazy" />{row.name}</dt>
@@ -21,6 +21,6 @@ export default function Receipt({ rows }: { rows: PriceRow[] }) {
       </div>)}
     </dl>
     <p>Compute only. Bring your own key or plan, or pay separately for model calls through Router.</p>
-    <a className="mk-btn mk-primary" href="/pricing/" data-cta="estimate-month" data-track="estimate-month">Estimate a month</a>
+    <a className="mk-btn mk-primary" href="/pricing/#estimate" data-cta="estimate-month" data-track="estimate-month">Estimate a month</a>
   </div>;
 }

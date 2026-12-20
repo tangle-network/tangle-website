@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
 import { SegmentedControl } from '@tangle-network/ui/primitives';
+import { Wire } from '@tangle-network/ui/story';
 import type { Harness } from '../../data/harnesses';
 import { scores } from '../../data/toast-score';
 
@@ -34,7 +35,7 @@ function Plot({ series, toast }: { series: Series[]; toast?: boolean }) {
       </li>)}
     </ul>
     <div className="axis">{toast ? 'Toast score' : 'Score'}</div>
-    <Lines series={lines} rows={7} axis={String} ticks={ticks} />
+    <Lines series={lines} rows={12} axis={String} ticks={ticks} />
     <div className="axis">Round</div>
   </>;
 }
@@ -55,11 +56,22 @@ export default function Hill({ benchmark, agents }: { benchmark: BenchmarkData; 
   const multi = series.some(s => new Set(s.rows.map(r => r.round)).size > 1);
   const opencode = agents.find(agent => agent.id === 'opencode');
   return <section id="benchmark" className="benchmark" aria-labelledby="bench-title">
+    <div className="summit">
+      <div className="summit-landscape" data-circuit="" aria-hidden="true">
+        <img src="/images/film/summit.webp" width="1672" height="941" loading="lazy" alt="" />
+        <svg viewBox="0 0 1672 941" fill="none">
+          <Wire d="M64 789 Q175 754 290 735 T500 687 Q592 642 780 620 L1030 583 Q1120 569 1264 549
+            C1335 540 1346 520 1268 505 Q1203 489 1280 472 L1381 439 Q1425 426 1407 407" />
+        </svg>
+        <span id="summit-feed" />
+        <span id="summit-peak" />
+      </div>
+      <h2 id="bench-title" className="scene-title">Run a hill climb.</h2>
+    </div>
     <div className="site-wrap">
       <article className="sequence" id="climb">
         <div className="dialogue">
-          <h2 id="bench-title" className="scene-title">Run a hill climb.</h2>
-          <p>Give your agent a way to score each try. OpenCode built a toast simulator and tuned it in a sandbox.</p>
+          <p>Give your agent a way to score each try. Here OpenCode built a toast simulator and ran it over and over in the same sandbox.</p>
           <a className="mk-btn mk-primary" href="/?watch=opencode#terminal" data-cta="watch-climb">Watch OpenCode</a>
         </div>
         <figure className="chartboard" data-theme="website" aria-labelledby="score-title">

@@ -67,6 +67,23 @@ export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {
     const watch = new URLSearchParams(location.search).get('watch');
     if (watch && agents.some(h => h.id === watch)) setSelected(watch);
   }, [agents]);
+  const select = (id: string) => {
+    setSelected(id);
+    const url = new URL(location.href);
+    if (url.searchParams.has('watch')) {
+      url.searchParams.set('watch', id);
+      history.replaceState(history.state, '', url);
+    }
+    // On a phone the list alone fills the screen. Follow the selected wire
+    // to its terminal, where the prompt is repeated above the recording.
+    if (matchMedia('(max-width: 700px)').matches) {
+      requestAnimationFrame(() => {
+        document.getElementById('terminal')?.scrollIntoView({
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        });
+      });
+    }
+  };
   const others = harnesses.filter(h => !story[h.id]);
 
   return <>
@@ -75,10 +92,11 @@ export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {
         <div className="casting" data-circuit="">
           <h2 id="agents-title" className="scene-title">Bring the agent you already use.</h2>
           <RunFanout task={{ text: clip.prompt }} runs={runs} clockMs={0} clock={false}
-            activeId={active.id} pinnedId={active.id} onSelect={setSelected} />
+            activeId={active.id} pinnedId={active.id} onSelect={select} />
         </div>
         <div id="terminal">
-          <Screening key={active.id} run={runs.find(r => r.id === active.id)!} duration={clip.durationMs} from={1800} />
+          <Screening key={active.id} run={runs.find(r => r.id === active.id)!} duration={clip.durationMs}
+            from={1800} prompt={clip.prompt} />
           <div className="screen-actions">
             <a href={active.launchHref ?? '/agent/'} className="mk-btn mk-primary" data-track="agent-setup" data-cta="agent-setup">
               Set up {active.name}
