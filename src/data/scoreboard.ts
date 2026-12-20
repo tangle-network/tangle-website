@@ -13,11 +13,18 @@ type Campaign = {
   source: string;
 };
 
-export type Track = { name: string; logo: string; points: Point[] };
+export type Track = {
+  name: string;
+  logo: string;
+  points: Point[];
+  slices?: Record<number, { heat: string; color: string }>;
+  stopped?: boolean;
+};
 export type Task = {
   id: string;
   title: string;
   prompt?: string;
+  sandbox?: string;
   agents: { name: string; logo: string }[];
   tracks: Track[];
   metric: 'Score' | 'Toast score' | 'Speedup';
@@ -68,16 +75,20 @@ function toastTask(registry: Harness[]): Task {
     const seed = plain.match(/(?:hill climbing\s+\(seed = |worst seed: )(\d+)/)?.[1];
     if (!seed) continue;
     const points: Point[] = [];
-    for (const [, round, score] of plain.matchAll(/(\d+)\s+P=\s*[\d.]+W\s+t=\s*[\d.]+s\s+d=\s*[\d.]+cm\s+f=\d+\s+([\d.]+)/g)) {
+    const slices: Track['slices'] = {};
+    const row = /(\d+)\s+P=\s*[\d.]+W\s+t=\s*[\d.]+s\s+d=\s*[\d.]+cm\s+f=\d+\s+([\d.]+)\s+([\d.]+)C\s+(\w+)/g;
+    for (const [, round, score, heat, color] of plain.matchAll(row)) {
       if (Number(round) !== points.length + 1) break;
       points.push([Number(round), Number(score)]);
+      slices[Number(round)] = { heat, color };
     }
-    if (points.length) seeds.push({ name: 'Seed ' + seed, logo, points });
+    if (points.length) seeds.push({ name: 'Seed ' + seed, logo, points, slices });
   }
   const common = Math.min(...seeds.map(s => s.points.length));
   if (seeds.length !== 2 || !common) throw new Error('The simulator recording no longer contains both climbs');
   return {
-    id: 'toast', title: 'Make the perfect toast', prompt: clip.prompt,
+    id: 'toast', title: 'Make the perfect toast', sandbox: clip.sandboxId,
+    prompt: 'Build a toaster simulator. Change the heat, timing and distance from the element to get a golden slice.',
     agents: [{ name, logo }], metric: 'Toast score',
     tracks: seeds.map(track => ({ ...track, points: track.points.slice(0, common) })),
     href: '/?agent=opencode#terminal', action: 'Watch the run',
@@ -91,9 +102,9 @@ function parserTask(): Task {
     id: 'parser', title: 'Speed up a log parser', prompt: evolveRun.task.text,
     agents: evolveRun.runs.map(({ agent: { name, logo } }) => ({ name, logo })),
     metric: 'Speedup', href: '#workbench', action: 'Inspect the patch',
-    tracks: evolveRun.outcomes.map(({ agent, measure }) => {
+    tracks: evolveRun.outcomes.map(({ agent, measure, outcome }) => {
       const speed = measure?.after === 'unchanged' ? 1 : Number.parseFloat(measure!.result);
-      return { name: agent.name, logo: agent.logo, points: [[0, 1], [1, speed]] };
+      return { name: agent.name, logo: agent.logo, stopped: outcome === 'stopped', points: [[0, 1], [1, speed]] };
     }),
   };
 }

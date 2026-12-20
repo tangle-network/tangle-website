@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import original from '../../data/parse-before.js.txt?raw';
 import patch from '../../data/claude-code-evolve.patch?raw';
 
@@ -18,7 +18,11 @@ const artifact = {
 };
 
 export default function SandboxPatch() {
-  return <Suspense fallback={<pre>{patch}</pre>}>
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const fallback = <pre>{patch}</pre>;
+  if (!mounted) return fallback;
+  return <Suspense fallback={fallback}>
     <ArtifactPane artifact={artifact} defaultView="diff" showTree={false} />
   </Suspense>;
 }

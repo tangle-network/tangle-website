@@ -31,7 +31,7 @@ function Replay({ harness }: { harness: Harness }) {
 export default function AgentLab({ harnesses, children }: { harnesses: Harness[]; children?: ReactNode }) {
   const agents = STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((h): h is Harness => !!h && !!story[h.id]);
   const more = harnesses.filter(h => !story[h.id]);
-  const [selected, setSelected] = useState('codex');
+  const [selected, setSelected] = useState('opencode');
   useEffect(() => {
     const requested = new URLSearchParams(location.search).get('agent');
     if (requested) setSelected(requested);
@@ -48,10 +48,10 @@ export default function AgentLab({ harnesses, children }: { harnesses: Harness[]
     <section className="wrap lab" id="agents" aria-labelledby="agents-title" data-cta-placement="agents">
       <div className="lab-copy">
         <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
-        <p className="lead">Start a project with a prompt. Give each agent its own Tangle sandbox and follow any one of them in the terminal.</p>
+        <p className="lead">Build a project from a prompt. Run several agents at once and switch between their terminals as they work.</p>
       </div>
       <div id="terminal" className="terminal-rack">
-        <Connections active={active.id} onPick={pick} />
+        <Connections rack active={active.id} onPick={pick} />
         <div className="agent-ports" role="group" aria-label="Choose a terminal">
           {agents.map(h => <Button key={h.id} variant="bare" type="button" className="agent-port"
             data-socket={h.id} aria-pressed={active === h} onClick={() => pick(h.id)}>
@@ -67,7 +67,7 @@ export default function AgentLab({ harnesses, children }: { harnesses: Harness[]
         </a>
         <a className="mk-btn mk-ghost" href="#program">See the code</a>
         <ul aria-label="More agents on Tangle">{more.map(h => (
-          <li key={h.id}><a href={h.launchHref ?? '/agent/'} data-track={'agent-other:' + h.id}>
+          <li key={h.id}><a aria-label={'Set up ' + h.name} href={h.launchHref ?? '/agent/'} data-track={'agent-other:' + h.id}>
             <img src={h.logo} width={24} height={24} loading="lazy" alt="" />{h.name}
           </a></li>
         ))}</ul>
