@@ -63,7 +63,7 @@ function Files({ active, selected }: { active: string; selected: Harness }) {
         aria-current={active === id ? 'location' : undefined} onClick={() => setOpen(false)}>
         <Icon size={16} aria-hidden="true" />{name}
       </a>)}
-      <div className="wb-selected">
+      <div className="wb-selected" hidden={['site-versions', 'benchmark'].includes(active)}>
         <img src={selected.logo} width="28" height="28" alt="" />
         <span>{selected.name}<small>{story[selected.id].model}</small></span>
       </div>
@@ -92,10 +92,10 @@ export function programs(id: string, clip: Pick<StoryClip, 'typescript' | 'pytho
 }
 
 const steps = [
-  { id: 'profile', ts: 'const profile:', py: 'profile =', title: 'Save its skills in a profile.',
-    description: 'Keep its model, tools and instructions in a profile. Take that profile to a fresh machine whenever you need it.' },
+  { id: 'profile', ts: 'const profile:', py: 'profile =', title: 'Give your agent a profile.',
+    description: 'Choose a model, skills and instructions once. Reuse them in every new sandbox.' },
   { id: 'sandbox', ts: 'const box =', py: 'box = Sandbox', title: 'Set a budget for the sandbox.',
-    description: 'Tangle starts an isolated Linux machine with your profile. Set a spending cap and choose when the machine shuts down.' },
+    description: 'Tangle starts a Linux machine for this agent. You decide how much it can spend and when it shuts down.' },
   { id: 'run', ts: 'const tui =', py: 'tui = box.', title: 'Send the prompt.',
     description: 'Start an interactive session. Your agent can run commands and write files while you follow along in its terminal.' },
 ] as const;
@@ -150,7 +150,7 @@ function Recording({ agent, compact = false }: { agent: Harness; compact?: boole
     </div>
     <div className="wb-screen" hidden={folded}>
       {mounted && <TerminalReplay src={clip.cast} positionMs={start + clockMs} title={`${agent.name} terminal on Tangle`}
-        fontSize={13} theme={terminalTheme} readable />}
+        fontSize={14} theme={terminalTheme} readable />}
     </div>
   </div>;
 }
@@ -217,7 +217,7 @@ export default function Workbench({ harnesses, activity }: Props) {
         <a className="wb-open" href={agent.launchHref ?? '/agent/'} data-cta="open-in-sandbox">Open in Sandbox <ExternalLink size={15} /></a>
       </div>
       <div className="wb-contents">
-        <div className="wb-choose">
+        <div className="wb-choose" data-circuit="">
           <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
           <div className="wb-tabs" ref={tabs} role="tablist" aria-label="Coding agent" onKeyDown={move}>
             {agents.map(({ id, logo, name }, index) =>
@@ -254,7 +254,7 @@ export default function Workbench({ harnesses, activity }: Props) {
           <div className="wb-pair wb-product">
             <div className="wb-words">
               <h3>Follow the terminal.</h3>
-              <p>Open the same terminal on your laptop or phone. Pick up where your agent left off, with its files still in place.</p>
+              <p>See what the agent changed, send another prompt or run a command yourself. You and the agent work on the same files.</p>
             </div>
             <Recording key={agent.id} agent={agent} />
           </div>

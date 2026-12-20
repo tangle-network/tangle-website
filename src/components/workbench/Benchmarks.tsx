@@ -40,7 +40,7 @@ function Selector({ values, labels, selected, onChange, name }: {
 function SingleRound({ runs, data, harnesses }: { runs: Measurement[]; data: BenchmarkData; harnesses: Harness[] }) {
   const pair = runs.length === 2;
   return <>
-    {pair && <svg className="wb-split" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true">
+    {pair && <svg data-circuit="" className="wb-split" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true">
       <Wire d="M196 0 C196 34 96 20 96 60" variant="bundle" />
       <Wire d="M204 0 C204 34 304 20 304 60" variant="bundle" />
     </svg>}
@@ -97,7 +97,7 @@ export default function Benchmarks({ benchmark, harnesses }: { benchmark: Benchm
       {benchmark && <Comparison data={benchmark} harnesses={harnesses} />}
       <div className="wb-figure">
         <div className="wb-chart-title">
-          <h3>Improve a recipe</h3>
+          <h3>Improve the toast</h3>
           <span><img src="/images/harness/opencode.svg" alt="" width="22" height="22" />OpenCode</span>
         </div>
         <p>{story.opencode.prompt}</p>
