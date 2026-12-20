@@ -22,12 +22,12 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
             <span>{count(bill.agents)} × {bill.hours} h/day × {DAYS} days</span>
             <strong>{number.format(bill.machineHours)} machine hours</strong>
           </div>
-          <p className="est-rate"><b>{rate.format(bill.hourly)}</b> per machine-hour, billed by the second.</p>
+          <p className="est-rate"><b>{rate.format(bill.hourly)}</b> per machine-hour · Billed by the second</p>
           <DataTable
-            label="Machine charges" className="est-charges" surface="none" layout="scroll"
+            label="Machine charges" className="est-charges" surface="none" layout="scroll" density="compact"
             rows={bill.lines} rowKey={line => line.name}
             columns={[
-              { key: 'item', header: 'Per machine', primary: true, cell: line => line.name },
+              { key: 'item', header: 'Item', primary: true, cell: line => line.name },
               { key: 'day', header: '1 day', align: 'end', cell: line => money(line.day) },
               { key: 'month', header: DAYS + ' days', align: 'end', cell: line => money(line.month) },
             ]}
@@ -57,10 +57,10 @@ export function ProviderCosts({ machine, bill }: { machine: Machine; bill: Bill 
     <div className="tg-money est-providers" id="compare">
       <div className="est-compare-head">
         <h3>Compute at full load</h3>
-        <p>{count(bill.agents)} · {machine.cpu} vCPU and {machine.memory} GiB RAM each</p>
+        <p>{count(bill.agents)} · {machine.cpu} vCPU · {machine.memory} GiB RAM · {bill.hours} h/day</p>
       </div>
       <DataTable
-        label="Compute list prices" surface="none" layout="scroll"
+        label="Compute list prices" surface="none" layout="stack"
         rows={rows} rowKey={row => row.name} rowProps={row => ({ 'data-provider': row.name })}
         columns={[
           { key: 'provider', header: 'Provider', primary: true, cell: row => (
@@ -70,10 +70,10 @@ export function ProviderCosts({ machine, bill }: { machine: Machine; bill: Bill 
             </div>
           ) },
           { key: 'hour', header: 'Machine-hour', align: 'end', cell: row => rate.format(row.hourlyUsd) },
-          { key: 'day', header: bill.hours + ' h/day', align: 'end', cell: row => money(row.hourlyUsd * bill.dailyHours) },
+          { key: 'day', header: '1 day', align: 'end', cell: row => money(row.hourlyUsd * bill.dailyHours) },
           { key: 'month', header: DAYS + ' days', align: 'end', cell: row => money(row.hourlyUsd * bill.machineHours) },
           bill.hours !== 24 && {
-            key: 'continuous', header: DAYS + ' days at 24 h/day', align: 'end',
+            key: 'continuous', header: DAYS + ' days at 24/7', align: 'end',
             cell: row => money(row.hourlyUsd * bill.agents * 24 * DAYS),
           },
         ]}

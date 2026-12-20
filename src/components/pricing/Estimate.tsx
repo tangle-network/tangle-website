@@ -64,18 +64,18 @@ export default function Estimate({ rates }: { rates: Rates }) {
         <div className="tg-money est-inputs" data-slot="card">
           {agents.field}
           {hours.field}
-          <Field label="Machine" size="lg" htmlFor={machineId} aside={
+          <Field label="vCPU per machine" size="lg" htmlFor={machineId} aside={
             <span>{machine.memory} GiB RAM</span>
           }>
             <SegmentedControl
               fill value={cpu} onValueChange={setCpu}
               options={machines.map((m) => ({
                 value: String(m.cpu),
-                label: <span>{m.cpu}<span className="est-unit"> vCPU</span><span className="sr-only">, {m.memory} GiB RAM</span></span>,
+                label: <span>{m.cpu}<span className="sr-only"> vCPU, {m.memory} GiB RAM</span></span>,
               }))}
             />
           </Field>
-          <Field label="Cores" size="lg" htmlFor={coresId}>
+          <Field label="Core type" size="lg" htmlFor={coresId}>
             <SegmentedControl
               fill value={cores} onValueChange={setCores}
               options={[{ value: 'shared', label: 'Shared' }, { value: 'dedicated', label: 'Dedicated' }]}
