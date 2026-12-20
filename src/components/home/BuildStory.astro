@@ -5,9 +5,12 @@
 import LongRun from './LongRun';
 import SiteVersions from './SiteVersions';
 import BenchmarkBoard from './BenchmarkBoard';
+import CableRun from '../world/CableRun.astro';
+import { ProgramEditor } from '@tangle-network/ui/story';
+import typescript from '../../../scripts/examples-typecheck/agents/site-versions.mts?raw';
+import python from '../../../scripts/examples-typecheck/agents/site-versions.py?raw';
 import run from '../../data/long-run.json';
 import broth from '../../data/midnight-broth.json';
-import { evolveRun } from '../../data/benchmark';
 import { GRID_RUN } from '../../data/harnesses';
 
 const { facts } = run;
@@ -17,10 +20,14 @@ const minutes = Math.floor((facts.durationMs % 3_600_000) / 60_000);
 // Rounded up to the cent: the bill is never shown smaller than it was.
 const compute = `$${(Math.ceil(facts.computeUsd * 100) / 100).toFixed(2)}`;
 const resume = `${(Math.ceil(facts.resumeMs / 100) / 10).toFixed(1)} s`;
-const words = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
-const versions = words[broth.runs.length] ?? String(broth.runs.length);
-const agents = words[evolveRun.runs.length] ?? String(evolveRun.runs.length);
-const best = evolveRun.outcomes.find((o) => o.measure && o.outcome === 'passed');
+const stopped = Math.floor(facts.stoppedForMs / 60_000);
+const versions = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][broth.runs.length] ?? String(broth.runs.length);
+function program(source: string, loop: string) {
+  const focusLine = source.split('\n').findIndex(line => line.includes(loop)) + 1;
+  if (!focusLine) throw new Error(`Missing site builder loop: ${loop}`);
+  return { source, focusLine };
+}
+const programs = { typescript: program(typescript, 'Promise.all('), python: program(python, 'asyncio.gather(') };
 ---
 <section class="sect build" id="use-cases" aria-labelledby="use-cases-title" data-cta-placement="use-cases">
   <div class="wrap">
@@ -30,29 +37,32 @@ const best = evolveRun.outcomes.find((o) => o.measure && o.outcome === 'passed')
 
     <article class="act" id="long-run">
       <div class="act-copy">
-        <h3>A JavaScript engine from one prompt.</h3>
-        <p>Claude Code worked for {hours} h {minutes} min in its own sandbox and took the engine from 0 to {n(facts.tests.passed)} of {n(facts.tests.total)} official conformance tests.</p>
+        <h3>A JavaScript engine from scratch.</h3>
+        <p>Claude Code refined the engine over {facts.passes} passes in {hours} h {minutes} min. The sandbox kept its files and test results through a {stopped}-minute stop.</p>
         <dl class="act-facts">
-          <div><dt>Tests passing</dt><dd>{n(facts.tests.passed)}<small>/{n(facts.tests.total)}</small></dd></div>
-          <div><dt>Stopped, then resumed in</dt><dd>{resume}</dd></div>
-          <div><dt>Compute for the whole run</dt><dd>{compute}</dd></div>
+          <div><dt>Test262 sample passed</dt><dd>{n(facts.tests.passed)}<small>/{n(facts.tests.total)}</small></dd></div>
+          <div><dt>Time to resume</dt><dd>{resume}</dd></div>
+          <div><dt>Compute</dt><dd>{compute}</dd></div>
         </dl>
       </div>
       <div class="act-stage"><LongRun client:visible /></div>
     </article>
 
+    <CableRun from={0.72} to={0.18} />
     <article class="act act-flip" id="site-versions">
       <div class="act-copy">
-        <h3>{versions[0].toUpperCase() + versions.slice(1)} versions of one site, from one prompt.</h3>
-        <p>Start a sandbox per version, per customer or per idea. Each agent writes its own, and you keep the one you like.</p>
+        <h3>{versions} designs from one prompt.</h3>
+        <p>Your app sends the same brief to {versions.toLowerCase()} sandboxes at once. Each runs Claude Code and returns its own page.</p>
+        <ProgramEditor client:visible programs={programs} />
       </div>
       <div class="act-stage"><SiteVersions client:visible /></div>
     </article>
 
+    <CableRun from={0.23} to={0.78} />
     <article class="act" id="benchmark">
       <div class="act-copy">
-        <h3>Benchmark your task on every coding agent.</h3>
-        <p>Give one task to {agents} agents at once, each in its own sandbox, and see which one did it best. Here {best?.agent.name} made the parser {best?.measure?.result}, measured by the repository's own benchmark.</p>
+        <h3>Benchmark agents on your own code.</h3>
+        <p>Give each agent a fresh copy of the same repository. Compare their patches with the benchmark you already use.</p>
         <a class="jump" href={GRID_RUN} data-cta="use-case-benchmark" data-track="use-case-benchmark">Watch the benchmark <span aria-hidden="true">→</span></a>
       </div>
       <div class="act-stage"><BenchmarkBoard client:visible benchmark="evolve" /></div>
@@ -63,8 +73,9 @@ const best = evolveRun.outcomes.find((o) => o.measure && o.outcome === 'passed')
 <style>
   .build .sect-head { margin-bottom: clamp(32px, 4vw, 56px); }
   .act { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 4vw, 64px); align-items: center; }
-  .act + .act { margin-top: clamp(64px, 8vw, 128px); }
-  .act-flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .act-flip { grid-template-columns: minmax(0, 6.5fr) minmax(0, 5.5fr); align-items: start; }
+  #site-versions .act-copy { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
+  #site-versions :global(.sc-standalone) { --sc-editor-height: clamp(18rem, 27vw, 25rem); margin-top: 8px; }
   /* The long run's terminal is 120 columns wide, so it takes the whole column under its words and its three numbers. */
   #long-run { grid-template-columns: minmax(0, 1fr); gap: clamp(24px, 3vw, 40px); }
   #long-run .act-copy { grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); column-gap: clamp(32px, 4vw, 64px); align-items: end; }
@@ -83,10 +94,14 @@ const best = evolveRun.outcomes.find((o) => o.measure && o.outcome === 'passed')
   .act-stage { min-width: 0; }
   @media (max-width: 1099px) {
     .act, .act-flip, #long-run, #long-run .act-copy { grid-template-columns: minmax(0, 1fr); }
+    .build :global(.cables) { margin-bottom: 24px; }
     .act-flip .act-copy { order: 0; }
     #long-run .act-facts { grid-column: 1; grid-row: auto; justify-content: start; gap: 14px clamp(24px, 6vw, 56px); margin-top: 8px; }
   }
-  @media (max-width: 719px) { #long-run .act-facts { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 719px) {
+    #long-run .act-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #long-run .act-facts div:first-child { grid-column: 1 / -1; }
+  }
 </style>
 
 <style is:global>
@@ -95,6 +110,7 @@ const best = evolveRun.outcomes.find((o) => o.measure && o.outcome === 'passed')
   .lr-curve { display: block; width: 100%; height: auto; }
   .lr-grid { stroke: rgba(255, 255, 255, .08); }
   .lr-axis { fill: rgba(232, 233, 242, .72); font: 12px var(--mono, ui-monospace); }
+  .lr-label { fill: var(--mauve-12); font: 550 var(--font-size-sm)/1 var(--sans); }
   .lr-line { fill: none; stroke: #b1a9ff; stroke-width: 2.25; }
   .lr-line-all { stroke: rgba(177, 169, 255, .3); stroke-width: 1.5; stroke-dasharray: 2 3; }
   .lr-area { fill: color-mix(in srgb, #b1a9ff 16%, transparent); stroke: none; }

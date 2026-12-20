@@ -1,13 +1,16 @@
 import asyncio
 import json
 import os
+import time
 import urllib.request
+from pathlib import Path
 
 from tangle_sandbox import (
     AsyncSandbox,
     BackendConfig,
     CliAuthReference,
     ModelRoutingConfig,
+    NotFoundError,
 )
 
 PROMPT = (
@@ -16,7 +19,7 @@ PROMPT = (
     "midnight. One file, site/index.html. Make no mistakes."
 )
 
-# Our founder's be-ambitious skill (drewstone/dotfiles), pinned.
+# Pin the same skill in all four sandboxes.
 SKILL = (
     "https://raw.githubusercontent.com/drewstone/dotfiles/"
     "8d61ec909cb106eca823a4f678c7501cb2317fde/"
@@ -34,9 +37,21 @@ profile = {
 }
 # A Claude plan login, stored as a sandbox secret.
 login = json.loads(os.environ["CLAUDE_LOGIN"])
+out = Path(os.getenv("OUT", "out"))
+out.mkdir(parents=True, exist_ok=True)
+t0 = time.monotonic()
 
 
-async def version(client: AsyncSandbox) -> str:
+async def main() -> None:
+    async with AsyncSandbox() as client:
+        results = await asyncio.gather(*(
+            version(client, n) for n in range(1, 5)
+        ))
+    (out / "summary.json").write_text(json.dumps(results, indent=2))
+
+
+async def version(client: AsyncSandbox, n: int) -> dict[str, object]:
+    name = f"v{n}"
     box = await client.create(
         max_spend_usd=0.02,
         max_lifetime_seconds=900,
@@ -53,20 +68,26 @@ async def version(client: AsyncSandbox) -> str:
             ),
         ),
     )
+    start_ms = round((time.monotonic() - t0) * 1000)
+    print(name, box.id, start_ms)
     try:
         async for event in box.stream_prompt(PROMPT):
             print(box.id, event.type)
-        return await box.fs.read("site/index.html")
+        end_ms = round((time.monotonic() - t0) * 1000)
+        try:
+            html = await box.fs.read("site/index.html")
+        except NotFoundError:
+            html = await box.fs.read("/home/agent/site/index.html")
+        (out / f"{name}.html").write_text(html)
+        return {
+            "id": name, "sandboxId": box.id,
+            "startMs": start_ms, "endMs": end_ms,
+        }
     finally:
-        print(box.id, await box.get_spend_cap())
-        await box.delete()
-
-
-async def main() -> None:
-    # Four sandboxes at once, the same prompt in each.
-    async with AsyncSandbox() as client:
-        pages = await asyncio.gather(*(version(client) for _ in range(4)))
-    print(f"{len(pages)} versions of the site")
+        try:
+            print(box.id, await box.get_spend_cap())
+        finally:
+            await box.delete()
 
 
 asyncio.run(main())

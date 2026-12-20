@@ -330,7 +330,12 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const clip = panel.locator('.sc-term [data-state="controlled"]');
     await clip.waitFor();
     const storyAgents = await panel.locator('.sc-agents .sc-agent b').allInnerTexts();
-    check(storyAgents.join(',') === 'Claude Code,OpenCode,Pi,Hermes', 'The picker shows the four agents with a story, best known first', item);
+    check(storyAgents.join(',') === 'Claude Code,Codex,Prime Agent,OpenCode,Pi,Hermes', 'All six recorded agents are in the picker', item);
+    const cables = page.locator('svg.cables');
+    check(await cables.count() === 4 && await cables.evaluateAll(nodes => nodes.every(svg =>
+      svg.querySelectorAll('[data-strand]').length >= 3 && [...svg.querySelectorAll('.sr-wire-pulse')].every(p =>
+        p.getTotalLength() > svg.clientWidth / 2 && getComputedStyle(p).animationName === 'none'))),
+      'Cables cross the gaps and keep their lights still with reduced motion', item);
     check(await panel.getByRole('radio', { name: /Claude Code/, checked: true }).isVisible() &&
       (await clip.getAttribute('aria-label')).startsWith('Claude Code '), 'Claude Code opens on its own clip', item);
     const code = () => panel.locator('.sc-code').innerText();
@@ -355,8 +360,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await shown() === rested, 'Reduced motion keeps the clip on its finished frame', item);
     check(await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0 &&
       !/Clip\s·/.test(await agents.innerText()), 'The recording has no play, pause or replay button and no clip length', item);
-    // With motion on, the clip plays by itself. The panel reads the preference when it mounts, as a visitor's arrives
-    // with the page, so the page loads again with motion on.
+    // Check a fresh view with motion on, then switch between real clips.
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await visit(page, home);
     await agents.scrollIntoViewIfNeeded();
@@ -366,6 +370,26 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await page.waitForFunction(before => document.querySelector('#agents .sc-term').innerText !== before, playing);
     check(await agents.getByRole('link', { name: 'Set up Pi' }).first().getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=pi',
       'Sandbox setup follows the agent on screen', item);
+    for (const [name, id, sandbox] of [
+      ['Codex', 'codex', 'sandbox-us1-a1ab8d243761'],
+      ['Prime Agent', 'prime', 'sandbox-us1-5b619888561d'],
+    ]) {
+      await panel.getByRole('radio', { name: new RegExp('^' + name) }).click();
+      await clip.waitFor();
+      check((await clip.getAttribute('aria-label')).startsWith(name + ' ') &&
+        (await panel.locator('.sc-location').textContent()).includes(sandbox) &&
+        (await code()).includes('harness: "' + id + '"') &&
+        (await agents.getByRole('link', { name: 'Set up ' + name }).getAttribute('href')).endsWith('harness=' + id),
+        name + ' has its own recording, sandbox, profile and setup link', item);
+      await panel.getByRole('tab', { name: 'Python' }).click();
+      check((await code()).includes('"harness": "' + id + '"'), name + ' has the same Python profile', item);
+      await panel.getByRole('tab', { name: 'TypeScript' }).click();
+    }
+    await panel.getByRole('radio', { name: /OpenCode/ }).click();
+    const toast = panel.getByRole('figure', { name: 'Toast score by round' });
+    await toast.locator('svg').waitFor();
+    check((await toast.innerText()).includes('Toast score') && (await toast.innerText()).includes('Round'),
+      'The toast plot labels its score and round', item);
     await panel.getByRole('radio', { name: /Hermes/ }).click();
     await panel.locator('.sc-term [aria-label^="Hermes "]').waitFor();
     check(/harness: "hermes"/.test(await code()) && (await caption()).includes('Use your tdd skill. Find the last digit of pi.'),
@@ -373,25 +397,37 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     // Every other agent is a chip with its logo that opens Sandbox with it chosen.
     const others = agents.locator('.hs-others a');
     check(await others.count() >= 6 && await others.locator('img').count() === await others.count() &&
-      await agents.getByRole('link', { name: 'Set up Codex' }).getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
+      await agents.getByRole('link', { name: 'Set up Kimi Code' }).getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=kimi-code',
       'Every other agent is a chip with its logo that sets it up', item);
 
     // What you can build: the long run, four versions of one site, one task wired to several agents.
     const build = page.locator('#use-cases');
     check((await build.locator('h3').allInnerTexts()).length === 3, 'Three things you can build', item);
     check(await build.locator('.sr-stage-prompt').first().innerText().then(t => t.includes('Build me a JavaScript engine from scratch.')) &&
-      await build.locator('.lr-curve').count() === 1, 'The long run shows its prompt, its terminal and its score', item);
+      (await build.locator('.lr-label').allTextContents()).join(',') === 'Tests passed,Elapsed time (hours)' &&
+      (await build.locator('.sr-stage-location').textContent()).includes('sandbox-us1-678c0b93702b') &&
+      await build.locator('.sr-stage-location [data-region="us1"]').isVisible(),
+      'The long run identifies its sandbox and labels both axes', item);
     // The site versions hydrate when they come into view.
     await build.locator('#site-versions').scrollIntoViewIfNeeded();
     await build.locator('#site-versions .sc-products').waitFor();
     check(await build.getByText('Build the landing page for Midnight Broth', { exact: false }).count() >= 1, 'The site versions show their prompt', item);
     check(await build.locator('#site-versions .sc-card[data-compact]').count() === 4, 'Each version is its page and one line', item);
+    const program = build.locator('#site-versions .sc-standalone');
+    for (const [name, loop, count] of [['TypeScript', 'Promise.all', '[1, 2, 3, 4]'], ['Python', 'asyncio.gather', 'range(1, 5)']]) {
+      await program.getByRole('tab', { name }).click();
+      check((await program.locator('[data-lit]').textContent()).includes(loop) &&
+        (await program.locator('.sc-code').textContent()).includes(count),
+        name + ' opens at the loop that starts four sandboxes', item);
+    }
     check((await build.locator('#benchmark').innerText()).includes('/evolve') && !(await build.innerText()).includes('src/cron.js'),
       'The benchmark act runs the /evolve task, not the cron spec', item);
 
     // Why Tangle: a day of one machine on each provider, then the bill that stops at its cap.
     const why = page.locator('#why');
     check(await why.locator('img[src*="/images/providers/price/"]').count() >= 5, 'Every price row is drawn with its logo', item);
+    check(await why.locator('.tg-pd-caption').count() === 0 && !(await why.innerText()).includes('This is the price across'),
+      'The price comparison has no redundant caption', item);
     // The checks after this one were written with reduced motion on.
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
@@ -441,10 +477,15 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await pin('figma').click();
       check(await selected() === 'figma' && await hub.locator('#tpl-go').isHidden(), 'Start with one chosen app', item);
       await pin('slack').click();
+      const wires = hub.locator('[data-ray].on');
+      check((await wires.evaluateAll(nodes => nodes.map(n => n.dataset.ray).sort())).join(',') === 'figma,slack' &&
+        await wires.locator('.sr-wire-pulse:visible').count() === 4 && await wires.locator('[data-return]').count() === 2,
+        'Only selected apps have outgoing and returning pulses', item);
       check(await hubSetup.getAttribute('href') === 'https://id.tangle.tools/app/integrations?connect=figma%2Cslack',
         'Set up just the two chosen apps in order', item);
       await pin('figma').click();
-      check(await selected() === 'slack' && await pin('figma').getAttribute('aria-pressed') === 'false', 'Toggle a logo off', item);
+      check(await selected() === 'slack' && await pin('figma').getAttribute('aria-pressed') === 'false' &&
+        await wires.count() === 1 && await wires.getAttribute('data-ray') === 'slack', 'Toggle a logo and its wire off', item);
       await hub.locator('#browse-hub').click();
       await hub.locator('#hub-search').fill('GitHub');
       await hub.locator('#hub-list input[value="github"]').check();

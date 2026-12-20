@@ -1,0 +1,65 @@
+---
+// The same wires as the run board. The plugs, clips and little bank of ports
+// belong to the Switchyard illustration. Each route crosses the gap between two acts.
+import { Wire } from '@tangle-network/ui/story';
+import { layout } from './wire';
+import './wire.css';
+
+interface Props {
+  from: number;
+  to: number;
+  strands?: 3 | 4 | 5;
+  class?: string;
+}
+const { from, to, strands = 3, class: className } = Astro.props;
+const { paths, start, end, center, middle } = layout(1200, 144, from, to, strands);
+const span = (strands - 1) * 6;
+---
+<svg class:list={['cables', className]} data-circuit data-from={from} data-to={to}
+  aria-hidden="true" viewBox="0 0 1200 144" preserveAspectRatio="none">
+  {paths.map((d, i) => <Wire d={d} flow={i % 2 ? 'reverse' : 'forward'} data-strand={i} />)}
+  {[[start, 0], [end, 144]].map(([x, y], i) => (
+    <g data-plug transform={`translate(${x} ${y}) rotate(${i * 180})`}>
+      <rect class="plug-neck" x={-span / 2 - 4} width={span + 8} height="12" rx="2" />
+      <rect class="plug" x={-span / 2 - 7} width={span + 14} height="7" rx="2" />
+      {paths.map((_, n) => <rect class="pin" x={6 * n - span / 2 - 1} y="2" width="2" height="3" rx=".8" />)}
+    </g>
+  ))}
+  <g data-switch transform={`translate(${center} ${middle})`}>
+    {[-1, 1].map((side) => <rect class="tie" x={side * 54 - 2} y={-span / 2 - 5} width="4" height={span + 10} rx="1.5" />)}
+    <rect class="switch-case" x="-34" y={-span / 2 - 10} width="68" height={span + 20} rx="6" />
+    <rect class="switch-face" x="-30" y={-span / 2 - 6} width="60" height={span + 12} rx="3" />
+    {[-7, -3, 1, 5, 9, 13, 17, 21].map((x) => <rect class="vent" x={x} y="-6" width="2" height="12" rx="1" />)}
+    {[-4, 2].map((y) => <g>
+      <rect class="port" x="-24" y={y} width="10" height="3" rx="1" />
+      <rect class="signal" x="-23" y={y} width="4" height="3" rx="1" />
+    </g>)}
+  </g>
+</svg>
+
+<script>
+  import { layout } from './wire';
+
+  const resize = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const svg = entry.target as SVGSVGElement;
+      const { width, height } = svg.getBoundingClientRect();
+      if (!width || !height) continue;
+      const wires = svg.querySelectorAll('[data-strand]');
+      const { paths, start, end, center, middle } = layout(width, height, Number(svg.dataset.from), Number(svg.dataset.to), wires.length);
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      wires.forEach((wire, i) => wire.querySelectorAll('path').forEach((path) => path.setAttribute('d', paths[i])));
+      const [top, bottom] = svg.querySelectorAll('[data-plug]');
+      top.setAttribute('transform', `translate(${start} 0)`);
+      bottom.setAttribute('transform', `translate(${end} ${height}) rotate(180)`);
+      svg.querySelector('[data-switch]')!.setAttribute('transform', `translate(${center} ${middle})`);
+    }
+  });
+  document.querySelectorAll('.cables').forEach((svg) => resize.observe(svg));
+
+  // The orbit shares the same clock policy as the cables between the sections.
+  const visible = new IntersectionObserver((entries) => {
+    for (const entry of entries) entry.target.toggleAttribute('data-run', entry.isIntersecting);
+  });
+  document.querySelectorAll('[data-circuit]').forEach((svg) => visible.observe(svg));
+</script>

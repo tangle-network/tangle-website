@@ -1,6 +1,7 @@
 ---
 // Selecting a template previews its steps. Selecting logos starts a separate Hub setup.
 import { Button, Input } from '@tangle-network/ui/primitives';
+import { Wire } from '@tangle-network/ui/story';
 import HubMark from './HubMark.astro';
 import { appCount, catalog, hub } from '../../data/hub';
 import { editorHref, templates } from '../../data/templates';
@@ -20,9 +21,34 @@ const rings = [
   { count: 11, radius: 30.75, start: -73.18 },
   { count: 18, radius: 44, start: -95.5 },
 ];
-const positions = rings.flatMap(({ count, radius, start }) => Array.from({ length: count }, (_, i) => {
-  const angle = (start + 360 * i / count) * Math.PI / 180;
-  return { x: (50 + radius * Math.cos(angle)).toFixed(3), y: (50 + radius * Math.sin(angle)).toFixed(3) };
+function point(radius: number, angle: number) {
+  const a = angle * Math.PI / 180;
+  return [(50 + radius * Math.cos(a)).toFixed(3), (50 + radius * Math.sin(a)).toFixed(3)];
+}
+// Walk inwards from a logo, taking the nearest gap between pins on each inner ring.
+// Radial tangents at the gaps keep both directions of travel clear of the buttons.
+function route(ring: number, angle: number) {
+  const stops = [{ radius: rings[ring].radius - 4, angle }];
+  for (let i = ring - 1; i >= 0; i--) {
+    const { count, radius, start } = rings[i];
+    const step = 360 / count;
+    angle = start + (Math.floor((angle - start) / step) + .5) * step;
+    stops.unshift({ radius, angle });
+  }
+  let r = 7.5;
+  let path = `M${point(r, angle)}`;
+  for (const next of stops) {
+    const middle = (r + next.radius) / 2;
+    path += ` C${point(middle, angle)} ${point(middle, next.angle)} ${point(next.radius, next.angle)}`;
+    r = next.radius;
+    angle = next.angle;
+  }
+  return path;
+}
+const positions = rings.flatMap(({ count, radius, start }, ring) => Array.from({ length: count }, (_, i) => {
+  const angle = start + 360 * i / count;
+  const [x, y] = point(radius, angle);
+  return { x, y, path: route(ring, angle) };
 }));
 if (positions.length !== marks.length) throw new Error('The Hub map needs one position per logo.');
 const pins = marks.map((mark, i) => {
@@ -48,13 +74,13 @@ const first = picks[0];
     </div>
     <div class="orbits" role="group" aria-label="Choose apps" aria-describedby="hub-keys">
       <span id="hub-keys" class="sr-only">Move between apps with the arrow keys. Press Space to select or remove an app.</span>
-      <svg class="sky" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+      <svg class="sky" data-circuit viewBox="0 0 100 100" fill="none" aria-hidden="true">
         <g stroke="currentColor">
           {rings.map(({ radius }) => <circle cx="50" cy="50" r={radius} stroke-width=".21" />)}
           {[10, 23.5, 37.25, 49.8].map(radius => <circle cx="50" cy="50" r={radius} stroke-dasharray=".15 1.42" stroke-width=".23" />)}
         </g>
         <g class="rays">
-          {pins.map(({id,x,y}) => <line data-ray={id} class:list={{ on: first.apps.includes(id) }} x1="50" y1="50" x2={x} y2={y} />)}
+          {pins.map(({id, path}) => <Wire d={path} data-ray={id} className={first.apps.includes(id) ? 'on' : undefined} flow="both" pathLength={100} />)}
         </g>
       </svg>
       <div class="sun">
@@ -141,8 +167,8 @@ const first = picks[0];
   #integrations { scroll-margin-top: 4rem; }
   #integrations :global([hidden]) { display: none; }
   .hub-inner {
-    display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
-    grid-template-rows: auto 1fr auto; column-gap: 8%; row-gap: 32px;
+    display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto 1fr auto; column-gap: 5%; row-gap: 32px;
     width: min(var(--max), 100% - 2 * var(--edge)); margin-inline: auto;
   }
   .hub-head { grid-area: 1 / 1; align-self: start; }
@@ -178,7 +204,10 @@ const first = picks[0];
   /* Preview rays and check marks have separate meanings. */
   .orbits {
     position: relative; isolation: isolate; grid-column: 2; grid-row: 1 / 3; align-self: start;
-    width: min(100%, 35rem); justify-self: center; aspect-ratio: 1; color: color-mix(in srgb, var(--iris-8) 36%, transparent); container-type: inline-size;
+    width: 100%; justify-self: start; aspect-ratio: 1; color: color-mix(in srgb, var(--iris-8) 36%, transparent); container-type: inline-size;
+  }
+  @media (min-width: 1340px) {
+    .orbits { width: min(48rem, 100% + (100vw - var(--max)) / 2 - var(--edge)); }
   }
   .orbits::before {
     content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -186,12 +215,14 @@ const first = picks[0];
     background: radial-gradient(closest-side, color-mix(in srgb, var(--iris-11) 70%, white), var(--iris-12) 54%, transparent);
   }
   .sky { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .rays line { stroke: var(--btn-primary-bg); stroke-width: .45; opacity: 0; transition: opacity var(--t1); }
-  .rays line.on { opacity: 1; }
-  @media (prefers-reduced-motion: no-preference) {
-    .rays line.on { stroke-dasharray: 48; animation: join .38s var(--ease); }
-    @keyframes join { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
+  .rays {
+    --wire-case: var(--iris-11); --wire-case-width: 1.32;
+    --wire-core: var(--btn-primary-bg); --wire-width: .72;
+    --wire-return: var(--amber-9); --wire-glow: none;
+    --wire-pulse: 10; --wire-pitch: 100; --wire-offset: -16; --wire-duration: 1.8s;
   }
+  .rays :global([data-ray]:not(.on)) { display: none; }
+  .rays :global([data-return]) { --wire-offset: -69; }
   .sun, .orbits :global(.hub-pin) {
     position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center;
     height: auto; aspect-ratio: 1; min-width: 0; min-height: 0;
@@ -275,7 +306,7 @@ const first = picks[0];
     .hub-head h2 { max-width: 22ch; }
     .hub-head p { margin-top: .75rem; }
     .hub-head .logins { margin-top: .75rem; }
-    .orbits { max-width: 26rem; align-self: center; margin: 1rem 0 0; width: 100%; order: 3; }
+    .orbits { max-width: 36rem; align-self: center; margin: 1.5rem 0 0; width: 100%; order: 3; }
     .tpl-list { order: 2; width: 100%; margin-top: 1.5rem; }
     .tpl-card { order: 4; width: 100%; margin-top: 1.5rem; padding: 24px; gap: 24px; box-sizing: border-box; }
     .tpl-list :global(.tpl-item) { min-height: 54px; font-size: var(--font-size-sm); gap: .625rem; }

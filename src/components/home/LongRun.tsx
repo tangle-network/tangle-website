@@ -25,7 +25,7 @@ const stop = run.score[6][0];
 /** The test count over the whole run, drawn one viewBox unit to a pixel of its box so its labels stay readable. */
 function ScoreCurve({ at, width }: { at: number; width: number }) {
   const W = Math.round(Math.min(1200, Math.max(320, width))), H = width < 720 ? 176 : 200;
-  const PAD = { l: 48, r: 14, t: 12, b: 28 };
+  const PAD = { l: 48, r: 18, t: 36, b: 48 };
   const x = (ms: number) => PAD.l + (ms / (HOURS * 3_600_000)) * (W - PAD.l - PAD.r);
   const y = (n: number) => PAD.t + (1 - n / run.facts.tests.total) * (H - PAD.t - PAD.b);
   // The score as steps: it holds until the next pass ends, then jumps to that pass's count.
@@ -36,6 +36,8 @@ function ScoreCurve({ at, width }: { at: number; width: number }) {
   return (
     <svg className="lr-curve" viewBox={`0 0 ${W} ${H}`} role="img"
       aria-label={`Tests passing over the run: 0 at the start, ${run.facts.tests.passed.toLocaleString('en-US')} of ${run.facts.tests.total.toLocaleString('en-US')} after ${run.facts.passes} passes.`}>
+      <text x={PAD.l} y={16} className="lr-label">Tests passed</text>
+      <text x={(PAD.l + W - PAD.r) / 2} y={H - 5} textAnchor="middle" className="lr-label">Elapsed time (hours)</text>
       {[0, 2000, 4000].map((n) => (
         <g key={n}>
           <line x1={PAD.l} x2={W - PAD.r} y1={y(n)} y2={y(n)} className="lr-grid" />
@@ -43,7 +45,7 @@ function ScoreCurve({ at, width }: { at: number; width: number }) {
         </g>
       ))}
       {Array.from({ length: HOURS + 1 }, (_, h) => (
-        <text key={h} x={x(h * 3_600_000)} y={H - 8} textAnchor="middle" className="lr-axis">{h} h</text>
+        <text key={h} x={x(h * 3_600_000)} y={H - 27} textAnchor="middle" className="lr-axis">{h}</text>
       ))}
       <line x1={x(stop)} x2={x(stop)} y1={PAD.t} y2={H - PAD.b} className="lr-stop" />
       <path d={`${stepsTo(END)}H${x(END).toFixed(1)}`} className="lr-line lr-line-all" />
@@ -89,7 +91,7 @@ export default function LongRun() {
     <PaintingStage painting={{ src: '/images/router-workshop.webp', focus: [50, 40] }} tone="night">
       <div className="lr" ref={ref}>
         <TerminalStage runs={[agentRun]} clockMs={clip >= run.clipMs ? END : at} prompt={run.facts.prompt} rows={narrow ? 24 : 33}
-          clock={false} sandbox={false} />
+          clock={false} sandbox="tangle" />
         <ScoreCurve at={clip >= run.clipMs ? END : at} width={width} />
       </div>
     </PaintingStage>
