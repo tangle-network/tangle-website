@@ -431,6 +431,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await profile.getByRole('tab', { name: 'Python' }).click();
       check((await code()).includes('"harness": "' + id + '"') && (await code()).includes('tui.session_id'),
         name + ' has the same Python profile and watch session', item);
+      check(await panel.getByRole('button', { name: 'Copy the Python program' }).count() === 4,
+        'Changing language follows the file through all four editors', item);
       if (engine === chromium && id === 'prime') {
         await profile.getByRole('button', { name: 'Copy the Python program' }).click();
         await profile.getByText('Copied', { exact: true }).waitFor();
@@ -488,6 +490,17 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await curve.locator('svg').first().waitFor();
     check(/score/i.test(await curve.innerText()) && (await curve.innerText()).includes('Round'),
       'The hill climb labels score and round', item);
+    const recorded = JSON.parse(await fs.readFile(join(ROOT, 'src/data/harness-benchmark.json'), 'utf8'));
+    await benchmark.getByRole('radio', { name: 'Bug fixes' }).click();
+    for (const id of ['cli-flag', 'null-guard', 'timezone']) {
+      const title = recorded.tasks.find(task => task.id === id).title;
+      const fixes = await benchmark.locator('.bp-fixes').innerText();
+      const pairs = recorded.runs.filter(run => run.task === id && run.round === 1);
+      check(fixes.includes(title) && pairs.length > 0 && pairs.every(run =>
+        fixes.includes(run.sandbox) && fixes.includes((run.cost_usd * 100).toPrecision(3) + '¢')),
+        'Prompt costs and machines match the recording for ' + title, item);
+      await benchmark.getByRole('button', { name: 'Next bug' }).click();
+    }
     await benchmark.getByRole('radio', { name: 'Parser speed' }).click();
     check((await benchmark.innerText()).includes('/evolve') && (await benchmark.innerText()).includes('224 ms') &&
       !/\b\d+ tests?\b|tests? passed|src\/cron.js/i.test(await benchmark.innerText()),

@@ -1,5 +1,5 @@
-export type RunScore = { task: string; agent: string; round: number; score: number };
-type Entry = string | { id: string; name?: string; title?: string; label?: string; prompt?: string };
+export type RunScore = { task: string; agent: string; round: number; score: number; sandbox?: string; cost_usd?: number };
+type Entry = string | { id: string; name?: string; title?: string; label?: string; prompt?: string; model?: string };
 export type BenchmarkSheet = { tasks: Entry[]; agents: Entry[]; runs: RunScore[]; measured: string; source: string };
 
 export function nameFor(entries: Entry[], id: string) {

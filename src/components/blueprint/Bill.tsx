@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SegmentedControl } from '@tangle-network/ui/primitives';
+import { Field, SegmentedControl } from '@tangle-network/ui/primitives';
 import { PaintingStage, type PriceRow } from '@tangle-network/ui/story';
 import { STANDARD, rateCents } from '../home/price';
 
@@ -21,10 +21,12 @@ export default function Bill({ rows }: { rows: PriceRow[] }) {
       <div className="bp-meter">
         <h2 className="display" id="bill-title">What will a run cost?</h2>
         <div className="bp-controls" data-theme="dark">
-          <div>Agents at once</div>
-          <SegmentedControl value={agents} onValueChange={count} options={machines} size="lg" fill aria-label="Agents at once" />
-          <div>Time per agent</div>
-          <SegmentedControl value={hours} onValueChange={duration} options={periods} size="lg" fill aria-label="Time per agent" />
+          <Field label="Agents at once" htmlFor="bill-agents" size="lg">
+            <SegmentedControl value={agents} onValueChange={count} options={machines} fill />
+          </Field>
+          <Field label="Time per agent" htmlFor="bill-time" size="lg">
+            <SegmentedControl value={hours} onValueChange={duration} options={periods} fill />
+          </Field>
         </div>
         <p>{STANDARD.cpu} vCPU and {STANDARD.memoryGB} GiB per agent. Compute only, before credits and model charges.</p>
       </div>

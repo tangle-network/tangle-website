@@ -83,7 +83,8 @@ export default function AgentCircuit({ harnesses, children }: { harnesses: Harne
       </div>
       <Cables agents={agents} active={agent.id} />
       <div className="bp-switches" role="group" aria-label="Agent and task">
-        {agents.map(h => <Button key={h.id} variant="bare" type="button" className="bp-key" aria-pressed={agent.id === h.id}
+        {agents.map((h, i) => <Button key={h.id} variant="bare" type="button" className="bp-key" aria-pressed={agent.id === h.id}
+          data-current={agents.indexOf(agent) % 3 === i % 3 || undefined}
           aria-controls="use-cases program" data-track={`agent:${h.id}`} onClick={() => choose(h.id)}>
           <img src={h.logo} alt="" width="34" height="34"/>
           <strong>{h.name}</strong><span>{titles[h.id]}</span><i aria-hidden="true"/>

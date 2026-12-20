@@ -10,6 +10,12 @@ function Conductors({ start, end }: Ends) {
       return <Wire key={i} d={`M${a} 0V${y-14}q0 14 ${side*14} 14H${b-side*14}q${side*14} 0 ${side*14} 14V144`}
         flow={i === -1 ? 'off' : i === 0 ? 'forward' : 'reverse'} />;
     })}
+    {[start, end].map((x, i) =>
+      <g key={i} className="bp-plug" transform={`translate(${x * 1200} ${i ? 141 : 3})`}>
+        <rect x="-16" y="-3" width="32" height="6" rx="1" />
+        <path d="M-7-3V3 M0-3V3 M7-3V3" />
+      </g>
+    )}
   </svg>;
 }
 
