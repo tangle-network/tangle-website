@@ -181,6 +181,7 @@ export default function Circuit() {
     };
     const flash = (event: Event) => {
       if (reduce.matches || !(event.target instanceof Element)) return;
+      if (!event.isTrusted && event.target.matches('[role="tab"]')) return;
       const id = event.target.closest<HTMLElement>('[data-device]')?.dataset.device;
       if (!id) return;
       pending.current = id;

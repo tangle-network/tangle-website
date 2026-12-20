@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, Check, Copy, Link, Terminal } from 'lucide-react';
 import { TerminalReplay } from '@tangle-network/ui/marketing';
 import { AgentRunCard, ProgramEditor, TerminalStage, terminalTheme, useRunClock, type AgentRun } from '@tangle-network/ui/story';
@@ -55,13 +55,30 @@ const stops = [
 ] as const;
 
 function Editors({ agent, clip, share, login }: { agent: Harness; clip: StoryClip; share: () => string; login: ReactNode }) {
+  const program = useRef<HTMLElement>(null);
+  const loginKey = clip.typescript.match(/process\.env\.(\w+_LOGIN)/)?.[1];
+  // ProgramEditor owns its language choice. Mirror the selected tab in the other views of this file,
+  // including changes from arrow keys. Activating a tab this way leaves keyboard focus in the original.
+  useEffect(() => {
+    const root = program.current!;
+    const observer = new MutationObserver(records => {
+      const chosen = records.find(r => (r.target as Element).matches('[role="tab"][aria-selected="true"]'));
+      if (!chosen) return;
+      const label = chosen.target.textContent;
+      root.querySelectorAll<HTMLButtonElement>('[role="tab"][aria-selected="false"]').forEach(tab => {
+        if (tab.textContent === label) tab.click();
+      });
+    });
+    observer.observe(root, {subtree: true, attributes: true, attributeFilter: ['aria-selected']});
+    return () => observer.disconnect();
+  }, []);
   const detail = [
     'Save the model, instructions and skills in a profile. Reuse it on every run.',
-    'Tangle gives the agent a separate machine with its own files, credentials and spending limit.',
+    <>Tangle gives the agent its own machine and spending limit.{loginKey && <> The program reads the saved login from <code>{loginKey}</code>.</>}</>,
     'Start an interactive session. You can still type in the terminal while the agent works.',
     'The program prints a link to the live terminal. Open it in the account that started the sandbox.',
   ];
-  return <section className="ow-code wrap" id="program" aria-labelledby="program-title">
+  return <section ref={program} className="ow-code wrap" id="program" aria-labelledby="program-title">
     <div className="ow-code-head ow-copy" data-device="profile">
       <h2 className="display" id="program-title">Run <img src={agent.logo} alt="" /> {agent.name} from code.</h2>
       <p>Sign in to Tangle. Copy the full program from any step.</p>
@@ -91,14 +108,14 @@ function Console({ agent, clip }: { agent: Harness; clip: StoryClip }) {
     sandboxId: clip.sandboxId, startMs: 0, status: 'working', terminal: {
       kind: 'live',
       node: <TerminalReplay src={clip.cast} title={agent.name + ' in ' + clip.sandboxId}
-        readable positionMs={clockMs} theme={terminalTheme} />,
+        readable positionMs={clockMs} revealText={clockMs < 5000 ? 'Use your' : undefined} theme={terminalTheme} />,
     } };
   return <div ref={ref} className="ow-terminal" data-plug="console">
     <TerminalStage runs={[run]} clockMs={clockMs} sandbox="tangle" clock={false} />
   </div>;
 }
 
-export default function Story({ harnesses, children, login }: { harnesses: Harness[]; children: ReactNode; login: ReactNode }) {
+export default function Story({ harnesses, children, login }: { harnesses: Harness[]; children: ReactNode; login?: ReactNode }) {
   const agents = STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((h): h is Harness => !!h);
   const others = harnesses.filter(h => !story[h.id]);
   const [id, setId] = useState('codex');

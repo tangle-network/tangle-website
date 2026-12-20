@@ -1,11 +1,11 @@
 # The home page's agent story: how each clip was made
 
-The picker opens on Claude Code, then plays Codex, Prime Agent, OpenCode, Pi and Hermes. It starts again with Claude Code.
-The other agents open Sandbox directly. Each program prints the link the Tangle CLI calls "Watch & drive"
-(`https://sandbox.tangle.tools/dashboard/sandbox/<sandbox>?interactive=<session>`), which opens the agent's live terminal
-for the account that started the sandbox. The page shows the URL pattern under the clip.
+The ticket opens on Codex. Picking a card changes the prompt, recorded terminal and four views of the program.
+A link like `/?agent=prime#terminal` shares the public replay. The other agent logos open Sandbox directly.
 
-The page shows the program beside a clip of the run, with the full prompt above the clip.
+Each program prints the link the Tangle CLI calls "Watch & drive"
+(`https://sandbox.tangle.tools/dashboard/sandbox/<sandbox>?interactive=<session>`). The account that started the
+sandbox can open its live terminal there while the program runs. The last editor highlights this line.
 The programs are `scripts/examples-typecheck/agents/<agent>.mts`
 and `.py`. The clips are `public/recordings/story/*.cast`, and `src/data/agent-story.ts` ties them together.
 

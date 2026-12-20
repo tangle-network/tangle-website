@@ -18,7 +18,7 @@ export default function Workspace() {
     <article className="ow-product ow-web" id="site-versions" data-bay data-device="preview">
       <div className="ow-copy">
         <h2 className="display" id="use-cases-title">One prompt. Four designs.</h2>
-        <p>Give four agents the same brief at once. Open each design in the Sandbox web app while the others finish.</p>
+        <p>Tangle starts four copies of Claude Code in separate sandboxes. Open each design in the Sandbox web app while the others finish.</p>
         <blockquote>{record.prompt}</blockquote>
         <div className="ow-actions">
           <Button size="lg" asChild><a href="https://sandbox.tangle.tools/dashboard/new" data-track="open-sandbox">Open Sandbox</a></Button>
@@ -27,7 +27,7 @@ export default function Workspace() {
             <DialogContent className="ow-source light" data-theme="website">
               <DialogHeader>
                 <DialogTitle>Build four versions at once</DialogTitle>
-                <DialogDescription>Run one copy of Claude Code in each sandbox and save the pages to your computer.</DialogDescription>
+                <DialogDescription>The highlighted loop sends the same prompt to four sandboxes. Save the pages to your computer.</DialogDescription>
               </DialogHeader>
               <div className="ow-editor"><FileView file="site-versions" ts={ts} py={py} focus={['Promise.all(', 'asyncio.gather(']} install /></div>
             </DialogContent>

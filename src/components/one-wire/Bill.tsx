@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { Plus, Minus } from 'lucide-react';
+import { Plus, Minus, ChevronDown } from 'lucide-react';
 import { Button, Input, SegmentedControl } from '@tangle-network/ui/primitives';
 import type { PriceRow } from '@tangle-network/ui/story';
-import { STANDARD } from '../home/price';
+import { STANDARD, type Rates } from '../home/price';
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const quantity = new Intl.NumberFormat('en-US');
 
-export default function Bill({rows}: {rows: PriceRow[]}) {
+const charge = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 });
+
+export default function Bill({ rows, rates }: { rows: PriceRow[]; rates: Rates }) {
   const [input, setInput] = useState('1');
   const [hours, setHours] = useState('24');
   const [days, setDays] = useState('1');
@@ -16,6 +18,11 @@ export default function Bill({rows}: {rows: PriceRow[]}) {
   const totalHours = agents * Number(hours) * Number(days);
   const total = (row: PriceRow) => valid ? dollars.format(totalHours * row.hourlyUsd) : '—';
   const [ours, ...rivals] = rows;
+  const cpu = STANDARD.cpu * rates.cpuCoreHourUsd;
+  const memory = STANDARD.memoryGB * rates.memoryGBHourUsd;
+  const disk = STANDARD.diskGB * rates.diskGBHourUsd;
+  const minimum = rates.minChargeHourUsd - cpu - memory - disk;
+  const line = (rate: number) => valid ? charge.format(totalHours * rate) : '—';
   return <div className="ow-meter" id="price-day" data-plug="price">
     <div className="ow-bill-body" data-theme="website">
       <div className="ow-dials">
@@ -49,6 +56,16 @@ export default function Bill({rows}: {rows: PriceRow[]}) {
           <strong><img src={ours.logo} width="28" height="28" alt="" />{ours.name}</strong>
           <output htmlFor="agent-count" aria-label="Tangle compute cost">{total(ours)}</output>
           <p className="ow-spec">{valid ? quantity.format(totalHours) : '—'} {totalHours === 1 ? 'sandbox hour' : 'sandbox hours'} · Compute only</p>
+          <details className="ow-itemize">
+            <summary>Cost breakdown <ChevronDown size={16} aria-hidden="true" /></summary>
+            <dl>
+              <div><dt>{STANDARD.cpu} vCPU</dt><dd>{line(cpu)}</dd></div>
+              <div><dt>{STANDARD.memoryGB} GiB memory</dt><dd>{line(memory)}</dd></div>
+              <div><dt>{STANDARD.diskGB} GB disk</dt><dd>{line(disk)}</dd></div>
+              {minimum > 0 && <div><dt>Minimum charge adjustment</dt><dd>{line(minimum)}</dd></div>}
+              <div><dt>Model calls</dt><dd>Separate</dd></div>
+            </dl>
+          </details>
         </div>
         <dl>{rivals.map(row => <div key={row.name}>
           <dt><img src={row.logo} width="24" height="24" alt="" />{row.name}</dt>
