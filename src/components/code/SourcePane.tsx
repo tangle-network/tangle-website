@@ -110,7 +110,8 @@ export default function SourcePane({ title, agents, initial, file, revision }: P
           <Button key={lang} variant="ghost" type="button" aria-pressed={language === lang} aria-label={languages[lang]}
             onClick={() => switchTo(lang)}>
             <img src={'/images/languages/' + lang + '.svg'} width="19" height="19" alt="" />
-            <span>{languages[lang]}</span>
+            <span className="source-lang-full">{languages[lang]}</span>
+            <span className="source-lang-short">{lang === 'typescript' ? 'TS' : 'Py'}</span>
           </Button>)}
       </div>
     </div>

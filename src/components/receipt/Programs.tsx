@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { Button } from '@tangle-network/ui/primitives';
 import type { Harness } from '../../data/harnesses';
 import { story } from '../../data/agent-story';
 import SourcePane, { CopySource, Source } from '../code/SourcePane';
@@ -58,10 +59,10 @@ function Programs({ agents, agent, revision }: {
   return <section id="program" className="wrap job-program" aria-labelledby="program-title">
     <div className="job-scene job-step">
       <div className="job-copy">
-        <h2 className="display" id="program-title">Run {agent.name} from code.</h2>
+        <h2 className="display" id="program-title">Run an agent from code.</h2>
         <div role="group" aria-label="Choose a step" className="program-steps">
-          {steps.map((item, i) => <button type="button" key={item.title} aria-pressed={i === step}
-            onClick={() => setStep(i)}>{item.title.replace(/\.$/, '')}</button>)}
+          {steps.map((item, i) => <Button variant="ghost" size="lg" type="button" key={item.title} aria-pressed={i === step}
+            onClick={() => setStep(i)}>{item.title.replace(/\.$/, '')}</Button>)}
         </div>
         <p className="lead program-description">{steps[step].text}</p>
       </div>

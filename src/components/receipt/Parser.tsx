@@ -3,7 +3,7 @@ import { SegmentedControl } from '@tangle-network/ui/primitives';
 import { Wire, type AgentRef } from '@tangle-network/ui/story';
 import Terminal from './Terminal';
 
-type Clip = { agent: AgentRef; cast: string; sandboxId: string; durationMs: number };
+type Clip = { agent: AgentRef; cast: string; sandboxId: string; durationMs: number; measure: { before: string; after: string; result: string } };
 const wide = () => matchMedia('(min-width: 921px)');
 function subscribe(change: () => void) {
   const query = wide();
@@ -34,9 +34,18 @@ export default function Parser({ clips, prompt }: { clips: Clip[]; prompt: strin
         <Wire d="M614 0 V15 Q614 32 631 32 H890 Q907 32 907 49 V68" flow="off" />
         <Wire d="M603 0 V20 Q603 42 625 42 H886 Q896 42 896 52 V68" />
       </svg>
+      <svg className="parser-feed" data-circuit="" viewBox="0 0 20 32" aria-hidden="true">
+        <Wire d="M7 0 V32" flow="off" />
+        <Wire d="M13 0 V32" />
+      </svg>
       <div className="job-wall">
         {clips.map(clip => <Terminal key={clip.agent.id} active={both || clip.agent.id === id} clip={clip} agent={clip.agent}
           start={clip.agent.id === 'claude-code' ? 36800 : 21700} />)}
+      </div>
+      <div className="parser-outcomes" aria-label="Parser benchmark results">
+        {clips.map(({ agent, measure }) => <div key={agent.id} hidden={!both && agent.id !== id}>
+          <strong>{measure.result}</strong><span>{measure.before} → {measure.after}</span>
+        </div>)}
       </div>
     </section>
   );

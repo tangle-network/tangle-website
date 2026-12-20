@@ -125,7 +125,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const planes = await controls.evaluate(root => ['.qs-source', '.qs-machine'].map(selector => getComputedStyle(root.querySelector(selector)).backgroundColor));
     check(new Set(planes).size === 2 && planes.every(color => color !== 'rgba(0, 0, 0, 0)'), 'Source and output have distinct surfaces', item);
     check(await editor.locator('.qs-actions .qs-run-id, .qs-actions .qs-stamp, .qs-actions .qs-clock').evaluateAll(nodes => nodes.every(node => !node.getClientRects().length)), 'Run metadata does not create a toolbar', item);
-    if (name === 'desktop') {
+    if (width > 680) {
       const sourceEdge = (await editor.locator('.qs-source').boundingBox());
       const resultEdge = (await editor.locator('.qs-machine').boundingBox());
       check(Math.abs(sourceEdge.y + sourceEdge.height - resultEdge.y - resultEdge.height) <= 1, 'Source and output end together in the desktop editor', item);
@@ -331,8 +331,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       nodes.filter(node => node.hasAttribute('aria-labelledby') || node.hasAttribute('aria-label')).map(node => node.id));
     check(sections.join(',') === 'agents,parser,sandbox,program,benchmark,integrations,price-day,start',
       'The painted homepage follows the task through code and cost', item);
-    for (const section of ['.yard', '#start']) {
-      const signup = page.locator(section + ' .cta a[data-cta$="create-account"]');
+    for (const section of [phone ? 'header' : '.yard', '#start']) {
+      const signup = page.locator(section + ' a[data-cta$="create-account"]');
       const target = new URL(await signup.getAttribute('href'));
       check(await signup.isVisible() && target.origin === 'https://sandbox.tangle.tools' && target.pathname === '/login' &&
         target.searchParams.get('mode') === 'signup' && target.searchParams.get('returnTo') === '/dashboard/new',
@@ -340,8 +340,15 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     }
     check(await page.locator('.yard a[href="#price-day"]').isVisible(), 'The hero links to the receipt', item);
     const composer = page.locator('.launch-prompt');
+    await composer.getByRole('button', { name: 'Try parser task' }).click();
+    const sample = composer.getByRole('dialog');
+    check((await sample.locator('code').innerText()).includes('bench/parse.js'), 'The parser sample opens its runnable command', item);
+    await page.keyboard.press('Escape');
+    await sample.waitFor({ state: 'hidden' });
     await composer.getByRole('textbox', { name: 'Your task' }).fill("Review the parser's slow path");
-    await composer.getByLabel('Coding agent for your task').selectOption('claude-code');
+    await composer.getByRole('button', { name: /Coding agent for your task/ }).click();
+    await page.getByRole('radio', { name: 'Claude Code', exact: true }).click();
+    await page.keyboard.press('Escape');
     await composer.getByRole('button', { name: 'Get command' }).click();
     const generated = composer.getByRole('dialog');
     const command = await generated.locator('code').innerText();

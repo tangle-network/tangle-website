@@ -56,7 +56,7 @@ document.addEventListener('pointerdown', event => {
   if (!target.closest('.receipt') || target.closest('a,button,input,select,[role=combobox]')) return;
   const bar = target.closest('.source-heading,.shell-window > div,.job-chrome');
   const panel = bar?.closest<HTMLElement>('.source-pane,.shell-window,.job-app');
-  const svg = target.closest<SVGSVGElement>('.cables,.branch-pair,.patch-leads,.painted-lead,.est-cables svg,.sky');
+  const svg = target.closest<SVGSVGElement>('.cables,.branch-pair,.parser-feed,.patch-leads,.painted-lead,.est-cables svg,.sky');
   const strand = target.closest('.sr-wire');
   if (svg?.matches('.sky,.est-cables svg,.painted-lead') && !strand) return;
   if (!panel && !svg) return;

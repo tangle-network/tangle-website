@@ -19,13 +19,16 @@ export default function PaintedLead() {
       const pt = (x: number, y: number) => (left + x * scale) + ',' + (top + y * scale);
       const jack = end.left - space.left;
       const y = end.top + end.height / 2 - space.top;
-      const x = mobile ? jack - 36 : Math.max(32, jack * .25);
+      // The phone painting is inset one socket-width. Its left trestle
+      // curves down that margin and stays visible until it meets the task.
+      const x = mobile ? Math.max(4, jack * .42) : Math.max(32, jack * .25);
+      const bend = mobile ? Math.min(12, jack - x) : 36;
       const path = mobile
         ? 'M' + pt(97,399) + ' Q' + pt(52,410) + ' ' + pt(-5,418)
         : 'M' + pt(180,871) + ' Q' + pt(148,902) + ' ' + pt(126,930);
-      const cable = path + ' C' + pt(mobile ? -100 : 26, mobile ? 450 : 1042) +
-        ' ' + x + ',' + (y - 58) + ' ' + x + ',' + (y - 36) +
-        ' Q' + x + ',' + y + ' ' + (x + 36) + ',' + y + ' H' + jack;
+      const cable = path + ' C' + pt(mobile ? -52 : 26, mobile ? 434 : 1042) +
+        ' ' + x + ',' + (y - 58) + ' ' + x + ',' + (y - bend) +
+        ' Q' + x + ',' + y + ' ' + (x + bend) + ',' + y + ' H' + jack;
       svg.querySelectorAll('path').forEach(el => el.setAttribute('d', cable));
       svg.querySelector('circle')!.setAttribute('cx', String(jack));
       svg.querySelector('circle')!.setAttribute('cy', String(y));
