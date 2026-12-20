@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { runFailed } from './run-failed.mjs';
 
@@ -31,4 +33,26 @@ test('a cancelled agent inside a runAll result is not a failed task', () => {
     result: [{ agentId: 'a', status: 'cancelled', result: { success: false, status: 'failed', error: 'stream ended' } }],
   };
   assert.equal(runFailed(cancelled), false);
+});
+
+test('a recording requires named examples even outside CI', () => {
+  const script = fileURLToPath(new URL('./record-examples.mts', import.meta.url));
+  for (const args of [[], ['--due', '14']]) {
+    const result = spawnSync(process.execPath, ['--experimental-strip-types', script, ...args], {
+      input: '', encoding: 'utf8', env: {},
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Name the specific example/);
+  }
+});
+
+test('CI refuses recording and rewriting before reading a provider key', () => {
+  const script = fileURLToPath(new URL('./record-examples.mts', import.meta.url));
+  for (const args of [[], ['--due', '14'], ['--resave'], ['--check', 'sandboxes/worker']]) {
+    const result = spawnSync(process.execPath, ['--experimental-strip-types', script, ...args], {
+      input: '', encoding: 'utf8', env: { CI: 'false' },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Live recording is disabled/);
+  }
 });
