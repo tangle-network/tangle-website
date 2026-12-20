@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DataTable, SegmentedControl } from '@tangle-network/ui/primitives';
 import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
+import { hundredths } from '../../data/price-lines.mjs';
 import { DAYS, money, number, type receipt } from './estimate.mjs';
 import './receipt.css';
 
@@ -65,7 +66,7 @@ function difference(bill: Bill | null, maxDisk: number, rows: ReturnType<typeof 
   if (!bill) return 'Complete the estimate to compare disk costs.';
   const [own, aws] = rows;
   if (aws.total == null || own.total == null) return 'No matching EC2 size.';
-  const delta = Math.round(aws.total * 100) - Math.round(own.total * 100);
+  const delta = hundredths(aws.total) - hundredths(own.total);
   const threshold = diskCrossover(bill, aws);
   if (delta < 0) return `EC2 costs ${money(-delta / 100)} less this month.`;
   if (delta === 0) return 'EC2 and Tangle cost the same at this size.';
@@ -88,7 +89,9 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
       </div>
       <p className="est-spec">
         <span>{bill ? `${count(bill.sandboxes)} × ${bill.hours} h/day` : '—'}</span>
-        <span>{machine ? `${machine.cpu} vCPU · ${machine.memory} GiB RAM · ${machine.diskGB} GiB disk · ${number(machine.volumeGB)} GB in volumes` : '—'}</span>
+        <span>{machine
+          ? `${machine.cpu} vCPU · ${machine.memory} GiB RAM · ${machine.diskGB} GiB disk · ${number(machine.volumeGB)} GB in volumes`
+          : '—'}</span>
       </p>
       <SegmentedControl className="est-column" aria-label="Compare monthly charges" fill size="md"
         options={columns} value={column} onValueChange={setColumn} />
@@ -99,7 +102,7 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
           { key: 'provider', header: 'Provider', primary: true, cell: row => (
             <div className="est-brand">
               <span className="tg-mark"><img src={row.logo} alt="" width="32" height="32" /></span>
-              <span>{row.name}{row.detail && <small>{row.detail}</small>}</span>
+              <span>{row.name}<small>{row.detail || '—'}</small></span>
             </div>
           ) },
           { key: 'compute', header: 'CPU & memory', align: 'end', cell: row => bill ? usd(row.compute) : '—' },
