@@ -41,6 +41,11 @@ function SiteMenu({ trigger, closeOn, ...content }: MenuProps) {
 // On phones the product rows sit directly in the main menu, above the rest of the header links.
 export function ProductsMenu({ mobilePath }: { mobilePath?: string }) {
   const mobile = mobilePath !== undefined;
+  const keyboardEntry = useRef(false);
+  const firstProduct = useRef<HTMLAnchorElement>(null);
+  const rememberOpeningKey = (event: React.KeyboardEvent) => {
+    keyboardEntry.current = ['ArrowDown', 'Enter', ' '].includes(event.key);
+  };
   return (
     <SiteMenu
       closeOn="(width >= 62.5rem)"
@@ -49,21 +54,28 @@ export function ProductsMenu({ mobilePath }: { mobilePath?: string }) {
       collisionPadding={12}
       className="site-products"
       data-cta-placement="header"
+      onFocus={event => {
+        // An opening key can reach the hydrated trigger before Radix installs its document key listener.
+        if (keyboardEntry.current && event.target === event.currentTarget) {
+          keyboardEntry.current = false;
+          firstProduct.current?.focus({ preventScroll: true });
+        }
+      }}
       trigger={open => mobile ? (
-        <Button variant="secondary" size="icon" className="site-header-menu" aria-label="Main menu">
+        <Button onKeyDownCapture={rememberOpeningKey} variant="secondary" size="icon" className="site-header-menu" aria-label="Main menu">
           {open ? <X aria-hidden /> : <Menu aria-hidden />}
         </Button>
       ) : (
-        <Button variant="ghost" className="site-header-products">
+        <Button onKeyDownCapture={rememberOpeningKey} variant="ghost" className="site-header-products">
           Products <ChevronDown aria-hidden />
         </Button>
       )}>
       {mobile && <DropdownMenuLabel>Products</DropdownMenuLabel>}
       <DropdownMenuGroup>
-        {PRODUCTS.map(({ label, href, line, icon }) => {
+        {PRODUCTS.map(({ label, href, line, icon }, index) => {
           return (
             <DropdownMenuItem key={href} asChild textValue={label} className="site-product">
-              <a href={href} data-track={`${mobile ? 'mobile-menu' : 'header'}-product-${label.toLowerCase()}`}>
+              <a ref={index === 0 ? firstProduct : undefined} href={href} data-track={`${mobile ? 'mobile-menu' : 'header'}-product-${label.toLowerCase()}`}>
                 <span className="site-product-sprite" data-product={icon} aria-hidden="true" />
                 <span className="site-product-text">
                   <strong>{label}</strong>
