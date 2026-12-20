@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Histogram, Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
 import { Button } from '@tangle-network/ui/primitives';
@@ -46,6 +46,19 @@ function scale(maximum: number) {
 const Chart = memo(function Chart({ data, maximum }: {
   data: ReturnType<typeof distribution>; maximum: number;
 }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [visible, show] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => show(entry.isIntersecting), { rootMargin: '96px' });
+    observer.observe(frame.current!);
+    return () => observer.disconnect();
+  }, []);
+  const ticks = scale(maximum);
+  const yMax = ticks.at(-1)!.value;
+  const coordinate = ([round, value]: Point) => {
+    const x = (round - 1) * 100 / Math.max(1, data.samples.length - 1);
+    return x.toFixed(2) + ' ' + (100 - 100 * value / yMax).toFixed(2);
+  };
   const dots = [
     { name: 'Plan model', color: 'var(--iris-9)', dots: true, points: data.planScores },
     { name: 'Free model', color: 'var(--orange-10)', dots: true, points: data.freeScores },
@@ -53,8 +66,20 @@ const Chart = memo(function Chart({ data, maximum }: {
   const averages = data.means.map((points, i) => ({
     name: 'Average ' + i, color: 'var(--type)', marker: 'circle' as const, points,
   }));
-  return <div className="climb-marks" aria-hidden="true">
-    <Lines series={[...dots, ...averages]} rows={10} ticks={scale(maximum)} axis={() => ''} />
+  return <div className="climb-marks" ref={frame} aria-hidden="true">
+    {visible && <Lines series={[...dots, ...averages]} rows={10} ticks={ticks} axis={() => ''} />}
+    <noscript>
+      <div className="climb-static">
+        <div className="climb-static-axis">{ticks.toReversed().map(t => <span key={t.value}>{t.label}</span>)}</div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+          {dots.map(series => <path key={series.name} fill="none" stroke={series.color} strokeWidth="3"
+            strokeLinecap="round" vectorEffect="non-scaling-stroke"
+            d={series.points.map(point => 'M' + coordinate(point) + 'h.01').join('')} />)}
+          {averages.map(series => <path key={series.name} fill="none" stroke={series.color} strokeWidth="2"
+            vectorEffect="non-scaling-stroke" d={'M' + series.points.map(coordinate).join('L')} />)}
+        </svg>
+      </div>
+    </noscript>
   </div>;
 });
 
