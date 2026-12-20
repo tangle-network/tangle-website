@@ -1,9 +1,12 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { TerminalReplay, terminalTheme } from '@tangle-network/ui/marketing';
 import { ProgramEditor, TerminalStage, useRunClock } from '@tangle-network/ui/story';
 import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
 import { profileLine, story, STORY_INSTALL, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 import PatchLeads from './PatchLeads';
+import Scenery from './Scenery';
+import { Pause, Play } from 'lucide-react';
 
 const BrowserDesk = lazy(() => import('./BrowserDesk'));
 const tasks: Record<string, string> = {
@@ -26,12 +29,25 @@ function ReplayLink({id}: {id: string}) {
 
 function Console({agent}: {agent: Harness}) {
   const clip = story[agent.id];
-  const {ref, clockMs} = useRunClock({endMs: clip.durationMs, holdMs: 2400});
+  const [paused, pause] = useState<number>();
+  const {ref, clockMs, still} = useRunClock({endMs: clip.durationMs, holdMs: 2400, atMs: paused});
+  // Replay at the original width internally, then wrap the visible frame. Resizing
+  // an interactive terminal directly would move the cursor in the recording.
+  const node = <TerminalReplay src={clip.cast} title={agent.name + ' in ' + clip.sandboxId}
+    positionMs={clockMs} readable fontSize={13} theme={terminalTheme}/>;
   return <div ref={ref}>
     <TerminalStage runs={[{
       id: agent.id, agent: {...agent, model: {name: clip.model}}, sandboxId: clip.sandboxId,
-      startMs: 0, status: 'working', terminal: {kind: 'cast', src: clip.cast},
+      startMs: 0, status: 'working', terminal: {kind: 'live', node},
     }]} clockMs={clockMs} clock={false} sandbox="tangle"/>
+    <div className="replay-controls">
+      {!still && <button type="button" className="transport" onClick={() => pause(paused === undefined ? clockMs : undefined)}>
+        {paused === undefined ? <Pause aria-hidden="true" size={15}/> : <Play aria-hidden="true" size={15}/>}
+        {paused === undefined ? 'Pause' : 'Play'}
+      </button>}
+      <a href="#agents">Change agent</a>
+      <ReplayLink id={agent.id}/>
+    </div>
   </div>;
 }
 
@@ -51,7 +67,8 @@ function lineOf(pattern: RegExp) {
 function Program({agent, ready}: {agent: Harness; ready: boolean}) {
   const clip = story[agent.id];
   return <section className="room drawing" id="program" aria-labelledby="program-title">
-    <div className="scenery"><img src="/images/switchyard/loom.webp" loading="lazy" alt=""/></div>
+    <Scenery name="blueprint"/>
+    <Scenery name="loom"/>
     <div className="wrap">
       <div className="draft-intro">
         <h2 className="display" id="program-title">Run {agent.name} from your code.</h2>
@@ -86,7 +103,7 @@ function Program({agent, ready}: {agent: Harness; ready: boolean}) {
   </section>;
 }
 
-export default function Switchboard({harnesses}: {harnesses: Harness[]}) {
+export default function Switchboard({harnesses, login}: {harnesses: Harness[]; login: ReactNode}) {
   const agents = STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((agent): agent is Harness => !!agent);
   const others = harnesses.filter(h => !story[h.id]);
   const [selected, select] = useState('codex');
@@ -101,7 +118,7 @@ export default function Switchboard({harnesses}: {harnesses: Harness[]}) {
 
   return <>
     <section className="room racks" aria-labelledby="agents-title" id="agents" data-cta-placement="agents">
-      <div className="scenery"><img src="/images/switchyard/racks.webp" alt="" loading="lazy"/></div>
+      <Scenery name="racks"/>
       <div className="wrap distribution">
         <PatchLeads cables={agents.flatMap(({id}, index) => [
           {from: ['task','bottom',.25+index*.1], to: [id,'top',.5], lit: id === active.id},
@@ -110,10 +127,12 @@ export default function Switchboard({harnesses}: {harnesses: Harness[]}) {
         <div className="dispatch">
           <div>
             <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
-            <p className="lead">Pick an agent to see its task and watch it work on Tangle.</p>
+            <p className="lead">Choose an agent to watch its run on Tangle.</p>
           </div>
           <article className="slip" data-jack="task" aria-live="polite">
-            <div><img src={active.logo} alt="" width="24" height="24"/><b>Task for {active.name}</b></div>
+            <div><img src={active.logo} alt="" width="24" height="24"/><b>Task for {active.name}</b>
+              <a href="#terminal">Watch ↓</a>
+            </div>
             <p>{story[active.id].prompt}</p>
           </article>
         </div>
@@ -127,40 +146,35 @@ export default function Switchboard({harnesses}: {harnesses: Harness[]}) {
             </span>
             <span className="job">{tasks[agent.id]}</span>
             <span className="sr-bar" data-busy="true" aria-hidden="true"><i/></span>
-            <span className="location">Tangle · {story[agent.id].sandboxId.split('-')[1].toUpperCase()}</span>
+            <span className="location" title={story[agent.id].sandboxId}>Tangle · {story[agent.id].sandboxId.split('-')[1].toUpperCase()} · {story[agent.id].sandboxId.slice(-4)}</span>
           </button>)}
         </div>
         <div className="station" id="terminal">
           <div className="station-copy">
-            <h2 className="display">Build from a prompt.</h2>
-            <p className="lead">Follow {active.name} in your terminal. Close your laptop and the agent keeps working in its sandbox.</p>
-            <div className="cta">
-              <ReplayLink id={active.id} key={active.id} />
-              <a href="#program" className="quiet">See the code →</a>
-            </div>
+            <h2 className="display">Build ambitious projects from a prompt.</h2>
+            <p className="lead">Start {active.name} from your terminal. Your sandbox keeps running when you close your laptop.</p>
+            {login}
+            <a href="#program" className="quiet">Run {active.name} from code →</a>
           </div>
           <div data-jack="screen" className="console">
             {ready && <Console key={active.id} agent={active}/>}
           </div>
         </div>
       </div>
-      <div className="wrap other-agents">
-        {others.map(h => <a key={h.id} href={h.launchHref ?? '/agent/'} data-track={'agent-other:' + h.id}>
+      <div className="wrap other-agents" aria-label="Set up another agent">
+        {others.map(h => <a key={h.id} href={h.launchHref ?? '/agent/'} data-track={'agent-other:' + h.id} aria-label={'Set up ' + h.name}>
           <img src={h.logo} alt="" width="24" height="24" loading="lazy"/>{h.name}
         </a>)}
       </div>
     </section>
-    <section className="room desk" aria-labelledby="desk-title">
-      <div className="scenery"><img src="/images/switchyard/desk.webp" alt="" loading="lazy"/></div>
-      <div className="wrap station">
+    <section className="room desk" id="use-cases" aria-labelledby="desk-title">
+      <Scenery name="desk"/>
+      <div className="wrap station workbench">
         <div className="station-copy">
           <h2 id="desk-title" className="display">Open the work in Sandbox.</h2>
-          <p className="lead">One prompt, four machines in parallel. Switch between the sites Claude Code built and inspect the files in your browser.</p>
-          <a href="https://sandbox.tangle.tools/dashboard/new" className="mk-btn mk-ghost">Open Sandbox →</a>
+          <p className="lead">Send the same brief to four sandboxes at once. In the web app, open each site and inspect the files Claude Code wrote.</p>
         </div>
-        <div className="workbench">
-          {ready && <Suspense><BrowserDesk/></Suspense>}
-        </div>
+        {ready && <Suspense><BrowserDesk/></Suspense>}
       </div>
     </section>
     <Program agent={active} ready={ready}/>

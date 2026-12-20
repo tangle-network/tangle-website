@@ -1,0 +1,75 @@
+---
+import { Wire } from '@tangle-network/ui/story';
+
+// The first and last plugs belong to the elements at the ends, so the leads
+// move with the paper, the console and the plan cards as their contents change.
+const connections = [
+  { from: ['.yard-sky', .79, .906], to: ['.dispatch .slip', .38, 0] },
+  { from: ['#terminal .sr-stage', .04, 1], to: ['.file-window', .12, 0] },
+  { from: ['.file-window', .16, 1], to: ['.scene-loom .canvas', .33, .23] },
+  { from: ['.draft .mk-ghost', .65, 1], to: ['#hill .instrument', .96, 0] },
+  { from: ['.receipt', .62, 1], to: ['.plan-table > li:last-child', .64, 0] },
+];
+---
+<div class="through" aria-hidden="true">
+  {connections.map((route) =>
+    <svg class="loom-lead" data-route={JSON.stringify(route)} data-circuit>
+      {[-1,0,1].map(i => <Wire d="M0 0" data-cord={i} flow={i === 0 ? 'reverse' : 'forward'}/>)}
+      {['a','b'].map(plug =>
+        <g data-tip={plug}>
+          <rect x="-16" width="32" height="12" rx="3" fill="#191e38" stroke="#b1a68f"/>
+          <rect x="-14" y="1" width="28" height="4" rx="1" fill="#cfab76"/>
+          <rect x="-9" y="7" width="3" height="3" rx="1" fill="#ffdb93"/>
+          <rect x="-3" y="7" width="3" height="3" rx="1" fill="#9fa3de"/>
+        </g>
+      )}
+    </svg>
+  )}
+</div>
+
+<script>
+  type Port = [string, number, number];
+  const container = document.querySelector<HTMLElement>('.through')!;
+  const routes = Array.from(container.querySelectorAll<SVGSVGElement>('[data-route]'), svg => ({
+    svg, ...JSON.parse(svg.dataset.route!) as {from: Port; to: Port},
+  }));
+
+  function connect() {
+    const bounds = container.getBoundingClientRect();
+    if (!bounds.width) return;
+    function port([selector, u, v]: Port) {
+      const rect = document.querySelector(selector)?.getBoundingClientRect();
+      if (!rect?.width) return;
+      return {x: rect.left + rect.width * u - bounds.left, y: rect.top + rect.height * v - bounds.top};
+    }
+    for (const { svg, from, to } of routes) {
+      const start = port(from), end = port(to);
+      if (!start || !end || end.y <= start.y) { svg.style.visibility = 'hidden'; continue; }
+      const height = end.y - start.y;
+      const left = Math.min(start.x, end.x) - 22;
+      const a = start.x - left, b = end.x - left;
+      const width = Math.abs(a - b) + 44;
+      Object.assign(svg.style, {
+        top: start.y + 'px', left: left + 'px', height: height + 'px', width: width + 'px', visibility: 'visible',
+      });
+      svg.querySelectorAll<SVGGElement>('[data-cord]').forEach(wire => {
+        const dx = Number(wire.dataset.cord) * 8;
+        const d = `M${a + dx} 0 C${a + dx} ${height*.48 + dx} ${b + dx} ${height*.3 + dx} ${b + dx} ${height}`;
+        wire.querySelectorAll('path').forEach(path => path.setAttribute('d', d));
+      });
+      svg.querySelector('[data-tip=a]')?.setAttribute('transform', `translate(${a} 0)`);
+      svg.querySelector('[data-tip=b]')?.setAttribute('transform', `translate(${b} ${height}) rotate(180)`);
+    }
+  }
+  const resize = new ResizeObserver(connect);
+  document.querySelectorAll('.switchyard, .switchyard .room, .switchyard .yard, .workbench, .tariffs')
+    .forEach(node => resize.observe(node));
+  document.fonts.ready.then(connect);
+  window.addEventListener('load', connect);
+
+  const visible = new IntersectionObserver(entries => {
+    for (const entry of entries) entry.target.toggleAttribute('data-run', entry.isIntersecting);
+  }, {rootMargin: '128px'});
+  document.querySelectorAll('.switchyard :is([data-circuit], .yard-trace, .patch-leads, .ports)')
+    .forEach(element => visible.observe(element));
+</script>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
+import Scenery from './Scenery';
 import { evolveRun } from '../../data/benchmark';
 
 type Named = string | {id: string; name?: string; label?: string; title?: string; prompt?: string};
@@ -50,7 +51,7 @@ function Measured({data}: {data: Benchmark}) {
 export default function Hill({benchmark}: {benchmark?: unknown}) {
   const data = benchmark as Benchmark | undefined;
   return <section id="hill" className="room climb" aria-labelledby="hill-title">
-    <div className="scenery"><img src="/images/switchyard/hill.webp" alt="" loading="lazy"/></div>
+    <Scenery name="hill"/>
     <div className="wrap">
       <h2 className="display" id="hill-title">Which agent climbs higher?</h2>
       <p className="lead">Give agents the same task in separate sandboxes. Measure each attempt against the same goal.</p>

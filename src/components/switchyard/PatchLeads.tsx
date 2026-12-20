@@ -23,6 +23,7 @@ export default function PatchLeads({ cables }: { cables: Connection[] }) {
         let side = edge;
         if (small.matches && (edge === 'left' || edge === 'right')) {
           side = index === 0 ? 'bottom' : 'top';
+          fraction = index === 0 ? .66 : .91;
         }
         const vertical = side === 'top' || side === 'bottom';
         const x = rect.left - origin.left + rect.width * (vertical ? fraction : Number(side === 'right'));
