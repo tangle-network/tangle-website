@@ -8,38 +8,20 @@ export const money = (n) => new Intl.NumberFormat('en-US', { style: 'currency', 
 /** @typedef {{ name: string, fee: number, atOnce: number | null }} PlanFacts `atOnce` is null for no plan limit. */
 
 /**
- * @param {{ agents: number, hours: number, shape: { shared: number, dedicated: number, rival: number }, cores: 'shared' | 'dedicated', cap: number | null, single: PlanFacts, many: PlanFacts }} input
- *   `cap` is the monthly cap in dollars, or null for none.
+ * The whole month: every agent's machine for every hour asked, at the machine's hourly rate, on the cheapest plan that runs
+ * that many at once. A paid plan's fee comes back as usage, so its month is the larger of the fee and the usage.
+ * @param {{ agents: number, hours: number, shape: { shared: number, dedicated: number, rival: number }, cores: 'shared' | 'dedicated', single: PlanFacts, many: PlanFacts }} input
  */
-export function estimate({ agents, hours, shape, cores, cap, single, many }) {
+export function estimate({ agents, hours, shape, cores, single, many }) {
   const machineHours = agents * hours * DAYS;
   const usage = machineHours * shape[cores];
   const plan = single.atOnce === null || agents <= single.atOnce ? single : many;
-  const capped = cap !== null;
-  // A paid plan's fee is also its usage credit, so a month costs the larger of the fee and the usage. A cap stops usage
-  // at the cap: the worst case is the larger of the fee and the cap, and the expected month never passes it.
-  const spent = capped ? Math.min(usage, cap) : usage;
   return {
     plan,
-    expected: Math.max(plan.fee, spent),
-    worst: capped ? Math.max(plan.fee, cap) : null,
-    stopped: capped && usage > cap,
-    // What the whole month costs here with no cap. The rival's figure is for all of it, so when a cap stops usage this
-    // is the number to set beside it: the capped figure covers only part of the work.
-    full: Math.max(plan.fee, usage),
+    machineHours,
+    usage,
+    month: Math.max(plan.fee, usage),
+    // The rival's CPU and memory for the same machine hours, at its per-second rates for the same machine.
     rival: machineHours * shape.rival,
   };
-}
-
-/**
- * The last line, split around the rival's name (the component links the name). When a cap stopped usage the line first says
- * what the whole month costs here, so both prices are for the same running time.
- * @param {{ stopped: boolean, full: number, rival: number }} result
- * @returns {[string, string]}
- */
-export function rivalLine(result) {
-  return [
-    result.stopped ? `Uncapped, this month costs ${money(result.full)} here. ` : '',
-    ` CPU and memory cost ${money(result.rival)} for the same hours, before plan fees, add-ons or credits.`,
-  ];
 }

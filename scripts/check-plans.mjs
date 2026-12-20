@@ -1,13 +1,14 @@
 // Fails the deploy when the plans the website states differ from the plans
 // the identity service serves, or when the built pages do not render them:
-// the homepage and /pricing draw the plans with one component (src/components/PlanTable.astro), and each page must
-// print every plan's price and every feature in the words FEATURE_WORDING (src/data/plans.mjs) gives it, and the limits the
-// services that enforce them serve. The word "unlimited" must not appear.
+// the homepage draws the plans as cards (src/components/PlanTable.astro) and /pricing as a comparison table
+// (src/components/pricing/PlanCompare.tsx); each page must print every plan's price and every feature in the words
+// src/data/plans.mjs gives it (FEATURE_WORDING on a card, featureCell in a table), and the limits the services that
+// enforce them serve. The word "unlimited" must not appear.
 // It also fails when a built compare page, guide, llms.txt or llms-full.txt states a first top-up other than the one
 // the Sandbox rate card serves.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, RATE_CARD_URL, fetchFirstTopupMinUsd, formatUsdCents, planPrice, sandboxesAtOnce, shownFeatures } from '../src/data/plans.mjs';
+import { PLANS, PLANS_URL, RATE_CARD_URL, featureCell, fetchFirstTopupMinUsd, formatUsdCents, planPrice, sandboxesAtOnce, shownFeatures } from '../src/data/plans.mjs';
 import { LIMITS_URL, SHARED_LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
 export function comparePlans(served) {
@@ -35,11 +36,15 @@ export function comparePlans(served) {
 const decode = (value) => value.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const visibleText = (html) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
-/** Every element carrying data-plan-feature, as { feature, text } with the element's visible text. */
+/**
+ * Every element carrying data-plan-feature, as { feature, text, row } with the element's visible text. `row` is the
+ * element's data-plan-row: a comparison-table cell, which prints featureCell's words instead of the card wording.
+ */
 export function featureCells(html) {
   const cells = [];
   const open = /<(\w+)\b[^>]*\sdata-plan-feature="([^"]*)"[^>]*>/g;
   for (let match; (match = open.exec(html));) {
+    const row = /\sdata-plan-row="([^"]*)"/.exec(match[0])?.[1];
     const tag = match[1];
     const nested = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'g');
     nested.lastIndex = open.lastIndex;
@@ -48,40 +53,46 @@ export function featureCells(html) {
       depth += m[1] ? -1 : 1;
       if (depth === 0) end = m.index;
     }
-    cells.push({ feature: decode(match[2]), text: visibleText(html.slice(open.lastIndex, end)) });
+    cells.push({ feature: decode(match[2]), text: visibleText(html.slice(open.lastIndex, end)), ...(row ? { row } : {}) });
   }
   return cells;
 }
 
 /**
- * A page that draws the plans: each plan has its card and price, and each feature the site prints appears in an element
- * whose data-plan-feature is that feature word for word and whose text is the wording FEATURE_WORDING gives it (the feature
- * itself when it has none). An element naming a feature no plan states, or printing anything else, fails, and so does a
+ * A page that draws the plans: each plan has its card or column and price, and each feature the site prints appears in an
+ * element whose data-plan-feature is that feature word for word. A card prints the wording FEATURE_WORDING gives it (the
+ * feature itself when it has none); a comparison-table cell, marked data-plan-row, sits in the row featureCell names and
+ * prints featureCell's words. An element naming a feature no plan states, or printing anything else, fails, and so does a
  * feature the page does not say. The word "unlimited" on the page fails.
  */
 export function renderedPlanProblems(html) {
   const text = visibleText(html);
   const problems = [];
   const cells = featureCells(html);
+  const table = cells.some((cell) => cell.row);
   const expected = new Map();
   for (const plan of PLANS) {
     if (!html.includes(`data-plan="${plan.id}"`)) problems.push(`the page has no plan card for ${plan.id}`);
     if (!text.includes(planPrice(plan))) problems.push(`the page does not print ${plan.name}'s price ${planPrice(plan)}`);
     for (const { feature, text: wording } of shownFeatures(plan)) {
       const seen = expected.get(feature);
-      expected.set(feature, { text: wording, count: (seen?.count ?? 0) + 1 });
-      if (!text.includes(wording)) problems.push(`the page does not say: ${wording}`);
+      const cell = featureCell(feature);
+      expected.set(feature, { text: wording, cell, count: (seen?.count ?? 0) + 1 });
+      const said = table ? cell.text : wording;
+      if (!text.includes(said)) problems.push(`the page does not say: ${said}`);
     }
   }
   if (/\bunlimited\b/i.test(text)) problems.push('the page says "unlimited"');
-  for (const [feature, { text: wording, count }] of expected) {
+  for (const [feature, { count }] of expected) {
     const found = cells.filter((cell) => cell.feature === feature).length;
     if (found !== count) problems.push(`the page has ${found} element(s) for "${feature}", the plans state it ${count} time(s)`);
   }
   for (const cell of cells) {
     const want = expected.get(cell.feature);
     if (!want) { problems.push(`an element names "${cell.feature}", which no plan states`); continue; }
-    if (cell.text !== want.text) problems.push(`the element for "${cell.feature}" prints "${cell.text}", not "${want.text}"`);
+    if (cell.row && cell.row !== want.cell.row) problems.push(`the cell for "${cell.feature}" sits in the ${cell.row} row, not the ${want.cell.row} row`);
+    const words = cell.row ? want.cell.text : want.text;
+    if (cell.text !== words) problems.push(`the element for "${cell.feature}" prints "${cell.text}", not "${words}"`);
   }
   return problems;
 }

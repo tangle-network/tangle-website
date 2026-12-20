@@ -58,6 +58,32 @@ export const FEATURE_WORDING = new Map([
 export const shownFeatures = (plan) => plan.features.map((feature) => ({ feature, text: FEATURE_WORDING.get(feature) ?? feature }));
 
 /**
+ * How the /pricing comparison table prints a served feature: the row it belongs to and the words in that plan's cell. The
+ * row's label names what the feature counts, so the cell holds only the plan's value ("100", "No plan limit", "2 TB, then
+ * $0.05/GB"). `pnpm check:plans` reads a cell marked data-plan-row against these same words.
+ * @type {{ row: string, label: string, read: (feature: string) => string | undefined }[]}
+ */
+export const FEATURE_ROWS = [
+  { row: 'concurrent', label: 'Sandboxes at a time', read: (f) => (f === 'Unlimited sandboxes' ? 'No plan limit' : /^(\d+) concurrent sandboxes?$/.exec(f)?.[1]) },
+  { row: 'snapshots', label: 'Snapshots per sandbox', read: (f) => /^(\d+) snapshots per sandbox$/.exec(f)?.[1] },
+  { row: 'egress', label: 'Data out each month', read: (f) => { const m = /^(\d+ (?:GiB|TB)) egress per account each month, (.+)$/.exec(f); return m ? `${m[1]}, ${m[2]}` : undefined; } },
+];
+
+/**
+ * A served feature as the comparison table prints it. A feature no row reads stops the build: the catalog changed and the
+ * table has not followed.
+ * @param {string} feature
+ * @returns {{ row: string, text: string }}
+ */
+export function featureCell(feature) {
+  for (const { row, read } of FEATURE_ROWS) {
+    const text = read(feature);
+    if (text) return { row, text };
+  }
+  throw new Error(`plans: no comparison row reads the feature "${feature}"`);
+}
+
+/**
  * New accounts start with no credit: the first sandbox create is refused (HTTP 402) until the owner adds prepaid credit.
  * The smallest first top-up a new account is offered is never typed here. Tangle Sandbox's public rate card serves it as
  * `firstTopupMinUsd` (agent-container products/sandbox/api/src/routes/pricing.ts). Platform's top-up route accepts less,

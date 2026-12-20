@@ -1,92 +1,90 @@
 import { useId, useMemo, useState } from 'react';
-import { estimate, money, rivalLine } from './estimate.mjs';
-import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
+import { PaintingStage } from '@tangle-network/ui/story';
+import { SegmentedControl, Slider } from '@tangle-network/ui/primitives';
+import { estimate, money } from './estimate.mjs';
 
-// The estimate on /pricing: how many agents run at once, for how many hours a day, on which machine. Every rate arrives
-// as a prop, read at build time from the live rate card (and, for E2B, from e2b-bill.mjs), so nothing
-// here is a price of its own. The month is 30 days. The controls are the brand components in their light theme, inside
-// the light card. The answer is the expected month, the worst case at the cap you set, the plan it lands on, and one line
-// on E2B. A paid plan's fee is also its usage credit, so no month costs less than the fee. When a cap stops usage, the last line
-// sets the uncapped month beside E2B's, so both prices are for the same running time. The sums are in estimate.mjs, which a test runs.
+// The estimate on /pricing: how many agents run at once, for how many hours a day, on which machine and which cores, and
+// what that whole month costs. Every rate arrives as a prop, read at build time from the live rate card (and, for E2B,
+// from e2b-bill.mjs), so nothing here is a price of its own. The month is 30 days. The card is dark over the blurred
+// Switchyard, as the home page's bills are. There is no cap field: the reader sees the full month, and the spending cap
+// has its own section below, one quiet link away. The sums are in estimate.mjs, which a test runs.
 
-export type Shape = { id: string; label: string; shared: number; dedicated: number; rival: number };
+export type Shape = { id: string; cpu: number; memory: number; shared: number; dedicated: number; rival: number };
 export type PlanFacts = { name: string; fee: number; atOnce: number | null };
 type Props = {
   shapes: Shape[];
   /** The $0 plan, which runs up to `atOnce` sandboxes at a time, and the cheapest paid plan, which runs more. */
   single: PlanFacts;
   many: PlanFacts;
+  /** The provider the same machine hours are priced on, with its mark. */
+  rival: { name: string; logo: string };
 };
 
 const rate = (n: number) => `$${n.toFixed(4)}`;
+const AGENT_MARKS = [1, 10, 100, 1000];
+const HOUR_MARKS = [1, 8, 16, 24];
 
-export default function Estimate({ shapes, single, many }: Props) {
+export default function Estimate({ shapes, single, many, rival }: Props) {
   const [agents, setAgents] = useState(10);
-  const [hours, setHours] = useState(4);
+  const [hours, setHours] = useState(8);
   const [shapeId, setShapeId] = useState(shapes[1]?.id ?? shapes[0].id);
   const [cores, setCores] = useState<'shared' | 'dedicated'>('shared');
-  const [capText, setCapText] = useState('200');
-  const ids = { agents: useId(), hours: useId(), shape: useId(), cores: useId(), cap: useId() };
+  const ids = { agents: useId(), hours: useId(), shape: useId(), cores: useId() };
   const shape = shapes.find((s) => s.id === shapeId) ?? shapes[0];
 
-  const cap = Number(capText);
-  const capped = capText.trim() !== '' && Number.isFinite(cap) && cap > 0;
-
-  const result = useMemo(
-    () => estimate({ agents, hours, shape, cores, cap: capped ? cap : null, single, many }),
-    [agents, hours, shape, cores, single, many, cap, capped],
-  );
-  const [beforeRival, afterRival] = rivalLine(result);
+  const result = useMemo(() => estimate({ agents, hours, shape, cores, single, many }), [agents, hours, shape, cores, single, many]);
+  const paid = result.plan.fee > 0;
 
   return (
-    <div className="est light" data-theme="light">
-      <div className="est-inputs">
-        <div className="est-field">
-          <label id={ids.agents}>Agents at once <output>{agents}</output></label>
-          <Slider min={1} max={200} step={1} value={[agents]} onValueChange={([v]) => setAgents(v)} aria-labelledby={ids.agents} />
+    <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [70, 55], zoom: 1.7 }}>
+      <div className="tg-money est">
+        <div className="est-inputs">
+          <div className="est-field">
+            <label id={ids.agents}>Agents at once <output>{agents.toLocaleString('en-US')}</output></label>
+            <Slider
+              min={1} max={1000} step={1} scale="log" marks={AGENT_MARKS} formatValue={(v) => v.toLocaleString('en-US')}
+              value={[agents]} onValueChange={([v]) => setAgents(v)} aria-labelledby={ids.agents}
+            />
+          </div>
+          <div className="est-field">
+            <label id={ids.hours}>Hours a day, each <output>{hours}</output></label>
+            <Slider min={1} max={24} step={1} marks={HOUR_MARKS} value={[hours]} onValueChange={([v]) => setHours(v)} aria-labelledby={ids.hours} />
+          </div>
+          <div className="est-field">
+            <label id={ids.shape}>Machine</label>
+            <SegmentedControl
+              fill
+              aria-labelledby={ids.shape}
+              value={shapeId}
+              onValueChange={setShapeId}
+              options={shapes.map((s) => ({ value: s.id, label: <span className="est-shape"><b>{s.cpu} vCPU</b><small>{s.memory} GB</small></span> }))}
+            />
+          </div>
+          <div className="est-field">
+            <label id={ids.cores}>Cores</label>
+            <SegmentedControl
+              fill
+              aria-labelledby={ids.cores}
+              value={cores}
+              onValueChange={setCores}
+              options={[{ value: 'shared', label: 'Shared' }, { value: 'dedicated', label: 'Dedicated' }]}
+            />
+          </div>
         </div>
-        <div className="est-field">
-          <label id={ids.hours}>Hours a day, each <output>{hours}</output></label>
-          <Slider min={1} max={24} step={1} value={[hours]} onValueChange={([v]) => setHours(v)} aria-labelledby={ids.hours} />
-        </div>
-        <div className="est-field">
-          <label id={ids.shape}>Machine</label>
-          <Select value={shapeId} onValueChange={setShapeId}>
-            <SelectTrigger size="lg" aria-labelledby={ids.shape}><SelectValue /></SelectTrigger>
-            <SelectContent className="light" data-theme="light">{shapes.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}</SelectContent>
-          </Select>
+        <div className="est-out" aria-live="polite">
+          <p className="est-total"><b>{money(result.month)}</b><span>a month on {result.plan.name}</span></p>
           <p className="est-rate">Billed at <b>{rate(shape[cores])}</b> an hour, by the second.</p>
-        </div>
-        <div className="est-field">
-          <label id={ids.cores}>Cores</label>
-          <SegmentedControl
-            aria-labelledby={ids.cores}
-            value={cores}
-            onValueChange={setCores}
-            options={[{ value: 'shared', label: 'Shared' }, { value: 'dedicated', label: 'Dedicated' }]}
-          />
-        </div>
-        <div className="est-field">
-          <label htmlFor={ids.cap}>Monthly usage cap, in dollars</label>
-          <Input id={ids.cap} type="number" inputMode="decimal" min={1} step={1} value={capText} onChange={(e) => setCapText(e.target.value)} placeholder="No cap" />
-          <p className="est-rate">{result.plan.fee > 0 ? "The plan fee includes the same amount in usage credit." : "Leave blank for no limit."}</p>
+          {paid && <p className="est-fee">Includes the {money(result.plan.fee)} {result.plan.name} fee, spent as usage.</p>}
+          {cores === 'shared' && (
+            <p className="est-rival">
+              <span className="tg-mark" data-size="sm"><img src={rival.logo} alt="" /></span>
+              <span>Same hours on {rival.name}</span>
+              <b>{money(result.rival)}</b>
+            </p>
+          )}
+          <a className="est-cap" href="#cap">Set a spending cap <span aria-hidden="true">↓</span></a>
         </div>
       </div>
-      <div className="est-out" aria-live="polite">
-        <p className="est-total"><b>{money(result.expected)}</b> a month</p>
-        {result.worst !== null && (
-          <p className="est-worst">
-            {cap < result.plan.fee
-              ? <>Your <b>{money(cap)}</b> usage cap is below the {money(result.plan.fee)} {result.plan.name} fee. The fee still applies.</>
-              : <>Monthly usage cap <b>{money(result.worst)}</b>.</>}
-            {result.stopped && ' Your agents would hit the cap before the month ends.'}
-          </p>
-        )}
-        {result.plan !== single && <p>{`Above ${single.atOnce} sandboxes at once, the estimate includes the ${result.plan.name} fee.`}</p>}
-        {cores === 'shared' && result.plan === single && (
-          <p>{beforeRival}<a href="/compare/e2b/">E2B</a>{afterRival}</p>
-        )}
-      </div>
-    </div>
+    </PaintingStage>
   );
 }

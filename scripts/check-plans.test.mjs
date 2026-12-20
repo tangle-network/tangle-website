@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { comparePlans, featureCells, firstTopupProblems, renderedLimitProblems, renderedPlanProblems } from './check-plans.mjs';
 import { SHARED_LIMIT_ROWS, payGoLimits, planLimits } from '../src/data/plan-limits.mjs';
-import { FEATURE_WORDING, PLANS, planPrice, shownFeatures } from '../src/data/plans.mjs';
+import { FEATURE_ROWS, FEATURE_WORDING, PLANS, featureCell, planPrice, shownFeatures } from '../src/data/plans.mjs';
 
 // The plans the way PlanTable renders them: a card per plan with its price, then each feature in its wording.
 function page(edit = (wording) => wording) {
@@ -12,6 +12,28 @@ function page(edit = (wording) => wording) {
 test('the rendered plans pass', () => {
   assert.deepEqual(renderedPlanProblems(page()), []);
   assert.equal(featureCells(page()).length, PLANS.reduce((n, plan) => n + shownFeatures(plan).length, 0));
+});
+
+// The plans the way /pricing's comparison table renders them: a column head per plan, then each feature in its row's cell.
+function table(edit = (text) => text) {
+  const head = PLANS.map((plan) => `<th data-plan="${plan.id}">${plan.name} ${planPrice(plan)}</th>`).join('');
+  const rows = FEATURE_ROWS.map(({ row, label }) => `<tr><th>${label}</th>${PLANS.flatMap((plan) => plan.features.filter((f) => featureCell(f).row === row)
+    .map((f) => `<td data-plan-feature="${f}" data-plan-row="${row}">${edit(featureCell(f).text, f)}</td>`)).join('')}</tr>`).join('');
+  return `<table><thead><tr><td></td>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+test('the comparison table passes with its cells in their rows', () => {
+  assert.deepEqual(renderedPlanProblems(table()), []);
+  assert.deepEqual(featureCell('100 concurrent sandboxes'), { row: 'concurrent', text: '100' });
+  assert.deepEqual(featureCell('Unlimited sandboxes'), { row: 'concurrent', text: 'No plan limit' });
+  assert.deepEqual(featureCell('2 TB egress per account each month, then $0.05/GB'), { row: 'egress', text: '2 TB, then $0.05/GB' });
+  assert.throws(() => featureCell('Priority support'), /no comparison row/);
+});
+
+test('a table cell printing another value, or sitting in another row, fails', () => {
+  assert.deepEqual(renderedPlanProblems(table((text, f) => (f === '25 snapshots per sandbox' ? '26' : text))), ['the page does not say: 25', 'the element for "25 snapshots per sandbox" prints "26", not "25"']);
+  const moved = table().replace('data-plan-feature="3 snapshots per sandbox" data-plan-row="snapshots"', 'data-plan-feature="3 snapshots per sandbox" data-plan-row="concurrent"');
+  assert.deepEqual(renderedPlanProblems(moved), ['the cell for "3 snapshots per sandbox" sits in the concurrent row, not the snapshots row']);
 });
 
 test('a feature printed differently from the plan fails', () => {

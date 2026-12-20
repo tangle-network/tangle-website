@@ -15,15 +15,6 @@ export function homeBars(rates: Rates): Bar[] {
   ];
 }
 
-export function priceBars(rates: Rates): Bar[] {
-  const [shared, e2b] = homeBars(rates);
-  return [
-    { ...shared, label: 'Tangle, shared cores' },
-    { id: 'tangle-dedicated', label: 'Tangle, dedicated cores', hourly: standardHour(rates, true), tangle: true },
-    e2b,
-  ].sort((a, b) => a.hourly - b.hourly);
-}
-
 /**
  * The smallest plain fraction a price ratio is under, so "under a third" stays true at the served rates: 0.305 is
  * "a third", 0.24 is "a quarter". A ratio of a half or more has no such line, and the build stops.

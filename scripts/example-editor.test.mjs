@@ -492,22 +492,16 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       // The displayed hourly rate is rounded to four decimals and the total to cents.
       check(rate > 0 && Math.abs(Number((await total.innerText()).slice(1)) - 30 * rate) < 0.01,
         'One hour a day costs 30 hours at the displayed rate', item);
-      await estimate.getByLabel('Monthly usage cap, in dollars').fill('1');
-      check(await total.innerText() === '$1.00' && (await estimate.locator('.est-worst').innerText()).includes('$1.00'),
-        'The cap limits both the estimate and the maximum bill', item);
-      // PageUp moves ten steps. From one, reach 101 and step back to the last Pay as you go sandbox.
-      for (let i = 0; i < 10; i++) await sliders.first().press('PageUp');
-      await sliders.first().press('ArrowLeft');
-      check(await estimate.locator('label output').first().innerText() === '100' && await total.innerText() === '$1.00',
-        '100 agents still use Pay as you go under the cap', item);
-      await sliders.first().press('ArrowRight');
-      const fee = await total.innerText();
-      const breakdown = await estimate.locator('.est-worst').innerText();
-      check(await estimate.locator('label output').first().innerText() === '101' &&
-        Number(fee.slice(1)) > 1 && breakdown.includes('$1.00') && breakdown.includes(fee) && breakdown.includes('fee'),
-        'At 101 agents the paid plan fee stays separate from the smaller usage cap', item);
-      await estimate.getByLabel('Monthly usage cap, in dollars').fill('');
-      check(await estimate.locator('.est-worst').count() === 0, 'Clearing the cap removes the limit from the estimate', item);
+      check(await estimate.getByRole('spinbutton').count() === 0 && await estimate.getByRole('textbox').count() === 0,
+        'The estimate has no cap field: it prints the full month', item);
+      // The agents slider is logarithmic with marks at 1, 10, 100 and 1,000; End reaches 1,000 agents, past Pay as you go.
+      await sliders.first().press('End');
+      check(await estimate.locator('label output').first().innerText() === '1,000' &&
+        (await estimate.locator('.est-total span').innerText()).includes('Pro') && (await estimate.locator('.est-fee').count()) === 1,
+        '1,000 agents run on the paid plan, and its fee is said to be spent as usage', item);
+      await estimate.getByRole('radio', { name: 'Dedicated' }).click();
+      check(await estimate.locator('.est-rival').count() === 0, 'Dedicated cores drop the rival row, which prices shared cores', item);
+      check(await estimate.locator('a[href="#cap"]').count() === 1, 'One quiet link leads to the spending cap', item);
 
       await page.goto(base + '/?example=sandboxes/branch-into-two#quickstart-title', { waitUntil: 'commit' });
       await selectedFile('branch-into-two').waitFor();
