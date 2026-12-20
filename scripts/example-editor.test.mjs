@@ -647,7 +647,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       }));
       const dimensions = JSON.stringify(await frame());
       await dailyHours.fill('');
-      check(await total.innerText() === '—' && await dailyHours.getAttribute('aria-invalid') === 'true',
+      check(await total.innerText() === '—' && await dailyHours.getAttribute('aria-invalid') === 'true' &&
+        JSON.stringify(await frame()) === dimensions,
         'Editing an empty field hides the previous quote', item);
       await sandboxCount.fill('77');
       await dailyHours.fill('4.5');
@@ -655,12 +656,33 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         JSON.stringify(await frame()) === dimensions,
         'An exact count and a partial day show the full month without moving the columns', item);
       const disk = estimate.getByRole('spinbutton', { name: /Sandbox disk/ });
+      await estimate.getByRole('button', { name: /What \$1,000 buys/ }).click();
+      check(await monthlyPrice() <= 1000 && await disk.inputValue() === '50' && JSON.stringify(await frame()) === dimensions,
+        'The smaller example loads its complete month and keeps the receipt in place', item);
       await estimate.getByRole('button', { name: /Around the clock/ }).click();
       await disk.fill('100');
       check((await estimate.locator('.est-advice').innerText()).includes('EC2 costs') &&
         JSON.stringify(await frame()) === dimensions, 'Larger disks can make EC2 cheaper without moving the comparison', item);
-      await estimate.getByRole('spinbutton', { name: /Volume/ }).fill('80');
-      check((await estimate.locator('.est-bill').innerText()).includes('80 GB'), 'Volume storage is a separate charge', item);
+      const volumes = estimate.getByRole('spinbutton', { name: /Volume/ });
+      await volumes.fill('100');
+      check(await total.innerText() === '—' && await volumes.getAttribute('aria-invalid') === 'true',
+        'Storage over the account allowance does not show a made-up quote', item);
+      await volumes.fill('50');
+      check((await estimate.locator('.est-bill').innerText()).includes('50 GB'), 'Volume storage is a separate charge', item);
+      const providerTable = estimate.getByRole('table', { name: 'Compute and storage charges' });
+      const providers = providerTable.locator('tbody tr');
+      check(await providers.count() === 7 && await providers.locator('img').count() === 7,
+        'All providers keep their row and logo even where the disk has no public rate', item);
+      const compareBy = estimate.getByRole('radiogroup', { name: 'Compare monthly charges' });
+      if (await compareBy.isVisible()) {
+        const before = await providerTable.boundingBox();
+        for (const [label, column] of [['Compute', 'compute'], ['Disk', 'disk'], ['Volumes', 'volume'], ['Total', 'month']]) {
+          await compareBy.getByRole('radio', { name: label }).click();
+          const after = await providerTable.boundingBox();
+          check(await ec2.locator(`td[data-column="${column}"]`).isVisible() &&
+            before.width === after.width && before.height === after.height, `Mobile ${label} keeps the same table size`, item);
+        }
+      }
       await sandboxCount.fill('101');
       check((await estimate.locator('.est-merchant').innerText()).includes('Pro') &&
         (await estimate.locator('dl').innerText()).includes('Usage credit'), 'The paid plan includes a usage credit', item);

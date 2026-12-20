@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shapes, workload } from '../src/data/sandbox-sizes.mjs';
+import { shapes, volumeLimit, workload } from '../src/data/sandbox-sizes.mjs';
 import { PLANS, sandboxesAtOnce } from '../src/data/plans.mjs';
 import { estimate, examples, money, receipt } from '../src/components/pricing/estimate.mjs';
 import { comparisonPrices, computeCost, diskCrossover, machines } from '../src/data/compute-prices.mjs';
@@ -35,9 +35,10 @@ test('the worked months price the same small sandbox with 50 GiB of disk', () =>
   assert.equal(diskCrossover(bill, ec2), 86);
   for (const diskGB of [2, 20, 85, 86, 100]) {
     const adjusted = receipt(rates, { ...bill.machine, diskGB }, false, 200, 24);
-    const [here, aws, , other] = comparisonPrices(adjusted);
+    const [here, aws, , other, , , vercel] = comparisonPrices(adjusted);
     assert.equal(here.total > aws.total, diskGB >= 86);
     assert.equal(other.total == null, diskGB > 20);
+    assert.equal(vercel.reason, diskGB > 64 ? 'Disk too large' : null);
     if (diskGB === 2) assert.equal(money(adjusted.month), '$7,281.11');
     if (diskGB === 100) assert.equal(money(aws.total), '$16,358.24');
   }
@@ -52,7 +53,7 @@ test('a half cent rounds up after multiplying the list rate by all machine hours
 
 test('the receipt adds up at the hourly floor, partial hours and thousands of sandboxes', () => {
   for (const shape of shapes) {
-    const machine = { ...shape, volumeGB: 100 };
+    const machine = { ...shape, volumeGB: 50 };
     for (const dedicated of [false, true]) {
       if (dedicated && machine.cpu === 1) {
         assert.throws(() => receipt(rates, machine, dedicated, 1, 1), /pairs/);
@@ -66,9 +67,8 @@ test('the receipt adds up at the hourly floor, partial hours and thousands of sa
         assert.equal(rows.length, 7);
         assert.ok(rows.every(row => row.logo));
         assert.equal(money(rows[0].total), money(bill.usage));
-        // Rounding the total can shift a line by one hundredth of a dollar.
-        const stored = sandboxes * 100 * 0.05 * 720 / 730;
-        assert.ok(Math.abs(rows[0].volume - stored) < 0.01);
+        const stored = machine.volumeGB * 0.05 * 720 / 730;
+        assert.equal(money(rows[0].volume), money(stored));
         for (const row of rows.filter(row => row.total !== null)) {
           assert.equal(money(row.compute + row.disk + row.volume), money(row.total), row.name);
         }
@@ -86,6 +86,31 @@ test('the receipt adds up at the hourly floor, partial hours and thousands of sa
   assert.equal(rows[1].total, null);
   assert.equal(rows[6].total, null);
   assert.equal(money(rows[4].compute), money((3 * 0.0504 + 7 * 0.0162) * 144000));
+});
+
+test('detached volumes are billed once per account while disks are per sandbox', () => {
+  const max = volumeLimit(rates.volumeStorage.bytesPerGb);
+  assert.equal(max, Math.floor(5 * 10 * 2 ** 30 / 1e9));
+  assert.throws(() => receipt(rates, { ...workload.machine, volumeGB: max + 1 }, false, 1, 1), /allowance/);
+  for (const count of [1, 200]) {
+    const base = receipt(rates, workload.machine, false, count, 4);
+    const stored = receipt(rates, { ...workload.machine, volumeGB: 50 }, false, count, 4);
+    assert.equal(money(stored.month - base.month), '$2.47');
+    const [here, ec2, , e2b, daytona, , vercel] = comparisonPrices(stored);
+    assert.equal(money(here.volume), '$2.47');
+    assert.equal(money(vercel.volume), money(here.volume));
+    const volume = Math.ceil(50e9 / 2 ** 30) * 0.08 * 720 / 730;
+    const disk = base.machine.diskGB * 0.08 * count * 720 / 730;
+    assert.equal(money(ec2.volume), money(volume));
+    // A line may absorb rounding from the subtotal. Compare the full
+    // price to the unrounded EC2 CPU, disk and volume rates.
+    assert.equal(money(ec2.total), money(0.10264 * stored.machineHours + disk + volume));
+    assert.equal(money(ec2.compute + ec2.disk + ec2.volume), money(ec2.total));
+    const daytonaDisk = (base.machine.diskGB - 5) * 0.000108 * count * 720;
+    assert.equal(money(daytona.total), money((2 * 0.0504 + 4 * 0.0162) * stored.machineHours + daytonaDisk));
+    assert.equal(money(here.total), money(stored.month));
+    assert.equal(e2b.volume, null);
+  }
 });
 
 test('a month costs 30 days of machine time, rounded only at the end', () => {
