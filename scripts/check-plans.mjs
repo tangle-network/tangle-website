@@ -4,7 +4,10 @@
 // the Sandbox rate card serves.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, RATE_CARD_URL, comparisonRows, fetchFirstTopupMinUsd, formatUsdCents, planPrice, sandboxesAtOnce, shownFeatures } from '../src/data/plans.mjs';
+import {
+  PLANS, PLANS_URL, RATE_CARD_URL, comparisonRows, fetchFirstTopupMinUsd,
+  formatUsdCents, planPrice, sandboxesAtOnce, shownFeatures,
+} from '../src/data/plans.mjs';
 import { LIMITS_URL, SHARED_LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
 export function comparePlans(served) {
@@ -192,10 +195,15 @@ async function main() {
   }
   const limits = await fetchPlanLimits();
   const [topup, files] = await Promise.all([fetchFirstTopupMinUsd(), topupFiles()]);
-  const pages = [['homepage', await readFile('dist/client/index.html', 'utf8')], ['/pricing', await readFile('dist/client/pricing/index.html', 'utf8')]];
+  const pages = [
+    ['homepage', await readFile('dist/client/index.html', 'utf8'), renderedPlanProblems],
+    ['/pricing', await readFile('dist/client/pricing/index.html', 'utf8'), comparisonProblems],
+  ];
   const problems = [
     ...comparePlans(served),
-    ...pages.flatMap(([name, html]) => [...(name === '/pricing' ? comparisonProblems(html) : renderedPlanProblems(html)), ...renderedLimitProblems(html, limits)].map((p) => `${name}: ${p}`)),
+    ...pages.flatMap(([name, html, check]) => [
+      ...check(html), ...renderedLimitProblems(html, limits),
+    ].map((p) => `${name}: ${p}`)),
     ...firstTopupProblems(files, topup),
   ];
   if (problems.length) {

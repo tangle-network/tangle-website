@@ -22,7 +22,7 @@ export default function PlanCompare({ plans, rows }: { plans: Column[]; rows: Ro
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.id} data-plan-row={row.id}>
+          <TableRow key={row.id} data-plan-row={row.id} data-price={row.id === 'price' || undefined}>
             <TableHead scope="row">{row.label}</TableHead>
             {row.cells.map((cell, index) => (
               <TableCell key={plans[index].id} data-featured={plans[index].featured || undefined} data-plan-feature={cell.feature}>

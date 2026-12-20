@@ -497,6 +497,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         'One hour a day costs 30 hours at the displayed rate', item);
       check(await estimate.getByRole('spinbutton').count() === 2 && await estimate.getByLabel(/usage cap/i).count() === 0,
         'The only numeric inputs are agents and hours', item);
+      await dailyHours.fill('');
+      check(await total.innerText() === '—' && await dailyHours.getAttribute('aria-invalid') === 'true',
+        'Editing an empty field hides the previous quote', item);
       await agentCount.fill('77');
       await dailyHours.fill('4.5');
       check(await monthlyPrice() > 200 && await sliders.first().getAttribute('aria-valuenow') === '77',

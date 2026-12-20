@@ -60,15 +60,22 @@ export default function Estimate({ shapes }: { shapes: Shape[] }) {
   return (
     <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [70, 55], zoom: 1.7 }}>
       <div className="tg-money est" data-slot="card">
+        <div className="est-summary">
+          <p className="est-total" aria-live="polite" aria-atomic="true">
+            <b>{result ? money(result.month) : '—'}</b>
+            <span>{result ? 'a month on ' + result.plan.name : 'Enter your agents and hours'}</span>
+          </p>
+          <p className="est-rate">Billed at <b>{hourExact(hourly)}</b> an hour, <span className="whitespace-nowrap">by the second.</span></p>
+        </div>
         <div className="est-inputs">
           {agents.field}
           {hours.field}
-          <Field label="Machine" htmlFor={machineId} aside={<span>{STANDARD.diskGB} GB disk</span>}>
+          <Field label="Machine" htmlFor={machineId} aside={<span>{shape.memory} GB RAM · {STANDARD.diskGB} GB disk</span>}>
             <SegmentedControl
               id={machineId} fill aria-label="Machine" value={machine} onValueChange={setMachine}
               options={shapes.map((s) => ({
                 value: s.id,
-                label: <span className="est-shape"><b>{s.cpu} vCPU</b><span>{s.memory} GB</span></span>,
+                label: <>{s.cpu} vCPU<span className="sr-only">, {s.memory} GB RAM</span></>,
               }))}
             />
           </Field>
@@ -79,23 +86,18 @@ export default function Estimate({ shapes }: { shapes: Shape[] }) {
             />
           </Field>
         </div>
-        <div className="est-out">
-          <div aria-live="polite" aria-atomic="true">
-            <p className="est-total">
-              <b>{result ? money(result.month) : '—'}</b>
-              <span>{result ? 'a month on ' + result.plan.name : 'Enter your agents and hours'}</span>
-            </p>
-            <p className="est-rate">Billed at <b>{hourExact(hourly)}</b> an hour, by the second.</p>
-            {result && (
-              <dl>
-                <div><dt>Machine hours in {DAYS} days</dt><dd>{number.format(result.machineHours)}</dd></div>
-                {result.plan.fee > 0 && <>
+        <div className="est-details">
+          {result && (
+            <dl>
+              <div><dt>Machine hours in {DAYS} days</dt><dd>{number.format(result.machineHours)}</dd></div>
+              {result.plan.fee > 0 && (
+                <>
                   <div><dt>{result.plan.name} fee</dt><dd>{money(result.plan.fee)}</dd></div>
                   <div><dt>Usage credit</dt><dd>−{money(result.credit)}</dd></div>
-                </>}
-              </dl>
-            )}
-          </div>
+                </>
+              )}
+            </dl>
+          )}
           {cores === 'shared' && (
             <p className="est-rival">
               <span className="tg-mark" data-size="sm"><img src="/images/providers/price/e2b.svg" alt="" /></span>
