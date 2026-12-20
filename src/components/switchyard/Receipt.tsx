@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Input, SegmentedControl } from '@tangle-network/ui/primitives';
 import type { PriceRow } from '@tangle-network/ui/story';
+import { rateCents } from '../home/price';
 import { DAYS, estimate } from '../pricing/estimate.mjs';
 
 const periods = [
@@ -33,7 +34,9 @@ export default function Receipt({rows}: {rows: PriceRow[]}) {
     </div>
     <SegmentedControl value={days} onValueChange={setDays} options={periods} aria-label="Run time" fill/>
     <div className="hours" role="status">{issue ??
-      <>{quantity.toLocaleString('en-US')} machine {quantity === 1 ? 'hour' : 'hours'} × ${Number(rate.toPrecision(8))} on Tangle</>}
+      <span title={'$' + rate + ' per hour'}>
+        {quantity.toLocaleString('en-US')} machine {quantity === 1 ? 'hour' : 'hours'} × {rateCents(rate)}
+      </span>}
     </div>
     <dl aria-live="polite">
       {rows.map(row => <div className={row.ours ? 'ours' : ''} key={row.name}>

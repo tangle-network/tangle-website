@@ -31,21 +31,18 @@ function Console({agent}: {agent: Harness}) {
   const clip = story[agent.id];
   const [paused, pause] = useState<number>();
   const {ref, clockMs, still} = useRunClock({endMs: clip.durationMs, holdMs: 2400, atMs: paused});
-  const [wrap, setWrap] = useState(() => matchMedia('(max-width: 1249px)').matches);
-  useEffect(() => {
-    const narrow = matchMedia('(max-width: 1249px)');
-    const update = () => setWrap(narrow.matches);
-    narrow.addEventListener('change', update);
-    return () => narrow.removeEventListener('change', update);
-  }, []);
-  // The original terminal runs at its recorded width. Reflow its visible
-  // frame on small screens without moving the cursor inside the recording.
-  const node = <TerminalReplay src={clip.cast} title={agent.name + ' in ' + clip.sandboxId}
-    positionMs={clockMs} readable fontSize={13} theme={terminalTheme}/>;
+  // Replay at the recorded width and wrap only the visible frame. Keep
+  // the prompt in view during the opening screen, then follow the cursor.
+  const node = <div className="monitor">
+    <TerminalReplay src={clip.cast} title={agent.name + ' in ' + clip.sandboxId}
+      positionMs={clockMs} readable fontSize={14} theme={terminalTheme}
+      revealText={clockMs < 3500 ? clip.prompt.slice(0, 12) : undefined}/>
+    <p className="cue" aria-hidden="true">{clip.prompt}</p>
+  </div>;
   return <div ref={ref}>
     <TerminalStage runs={[{
       id: agent.id, agent: {...agent, model: {name: clip.model}}, sandboxId: clip.sandboxId,
-      startMs: 0, status: 'working', terminal: wrap ? {kind: 'live', node} : {kind: 'cast', src: clip.cast},
+      startMs: 0, status: 'working', terminal: {kind: 'live', node},
     }]} prompt={tasks[agent.id]} clockMs={clockMs} clock={false} sandbox="tangle"/>
     <div className="replay-controls">
       {!still && <button type="button" className="transport" onClick={() => pause(paused === undefined ? clockMs : undefined)}>
@@ -98,9 +95,9 @@ function Program({agent, ready}: {agent: Harness; ready: boolean}) {
               }} />}
           </div>
           {id === 'watch' && <>
-            <p>The link opens the live terminal in the account that started the sandbox.</p>
+            <p>Your link opens the live terminal in your Tangle account. <a href="#terminal">Watch this replay ↑</a></p>
             <div className="cta">
-              <a href={agent.launchHref ?? '/agent/'} className="mk-btn mk-primary" data-cta="agent-setup">Set up {agent.name} →</a>
+              <a href={agent.launchHref ?? '/agent/'} className="mk-btn mk-primary" data-track="agent-setup" data-cta="agent-setup">Set up {agent.name} →</a>
               <ReplayLink id={agent.id} key={agent.id}/>
             </div>
           </>}
@@ -153,13 +150,15 @@ export default function Switchboard({harnesses, children}: {harnesses: Harness[]
             </span>
             <span className="job">{tasks[agent.id]}</span>
             <span className="sr-bar" data-busy="true" aria-hidden="true"><i/></span>
-            <span className="location" title={story[agent.id].sandboxId}>Tangle · {story[agent.id].sandboxId.split('-')[1].toUpperCase()} · {story[agent.id].sandboxId.slice(-4)}</span>
+            <span className="location" title={story[agent.id].sandboxId}>
+              Tangle · {story[agent.id].sandboxId.split('-')[1].toUpperCase()} · {story[agent.id].sandboxId.slice(-4)}
+            </span>
           </button>)}
         </div>
         <div className="station" id="terminal">
           <div className="station-copy">
             <h2 className="display">Build ambitious projects from a prompt.</h2>
-            <p className="lead">Start {active.name} from your terminal. Your sandbox keeps running when you close your laptop.</p>
+            <p className="lead">Watch {active.name} in your terminal. The sandbox keeps running when you close your laptop.</p>
             {children}
             <a href="#program" className="quiet">Run {active.name} from code →</a>
           </div>

@@ -21,9 +21,10 @@ const programs = {
 
 // The four pages include live business-hours widgets. A static, scriptless
 // preview can't answer those, so omit the clocks and their loading indicators.
+const hidden = '#navPill,.status,.clock,[role="status"],.countdown,#countdown,.now';
 const preview = (html: string) => html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
   .replace(/<head>/i, '<head>' + policy)
-  .replace('</head>', '<style>#navPill,.status,.clock,[role="status"],.countdown,#countdown,.now{display:none!important} *{animation:none!important}</style></head>');
+  .replace('</head>', '<style>' + hidden + '{display:none!important} *{animation:none!important}</style></head>');
 
 // Each thumbnail is the initial viewport of this exact file at 1152 × 734.
 // Expand to read the rest of the page at the visitor's own viewport width.
