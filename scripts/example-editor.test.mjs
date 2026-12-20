@@ -345,8 +345,11 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await dialog.locator('.conductor-log').count() === pickedCount, 'Recorded rounds for each selected harness', item);
     await dialog.getByRole('button', { name: 'Close run details' }).click();
     await task.fill("Audit the parser's daily totals");
-    await conductor.getByRole('button', { name: 'Get CLI script' }).click();
+    await conductor.getByRole('button', { name: 'Set up run' }).click();
     check((await dialog.locator('code').innerText()).includes('tangle sandbox create'), 'Custom tasks produce a sandbox launch script', item);
+    const launch = new URL(await dialog.getByRole('link', { name: 'Set up Codex', exact: true }).getAttribute('href'));
+    check(launch.origin === 'https://sandbox.tangle.tools' && launch.pathname === '/dashboard/new' &&
+      [...launch.searchParams.values()].includes(await task.inputValue()), 'The real sandbox form receives the typed task', item);
     await dialog.getByRole('button', { name: 'Close run details' }).click();
     const studio = page.locator('#agents');
     await studio.scrollIntoViewIfNeeded();
