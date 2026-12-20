@@ -84,7 +84,7 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
   return (
     <div className="climb-board">
       <div className="climb-picker">
-        <SegmentedControl aria-label="Benchmark task" value={task.id}
+        <SegmentedControl aria-label="Benchmark task" size="sm" value={task.id}
           onValueChange={value => { select(value); reset(); }}
           options={tasks.map(t => ({ value: t.id, label: t.label }))} />
         <Select value={agent} onValueChange={value => { filter(value); reset(); }}>

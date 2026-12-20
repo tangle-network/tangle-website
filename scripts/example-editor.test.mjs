@@ -394,6 +394,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await panel.scrollIntoViewIfNeeded();
     await clip.waitFor();
     await clip.locator('.xterm-rows').waitFor();
+    const screen = clip.locator('.mk-term-screen');
+    check(await screen.evaluate(el => el.clientHeight <= el.getRootNode().host.clientHeight),
+      'A wrapped terminal scrolls inside its visible stage', item);
     const rested = await clip.getAttribute('data-position-ms');
     await page.waitForTimeout(300);
     check(Number(rested) > 0 && await clip.getAttribute('data-position-ms') === rested,

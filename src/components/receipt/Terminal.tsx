@@ -19,7 +19,10 @@ function Screen({ children }: { children: ReactNode }) {
       {screen && createPortal(<>
         <style>{stageStyles + `
           .sr-stage .mk-term[data-readable] .mk-term-screen {
-            height: var(--screen-height); overflow-x: hidden; overflow-y: auto;
+            /* xterm changes its inline height as rows wrap. Keep its viewport
+               stable so the replay can follow the cursor within the stage. */
+            min-height: var(--screen-height); max-height: var(--screen-height);
+            overflow-x: hidden; overflow-y: auto;
             scrollbar-width: thin; scrollbar-color: var(--mauve-7) transparent;
           }`}</style>
         <div className="sr-stage" style={{ display: 'contents' }}>{children}</div>

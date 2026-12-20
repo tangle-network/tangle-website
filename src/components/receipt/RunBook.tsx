@@ -54,7 +54,7 @@ function Switchboard({ agents, selected, choose }: Bank) {
           const outside = -gutter + i * Math.min(5, gutter / 2);
           const y = paper.top - top + 37 - i * 6;
           const bend = Math.min(gutter / 2, 15) - i * 2;
-          const cross = 24 - i * 6;
+          const cross = 24 + i * 6;
           return 'M' + x + ' 0 Q' + x + ' ' + cross + ' ' + (x - 16) + ' ' + cross +
             ' H' + (outside + 14) + ' Q' + outside + ' ' + cross + ' ' + outside + ' ' + (cross + 14) +
             ' V' + (y - bend) + ' Q' + outside + ' ' + y + ' ' + (outside + bend) + ' ' + y +
