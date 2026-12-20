@@ -307,7 +307,11 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const menuName = phone ? 'Main menu' : 'Products';
     const trigger = page.locator('header astro-island:not([ssr])').getByRole('button', { name: menuName });
     if (phone) await trigger.tap();
-    else await trigger.press('ArrowDown');
+    else {
+      // A pointer left over the menu by the preceding examples can move focus instead of the keyboard.
+      await page.mouse.move(0, 0);
+      await trigger.press('ArrowDown');
+    }
     const products = page.getByRole('menu', { name: menuName });
     await products.getByRole('menuitem', { name: /^Sandbox/ }).waitFor();
     for (const label of ['Sandbox', 'Router', 'Disco', 'Intelligence']) {
@@ -475,6 +479,11 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await workbench.scrollIntoViewIfNeeded();
     await workbench.getByText('Diff', { exact: true }).first().waitFor();
     check((await workbench.innerText()).includes('parse.js'), 'Sandbox opens on the edited parser', item);
+    const files = build.locator('#sandbox');
+    await files.getByRole('radio', { name: 'OpenCode' }).click();
+    await workbench.getByText('Code', { exact: true }).first().waitFor();
+    check((await workbench.innerText()).includes('parse.js') && (await workbench.innerText()).includes('lines.join'),
+      'The second sandbox opens the unchanged parser', item);
     const hill = page.locator('#benchmark');
     await hill.scrollIntoViewIfNeeded();
     await hill.locator('figure svg').first().waitFor();
@@ -488,7 +497,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       'The price comparison has no redundant caption', item);
     const bill = why.locator('#price-day');
     await bill.scrollIntoViewIfNeeded();
-    const amount = async () => Number((await bill.locator('output').innerText()).slice(1));
+    const amount = async () => Number((await bill.locator('output').innerText()).slice(1).replaceAll(',', ''));
     const day = await amount();
     await bill.getByRole('radio', { name: '200 agents' }).click();
     const fleet = await amount();

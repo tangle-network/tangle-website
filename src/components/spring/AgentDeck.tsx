@@ -11,7 +11,7 @@ const tasks: Record<string, { name: string; finish?: number; result?: string }> 
   'claude-code': { name: 'Build a company' },
   prime: { name: 'Fix my microwave', finish: 26_600, result: 'Stopped at zero' },
   opencode: { name: 'Perfect my toast', finish: 8_000, result: 'Perfect toast' },
-  pi: { name: 'Center a div', finish: 24_700, result: 'Centered' },
+  pi: { name: 'Center a div' },
   hermes: { name: 'Find the last digit of π' },
 };
 
@@ -52,8 +52,10 @@ function PatchCables({ active, agents }: { active: string; agents: Harness[] }) 
     return () => observer.disconnect();
   }, []);
   return <svg className="patch-cables" ref={ref} viewBox={layout?.viewBox} preserveAspectRatio="none" aria-hidden="true" data-circuit="">
-    {layout?.paths.map((d, i) => <Wire key={agents[i].id} d={d} pathLength={100}
-      style={{ animationDelay: -i * .3 + 's' }} data-connected={active === agents[i].id || undefined} />)}
+    {layout?.paths.map((d, i) => ({ d, i, selected: active === agents[i].id }))
+      .sort((a, b) => Number(a.selected) - Number(b.selected))
+      .map(({ d, i, selected }) => <Wire key={agents[i].id} d={d} pathLength={100}
+        style={{ animationDelay: -i * .3 + 's' }} data-connected={selected || undefined} />)}
   </svg>;
 }
 
