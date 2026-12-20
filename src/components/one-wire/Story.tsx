@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowDown, Check, Copy, Link, Terminal } from 'lucide-react';
 import { AgentRunCard, ProgramEditor, TerminalStage, useRunClock, type AgentRun } from '@tangle-network/ui/story';
 import { Button } from '@tangle-network/ui/primitives';
@@ -12,7 +12,7 @@ const topics: Record<string, string> = {
   'claude-code': 'Build a company',
   opencode: 'Perfect the toast',
   pi: 'Center a div',
-  hermes: 'Find the last digit of π',
+  hermes: 'Find π’s last digit',
 };
 
 function CopyAction({ label, text }: { label: string; text: () => string }) {
@@ -22,7 +22,7 @@ function CopyAction({ label, text }: { label: string; text: () => string }) {
     const timer = setTimeout(() => setState(''), 2000);
     return () => clearTimeout(timer);
   }, [state]);
-  return <Button type="button" size="md" variant="outline" onClick={async () => {
+  return <Button type="button" size={label.includes('link') ? 'lg' : 'md'} variant="outline" onClick={async () => {
     try { await writeClipboard(text()); setState('Copied'); }
     catch { setState('Copy failed'); }
   }}>
@@ -69,9 +69,9 @@ function Editors({ agent, clip, share }: { agent: Harness; clip: StoryClip; shar
         <h3>{title}</h3>
         <p>{detail[index]}</p>
         {id === 'watch' && <div className="ow-actions">
-          <a className="mk-btn mk-primary" href={agent.launchHref ?? '/agent/'} data-track="agent-setup" data-cta="agent-setup">
+          <Button size="lg" asChild><a href={agent.launchHref ?? '/agent/'} data-track="agent-setup" data-cta="agent-setup">
             Set up {agent.name}
-          </a>
+          </a></Button>
           <CopyAction label="Copy replay link" text={share} />
         </div>}
       </div>
@@ -91,8 +91,9 @@ function Console({ agent, clip }: { agent: Harness; clip: StoryClip }) {
   </div>;
 }
 
-export default function Story({ harnesses }: { harnesses: Harness[] }) {
+export default function Story({ harnesses, children }: { harnesses: Harness[]; children: ReactNode }) {
   const agents = STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((h): h is Harness => !!h);
+  const others = harnesses.filter(h => !story[h.id]);
   const [id, setId] = useState('codex');
   const agent = agents.find(a => a.id === id) ?? agents[0];
   const clip = story[agent.id];
@@ -107,7 +108,9 @@ export default function Story({ harnesses }: { harnesses: Harness[] }) {
       const selected = new URLSearchParams(location.search).get('agent');
       if (selected && STORY_ORDER.includes(selected)) setId(selected);
     };
-    const reset = () => setId('codex');
+    const reset = () => {
+      if (!location.search.includes('agent=')) setId('codex');
+    };
     fromLink();
     const jack = document.querySelector('.ow-jack');
     jack?.addEventListener('click', reset);
@@ -130,7 +133,14 @@ export default function Story({ harnesses }: { harnesses: Harness[] }) {
         </div>
       </div>
       <div className="ow-cards" role="group" aria-label="Choose a coding agent" data-bay>
-        {agents.map(a => <div key={a.id} data-plug={a.id} data-device={a.id} data-agent={a.id} data-chosen={a.id === agent.id || undefined}>
+        {agents.map(a => <div key={a.id} ref={node => {
+          // AgentRunCard's clock flag currently hides the visible clock only.
+          const button = node?.querySelector('button');
+          if (button) {
+            button.removeAttribute('title');
+            button.setAttribute('aria-label', [a.name, topics[a.id], 'Tangle ' + story[a.id].sandboxId].join(', '));
+          }
+        }} data-plug={a.id} data-device={a.id} data-agent={a.id} data-chosen={a.id === agent.id || undefined}>
           <AgentRunCard agent={a} sandboxId={story[a.id].sandboxId} status="working" elapsedMs={0} clock={false} sandbox={false}
             selected={a.id === agent.id} pinned={a.id === agent.id} lastLine={topics[a.id]} onSelect={() => setId(a.id)} />
         </div>)}
@@ -138,12 +148,19 @@ export default function Story({ harnesses }: { harnesses: Harness[] }) {
       <article className="ow-product ow-tui" id="terminal" data-bay data-device="console">
         <div className="ow-copy">
           <h3>Watch in your terminal.</h3>
-          <p>Keep the controls you know. Tangle keeps the agent running when you disconnect.</p>
+          <p>Close your laptop. {agent.name} keeps working on Tangle. Pick up the same session when you reconnect.</p>
           <a className="mk-btn mk-ghost" href="#program"><Terminal size={18} aria-hidden="true" /> See the code <ArrowDown size={16} aria-hidden="true" /></a>
+          {others.length > 0 && <ul className="ow-others" aria-label="Set up another coding agent">
+            {others.map(h => <li key={h.id}>
+              <a href={h.launchHref ?? '/agent/'} data-track={'agent-other:' + h.id} aria-label={'Set up ' + h.name} title={h.name}>
+                <img width="24" height="24" alt={h.name} src={h.logo} loading="lazy" />
+              </a>
+            </li>)}
+          </ul>}
         </div>
         <Console key={agent.id} agent={agent} clip={clip} />
       </article>
     </section>
-    <div className="daylight"><Editors agent={agent} clip={clip} share={share} /></div>
+    <div className="daylight">{children}<Editors agent={agent} clip={clip} share={share} /></div>
   </>;
 }

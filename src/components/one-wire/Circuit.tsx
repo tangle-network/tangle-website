@@ -1,20 +1,32 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Wire } from '@tangle-network/ui/story';
 
-interface Route {
+type Point = [number, number];
+type Route = {
   from: string;
   to: string;
+  start: Point;
+  end: Point;
   d: string;
-  branch?: boolean;
+  branch?: string;
   selected?: boolean;
-  start: number[];
-  end: number[];
-}
+  side?: boolean;
+};
 
 const endpoints: Record<string, string> = {
   apps: '#integrations .orbits',
+  workflow: '#integrations .tpl-card:not([hidden])',
   plans: '#pricing .plan-table',
   start: '#start .wrap',
+};
+const destinations: Record<string, [string, string]> = {
+  task: ['agents', 'Choose an agent'], console: ['terminal', 'Watch the terminal'],
+  preview: ['use-cases', 'Open the Sandbox preview'], profile: ['program', 'Define the profile'],
+  machine: ['machine', 'Create the sandbox'], run: ['run', 'Send the prompt'], watch: ['watch', 'Get the watch link'],
+  compare: ['benchmark', 'Compare coding agents'], climb: ['hill', 'Follow the hill climb'],
+  apps: ['integrations', 'Connect apps'], workflow: ['tpl-go', 'See the workflow'],
+  price: ['why', 'Calculate a bill'], plans: ['pricing', 'Compare plans'],
+  start: ['start', 'Start a sandbox'], footer: ['footer-jack', 'Go to the footer'],
 };
 
 function paths(root: HTMLElement) {
@@ -26,7 +38,7 @@ function paths(root: HTMLElement) {
     const box = el.getBoundingClientRect();
     const bay = (el.closest('[data-bay]') ?? el).getBoundingClientRect();
     return {
-      id, x: box.left + box.width / 2 - rect.left, y: box.top - rect.top, bottom: box.bottom - rect.top,
+      x: box.left + box.width / 2 - rect.left, y: box.top - rect.top, bottom: box.bottom - rect.top,
       top: bay.top - rect.top, low: bay.bottom - rect.top, left: box.left - rect.left, right: box.right - rect.left,
     };
   };
@@ -35,23 +47,22 @@ function paths(root: HTMLElement) {
     const a = anchor(from), b = anchor(to);
     if (!a || !b) return;
     const x = a.x, y = a.bottom, u = b.x, v = b.y;
-    const gap = v - y;
-    // Keep every bend in the space between devices. On narrow screens the text occupies the whole
-    // row, so the cable runs down the edge of the paper until the next device has a free socket.
-    const margin = Math.min(56, gap * .32);
     let d: string;
-    if (mobile && (b.y - b.top > 72 || a.low - y > 56 || to === 'profile')) {
-      const side = 8, r = Math.min(20, margin * .5);
-      d = `M${x} ${y} V${y+margin-r} Q${x} ${y+margin} ${x-r} ${y+margin} H${side+r} Q${side} ${y+margin} ${side} ${y+margin+r}
-        V${v-44-r} Q${side} ${v-44} ${side+r} ${v-44} H${u-r} Q${u} ${v-44} ${u} ${v-44+r} V${v}`;
+    // On a phone the copy fills the row. Wrap around it, leaving the centres of both sockets clear.
+    if (mobile && !['workflow', 'start', 'footer'].includes(to) && (b.y - b.top > 72 || to === 'profile')) {
+      const dir = ['machine', 'watch', 'climb', 'price'].includes(to) ? 1 : -1;
+      const side = dir > 0 ? rect.width - 10 : 10;
+      const top = y + Math.min(48, (v-y) / 4), low = v - 40, r = 20;
+      d = `M${x} ${y} V${top-r} Q${x} ${top} ${x+dir*r} ${top} H${side-dir*r} Q${side} ${top} ${side} ${top+r}
+        V${low-r} Q${side} ${low} ${side-dir*r} ${low} H${u+dir*r} Q${u} ${low} ${u} ${low+r} V${v}`;
     } else {
       let y1 = Math.max(y, a.low), y2 = Math.min(v, b.top);
-      if (to === 'profile' || to === 'price' || to === 'plans' || to === 'apps') y2 = v;
+      if (to === 'profile') y2 = Math.min(v, y1 + 128);
+      if (['price', 'plans', 'apps'].includes(to)) y2 = v;
       if (y2 <= y1) { y1 = y; y2 = v; }
-      const mid = (y1 + y2) / 2;
-      const bend = Math.min((y2 - y1) * .41, Math.abs(u - x) / 2, 80);
-      const dir = Math.sign(u - x);
-      d = `M${x} ${y} V${mid-bend} Q${x} ${mid} ${x+dir*bend} ${mid} H${u-dir*bend} Q${u} ${mid} ${u} ${mid+bend} V${v}`;
+      const mid = (y1 + y2) / 2, dir = Math.sign(u - x);
+      const r = Math.min((y2 - y1) * .4, Math.abs(u - x) / 2, 72);
+      d = `M${x} ${y} V${mid-r} Q${x} ${mid} ${x+dir*r} ${mid} H${u-dir*r} Q${u} ${mid} ${u} ${mid+r} V${v}`;
     }
     result.push({ from, to, d, start:[x,y], end:[u,v] });
   }
@@ -59,49 +70,77 @@ function paths(root: HTMLElement) {
   const cards = [...root.querySelectorAll<HTMLElement>('[data-agent]')];
   const task = anchor('task');
   if (task) {
-    const x = task.x, y = task.bottom;
+    const x = task.x, y = task.bottom, half = rect.width / 2;
     for (const card of cards) {
       const id = card.dataset.agent!;
       const b = anchor(id)!;
       const selected = card.hasAttribute('data-chosen');
       const u = b.x, v = b.y;
       const multi = b.y > cards[0].getBoundingClientRect().top - rect.top + 10;
-      const gap = rect.width / 2;
-      const dest = multi ? (u < gap ? b.right : b.left) : u;
+      const dest = multi ? (u < half ? b.right : b.left) : u;
       const depth = multi ? (v + b.bottom) / 2 : v;
       const d = multi
-        ? `M${x} ${y} C${x} ${y+30} ${gap} ${y+30} ${gap} ${y+48} V${depth-12} Q${gap} ${depth} ${dest} ${depth}`
+        ? `M${x} ${y} V${depth-14} Q${half} ${depth} ${dest} ${depth}`
         : `M${x} ${y} C${x} ${y+(v-y)*.65} ${u} ${v-(v-y)*.65} ${u} ${v}`;
-      result.push({ from: 'task', to: id, branch: true, selected, d, start: [x,y], end: [dest, depth] });
-      if (selected) {
-        const c = anchor('console');
-        if (c && mobile && b.low > b.bottom + 20) {
-          const sx = u < gap ? b.left : b.right, sx2 = u < gap ? 8 : rect.width - 8;
-          const sy = b.bottom - 24;
-          result.push({from: id, to:'console', start:[sx,sy], end:[c.x,c.y],
-            d: `M${sx} ${sy} Q${sx2} ${sy} ${sx2} ${sy+18} V${c.y-68} Q${sx2} ${c.y-42} ${u} ${c.y-42} T${c.x} ${c.y}`});
-        } else join(id, 'console');
-      }
+      result.push({ from: 'task', to: id, branch: card.querySelector('strong')!.textContent!, selected, d, start: [x,y], end: [dest, depth] });
+      if (!selected) continue;
+      const c = anchor('console');
+      if (c && mobile) {
+        const sx = u < half ? b.left : b.right, side = u < half ? 8 : rect.width - 8;
+        const sy = b.bottom - 22, dir = u < half ? 1 : -1;
+        result.push({from: id, to:'console', start:[sx,sy], side:true, end:[c.x,c.y],
+          d: `M${sx} ${sy} Q${side} ${sy} ${side} ${sy+16} V${c.y-62} q0 22 ${dir*22} 22 H${c.x-dir*22} Q${c.x} ${c.y-40} ${c.x} ${c.y-18} V${c.y}`});
+      } else join(id, 'console');
     }
   }
-  const chain = ['console', 'profile', 'machine', 'run', 'watch', 'preview', 'parallel', 'climb', 'race', 'apps', 'price', 'plans', 'start', 'footer']
+  const chain = ['console', 'preview', 'profile', 'machine', 'run', 'watch', 'compare', 'climb', 'apps', 'workflow', 'price', 'plans', 'start', 'footer']
     .filter(id => anchor(id));
   chain.slice(1).forEach((id, i) => join(chain[i], id));
   return result.sort((a, b) => Number(!!a.selected) - Number(!!b.selected));
 }
 
-function Socket({ at, reverse }: { at: number[]; reverse?: boolean }) {
+function Socket({ at, reverse }: { at: Point; reverse?: boolean }) {
   return <g className="ow-socket" transform={`translate(${at.join(' ')}) rotate(${reverse ? 180 : 0})`}>
     <rect x="-8" y="0" width="16" height="18" rx="4" fill="var(--iris-5)" />
-    <rect x="-13" y="-2" width="26" height="11" rx="3" fill="var(--iris-8)" />
+    <rect x="-13" y="-2" width="26" height="11" rx="3" fill="url(#ow-ferrule)" />
     <path d="M-5 12 h10 M-5 15 h10" fill="none" stroke="var(--iris-11)" />
-    <rect x="-7" y="2" width="14" height="3" rx="1" fill="var(--amber-9)" />
+    <rect x="-7" y="2" width="14" height="3" rx="1.5" fill="var(--amber-9)" />
   </g>;
+}
+
+function Link({route}: {route: Route}) {
+  const {from,to,start,end,branch,selected,side,d} = route;
+  const [target, label] = branch ? ['agents', 'Watch ' + branch] : destinations[to];
+  const follow = (event: MouseEvent) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (branch) {
+      document.querySelector<HTMLButtonElement>(`[data-agent="${to}"] button`)?.click();
+      return;
+    }
+    document.getElementById(target)?.scrollIntoView({
+      block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  };
+  const fine = branch && !selected;
+  const cable = {
+    '--wire-width': fine ? 2.5 : 4, '--wire-case-width': fine ? 5 : 9,
+    '--wire-pitch': fine ? '175px' : '272px', '--wire-pulse': fine ? '12px' : '24px',
+    '--wire-duration': selected ? '1.3s' : fine ? '2.3s' : '1.9s', '--wire-glow': 'none',
+  } as CSSProperties;
+  return <a className="ow-link" href={branch ? `/?agent=${to}#agents` : '#' + target} aria-label={label}
+    data-device={from} data-from={from} data-to={to} data-branch={branch} data-active={selected || undefined}>
+    <title>{label}</title>
+    <Wire d={d} style={cable} onClick={follow} />
+    <path className="ow-reply" d={d} pathLength="1000" />
+    {!branch && <>{!side && <Socket at={start} />}<Socket at={end} reverse /></>}
+  </a>;
 }
 
 export default function Circuit() {
   const ref = useRef<SVGSVGElement>(null);
   const [routes, setRoutes] = useState<Route[]>([]);
+  const pending = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const svg = ref.current!;
     const root = svg.closest<HTMLElement>('.ow')!;
@@ -113,7 +152,7 @@ export default function Circuit() {
     };
     const resize = new ResizeObserver(layout);
     resize.observe(root);
-    root.querySelectorAll('[data-plug], [data-bay], .orbits, .plan-table').forEach(node => resize.observe(node));
+    root.querySelectorAll('[data-plug], [data-bay], .orbits, .plan-table, .tpl-card').forEach(node => resize.observe(node));
     const changes = new MutationObserver(layout);
     changes.observe(root, {subtree: true, attributes: true, attributeFilter: ['data-chosen']});
     layout();
@@ -129,36 +168,37 @@ export default function Circuit() {
       if (reduce.matches || !(event.target instanceof Element)) return;
       const id = event.target.closest<HTMLElement>('[data-device]')?.dataset.device;
       if (!id) return;
-      // Wait for the selected agent's route to attach before sending the return light.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        svg.querySelectorAll<SVGGElement>(`[data-from="${id}"],[data-to="${id}"]`).forEach(group => {
-          const path = group.querySelector<SVGPathElement>('.ow-reply')!;
-          const start = group.dataset.from === id ? 36 : -1000;
-          path.getAnimations().forEach(a => a.cancel());
-          path.animate([{strokeDashoffset: start, opacity:1}, {strokeDashoffset:-964-start, opacity:1}, {strokeDashoffset: start, opacity:1}],
-            {duration: 1250, easing:'ease-in-out'});
-        });
-      }));
+      pending.current = id;
+      layout();
     };
     window.addEventListener('scroll', scroll, {passive: true});
-    root.addEventListener('click', flash);
+    root.addEventListener('click', flash, true);
     return () => {
       resize.disconnect(); changes.disconnect(); cancelAnimationFrame(frame); cancelAnimationFrame(scrollFrame);
       window.removeEventListener('scroll', scroll);
-      root.removeEventListener('click', flash);
+      root.removeEventListener('click', flash, true);
     };
   }, []);
   useLayoutEffect(() => {
     const observer = new IntersectionObserver(items => items.forEach(item => item.target.toggleAttribute('data-lit', item.isIntersecting)));
-    ref.current!.querySelectorAll('.ow-link').forEach(node => observer.observe(node));
+    const id = pending.current;
+    pending.current = undefined;
+    ref.current!.querySelectorAll<SVGAElement>('.ow-link').forEach(node => {
+      observer.observe(node);
+      if (!id || (node.dataset.from !== id && node.dataset.to !== id)) return;
+      const path = node.querySelector<SVGPathElement>('.ow-reply')!;
+      const start = node.dataset.from === id ? 36 : -1000;
+      path.getAnimations().forEach(a => a.cancel());
+      path.animate([start, -964-start, start].map(n => ({strokeDashoffset: n + 'px', opacity:1})),
+        {duration: 1250, easing:'ease-in-out'});
+    });
     return () => observer.disconnect();
   }, [routes]);
-  return <svg ref={ref} aria-hidden="true" className="ow-circuit">
-    {routes.map(({ from,to,d,start,end,branch,selected }) =>
-      <g key={from + '-' + to} className="ow-link" data-from={from} data-to={to} data-branch={branch} data-active={selected}>
-        <Wire d={d} />
-        <path className="ow-reply" d={d} pathLength="1000" />
-        {!branch && <><Socket at={start} /><Socket at={end} reverse /></>}
-      </g>)}
+  return <svg ref={ref} role="navigation" aria-label="Follow the cable" className="ow-circuit">
+    <defs><linearGradient id="ow-ferrule">
+      <stop stopColor="var(--iris-5)" /><stop offset=".3" stopColor="var(--iris-10)" />
+      <stop offset="1" stopColor="var(--iris-5)" />
+    </linearGradient></defs>
+    {routes.map(route => <Link key={route.from + '-' + route.to} route={route} />)}
   </svg>;
 }

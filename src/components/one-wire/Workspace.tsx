@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { EmbeddedAppView } from '@tangle-network/sandbox-ui/workbench/embedded-app';
-import { SegmentedControl } from '@tangle-network/ui/primitives';
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, SegmentedControl } from '@tangle-network/ui/primitives';
 import { TangleKnot } from '@tangle-network/brand';
 import record from '../../data/midnight-broth.json';
 import ts from '../../../scripts/examples-typecheck/agents/site-versions.mts?raw';
@@ -17,10 +17,22 @@ export default function Workspace() {
   return <section className="ow-workspace wrap" id="use-cases" aria-labelledby="use-cases-title" data-cta-placement="use-cases">
     <article className="ow-product ow-web" id="site-versions" data-bay data-device="preview">
       <div className="ow-copy">
-        <h2 className="display" id="use-cases-title">Build from a prompt. Open it in Sandbox.</h2>
-        <p>Send the same brief to four sandboxes at once. Open each page in the browser while the others finish.</p>
+        <h2 className="display" id="use-cases-title">One prompt. Four designs.</h2>
+        <p>Give four agents the same brief at once. Open each design in the Sandbox web app while the others finish.</p>
         <blockquote>{record.prompt}</blockquote>
-        <a href="https://sandbox.tangle.tools/dashboard/new" className="mk-btn mk-primary" data-track="open-sandbox">Open Sandbox</a>
+        <div className="ow-actions">
+          <Button size="lg" asChild><a href="https://sandbox.tangle.tools/dashboard/new" data-track="open-sandbox">Open Sandbox</a></Button>
+          <Dialog>
+            <DialogTrigger asChild><Button size="lg" variant="outline">See the code</Button></DialogTrigger>
+            <DialogContent className="ow-source light" data-theme="website">
+              <DialogHeader>
+                <DialogTitle>Build four versions at once</DialogTitle>
+                <DialogDescription>Run one copy of Claude Code in each sandbox and save the pages to your computer.</DialogDescription>
+              </DialogHeader>
+              <div className="ow-editor"><FileView file="site-versions" ts={ts} py={py} focus={['Promise.all(', 'asyncio.gather(']} install /></div>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
       <div className="ow-app" data-plug="preview" data-theme="website">
         <div className="ow-app-head">
@@ -38,10 +50,5 @@ export default function Workspace() {
         </div>
       </div>
     </article>
-    <div className="ow-parallel" data-bay data-device="parallel">
-      <div className="ow-editor" data-plug="parallel">
-        <FileView file="site-versions" ts={ts} py={py} focus={['Promise.all(', 'asyncio.gather(']} />
-      </div>
-    </div>
   </section>;
 }
