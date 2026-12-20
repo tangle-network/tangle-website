@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Lines, type LineSeries } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@tangle-network/ui/primitives';
+import { Picker } from './Picker';
 import { ArrowUpRight, ChevronsRight, SquareTerminal } from 'lucide-react';
 import { Wire } from '@tangle-network/ui/story';
 import type { Harness } from '../../data/harnesses';
@@ -25,17 +25,7 @@ function Chart({ series, label }: { series: LineSeries[]; label: string }) {
   </figure>;
 }
 
-function Selector({ values, labels, selected, onChange, name }: {
-  values: string[]; labels: Record<string, string>; selected: string; onChange: (id: string) => void; name: string;
-}) {
-  if (values.length < 2) return <strong>{labels[selected] ?? selected}</strong>;
-  return <Select value={selected} onValueChange={onChange}>
-    <SelectTrigger size="lg" aria-label={name}><SelectValue>{labels[selected] ?? selected}</SelectValue></SelectTrigger>
-    <SelectContent data-theme="website">
-      {values.map(id => <SelectItem key={id} value={id}>{labels[id] ?? id}</SelectItem>)}
-    </SelectContent>
-  </Select>;
-}
+const options = (ids: string[], names: Record<string, string>) => ids.map(id => ({ id, name: names[id] ?? id }));
 
 function SingleRound({ runs, data, harnesses }: { runs: Measurement[]; data: BenchmarkData; harnesses: Harness[] }) {
   const pair = runs.length === 2;
@@ -50,7 +40,7 @@ function SingleRound({ runs, data, harnesses }: { runs: Measurement[]; data: Ben
         const binary = ['cli-flag', 'null-guard', 'timezone'].includes(row.task);
         return <div key={row.agent}>
           <span>{agent && <img src={agent.logo} alt="" width="23" height="23" />}{data.agents[row.agent] ?? row.agent}</span>
-          <b>{binary ? (row.score === 1 ? 'Fixed' : 'Unresolved') : `Score ${row.score}`}</b>
+          <b data-unresolved={binary && row.score !== 1}>{binary ? (row.score === 1 ? 'Fixed' : 'Unresolved') : `Score ${row.score}`}</b>
           {row.cost_usd != null && <span>{amount.format(row.cost_usd)}</span>}
         </div>;
       })}
@@ -74,9 +64,9 @@ function Comparison({ data, harnesses }: { data: BenchmarkData; harnesses: Harne
   const crowded = series.length > palette.length;
   return <div className="wb-figure wb-compare">
     <h3>Compare agents</h3>
-    <Selector values={tasks} labels={data.tasks} selected={task} onChange={setTask} name="Benchmark task" />
+    <Picker options={options(tasks, data.tasks)} value={task} onChange={setTask} label="Benchmark task" />
     {long ? <>
-      {crowded ? <Selector values={agents} labels={data.agents} selected={focus} onChange={setChosen} name="Agent" /> :
+      {crowded ? <Picker options={options(agents, data.agents)} value={focus} onChange={setChosen} label="Agent" /> :
         <div className="wb-legend">{series.map(s => <span key={s.name} style={{ borderColor: s.color }}>{s.name}</span>)}</div>}
       <Chart series={crowded ? [series[agents.indexOf(focus)]] : series} label="Score" />
     </> : <>
@@ -91,7 +81,7 @@ export default function Benchmarks({ benchmark, harnesses }: { benchmark: Benchm
   return <section id="benchmark" className="wb-benchmarks" aria-labelledby="climb-title">
     <div className="wb-words">
       <h2 className="display" id="climb-title">Benchmark your own task.</h2>
-      <p>Start each agent in a fresh sandbox with the same prompt. For a hill climb, send the score back with each attempt.</p>
+      <p>Give each agent the same prompt in a fresh sandbox. To run a hill climb, feed each score back to the agent and let it try again.</p>
     </div>
     <div className="wb-charts">
       {benchmark && <Comparison data={benchmark} harnesses={harnesses} />}

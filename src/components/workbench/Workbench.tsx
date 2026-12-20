@@ -8,8 +8,9 @@ import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
 import { Button } from '@tangle-network/ui/primitives';
 import { InstallRow } from '@tangle-network/ui/marketing';
 import { ProgramEditor } from '@tangle-network/ui/story';
-import { story, STORY_INSTALL, STORY_ORDER, type StoryClip } from '../../data/agent-story';
+import { story, STORY_INSTALL, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
+import { programs, useEditorLanguage, type EditorState } from './programs';
 import { Recording } from './Recording';
 import { Bundle, PatchBay } from './Connections';
 
@@ -45,10 +46,11 @@ function CopyAction({ text, label, link = false }: { text: string; label: string
   </Button>;
 }
 
-function Files({ active, selected }: { active: string; selected: Harness }) {
+function Files({ active, selected, language }: { active: string; selected: Harness; language: EditorState['language'] }) {
+  const filename = (name: string) => language === 'python' ? name.replace(/\.ts$/, '.py') : name;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const name = files.find(item => item.id === active)?.name;
+  const name = filename(files.find(item => item.id === active)?.name ?? 'prompt.md');
   return <nav aria-label="Workbench files" className="wb-files" data-open={open}
     onKeyDown={e => {
       if (e.key === 'Escape' && open) { setOpen(false); trigger.current?.focus(); }
@@ -62,7 +64,7 @@ function Files({ active, selected }: { active: string; selected: Harness }) {
       <div className="wb-folder"><ChevronDown size={14} /><FolderOpen size={17} />agents</div>
       {files.map(({ id, icon: Icon, name }, index) => <a key={id} href={`#${id}`} data-depth={index < 5 ? 1 : 0}
         aria-current={active === id ? 'location' : undefined} onClick={() => setOpen(false)}>
-        <Icon size={16} aria-hidden="true" />{name}
+        <Icon size={16} aria-hidden="true" />{filename(name)}
       </a>)}
       <div className="wb-selected" hidden={['site-versions', 'benchmark'].includes(active)}>
         <img src={selected.logo} width="28" height="28" alt="" />
@@ -79,40 +81,27 @@ function Markers({ bars }: { bars: number[] }) {
   </svg>;
 }
 
-function line(source: string, pattern: string) {
-  const index = source.split('\n').findIndex(value => value.includes(pattern));
-  if (index < 0) throw new Error(`Agent program no longer includes ${pattern}`);
-  return index + 1;
-}
-
-export function programs(id: string, clip: Pick<StoryClip, 'typescript' | 'python'>, ts: string, py: string) {
-  return {
-    typescript: { source: clip.typescript, filename: `${id}.mts`, focusLine: line(clip.typescript, ts) },
-    python: { source: clip.python, filename: `${id}.py`, focusLine: line(clip.python, py) },
-  };
-}
-
 const steps = [
-  { id: 'profile', ts: 'const profile:', py: 'profile =', title: 'Give your agent a profile.',
-    description: 'Choose a model, skills and instructions once. Reuse them in every new sandbox.' },
-  { id: 'sandbox', ts: 'const box =', py: 'box = Sandbox', title: 'Set a budget for the sandbox.',
-    description: 'Tangle starts a Linux machine for this agent. You decide how much it can spend and when it shuts down.' },
-  { id: 'run', ts: 'const tui =', py: 'tui = box.', title: 'Send the prompt.',
+  { id: 'profile', ts: 'const profile:', py: 'profile =', title: (name: string) => `Give ${name} a profile.`,
+    description: 'Save the model, skills and instructions together. Load that profile into as many sandboxes as you need.' },
+  { id: 'sandbox', ts: 'const box =', py: 'box = Sandbox', title: () => 'Set a budget for the sandbox.',
+    description: 'Set the spending limit and lifetime when you start the machine. This sandbox gets 10¢ and up to 15 minutes.' },
+  { id: 'run', ts: 'const tui =', py: 'tui = box.', title: () => 'Send the prompt.',
     description: 'Start an interactive session. Your agent can run commands and write files while you follow along in its terminal.' },
 ] as const;
 
-// Each editor opens at its own line in the exact, complete program. Copy always takes the whole runnable file.
-const CodeSteps = memo(function CodeSteps({ id }: { id: string }) {
+const CodeSteps = memo(function CodeSteps({ agent, editor }: { agent: Harness; editor: EditorState }) {
+  const { id } = agent;
   const clip = story[id];
   return <>
     {steps.map(({ id: part, ts, py, title, description }, index) => <div key={part} className="wb-step">
       <Bundle from={index === 0 ? .5 : index === 1 ? .72 : .33} to={index === 1 ? .33 : .72} />
       <article id={part} className="wb-pair" aria-labelledby={`${part}-title`}>
         <div className="wb-words">
-          <h3 id={`${part}-title`}>{title}</h3>
+          <h3 id={`${part}-title`}>{title(agent.name)}</h3>
           <p>{description}</p>
         </div>
-        <ProgramEditor programs={programs(id, clip, ts, py)} install={index === 0 ? STORY_INSTALL : undefined} />
+        <ProgramEditor key={editor.keys[part]} initialLanguage={editor.language} programs={programs(id, clip, ts, py)} install={index === 0 ? STORY_INSTALL : undefined} />
       </article>
     </div>)}
     <Bundle from={.72} to={.29} />
@@ -123,6 +112,7 @@ export default function Workbench({ harnesses, activity }: Props) {
   const agents = STORY_ORDER.map(key => harnesses.find(h => h.id === key)).filter((h): h is Harness => !!h);
   const [id, setId] = useState('codex');
   const [file, setFile] = useState('agents');
+  const editor = useEditorLanguage();
   const [docked, setDocked] = useState(false);
   const [origin, setOrigin] = useState('');
   const active = agents.findIndex(h => h.id === id);
@@ -134,14 +124,14 @@ export default function Workbench({ harnesses, activity }: Props) {
   useEffect(() => {
     function locate() {
       const query = new URLSearchParams(location.search).get('agent');
-      if (query && story[query] && harnesses.some(h => h.id === query)) setId(query);
+      setId(query && story[query] && harnesses.some(h => h.id === query) ? query : 'codex');
     }
     setOrigin(location.origin);
     locate();
     window.addEventListener('popstate', locate);
     const targets = files.map(({ id }) => document.getElementById(id)).filter((el): el is HTMLElement => !!el);
     const update = () => {
-      const current = targets.filter(el => el.getBoundingClientRect().top < innerHeight * .39).at(-1);
+      const current = targets.filter(el => el.getBoundingClientRect().top < Math.min(390, innerHeight * .39)).at(-1);
       setFile(current?.id ?? 'agents');
       const path = dock.current?.getBoundingClientRect();
       setDocked(!!path && path.top < innerHeight * .76 && path.bottom > 0);
@@ -160,6 +150,7 @@ export default function Workbench({ harnesses, activity }: Props) {
     const next = agents[index];
     setId(next.id);
     const url = new URL(location.href);
+    if (url.hash) url.hash = file;
     url.searchParams.set('agent', next.id);
     history.replaceState(history.state, '', url);
   };
@@ -174,7 +165,7 @@ export default function Workbench({ harnesses, activity }: Props) {
   const shareUrl = `${origin}/?agent=${agent.id}#use-cases`;
 
   return <>
-    <Files active={file} selected={agent} />
+    <Files active={file} selected={agent} language={editor.language} />
     <section className="wb-main" id="agents" aria-labelledby="agents-title" data-cta-placement="agents">
       <div className="wb-topline">
         <FolderClosed size={16} />agents <span>/</span><FileText size={16} />prompt.md
@@ -201,11 +192,11 @@ export default function Workbench({ harnesses, activity }: Props) {
           </div>
         </div>
         <div ref={dock} className="wb-path" data-docked={docked}>
-          <CodeSteps id={agent.id} />
+          <CodeSteps agent={agent} editor={editor} />
           <Recording agent={agent} agents={agents} choose={select} compact />
         </div>
         <article className="wb-pair wb-watch" id="watch" aria-labelledby="watch-title">
-          <ProgramEditor programs={programs(agent.id, clip, 'console.log("Watch', 'print(')} />
+          <ProgramEditor key={editor.keys.watch} initialLanguage={editor.language} programs={programs(agent.id, clip, 'console.log("Watch', 'print(')} />
           <div className="wb-words">
             <h3 id="watch-title">Open the run in your browser.</h3>
             <p>The program prints a private watch link. Sign in with the Tangle account that started the sandbox.</p>

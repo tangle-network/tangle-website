@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronUp, PanelBottomClose, PanelBottomOpen, Pause, Play } from 'lucide-react';
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@tangle-network/ui/primitives';
+import { Button } from '@tangle-network/ui/primitives';
+import { Picker } from './Picker';
 import { Cast } from './Cast';
 import { useRunClock } from '@tangle-network/ui/story';
 import { story } from '../../data/agent-story';
@@ -38,16 +39,8 @@ export function Recording({ agent, agents, choose, compact = false }: Props) {
   const action = paused ? 'Resume replay' : 'Pause replay';
   return <div className={`wb-terminal${compact ? ' wb-drawer' : ''}`} data-code-scheme="dark" data-folded={folded}>
     <div className="wb-term-head">
-      <Select value={agent.id} onValueChange={id => choose(agents.findIndex(item => item.id === id))}>
-        <SelectTrigger size="sm" aria-label={compact ? 'Agent in dock' : 'Agent in terminal'}>
-          <SelectValue><img src={agent.logo} alt="" width="23" height="23" />{agent.name}</SelectValue>
-        </SelectTrigger>
-        <SelectContent data-theme="website">
-          {agents.map(({ id, name, logo }) => <SelectItem value={id} key={id} textValue={name}>
-            <span className="inline-flex items-center gap-2"><img src={logo} alt="" width="20" height="20" />{name}</span>
-          </SelectItem>)}
-        </SelectContent>
-      </Select>
+      <Picker options={agents} value={agent.id} label={compact ? 'Agent in dock' : 'Agent in terminal'}
+        onChange={id => choose(agents.findIndex(item => item.id === id))} />
       <span className="wb-location"><img src="/images/providers/price/tangle-knot.svg" alt="Tangle" width="18" height="18" />{story[agent.id].sandboxId}</span>
       <div className="wb-term-actions">
         {!folded && <Button variant="bare" className="wb-pause" type="button" aria-label={action} title={action} onClick={() => pause(!paused)}>

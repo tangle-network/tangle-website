@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { ProgramEditor } from '@tangle-network/ui/story';
 import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import { Bundle } from './Connections';
-import { programs } from './Workbench';
+import { programs } from './programs';
 import typescript from '../../../scripts/examples-typecheck/agents/site-versions.mts?raw';
 import python from '../../../scripts/examples-typecheck/agents/site-versions.py?raw';
 import project from '../../data/midnight-broth.json';

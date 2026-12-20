@@ -411,6 +411,10 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       if (!['claude-code', 'codex', 'prime'].includes(id)) continue;
       for (const [language, extension] of [['Python', 'py'], ['TypeScript', 'mts']]) {
         await profile.getByRole('tab', { name: language }).click();
+        await page.waitForFunction(name => {
+          const selected = [...document.querySelectorAll('#agents .sc-editor [role=tab][aria-selected=true]')];
+          return selected.length === 4 && selected.every(tab => tab.textContent === name);
+        }, language);
         const source = await fs.readFile(join(ROOT, 'scripts/examples-typecheck/agents', id + '.' + extension), 'utf8');
         const text = await profile.locator('.sc-code').textContent();
         check(text.includes('Watch it live: ') && text.includes('interactive()') && text.includes('"' + id + '"'),
@@ -422,6 +426,13 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         }
       }
     }
+    const activeLanguage = profile.getByRole('tab', { selected: true });
+    await activeLanguage.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('.wb-files a[href="#run"]').textContent === 'run.py');
+    check(await activeLanguage.evaluate(tab => tab === document.activeElement && tab.textContent === 'Python'),
+      'Keyboard selection updates the file tree without moving focus to a different pane', item);
+    await activeLanguage.press('Home');
+    await page.waitForFunction(() => document.querySelector('.wb-files a[href="#run"]').textContent === 'run.ts');
     const others = agents.locator('.wb-more a');
     check(await others.count() >= 6 && await others.locator('img').count() === await others.count() &&
       await agents.getByRole('link', { name: 'Set up Kimi Code' }).getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=kimi-code',
@@ -482,9 +493,16 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await bench.locator('a[href*="compare-harnesses"]').count() === 1 && !(await bench.innerText()).includes('Tests passed'),
       'Task comparisons open the recorded benchmark code', item);
 
-    // One machine on each provider, for an hour or a day.
+    // Each provider prices the same number of machines, for an hour or a day.
     const why = page.locator('#why');
     check(await why.locator('img[src*="/images/providers/price/"]').count() >= 5, 'Every price row is drawn with its logo', item);
+    await why.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => !document.querySelector('.wb-bill')?.closest('astro-island')?.hasAttribute('ssr'));
+    const quantity = why.getByRole('spinbutton', { name: 'Agents' });
+    await quantity.fill('250');
+    await why.getByText('6,000', { exact: true }).waitFor();
+    await why.getByText('1 hour', { exact: true }).click();
+    check((await why.locator('.wb-hours').innerText()).includes('250'), 'The receipt keeps quantities above 200 when time changes', item);
     check(await why.locator('.tg-pd-caption').count() === 0 && !(await why.innerText()).includes('This is the price across'),
       'The price comparison has no redundant caption', item);
     // The checks after this one were written with reduced motion on.
