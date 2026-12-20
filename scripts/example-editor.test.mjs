@@ -330,7 +330,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const clip = panel.locator('.sc-term [data-state="controlled"]');
     await clip.waitFor();
     const storyAgents = await panel.locator('.sc-agents .sc-agent b').allInnerTexts();
-    check(storyAgents.join(',') === 'Claude Code,OpenCode,Pi,Hermes', 'The picker shows the four agents with a story, best known first', item);
+    check(storyAgents.join(',') === 'Claude Code,Codex,Prime Agent,OpenCode,Pi,Hermes', 'The picker lists the six recorded agents in playback order', item);
     check(await panel.getByRole('radio', { name: /Claude Code/, checked: true }).isVisible() &&
       (await clip.getAttribute('aria-label')).startsWith('Claude Code '), 'Claude Code opens on its own clip', item);
     const code = () => panel.locator('.sc-code').innerText();
@@ -370,10 +370,17 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await panel.locator('.sc-term [aria-label^="Hermes "]').waitFor();
     check(/harness: "hermes"/.test(await code()) && (await caption()).includes('Use your tdd skill. Find the last digit of pi.'),
       'Each story agent shows its own program and prompt', item);
+    for (const [name, id, prompt] of [['Codex', 'codex', 'No paradoxes on main.'], ['Prime Agent', 'prime', 'fix one line and stop at zero.']]) {
+      await panel.getByRole('radio', { name: new RegExp('^' + name) }).click();
+      await panel.locator(`.sc-term [aria-label^="${name} "][data-state="controlled"]`).waitFor();
+      check((await code()).includes(`harness: "${id}"`) && (await caption()).endsWith(prompt) &&
+        await agents.getByRole('link', { name: `Set up ${name}` }).getAttribute('href') === `https://sandbox.tangle.tools/dashboard/new?harness=${id}`,
+        `${name} shows its own program, prompt, clip and setup link`, item);
+    }
     // Every other agent is a chip with its logo that opens Sandbox with it chosen.
     const others = agents.locator('.hs-others a');
     check(await others.count() >= 6 && await others.locator('img').count() === await others.count() &&
-      await agents.getByRole('link', { name: 'Set up Codex' }).getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
+      await agents.getByRole('link', { name: 'Set up OpenClaw' }).getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=openclaw',
       'Every other agent is a chip with its logo that sets it up', item);
 
     // What you can build: the long run, four versions of one site, one task wired to several agents.
