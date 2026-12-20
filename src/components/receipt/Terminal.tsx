@@ -31,21 +31,23 @@ function Screen({ children }: { children: ReactNode }) {
   );
 }
 
-type Clip = { cast: string; sandboxId: string; durationMs: number; model?: string; prompt?: string };
+type Clip = { cast: string; sandboxId: string; durationMs: number; model?: string };
 
-export default function Terminal({ agent, clip, start = 0 }: { agent: AgentRef; clip: Clip; start?: number }) {
+export default function Terminal({ agent, clip, prompt, start = 0 }: {
+  agent: AgentRef; clip: Clip; prompt?: string; start?: number;
+}) {
   const { ref, clockMs } = useRunClock({ endMs: clip.durationMs - start, holdMs: 2400 });
   // The replay keeps the recording's columns, then wraps the visible rows at phone widths.
   const replay = (
     <Screen>
       <TerminalReplay src={clip.cast} title={agent.name + ' on Tangle'} readable
-        revealText={clip.prompt && start + clockMs < 5500 ? 'Use your' : undefined}
-        positionMs={start + clockMs} fontSize={clip.prompt ? 15 : 13} theme={terminalTheme} />
+        revealText={clip.model && start + clockMs < 5500 ? 'Use your' : undefined}
+        positionMs={start + clockMs} fontSize={clip.model ? 15 : 13} theme={terminalTheme} />
     </Screen>
   );
   return (
     <div className="job-terminal" ref={ref}>
-      <TerminalStage sandbox="tangle" clockMs={clockMs} clock={false} prompt={clip.prompt} runs={[{
+      <TerminalStage sandbox="tangle" clockMs={clockMs} clock={false} prompt={prompt} runs={[{
         id: agent.id, agent: clip.model ? { ...agent, model: { name: clip.model } } : agent,
         startMs: 0, status: 'working', sandboxId: clip.sandboxId,
         terminal: { kind: 'live', node: replay },

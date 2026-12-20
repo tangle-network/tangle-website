@@ -395,6 +395,10 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await panel.scrollIntoViewIfNeeded();
     await clip.waitFor();
     await clip.locator('.xterm-rows').waitFor();
+    const prompt = await agents.locator('.job-ticket p').innerText();
+    const stacked = await agents.locator('.sr-card').evaluateAll(cards => cards[0].offsetTop !== cards[2].offsetTop);
+    const replayTasks = await panel.locator('.sr-stage-prompt').allTextContents();
+    check(stacked ? replayTasks[0]?.includes(prompt) : !replayTasks.length, 'The replay carries the task when cards stack', item);
     const screen = clip.locator('.mk-term-screen');
     check(await screen.evaluate(el => el.clientHeight <= el.getRootNode().host.clientHeight),
       'A wrapped terminal scrolls inside its visible stage', item);

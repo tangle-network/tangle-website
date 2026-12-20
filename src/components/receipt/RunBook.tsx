@@ -29,9 +29,9 @@ const leads = [
   'M1194 634 C1207 740 984 694 981 762 C979 814 1127 834 1177 887',
 ];
 
-type Bank = { agents: Harness[]; selected: Harness; choose: (id: string) => void };
+type Bank = { agents: Harness[]; selected: Harness; choose: (id: string) => void; onStack: (stacked: boolean) => void };
 
-function Switchboard({ agents, selected, choose }: Bank) {
+function Switchboard({ agents, selected, choose, onStack }: Bank) {
   const board = useRef<HTMLDivElement>(null);
   const [paths, setPaths] = useState<string[]>([]);
   const [inlet, feed] = useState<string[]>([]);
@@ -44,6 +44,7 @@ function Switchboard({ agents, selected, choose }: Bank) {
     const resize = new ResizeObserver(() => {
       const { width, top, left } = root.getBoundingClientRect();
       const compact = cards[2].offsetTop !== cards[0].offsetTop;
+      onStack(compact);
       if (connector) {
         // Pick up the actual plug. CableRun changes its bends on phones.
         const end = connector.getBoundingClientRect();
@@ -88,7 +89,7 @@ function Switchboard({ agents, selected, choose }: Bank) {
       el.setAttribute('aria-label', 'Watch ' + name + ' in ' + story[id].sandboxId + '. ' + subjects[id]);
     });
     return () => resize.disconnect();
-  }, [agents]);
+  }, [agents, onStack]);
 
   return (
     <div className="job-board" ref={board} data-circuit="">
@@ -139,6 +140,7 @@ export default function RunBook({ harnesses, children, forward, reverse }: Props
   const agents = useMemo(() => STORY_ORDER.map(id => harnesses.find(h => h.id === id))
     .filter((h): h is Harness => !!h && !!story[h.id]), [harnesses]);
   const [id, choose] = useState('codex');
+  const [stacked, setStacked] = useState(false);
   const selected = agents.find(h => h.id === id) ?? agents[0];
   const clip = story[selected.id];
   useEffect(() => {
@@ -158,10 +160,11 @@ export default function RunBook({ harnesses, children, forward, reverse }: Props
   return (
     <>
       <section className="wrap job-runs" id="agents" aria-labelledby="agents-title" data-cta-placement="agents">
-        <Switchboard agents={agents} selected={selected} choose={pick} />
+        <Switchboard agents={agents} selected={selected} choose={pick} onStack={setStacked} />
       </section>
       <section className="wrap job-wall" id="terminal" aria-label="Agent terminal">
-        <Terminal key={selected.id} agent={selected} clip={clip}
+        {/* With three rows of cards the task ticket is a screen away. */}
+        <Terminal key={selected.id} agent={selected} clip={clip} prompt={stacked ? clip.prompt : undefined}
           start={selected.id === 'codex' ? 4900 : selected.id === 'prime' ? 7550 : 0} />
         <div className="job-actions">
           <a className="mk-btn mk-ghost" href="#program">See the code <span aria-hidden="true">↓</span></a>
