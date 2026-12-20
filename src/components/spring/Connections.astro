@@ -6,19 +6,22 @@ const cables = [
   ['.step-0', '.step-1', 'across'],
   ['.step-1', '.step-2', 'return'],
   ['.step-2', '.step-3', 'across'],
-  ['.hall-plate', '.command-box', 'room'],
-  ['.sp-tui:first-child', '.sp-tui:last-child', 'across'],
+  ['.console-source', '.console-session', 'signal'],
+  ['.console-session', '.console-view', 'signal'],
+  ['.products blockquote', '.sp-tui:first-child', 'left'],
+  ['.products blockquote', '.sp-tui:last-child', 'right'],
 ];
 ---
 {cables.map(([from, to, route]) =>
   <svg class="patch-lead" aria-hidden="true" data-from={from} data-to={to} data-route={route}
-    data-light={from.startsWith('.sp-tui') || undefined} data-circuit>
-    {(route === 'room' ? [-2,-1,0,1,2] : [-1,0,1]).map(n =>
+    data-light={from.includes('blockquote') || undefined} data-circuit>
+    {(['left','right','signal'].includes(route) ? [0] : [-1,0,1]).map(n =>
       <Wire d="M0 0" flow={n === 0 ? 'forward' : 'off'} pathLength={100} />)}
   </svg>
 )}
 <div class="power" aria-hidden="true"></div>
 <script>
+  import { attachSprings } from './springs';
   import { lightWires } from './light-wires';
   // Keep plugs on the edges of the actual devices, including after an editor opens.
   const board = document.querySelector<HTMLElement>('.world.spring')!;
@@ -33,7 +36,7 @@ const cables = [
     leads.forEach(({ svg, route }, i) => {
       const [a,b] = boxes[i];
       const backwards = route === 'return';
-      const across = (backwards ? b.right <= a.left : a.right <= b.left) && route !== 'room';
+      const across = (backwards ? b.right <= a.left : a.right <= b.left);
       const x = across ? (backwards ? a.left : a.right) : a.left + a.width * .5;
       const u = across ? (backwards ? b.right : b.left) : b.left + b.width * .5;
       const y = across ? a.top + a.height * (backwards ? .76 : .48) : a.bottom;
@@ -44,7 +47,24 @@ const cables = [
         const n = index - (paths.length - 1) / 2;
         const offset = n * (route === 'tower' && root.width < 960 ? 6 : 11);
         let points: number[][];
-        if (route === 'tower') {
+        if (route === 'left' || route === 'right') {
+          const right = route === 'right';
+          const plug = a.left + a.width * (right ? .64 : .36);
+          const stacked = right && b.left < root.width / 2;
+          if (stacked) {
+            // Pass around the first machine. It has no link to the other sandbox.
+            const rail = root.right - 8;
+            points = [[plug,y],[plug,y+36],[rail,y+10],[rail,y+66],
+              [rail,b.top-6],[u,b.top-38],[u,b.top]];
+          } else {
+            const middle = (y + b.top) / 2;
+            points = [[plug,y],[plug,middle],[u,middle],[u,b.top]];
+          }
+        } else if (route === 'signal') {
+          const mid = (a.right + b.left) / 2;
+          const level = a.top + a.height / 2;
+          points = [[a.right,level],[mid,level+16],[mid,level-16],[b.left,level]];
+        } else if (route === 'tower') {
           const start = a.left + a.width * .64 + offset;
           const base = a.bottom - .091 * a.height;
           const rail = root.right - gutter + offset;
@@ -58,7 +78,7 @@ const cables = [
           const bend = (u - x) * .62;
           points = [[x,y + offset], [x + bend,y + offset], [u - bend,v + offset], [u,v + offset]];
         } else {
-          const start = route === 'room' ? a.left + a.width * [783,866,953,1068,1177][index] / 1774 : x + offset;
+          const start = x + offset;
           const end = u + offset;
           points = [[start,y], [start,y + (v-y) * .56], [end,v - (v-y) * .56], [end,v]];
         }
@@ -78,6 +98,7 @@ const cables = [
     });
   }
   const reroute = lightWires(board);
+  attachSprings(board, connect, reroute);
   const sizes = new ResizeObserver(() => { connect(); reroute(); });
   sizes.observe(board);
   for (const { from, to } of leads) { sizes.observe(from); sizes.observe(to); }
