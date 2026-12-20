@@ -485,6 +485,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await batch.locator('.batch-window button').click();
     const design = page.getByRole('dialog', { name: /Midnight Broth/ });
     await design.waitFor();
+    const pageLink = design.frameLocator('iframe').locator('a[href="#menu"]').first();
+    check(await pageLink.evaluate(link => link.href === 'about:srcdoc#menu'),
+      'Navigation stays within the generated page', item);
     await page.keyboard.press('Escape');
     await design.waitFor({ state: 'hidden' });
     const bench = page.locator('#benchmark');

@@ -18,8 +18,10 @@ const total = record.runs.reduce((sum, run) => sum + run.machineUsd, 0);
 const versions = record.runs.map((run, index) => ({
   ...run,
   label: 'Design ' + (index + 1),
-  // The preview is static. Do not execute an agent's scripts in the visitor's browser.
-  html: run.html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ''),
+  // Leave scripts off. Resolve #menu and other fragments inside the saved
+  // page, or a link in srcdoc navigates the frame to the Tangle homepage.
+  html: run.html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace('<head>', '<head><base href="about:srcdoc">'),
 }));
 
 export default function Batch() {
@@ -61,7 +63,7 @@ export default function Batch() {
           title.current?.focus();
         }}>
           <DialogTitle ref={title} tabIndex={-1}>Midnight Broth · {selected.label}</DialogTitle>
-          <iframe title={'Full page · ' + selected.label} sandbox="" tabIndex={-1} srcDoc={selected.html} />
+          <iframe title={'Full page · ' + selected.label} sandbox="" srcDoc={selected.html} />
         </DialogContent>
       </Dialog>
     </section>

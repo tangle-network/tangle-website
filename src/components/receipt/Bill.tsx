@@ -132,7 +132,9 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
         <div className="till-slip" aria-label="Compute estimate" role="group">
           <div className="till-mark">
             <span><img src={tangle.logo} width="31" height="31" alt=""/>Tangle</span>
-            <a href={tangle.href} data-track="hero-price-basis" data-cta="hero-price-basis">{plan.name} ↓</a>
+            <a href={tangle.href} data-track="hero-price-basis" data-cta="hero-price-basis">
+              {plan.name} <span aria-hidden="true">↓</span>
+            </a>
           </div>
           <div className="till-quantities">
             <Quantity value={agents} label="Agents" max={agentMax} change={setAgents} />

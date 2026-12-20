@@ -7,6 +7,7 @@ import { story, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 import { layout } from '../world/wire';
 import Programs from './Programs';
+import { onApproach } from './on-approach';
 
 const subjects: Record<string, string> = {
   'claude-code': 'Build a company', codex: 'Ship time travel', prime: 'Fix the microwave',
@@ -66,7 +67,7 @@ function Switchboard({ agents, selected, choose }: {
   }, [agents]);
 
   return (
-    <div className="job-board" ref={board}>
+    <div className="job-board" ref={board} data-circuit="">
       <svg className="job-fan" aria-hidden="true">
         {paths.map((d, i) => <Wire key={agents[i].id} d={d} data-hot={agents[i].id === selected.id || undefined}
           flow={agents[i].id === selected.id ? 'both' : 'forward'} onClick={() => choose(agents[i].id)} />)}
@@ -97,7 +98,7 @@ function Output({ index, count }: { index: number; count: number }) {
   const socket = (1212 * (index + 0.5) / count - 6) / 1200;
   const { paths, start, end } = layout(1200, 184, socket, 0.686, 3);
   return (
-    <div className="job-bridge" aria-hidden="true">
+    <div className="job-bridge" aria-hidden="true" data-circuit="">
       <div className="wrap">
         <svg viewBox="0 0 1200 184" preserveAspectRatio="none" className="job-output">
           {paths.map((d, i) => (
@@ -123,7 +124,7 @@ function Screen({ children }: { children: ReactNode }) {
   const [screen, mount] = useState<ShadowRoot>();
   useEffect(() => {
     const el = host.current!;
-    mount(el.shadowRoot ?? el.attachShadow({ mode: 'open' }));
+    return onApproach(el, () => mount(el.shadowRoot ?? el.attachShadow({ mode: 'open' })));
   }, []);
   return (
     <div ref={host} className="job-display">
@@ -145,8 +146,13 @@ function Terminal({ agent }: { agent: Harness }) {
   const { ref, clockMs, still } = useRunClock({ endMs: s.durationMs, holdMs: 2400, atMs: pause });
   // Preserve the exact 120-column screen in the player, then wrap its rows at
   // the available width. The page never has to scroll sideways to see the task.
-  const replay = <Screen><TerminalReplay src={s.cast} title={agent.name + ' on Tangle'} readable revealText={clockMs < 5500 ? 'Use your' : undefined}
-    positionMs={clockMs} fontSize={13} theme={terminalTheme} /></Screen>;
+  const replay = (
+    <Screen>
+      <TerminalReplay src={s.cast} title={agent.name + ' on Tangle'} readable
+        revealText={clockMs < 5500 ? 'Use your' : undefined}
+        positionMs={clockMs} fontSize={13} theme={terminalTheme} />
+    </Screen>
+  );
   return (
     <div className="job-terminal" ref={ref}>
       <TerminalStage sandbox="tangle" clockMs={clockMs} clock={false} runs={[{
