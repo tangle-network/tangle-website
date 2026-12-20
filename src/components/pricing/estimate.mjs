@@ -62,7 +62,7 @@ export function receipt(rates, machine, dedicated, agents, hours) {
   const items = [
     { name: `${cpu} ${dedicated ? 'dedicated' : 'shared'} vCPU`, rate: costs.processor },
     { name: `${memory} GiB RAM`, rate: costs.memory },
-    { name: `${diskGB} GB disk`, rate: costs.disk },
+    { name: `${diskGB} GiB disk`, rate: costs.disk },
   ];
   if (costs.minimum > 0) items.push({ name: 'Hourly minimum adjustment', rate: costs.minimum });
   const prices = items.map((item) => item.rate);

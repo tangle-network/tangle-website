@@ -493,6 +493,12 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         (await estimate.locator('.est-time').innerText()).includes('144,000 machine hours') &&
         (await estimate.locator('.est-extras').innerText()).includes('Billed separately') &&
         (await ec2.innerText()).includes('c7a.large'), 'The initial receipt prices 200 machines all day and excludes inference', item);
+      await estimate.locator('#compare').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.locator('#estimate').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      check(await agentCount.evaluate(input => {
+        const r = input.getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === input;
+      }), 'The agent count is reachable after returning from the provider comparison', item);
       await sliders.first().press('Home');
       await dailyHours.fill('1');
       check(await agentCount.inputValue() === '1' && await sliders.last().getAttribute('aria-valuenow') === '1',
