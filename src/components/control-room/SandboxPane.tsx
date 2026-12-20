@@ -6,6 +6,7 @@ export default function SandboxPane({ id, html }: { id: string; html: string }) 
   const [view, setView] = useState<'preview' | 'code'>('preview');
   return <>
     <div className="cr-pane-head">
+      <code>site/index.html</code>
       <PillTabs aria-label="Sandbox file" idPrefix="file" panelId="file-panel" value={view} onChange={setView}
         items={[
           { value: 'preview', label: 'Preview', icon: <Globe aria-hidden="true" size={14} /> },

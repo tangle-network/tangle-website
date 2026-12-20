@@ -16,7 +16,15 @@ type Series = ComponentProps<typeof Lines>['series'];
 const palette = ['var(--btn-primary-bg)', 'var(--teal-7)', 'var(--amber-6)', 'var(--iris-5)'];
 const roundLabel = (round: number) => 'Round ' + round;
 const toast: Series = [{ name: 'Toast score', label: roundLabel, points: toastScore, color: palette[0], marker: 'circle' }];
-const toastOption = { value: 'toast', label: 'Make the perfect toast' };
+const shortNames: Record<string, string> = { toast: 'Toast', 'cli-flag': 'Flag', 'null-guard': 'Name', timezone: 'Date' };
+function taskOption(value: string, title: string) {
+  const short = shortNames[value];
+  return { value, label: short ? <>
+    <span className="cr-task-full">{title}</span>
+    <span className="cr-task-short">{short}</span>
+  </> : title };
+}
+const toastOption = taskOption('toast', 'Make the perfect toast');
 
 // One observation is a verdict. Only join consecutive scores from the same task
 // and agent. Until a task has follow-up rounds, offer the separate toast run.
@@ -50,7 +58,7 @@ function Chart({ series, title, isToast }: { series: Series; title: string; isTo
 export default function Scoreboard({ data, harnesses }: { data: Benchmark; harnesses: Harness[] }) {
   const measured = data.tasks.find(t => results(data, t.id).series.length > 0);
   const [task, select] = useState(measured?.id ?? toastOption.value);
-  const options = data.tasks.map(t => ({ value: t.id, label: t.title }));
+  const options = data.tasks.map(t => taskOption(t.id, t.title));
   const { series, entries } = results(data, task);
   const isToast = task === toastOption.value;
   const opencode = harnesses.find(h => h.id === 'opencode');
@@ -62,13 +70,13 @@ export default function Scoreboard({ data, harnesses }: { data: Benchmark; harne
       <p className="lead">Run each agent in its own sandbox. Give it the score after every attempt so it can try again.</p>
     </div>
     <div className="cr-matrix">
-      <SegmentedControl aria-label="Benchmark task" size="lg" value={task} onValueChange={select}
+      <SegmentedControl aria-label="Benchmark task" value={task} onValueChange={select}
         options={measured ? options : [toastOption, ...options]} fill />
       <div className="cr-board" aria-live="polite">
         <div className="cr-brief">
           {isToast ? <>
-            <h3>Climb to a better score.</h3>
-            <p>OpenCode’s task was to build a toast simulator, then adjust the recipe to make a better slice.</p>
+            <h3>The toast hill climb.</h3>
+            <p>Give OpenCode the evolve skill and a sandbox. Ask it to build a toast simulator and find the best recipe.</p>
             <a className="jump" href="/?watch=opencode#terminal" data-cta="watch-climb">
               {opencode && <img src={opencode.logo} alt="" width="24" height="24" />}
               Watch OpenCode <span aria-hidden="true">→</span>

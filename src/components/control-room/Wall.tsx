@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button } from '@tangle-network/ui/primitives';
-import { RunFanout, TerminalStage, useRunClock, type AgentRun } from '@tangle-network/ui/story';
+import { RunFanout, TerminalStage, Wire, useRunClock, type AgentRun } from '@tangle-network/ui/story';
 import type { Harness } from '../../data/harnesses';
 import catalog from '../../data/recordings/control-room.json';
 
@@ -41,6 +41,14 @@ const Rack = memo(function Rack({ runs, selected, choose, at, still }: Bank & { 
       <RunFanout task={task} runs={runs} activeId={selected} pinnedId={selected}
         clockMs={at} clock={false} still={still} onSelect={choose} />
     </div>
+    <svg className="cr-jack" viewBox="0 0 1200 62" preserveAspectRatio="none" aria-hidden="true">
+      {runs.map((run, i) => {
+        const x = 1200 * (i + .5) / runs.length;
+        const socket = 600 + (i - (runs.length - 1) / 2) * 10;
+        return <Wire key={run.id} d={'M' + x + ' 0 C' + x + ' 36 ' + socket + ' 26 ' + socket + ' 62'}
+          still={still} flow={run.id === selected ? 'forward' : 'off'} />;
+      })}
+    </svg>
     <div className="cr-screen">
       <TerminalStage runs={runs} activeId={selected} clockMs={at} clock={false} sandbox="tangle" />
     </div>
@@ -72,14 +80,14 @@ export default function Wall({ harnesses }: { harnesses: Harness[] }) {
     }
   }, []);
   const second = other.some(run => run.id === selected);
-  const agent = harnesses.find(item => item.id === selected) ?? (second ? other : first)[0].agent;
+  const agent = harnesses.find(item => item.id === selected) ?? harnesses.find(item => item.id === first[0].id)!;
   return <div className="cr-wall" ref={wall}>
     <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
     <Recordings key={Number(second)} runs={second ? other : first} selected={agent.id} choose={choose} />
     <div className="cr-bank">
-      <a className="mk-btn mk-ghost" href={harnesses.find(h => h.id === agent.id)?.launchHref ?? '/agent/'}
+      <a className="mk-btn mk-ghost" href={agent.launchHref ?? '/agent/'}
         data-cta="agent-setup" data-track="agent-setup">
-        Set up {agent.name}
+        {agent.launchHref ? 'Set up ' + agent.name : 'Get a setup prompt'}
       </a>
       <div className="cr-more" role="group" aria-label="Other agents on the same task">
         {(second ? first : other).map((r) => <Button variant="ghost" key={r.id} onClick={() => choose(r.id)}
