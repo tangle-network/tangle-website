@@ -60,8 +60,8 @@ function screen(term: Terminal, footer: number) {
   return { lines, focus };
 }
 
-async function load(src: string, signal: AbortSignal): Promise<Player> {
-  const [{ Terminal }, response] = await Promise.all([import('@xterm/xterm'), fetch(src, { signal })]);
+async function recording(src: string) {
+  const response = await fetch(src);
   if (!response.ok) throw new Error('Recording unavailable');
   const [header, ...body] = (await response.text()).trim().split('\n');
   const { width, height } = JSON.parse(header);
@@ -70,8 +70,19 @@ async function load(src: string, signal: AbortSignal): Promise<Player> {
     const [seconds, type, text] = JSON.parse(row);
     if (type === 'o') events.push({ ms: Math.round(seconds * 1000), text });
   }
-  const term = new Terminal({ cols: width, rows: height, scrollback: 0, allowProposedApi: true });
-  return { term, events, next: 0 };
+  return { width, height, events };
+}
+
+// The dock and the full terminal show the same take. Fetch and parse it once, but
+// keep independent xterm buffers so scrolling into the other view never seeks this one.
+const recordings = new Map<string, ReturnType<typeof recording>>();
+function load(src: string) {
+  const known = recordings.get(src);
+  if (known) return known;
+  const pending = recording(src);
+  recordings.set(src, pending);
+  pending.catch(() => recordings.delete(src));
+  return pending;
 }
 
 type Props = { src: string; title: string; positionMs: number; footer: number };
@@ -82,13 +93,14 @@ export const Cast = memo(function Cast({ src, title, positionMs, footer }: Props
   const viewport = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let instance: Player | undefined;
-    const request = new AbortController();
-    load(src, request.signal).then(value => {
-      if (request.signal.aborted) value.term.dispose();
-      else { instance = value; setPlayer(value); }
-    }).catch(() => { if (!request.signal.aborted) setFailed(true); });
-    return () => { request.abort(); instance?.term.dispose(); };
+    let live = true;
+    let term: Terminal | undefined;
+    Promise.all([import('@xterm/xterm'), load(src)]).then(([{ Terminal }, { events, width, height }]) => {
+      if (!live) return;
+      term = new Terminal({ cols: width, rows: height, scrollback: 0, allowProposedApi: true });
+      setPlayer({ term, events, next: 0 });
+    }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; term?.dispose(); };
   }, [src]);
 
   useEffect(() => {

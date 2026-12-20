@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  Box, Braces, Check, ChevronDown, Copy, FileChartLine, FileCode2, FileText,
+  Box, Braces, Check, ChevronDown, ChevronUp, Copy, FileChartLine, FileCode2, FileText,
   FolderClosed, FolderOpen, GitBranch, Globe, Link2,
   Files as FileStack, ReceiptText, SquareTerminal, ExternalLink, MonitorPlay,
 } from 'lucide-react';
@@ -46,6 +46,23 @@ function CopyAction({ text, label, link = false }: { text: string; label: string
   </Button>;
 }
 
+const taskNames: Record<string, string> = {
+  codex: 'Time travel', prime: 'Microwave timer', 'claude-code': 'Start a company',
+  opencode: 'Perfect toast', pi: 'Center a div', hermes: 'The last digit of pi',
+};
+
+function ReplayPrompt({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  return <div className="wb-replay-prompt">
+    <Button variant="outline" size="lg" type="button" aria-expanded={open} aria-controls="wb-replay-task"
+      onClick={() => setOpen(!open)}>
+      <FileText size={16} aria-hidden="true" />{taskNames[id]} prompt
+      {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+    </Button>
+    <div id="wb-replay-task">{open && <blockquote>{story[id].prompt}</blockquote>}</div>
+  </div>;
+}
+
 function Files({ active, selected, language }: { active: string; selected: Harness; language: EditorState['language'] }) {
   const filename = (name: string) => language === 'python' ? name.replace(/\.ts$/, '.py') : name;
   const [open, setOpen] = useState(false);
@@ -85,7 +102,7 @@ const steps = [
   { id: 'profile', ts: 'const profile:', py: 'profile =', title: (name: string) => `Give ${name} a profile.`,
     description: 'Save the model, skills and instructions together. Load that profile into as many sandboxes as you need.' },
   { id: 'sandbox', ts: 'const box =', py: 'box = Sandbox', title: () => 'Set a budget for the sandbox.',
-    description: 'Set the spending limit and lifetime when you start the machine. This sandbox gets 10¢ and up to 15 minutes.' },
+    description: 'Set both limits when you start the machine. This sandbox has a 10¢ budget and a 15-minute lifetime.' },
   { id: 'run', ts: 'const tui =', py: 'tui = box.', title: () => 'Send the prompt.',
     description: 'Start an interactive session. Your agent can run commands and write files while you follow along in its terminal.' },
 ] as const;
@@ -101,7 +118,8 @@ const CodeSteps = memo(function CodeSteps({ agent, editor }: { agent: Harness; e
           <h3 id={`${part}-title`}>{title(agent.name)}</h3>
           <p>{description}</p>
         </div>
-        <ProgramEditor key={editor.keys[part]} initialLanguage={editor.language} programs={programs(id, clip, ts, py)} install={index === 0 ? STORY_INSTALL : undefined} />
+        <ProgramEditor key={editor.keys[part]} initialLanguage={editor.language}
+          programs={programs(id, clip, ts, py)} install={index === 0 ? STORY_INSTALL : undefined} />
       </article>
     </div>)}
     <Bundle from={.72} to={.29} />
@@ -210,7 +228,7 @@ export default function Workbench({ harnesses, activity }: Props) {
             <div className="wb-words">
               <h3>Work in the terminal.</h3>
               <p>Open {agent.name} on your laptop or phone. Send another prompt or run a command in the same sandbox.</p>
-              <blockquote>{clip.prompt}</blockquote>
+              <ReplayPrompt key={agent.id} id={agent.id} />
             </div>
             <Recording agent={agent} agents={agents} choose={select} />
           </div>

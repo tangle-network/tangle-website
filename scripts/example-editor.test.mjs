@@ -449,6 +449,10 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const terminalPause = await clip.getAttribute('data-position-ms');
     await page.waitForTimeout(420);
     check(await clip.getAttribute('data-position-ms') === terminalPause, 'Pausing the terminal holds its place', item);
+    const promptToggle = agents.locator('.wb-replay-prompt button');
+    await promptToggle.click();
+    check(await agents.locator('#wb-replay-task').innerText() === await caption.innerText(), 'The shared replay opens the exact assigned prompt', item);
+    await promptToggle.click();
     if (engine === chromium) {
       await agents.getByRole('button', { name: 'Copy replay link' }).click();
       await page.waitForFunction(() => document.querySelector('.wb-action button')?.innerText.includes('Copied'));
