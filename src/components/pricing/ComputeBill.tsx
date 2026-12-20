@@ -20,7 +20,7 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
       {bill ? (
         <>
           <div className="est-time">
-            <span>{count(bill.agents)} × {bill.hours} h/day × {DAYS} days</span>
+            <span>{count(bill.agents)} × {bill.hours}&nbsp;h/day × {DAYS}&nbsp;days</span>
             <strong>{number.format(bill.machineHours)} machine hours</strong>
           </div>
           <p className="est-rate">
@@ -81,7 +81,7 @@ export function ProviderCosts({ machine, bill }: { machine: Machine; bill: Bill 
           { key: 'day', header: '1 day', align: 'end', cell: row => money(row.hourlyUsd * bill.dailyHours) },
           { key: 'month', header: DAYS + ' days', align: 'end', cell: row => money(row.hourlyUsd * bill.machineHours) },
           bill.hours !== 24 && {
-            key: 'continuous', header: DAYS + ' days at 24/7', align: 'end',
+            key: 'continuous', header: '24/7 for ' + DAYS + ' days', label: 'At 24 h/day', align: 'end',
             cell: row => money(row.hourlyUsd * bill.agents * 24 * DAYS),
           },
         ]}
