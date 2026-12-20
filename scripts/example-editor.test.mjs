@@ -437,6 +437,13 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await others.count() >= 6 && await others.locator('img').count() === await others.count() &&
       await agents.getByRole('link', { name: 'Set up Kimi Code' }).getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=kimi-code',
       'Other agents have their own setup links', item);
+    await profile.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const dockAgent = agents.getByRole('combobox', { name: 'Agent in dock' });
+    const nextAgent = page.getByRole('option', { name: 'Prime Agent', exact: true });
+    if (phone) { await dockAgent.tap(); await nextAgent.tap(); }
+    else { await dockAgent.click(); await nextAgent.click(); }
+    await agents.locator('#agent-prime[aria-selected="true"]').waitFor();
+    check((await caption.innerText()).includes('microwave'), 'The dock changes the agent while the profile is on screen', item);
     const tree = page.getByRole('navigation', { name: 'Workbench files' });
     if (phone) await tree.getByRole('button', { name: /Files/ }).click();
     await tree.getByRole('link', { name: 'run.ts' }).click();
@@ -456,7 +463,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     if (engine === chromium) {
       await agents.getByRole('button', { name: 'Copy replay link' }).click();
       await page.waitForFunction(() => document.querySelector('.wb-action button')?.innerText.includes('Copied'));
-      check(await page.evaluate(() => navigator.clipboard.readText()) === base + '/?agent=pi#use-cases', 'Share the selected recording', item);
+      check(await page.evaluate(() => navigator.clipboard.readText()) === base + '/?agent=prime#use-cases', 'Share the selected recording', item);
     }
 
     const build = page.locator('#site-versions');
