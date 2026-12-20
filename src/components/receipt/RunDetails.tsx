@@ -42,7 +42,7 @@ export default function RunDetails({ task, workers, agents, selection, onClose }
 
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogContent className="climb-detail light" aria-describedby={undefined}
-      onOpenAutoFocus={event => { event.preventDefault(); title.current?.focus(); }}
+      onOpenAutoFocus={event => { event.preventDefault(); title.current?.focus({ preventScroll: true }); }}
       onCloseAutoFocus={event => {
         event.preventDefault();
         const opener = selection.opener ?? document.querySelector<HTMLButtonElement>('.climb-task[data-active] .climb-open');

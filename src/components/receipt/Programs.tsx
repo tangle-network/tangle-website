@@ -25,18 +25,22 @@ const steps = [
 ];
 
 const cli = [
-  'npm install -g @tangle-network/sandbox-cli@latest',
+  'npm install -g \\',
+  '  @tangle-network/sandbox-cli@latest',
   'tangle auth login',
   'tangle sandbox list',
   'printf "Sandbox ID: "',
-  'read -r box && tangle agent prompt "$box" \\',
+  'read -r box && \\',
+  '  tangle agent prompt "$box" \\',
   '  "Build a time machine in Python" \\',
   '  --interactive --share --json',
 ].join('\n');
 
 const revoke = [
   'printf "watchLinkId: "',
-  'read -r link && tangle sandbox share revoke "$box" "$link"',
+  'read -r link && \\',
+  '  tangle sandbox share revoke \\',
+  '  "$box" "$link"',
 ].join('\n');
 
 function Shell({ title, commands }: { title: string; commands: string }) {
@@ -67,7 +71,7 @@ function Programs({ agents, agent, forward, reverse, revision }: {
       </div>
     ))}
     {reverse}
-    <article className="job-scene job-step job-flip" id="web-terminal">
+    <article className="job-scene job-step job-flip shell-guide" id="web-terminal">
       <div className="job-copy">
         <h3 className="display">Open a live terminal.</h3>
         <p className="lead">Pick a running sandbox with your coding agent signed in. Enter its ID to get two links.</p>
