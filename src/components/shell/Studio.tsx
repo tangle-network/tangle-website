@@ -61,11 +61,12 @@ export default function Studio({ agents, revision, posters }: { agents: Harness[
   }, [agents]);
   if (!active) return null;
   const clip = story[active.id];
+  const quotedPrompt = "'" + clip.prompt.replaceAll("'", "'\\''") + "'";
   const cli = [
     'tangle auth login',
     'tangle sandbox list',
     'read -r -p "Sandbox ID: " box',
-    'tangle agent prompt "$box" ' + JSON.stringify(clip.prompt) + ' --interactive --share --json',
+    'tangle agent prompt --interactive --json -- "$box" ' + quotedPrompt,
   ].join('\n');
   return <div className="studio">
     <aside className="studio-rail" aria-label="Recorded tasks">

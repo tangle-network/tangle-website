@@ -1,11 +1,8 @@
 // Pull only the middle of a cable. Sampling once per gesture keeps the
 // original curves and sockets intact, including the separated patch leads.
 function pull(svg: SVGSVGElement, strand: Element | null) {
-  const bounds = svg.getBoundingClientRect();
-  const box = svg.viewBox.baseVal;
-  const sx = (box.width || bounds.width) / bounds.width;
-  const sy = (box.height || bounds.height) / bounds.height;
-  const paths = Array.from((strand ?? svg).querySelectorAll<SVGPathElement>('.sr-wire path, path.sr-wire-core'));
+  const inverse = svg.getScreenCTM()?.inverse();
+  const paths = Array.from((strand ?? svg).querySelectorAll<SVGPathElement>('path'));
   const shapes = new Map<string, (x: number, y: number) => string>();
   for (const path of paths) {
     const d = path.getAttribute('d');
@@ -20,32 +17,15 @@ function pull(svg: SVGSVGElement, strand: Element | null) {
       });
     });
     shapes.set(d, (dx, dy) => segments.map(points => 'M' + points.map(p =>
-      (p.x + dx * sx * p.weight) + ',' + (p.y + dy * sy * p.weight)).join(' L')).join(' '));
+      (p.x + dx * p.weight) + ',' + (p.y + dy * p.weight)).join(' L')).join(' '));
   }
   const original = paths.map(p => p.getAttribute('d') ?? '');
-  const clip = svg.querySelector<SVGGElement>('[data-switch]');
   return (x: number, y: number) => {
+    const dx = inverse ? x * inverse.a + y * inverse.c : x;
+    const dy = inverse ? x * inverse.b + y * inverse.d : y;
     const changed = new Map<string, string>();
-    for (const [d, render] of shapes) changed.set(d, x || y ? render(x, y) : d);
-    paths.forEach((p, i) => p.setAttribute('d', changed.get(original[i]) ?? original[i]));
-    if (clip) clip.style.translate = x || y ? x + 'px ' + y + 'px' : '';
-  };
-}
-
-function lift(panel: HTMLElement) {
-  const rect = panel.getBoundingClientRect();
-  const joins = [...document.querySelectorAll<SVGSVGElement>('.receipt .job-cord')].flatMap(wire => {
-    const r = wire.getBoundingClientRect();
-    if (!r.height) return [];
-    const side = Math.abs(rect.top - r.bottom) < 4 ? 1 : Math.abs(rect.bottom - r.top) < 4 ? -1 : 0;
-    return side ? [{ wire, side, height: r.height }] : [];
-  });
-  return (x: number, y: number) => {
-    panel.style.translate = x || y ? x + 'px ' + y + 'px' : '';
-    for (const { wire, side, height } of joins) {
-      wire.style.transformOrigin = side === 1 ? 'top' : 'bottom';
-      wire.style.transform = x || y ? 'matrix(1,0,' + (side*x/height) + ',' + (1+side*y/height) + ',0,0)' : '';
-    }
+    for (const [d, render] of shapes) changed.set(d, x || y ? render(dx, dy) : d);
+    paths.forEach((path, i) => path.setAttribute('d', changed.get(original[i]) ?? original[i]));
   };
 }
 
@@ -53,14 +33,11 @@ let finish: (() => void) | undefined;
 document.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
   const target = event.target;
-  if (!target.closest('.receipt') || target.closest('a,button,input,select,[role=combobox]')) return;
-  const bar = target.closest('.source-heading,.shell-window > div,.job-chrome');
-  const panel = bar?.closest<HTMLElement>('.source-pane,.shell-window,.job-app');
-  const svg = target.closest<SVGSVGElement>('.cables,.branch-pair,.patch-leads');
-  if (!panel && !svg) return;
+  const svg = target.closest<SVGSVGElement>('svg[data-pull-wire]');
+  if (!svg || !target.matches('path')) return;
   finish?.();
-  const handle: Element = panel ?? target;
-  const paint = panel ? lift(panel) : pull(svg!, svg!.matches('.patch-leads') ? target.closest('.sr-wire') : null);
+  const handle = target;
+  const paint = pull(svg, target.closest('.sr-wire, [data-pull-strand]'));
   const max = Math.min(90, innerWidth * .085);
   let x = 0, y = 0, frame = 0;
   const reset = () => {

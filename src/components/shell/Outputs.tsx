@@ -33,7 +33,7 @@ export default function Outputs({destinations}: {destinations: Destination[]}) {
       {destinations.map((destination,i) => <div className={'conductor-destination wire-' + i} key={destination.id} title={destination.sandbox ?? destination.name}>
         <div className="conductor-terminal-title"><Terminal size={13} aria-hidden="true"/><strong>{destination.name}</strong></div>
         <div className="conductor-output-value">{destination.score}</div>
-        <small>{destination.sandbox ? destination.sandbox.replace('sandbox-', 'sbx · ') : 'Planned sandbox'}</small>
+        <small>{destination.sandbox ?? 'Planned sandbox'}</small>
       </div>)}
     </div>
   </div>;

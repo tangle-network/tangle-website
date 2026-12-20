@@ -36,13 +36,48 @@ const tasks = study.climb.tasks.map(task => ({
         <defs>
           <linearGradient id="paint-edge" gradientUnits="userSpaceOnUse" x1="210" x2="710"><stop stop-color="black"/><stop offset="1" stop-color="white"/></linearGradient>
           <mask id="paint-to-wire"><rect width="1654" height="923" fill="url(#paint-edge)"/></mask>
-          <linearGradient id="conductor-cable" x1="0" x2="1"><stop stop-color="#abbafa"/><stop offset=".38" stop-color="#c3cafc" stop-opacity=".76"/><stop offset="1" stop-color="#a7b5e9" stop-opacity="0"/></linearGradient></defs>
+          </defs>
         <image href="/images/company-switchyard.webp" width="1654" height="923" mask="url(#paint-to-wire)"/>
-        <g fill="none" stroke-linecap="round" stroke="url(#conductor-cable)">
-          <path d="M-32 705 C157 640 358 628 546 598 S836 530 924 411" stroke-width="5"/>
-          <path d="M-32 731 C148 655 363 638 554 608 S837 540 937 414" stroke-width="4"/>
-        </g>
+      </svg>
+      <svg class="paint-feed" data-pull-wire aria-hidden="true">
+        <defs><linearGradient id="feed-tint">
+          <stop stop-color="#9388bb" /><stop offset=".5" stop-color="#aab5e0" />
+          <stop offset="1" stop-color="#bec8f0" stop-opacity="0" />
+        </linearGradient></defs>
+        <path fill="none" stroke="url(#feed-tint)" stroke-width="2" />
       </svg>
     </div>
   </div>
 </section>
+
+<script>
+  const frame = document.querySelector<HTMLElement>('.conductor-frame');
+  const painting = frame?.querySelector<SVGSVGElement>('.conductor-paint');
+  const cable = frame?.querySelector<SVGPathElement>('.paint-feed path');
+  const port = frame?.querySelector<HTMLElement>('.tc-running');
+  if (frame && painting && cable && port) {
+    // Transform points on the painted trestle into frame pixels after the image crops.
+    const redraw = () => {
+      const matrix = painting.getScreenCTM();
+      if (!matrix) return;
+      const rect = frame.getBoundingClientRect();
+      const point = (x: number, y: number) => {
+        const screen = new DOMPoint(x, y).matrixTransform(matrix);
+        return [screen.x - rect.left, screen.y - rect.top];
+      };
+      const box = port.getBoundingClientRect();
+      const x = box.right - rect.left;
+      const y = box.top - rect.top + box.height / 2;
+      const [joinX, joinY] = point(585, 589);
+      const [endX, endY] = point(859, 510);
+      cable.setAttribute('d', [
+        `M ${x} ${y} C ${x + 30} ${y} ${joinX - 64} ${joinY + 12} ${joinX} ${joinY}`,
+        `Q ${endX - 26} ${endY + 20} ${endX} ${endY}`,
+      ].join(' '));
+    };
+    const observer = new ResizeObserver(redraw);
+    observer.observe(frame);
+    observer.observe(port);
+    redraw();
+  }
+</script>

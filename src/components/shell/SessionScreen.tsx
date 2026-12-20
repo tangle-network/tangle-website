@@ -18,7 +18,7 @@ function load(id: string) {
 }
 
 export default function SessionScreen({agent, poster}: {agent: Harness; poster: Poster}) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLPreElement>(null);
   const [frame, show] = useState(poster);
   const clip = story[agent.id];
   useEffect(() => {
@@ -65,8 +65,8 @@ export default function SessionScreen({agent, poster}: {agent: Harness; poster: 
   return <TerminalStage clock={false} clockMs={frame.ms} sandbox="tangle" runs={[{
     id: agent.id, agent:{...agent, model:{name:clip.model}}, sandboxId:clip.sandboxId,
     status:'working', startMs:0, terminal:{kind:'live',node:
-      <div className="studio-transcript" tabIndex={0} role="region" aria-label={agent.name + ' terminal output'} ref={ref}>
-        {frame.lines.map((line,i) => <div key={i} data-accent={line.accent || undefined}>{line.text || ' '}</div>)}
-      </div>},
+      <pre className="studio-transcript" tabIndex={0} role="region" aria-label={agent.name + ' terminal output'} ref={ref}>
+        {frame.lines.map((line,i) => <span key={i} data-accent={line.accent || undefined}>{line.text || ' '}</span>)}
+      </pre>},
   }]} />;
 }

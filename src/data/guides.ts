@@ -127,7 +127,7 @@ function longJobs(f: TangleFacts): Guide {
   };
 }
 
-function untrusted(f: TangleFacts): Guide {
+function untrusted(): Guide {
   const topup = formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100));
   const isolation = 'https://docs.tangle.tools/sandbox/security#isolated-sandboxes';
   return {
@@ -181,7 +181,7 @@ function untrusted(f: TangleFacts): Guide {
       { p: `Read [network activity](${EGRESS_DOCS}) before changing policy. Call \`await box.egress.update({ mode: "blocked" })\` before adding untrusted files. This starts a new activity window. Stop if the update fails.` },
       { h2: 'Limit the run and confirm cleanup' },
       { p: 'The example allows ten seconds for the command and requests a five-minute sandbox lifetime. A timeout can leave work running. Save the sandbox ID and check the [dashboard](https://sandbox.tangle.tools/) if deletion fails.' },
-      { p: `On shared cores, ${STANDARD_LABEL} costs ${usd(f.standardHour)} an hour, billed by the second (${src('live price list', PRICE_LIST)}).` },
+      { p: `Choose the CPU, memory and disk for your own workload in the ${src('sandbox estimator', PRICING)}.` },
     ],
     faq: [
       { q: 'Is gVisor a microVM?', a: 'gVisor provides a user-space application kernel. Even when it uses KVM, the Sentry handles application system calls. A Firecracker microVM boots a separate guest kernel.' },
@@ -240,7 +240,7 @@ console.log(result.stdout);`,
           rows: [
             [`Five minutes on ${STANDARD_LABEL}`, usd(jobHour / 12, 4), `${usd(jobHour)} an hour, including disk`],
             ['1,000 five-minute jobs', thousand, 'Total running time at the unrounded rate, before any model calls'],
-            [`1 vCPU, 1 GiB memory, ${STANDARD.diskGB} GB disk`, `${usd(Math.max(smallest, f.rate.minChargeHourUsd))} an hour`,
+            [`1 vCPU, 1 GiB memory, ${STANDARD.diskGB} GiB disk`, `${usd(Math.max(smallest, f.rate.minChargeHourUsd))} an hour`,
               `Billed at the higher of the resource rate (${usd(smallest)}) and the hourly minimum (${f.minimum})`],
           ],
         },
@@ -283,7 +283,7 @@ export async function reply(customerId: string, key: string, text: string, messa
     key: \`customer:\${customerId}\`,
     profile: { version: "v1", backend: { type: "claude-code" } },
     create: {
-      resources: { cpuCores: 1, memoryMB: 2048, diskGB: 10 },
+      resources: { cpuCores: ${STANDARD.cpu}, memoryMB: ${STANDARD.memoryGB * 1024}, diskGB: ${STANDARD.diskGB} },
       idleTimeoutSeconds: 900,
     },
   });
@@ -376,7 +376,7 @@ let guides: Promise<Guide[]> | undefined;
 
 export function loadGuides(): Promise<Guide[]> {
   guides ??= tangleFacts().then((f) => [
-    longJobs(f), untrusted(f), cheapest(f), perCustomer(f), router(f),
+    longJobs(f), untrusted(), cheapest(f), perCustomer(f), router(f),
   ]);
   return guides;
 }

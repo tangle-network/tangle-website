@@ -53,7 +53,7 @@ function validate(key: Key, raw: string, limits: ReturnType<typeof bounds>, dedi
 function Cables({ active }: { active: boolean }) {
   return (
     <div className="est-cables" aria-hidden="true">
-      <svg viewBox="0 0 100 240" preserveAspectRatio="none">
+      <svg data-pull-wire="" viewBox="0 0 100 240" preserveAspectRatio="none">
         {[0, 1, 2, 3].map(i => (
           <Wire key={i} variant="bundle" flow={active ? 'forward' : 'off'}
             d={`M0 ${12 + 72 * i} C54 ${12 + 72 * i} 46 ${96 + 16 * i} 100 ${96 + 16 * i}`} />
