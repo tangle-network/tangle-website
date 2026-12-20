@@ -129,8 +129,9 @@ function SandboxView() {
         <span className="cr-logo"><img src="/images/providers/price/tangle-knot.svg" width="26" height="26" alt="Tangle" /><strong>Sandbox</strong></span>
         <SegmentedControl aria-label="Design" value={index} onValueChange={select} options={designs.runs.map((_, i) =>
           ({ value: String(i), label: String(i + 1) }))} />
-        <Button variant="outline" size="sm" aria-controls="file-panel" onClick={() => setCode(!code)}>
-          {code ? <><Globe aria-hidden="true" />Preview</> : <><Code2 aria-hidden="true" />Code</>}
+        <Button variant="outline" size="sm" aria-controls="file-panel" aria-label={code ? 'Preview' : 'Code'} onClick={() => setCode(!code)}>
+          {code ? <Globe aria-hidden="true" /> : <Code2 aria-hidden="true" />}
+          <span className="cr-mode-text">{code ? 'Preview' : 'Code'}</span>
         </Button>
       </div>
       <div className="cr-browser" id="file-panel" role="region" aria-label={code ? 'Design source' : 'Design preview'}>

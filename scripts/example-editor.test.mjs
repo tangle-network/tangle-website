@@ -382,6 +382,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     };
     check(await agents.locator('.sr-wires .sr-wire-pulse').first().evaluateAll(travelling),
       'The lights travel along the wires from the ticket', item);
+    // Once travel is verified, switch between the cards without chasing a moving viewport.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const [label, id] of [['Prime Agent', 'prime'], ['Pi', 'pi'], ['Kimi Code', 'kimi-code'], ['Codex', 'codex']]) {
       const card = wall.filter({ hasText: label });
       await card.click();
@@ -394,7 +396,6 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await agents.getByRole('button', { name: 'Watch Hermes' }).click();
     await agents.locator('.sr-stage-location').filter({ hasText: clips.captures.hermes.sandboxId }).waitFor();
     await agents.getByRole('button', { name: 'Watch Codex' }).click();
-    await page.emulateMedia({ reducedMotion: 'reduce' });
 
     // A focused view is only a window into the source. Every copy must contain the complete checked file.
     const build = page.locator('#use-cases');

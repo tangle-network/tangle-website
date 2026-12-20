@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Field, Input } from '@tangle-network/ui/primitives';
-import { Wire } from '@tangle-network/ui/story';
-import type { ProviderRate } from '../../data/price-day';
+import { Wire, type PriceRow } from '@tangle-network/ui/story';
 import { STANDARD, standardHour, type Rates } from '../home/price';
 import { estimate, money, DAYS } from '../pricing/estimate.mjs';
 
-export default function Bill({ rates, rows }: { rates: Rates; rows: ProviderRate[] }) {
+export default function Bill({ rates, rows }: { rates: Rates; rows: PriceRow[] }) {
   const [agents, setAgents] = useState('200');
   const [hours, setHours] = useState('24');
   const hourly = standardHour(rates);
@@ -35,7 +34,7 @@ export default function Bill({ rates, rows }: { rates: Rates; rows: ProviderRate
         <h3>Compute for {DAYS} days</h3>
         {rows.map(row => <div key={row.name}>
           <img width="22" height="22" src={row.logo} alt="" />
-          <a href={row.pricing} target="_blank" rel="noopener" aria-label={row.name + ' pricing'}>{row.name}</a>
+          {row.name}
           <span>{bill ? money(row.hourlyUsd * bill.machineHours) : '—'}</span>
         </div>)}
       </div>
