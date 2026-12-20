@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button } from '@tangle-network/ui/primitives';
+import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
 import {
-  ProgramEditor, RunFanout, TerminalStage, useRunClock,
+  ProgramEditor, RunFanout,
   type AgentRun, type CodeLanguage,
 } from '@tangle-network/ui/story';
 import { story, STORY_INSTALL, STORY_ORDER, type StoryClip } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 import { Link2 } from 'lucide-react';
+import Screening from './Screening';
 
 const tasks: Record<string, string> = {
   codex: 'Ship time travel', prime: 'Fix a microwave', 'claude-code': 'Build a company',
@@ -23,20 +24,11 @@ function runFor(agent: Harness): AgentRun {
   };
 }
 
-// These are independent recorded tasks, not scores. The bar indicates activity only.
-// Keep the clock local to the screen so none of the editors rerender on a frame.
-function Screening({ run }: { run: AgentRun }) {
-  const { ref, clockMs } = useRunClock<HTMLDivElement>({ endMs: story[run.id].durationMs });
-  return <div className="screening" ref={ref}>
-    <TerminalStage sandbox="tangle" runs={[run]} clock={false} clockMs={clockMs} />
-  </div>;
-}
-
 const scenes = [
-  { id: 'profile', cue: ['const profile:', 'profile ='], line: 'Give it your skills.' },
+  { id: 'profile', cue: ['const profile:', 'profile ='], line: '' },
   { id: 'box', cue: ['const box =', 'box = Sandbox'], line: 'Set a budget for the sandbox.' },
-  { id: 'run', cue: ['const sessionId', 'tui = box.session'], line: 'Send the prompt.' },
-  { id: 'watch', cue: ['console.log("Watch it live', '"Watch it live'], line: 'Watch it live.' },
+  { id: 'run', cue: ['initialPrompt:', 'initial_prompt='], line: 'Send the prompt.' },
+  { id: 'watch', cue: ['console.log("Watch it live', '"Watch it live'], line: 'Open the terminal.' },
 ] as const;
 
 // Each window opens the original, typechecked file at a different line. Copy always
@@ -68,6 +60,7 @@ export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {
     .filter((h): h is Harness => !!h && !!story[h.id]), [harnesses]);
   const runs = useMemo(() => agents.map(runFor), [agents]);
   const [selected, setSelected] = useState('codex');
+  const [language, setLanguage] = useState<CodeLanguage>('typescript');
   const active = agents.find(h => h.id === selected) ?? agents[0];
   const clip = story[active.id];
   useEffect(() => {
@@ -85,21 +78,21 @@ export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {
             activeId={active.id} pinnedId={active.id} onSelect={setSelected} />
         </div>
         <div id="terminal">
-          <Screening key={active.id} run={runs.find(r => r.id === active.id)!} />
+          <Screening key={active.id} run={runs.find(r => r.id === active.id)!} duration={clip.durationMs} from={1800} />
           <div className="screen-actions">
             <a href={active.launchHref ?? '/agent/'} className="mk-btn mk-primary" data-track="agent-setup" data-cta="agent-setup">
               Set up {active.name}
             </a>
             <Share key={active.id} id={active.id} />
           </div>
+          <ul className="supporting" aria-label="Other agents on Tangle">
+            {others.map(h => <li key={h.id}>
+              <a href={h.launchHref ?? '/agent/'} data-track={`agent-other:${h.id}`}>
+                <img src={h.logo} alt="" width="28" height="28" loading="lazy" />{h.name}
+              </a>
+            </li>)}
+          </ul>
         </div>
-        <ul className="supporting" aria-label="Other agents on Tangle">
-          {others.map(h => <li key={h.id}>
-            <a href={h.launchHref ?? '/agent/'} data-track={`agent-other:${h.id}`}>
-              <img src={h.logo} alt="" width="28" height="28" loading="lazy" />{h.name}
-            </a>
-          </li>)}
-        </ul>
       </div>
     </section>
 
@@ -108,16 +101,21 @@ export default function FilmAgents({ harnesses }: { harnesses: Harness[] }) {
         {scenes.map(({ id, line, cue }, index) =>
           <article key={id} className="sequence" id={id} aria-labelledby={id + '-title'}>
             <div className="dialogue">
-              <h2 className="scene-title" id={id + '-title'}>{index === 0 ? `Give ${active.name} your skills.` : line}</h2>
+              <h2 className="scene-title" id={id + '-title'}>{line || `Give ${active.name} your skills.`}</h2>
+              {id === 'profile' && <SegmentedControl value={language} aria-label="Program language" size="lg"
+                options={[{ value: 'typescript', label: 'TypeScript' }, { value: 'python', label: 'Python' }]}
+                onValueChange={value => setLanguage(value === 'python' ? 'python' : 'typescript')} />}
               {id === 'watch' && <>
-                <p>The program prints a private link to your terminal in Sandbox.</p>
-                <a className="mk-btn mk-primary" href="#terminal">Watch {active.name} work</a>
+                <p>Follow your run live with the private link from Sandbox. Share this replay with anyone.</p>
+                <div className="screen-actions">
+                  <a className="mk-btn mk-primary" href="#terminal">Watch {active.name}</a>
+                  <Share key={active.id} id={active.id} />
+                </div>
               </>}
             </div>
             <div className="window">
-              <ProgramEditor key={active.id} initialLanguage={active.id === 'prime' ? 'python' : 'typescript'} programs={{
-                typescript: program(active.id, clip, 'typescript', cue[0]),
-                python: program(active.id, clip, 'python', cue[1]),
+              <ProgramEditor key={active.id + language} initialLanguage={language} programs={{
+                [language]: program(active.id, clip, language, cue[language === 'python' ? 1 : 0]),
               }} install={index === 0 ? STORY_INSTALL : undefined} />
             </div>
           </article>)}

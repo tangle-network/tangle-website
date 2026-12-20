@@ -11,6 +11,11 @@ import PlanSection from '../components/home/PlanSection.astro';
 import Closer from '../components/home/Closer.astro';
 import { loadHarnesses } from '../data/harnesses';
 import { priceDayRows } from '../data/price-day';
+import { applyPatch } from 'diff';
+import original from '../data/parse.js.txt?raw';
+import patch from '../data/claude-code-evolve.patch?raw';
+import benchmark from '../data/harness-benchmark.json';
+import '@fontsource-variable/inter/latin.css';
 import '../components/world/world.css';
 import '@tangle-network/ui/styles/story-run.css';
 import '../components/film/film.css';
@@ -18,8 +23,9 @@ import '../components/film/film.css';
 const pageTitle = 'Cloud sandboxes for AI agents';
 const pageDescription = 'Run coding agents side by side in Tangle sandboxes, give each one your skills and watch its terminal from your browser.';
 const [harnesses, rows] = await Promise.all([loadHarnesses(), priceDayRows()]);
-const benchmarks = import.meta.glob<BenchmarkData>('../data/harness-benchmark*.json', { eager: true, import: 'default' });
-const benchmark = benchmarks['../data/harness-benchmark.json'];
+// bench/parse.js at tangle-network/sandbox-demo blob 6447c63, the base of this recorded patch.
+const edited = applyPatch(original, patch);
+if (!edited) throw new Error('The recorded parser patch no longer matches bench/parse.js.');
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
@@ -42,8 +48,8 @@ const benchmark = benchmarks['../data/harness-benchmark.json'];
   <div class="world film">
     <Opening />
     <FilmAgents client:load harnesses={harnesses} />
-    <ProductViews client:visible />
-    <Hill client:visible benchmark={benchmark} agents={harnesses} />
+    <ProductViews client:visible={{rootMargin: '720px'}} original={original} edited={edited} />
+    <Hill client:visible benchmark={benchmark satisfies BenchmarkData} agents={harnesses} />
     <div class="daylight">
       <HubMap />
     </div>

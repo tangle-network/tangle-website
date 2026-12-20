@@ -1,56 +1,103 @@
 import { useState } from 'react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
-import { SegmentedControl } from '@tangle-network/ui/primitives';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@tangle-network/ui/primitives';
 import type { Harness } from '../../data/harnesses';
 import { scores } from '../../data/toast-score';
 
 type Label = string | { id: string; label?: string; name?: string; title?: string };
-type Run = { task: string; agent: string; round: number; score: number };
+type Run = { task: string; agent: string; round: number; score: number; sandbox?: string; cost_usd?: number };
 export type BenchmarkData = { tasks: Label[]; agents: Label[]; runs: Run[]; measured: string; source: string };
 const key = (label: Label) => typeof label === 'string' ? label : label.id;
 const name = (label: Label) => typeof label === 'string' ? label : label.name ?? label.title ?? label.label ?? label.id;
-const palette = ['var(--btn-primary-bg)', 'var(--teal-10)', 'var(--orange-10)', 'var(--pink-10)', 'var(--blue-10)', 'var(--cyan-10)'];
+const palette = ['var(--btn-primary-bg)', 'var(--teal-10)', 'var(--orange-10)', 'var(--pink-10)', 'var(--blue-10)'];
 
-export default function Hill({ benchmark, agents }: { benchmark?: BenchmarkData; agents: Harness[] }) {
-  const tasks = benchmark?.tasks.filter(task => benchmark.runs.some(r => r.task === key(task) && Number.isFinite(r.score))) ?? [];
-  const [task, choose] = useState(tasks.length ? key(tasks[0]) : 'toast');
-  // Until the multi-agent measurement is available the only continuous series here
-  // comes from the OpenCode recording. It has its own units, never a comparison.
-  const labels = tasks.length ? benchmark!.agents : ['opencode'];
-  const series = labels.map((label, i) => {
-    const h = agents.find(agent => agent.id === key(label) || agent.name === name(label));
-    const points: [number, number][] = tasks.length ? benchmark!.runs
-      .filter(r => r.task === task && r.agent === key(label) && Number.isFinite(r.score) && Number.isFinite(r.round))
-      .sort((a, b) => a.round - b.round).map(r => [r.round, r.score]) : scores;
-    return { name: h?.name ?? name(label), logo: h?.logo, points, label: (round: number) => 'Round ' + round,
-      color: palette[i % palette.length], marker: 'circle' as const };
-  }).filter(row => row.points.length);
+type Series = { name: string; logo?: string; points: [number, number][] };
+
+function Plot({ series, toast }: { series: Series[]; toast?: boolean }) {
   const values = series.flatMap(s => s.points.map(p => p[1]));
   const low = Math.min(0, ...values);
-  const high = tasks.length ? Math.max(...values) : 100;
-  const ticks = [low, (low + high) / 2, high].map(value => ({ value, label: String(+value.toPrecision(3)) }));
+  const high = toast ? 100 : Math.max(...values);
+  const ticks = low === high ? undefined : [low, (low + high) / 2, high].map(value => ({
+    value, label: String(+value.toPrecision(3)),
+  }));
+  const lines = series.map((line, i) => ({
+    ...line, label: (round: number) => 'Round ' + round,
+    color: palette[i % palette.length], marker: 'circle' as const,
+  }));
+  return <>
+    <ul>
+      {lines.map(s => <li key={s.name} style={{ borderColor: s.color }}>
+        {s.logo && <img width="24" height="24" src={s.logo} alt="" loading="lazy" />}{s.name}
+        <span className="sr-only">{s.points.map(([x, y]) => 'Round ' + x + ', score ' + y).join('. ')}</span>
+      </li>)}
+    </ul>
+    <div className="axis">{toast ? 'Toast score' : 'Score'}</div>
+    <Lines series={lines} rows={7} axis={String} ticks={ticks} />
+    <div className="axis">Round</div>
+  </>;
+}
 
+export default function Hill({ benchmark, agents }: { benchmark: BenchmarkData; agents: Harness[] }) {
+  const tasks = benchmark.tasks.filter(t => benchmark.runs.some(run => run.task === key(t) && Number.isFinite(run.score)));
+  const [task, choose] = useState(tasks.length ? key(tasks[0]) : '');
+  const series = benchmark.agents.map(label => {
+    const h = agents.find(agent => agent.id === key(label) || agent.name === name(label));
+    const rows = benchmark.runs.filter(r => r.task === task && r.agent === key(label)
+      && Number.isFinite(r.score) && Number.isFinite(r.round)).sort((a, b) => a.round - b.round);
+    const points: [number, number][] = rows.map(r => [r.round, r.score]);
+    return { name: h?.name ?? name(label), logo: h?.logo, rows, points };
+  }).filter(s => s.rows.length);
+  // The bug fixes have one binary observation per agent and task. Only show a
+  // trajectory when there are multiple rounds on the same task and agent.
+  const binary = benchmark.source.endsWith('/compare-harnesses.json');
+  const multi = series.some(s => new Set(s.rows.map(r => r.round)).size > 1);
+  const opencode = agents.find(agent => agent.id === 'opencode');
   return <section id="benchmark" className="benchmark" aria-labelledby="bench-title">
     <div className="site-wrap">
-      <div className="dialogue">
-        <h2 id="bench-title" className="scene-title">{tasks.length ? 'Which agent climbs fastest?' : 'Run a hill climb.'}</h2>
-        {!tasks.length && <p>Give your agent a goal and a way to score each try. Here, OpenCode tunes a toaster in a Tangle sandbox.</p>}
-        <a className="mk-btn mk-primary" href="/benchmarks/" data-cta="benchmarks" data-track="benchmarks">Explore benchmarks</a>
-      </div>
-      <figure className="chartboard" data-theme="website" aria-labelledby="score-title">
-        {tasks.length > 1 && <SegmentedControl aria-label="Task" value={task} onValueChange={choose}
-          options={tasks.map(t => ({ value: key(t), label: name(t) }))} />}
-        <figcaption id="score-title">{tasks.length ? name(tasks.find(t => key(t) === task)!) : 'Perfect toast'}</figcaption>
-        <ul>
-          {series.map(s => <li key={s.name} style={{ borderColor: s.color }}>
-            {s.logo && <img width="24" height="24" src={s.logo} alt="" loading="lazy" />}{s.name}
-          </li>)}
-        </ul>
-        <div className="axis">{tasks.length ? 'Score' : 'Toast score'}</div>
-        <Lines series={series} rows={7} axis={String} ticks={ticks} />
-        <div className="axis">Round</div>
-      </figure>
+      <article className="sequence" id="climb">
+        <div className="dialogue">
+          <h2 id="bench-title" className="scene-title">Run a hill climb.</h2>
+          <p>Give your agent a way to score each try. OpenCode built a toast simulator and tuned it in a sandbox.</p>
+          <a className="mk-btn mk-primary" href="/?watch=opencode#terminal" data-cta="watch-climb">Watch OpenCode</a>
+        </div>
+        <figure className="chartboard" data-theme="website" aria-labelledby="score-title">
+          <figcaption id="score-title">Make perfect toast</figcaption>
+          <Plot series={[{ name: 'OpenCode', logo: opencode?.logo, points: scores }]} toast />
+        </figure>
+      </article>
+
+      {series.length > 0 && <article className="sequence" id="comparison">
+        <div className="dialogue">
+          <h2 className="scene-title">Compare agents on the same task.</h2>
+          <p>{binary ? 'Keep the model the same. Give each agent a fresh copy of the repo.' :
+            'Run each agent in a separate sandbox with the same starting files.'}</p>
+          <a className="mk-btn mk-primary" href={binary ? '/examples/?example=evals/compare-harnesses#quickstart-title' : '/benchmarks/'}
+            data-cta="benchmarks" data-track="benchmarks">{binary ? 'Get the code' : 'Explore benchmarks'}</a>
+        </div>
+        <div className="chartboard taskboard" data-theme="website">
+          <Select value={task} onValueChange={choose}>
+            <SelectTrigger aria-label="Benchmark task" size="lg"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {tasks.map(t => <SelectItem key={key(t)} value={key(t)}>{name(t)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {multi ? <Plot key={task} series={series} /> :
+            <dl aria-live="polite">
+              {series.map(s => {
+                const row = s.rows[0];
+                return <div key={s.name}>
+                  <dt>{s.logo && <img src={s.logo} alt="" width="30" height="30" loading="lazy" />}{s.name}</dt>
+                  <dd>
+                    <strong>{binary ? (row.score === 1 ? 'Fixed' : 'Unresolved') : 'Score ' + row.score}</strong>
+                    <span>Round {row.round}</span>
+                    {row.cost_usd != null && <span>Prompt ${row.cost_usd.toFixed(4)}</span>}
+                  </dd>
+                </div>;
+              })}
+            </dl>}
+        </div>
+      </article>}
     </div>
   </section>;
 }
