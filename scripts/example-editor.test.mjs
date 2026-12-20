@@ -477,31 +477,47 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         await hub.locator('[data-panel]:visible').getAttribute('data-panel') === 'open-prs-slack-digest',
         'Clearing removes the setup link and restores the last preview', item);
 
-      // The estimate moved to pricing. Exercise its controls after the visible island hydrates.
+      // Follow the links a reader uses, then edit the estimate once the island hydrates.
       await page.locator('#pricing [data-cta="plans-pricing"]').click();
       await page.waitForURL(url => url.origin === base && url.pathname === '/pricing/');
-      const estimate = page.locator('#estimate .est');
-      await estimate.scrollIntoViewIfNeeded();
+      await page.locator('[data-cta="pricing-estimate"]').click();
       await page.waitForFunction(() => !document.querySelector('#estimate astro-island')?.hasAttribute('ssr'));
+      const estimate = page.locator('#estimate .est');
+      const agentCount = estimate.getByRole('spinbutton', { name: 'Agents at once' });
+      const dailyHours = estimate.getByRole('spinbutton', { name: 'Hours a day, each' });
+      const total = estimate.locator('.est-total b');
+      const monthlyPrice = async () => Number((await total.innerText()).replace(/[$,]/g, ''));
       const sliders = estimate.getByRole('slider');
       await sliders.first().press('Home');
-      await sliders.last().press('Home');
-      check((await estimate.locator('label output').allTextContents()).join(',') === '1,1', 'One agent for one hour a day', item);
+      await dailyHours.fill('1');
+      check(await agentCount.inputValue() === '1' && await sliders.last().getAttribute('aria-valuenow') === '1',
+        'Input and slider agree on one agent for one hour a day', item);
       const rate = Number((await estimate.locator('.est-rate b').innerText()).slice(1));
-      const total = estimate.locator('.est-total b');
-      // The displayed hourly rate is rounded to four decimals and the total to cents.
-      check(rate > 0 && Math.abs(Number((await total.innerText()).slice(1)) - 30 * rate) < 0.01,
+      check(rate > 0 && Math.abs(await monthlyPrice() - 30 * rate) < 0.01,
         'One hour a day costs 30 hours at the displayed rate', item);
-      check(await estimate.getByRole('spinbutton').count() === 0 && await estimate.getByRole('textbox').count() === 0,
-        'The estimate has no cap field: it prints the full month', item);
-      // The agents slider is logarithmic with marks at 1, 10, 100 and 1,000; End reaches 1,000 agents, past Pay as you go.
+      check(await estimate.getByRole('spinbutton').count() === 2 && await estimate.getByLabel(/usage cap/i).count() === 0,
+        'The only numeric inputs are agents and hours', item);
+      await agentCount.fill('77');
+      await dailyHours.fill('4.5');
+      check(await monthlyPrice() > 200 && await sliders.first().getAttribute('aria-valuenow') === '77',
+        'An exact count between slider marks and a partial hour give the full month', item);
+      await agentCount.fill('101');
+      check((await estimate.locator('.est-total span').innerText()).includes('Pro') &&
+        (await estimate.locator('dl').innerText()).includes('Usage credit'), 'The paid plan includes a usage credit', item);
       await sliders.first().press('End');
-      check(await estimate.locator('label output').first().innerText() === '1,000' &&
-        (await estimate.locator('.est-total span').innerText()).includes('Pro') && (await estimate.locator('.est-fee').count()) === 1,
-        '1,000 agents run on the paid plan, and its fee is said to be spent as usage', item);
+      await sliders.last().press('End');
+      const shared = await monthlyPrice();
+      check(await agentCount.inputValue() === '1000' && await dailyHours.inputValue() === '24' && shared > 10000,
+        'Both sliders reach the full month at maximum load', item);
       await estimate.getByRole('radio', { name: 'Dedicated' }).click();
-      check(await estimate.locator('.est-rival').count() === 0, 'Dedicated cores drop the rival row, which prices shared cores', item);
-      check(await estimate.locator('a[href="#cap"]').count() === 1, 'One quiet link leads to the spending cap', item);
+      const dedicated = await monthlyPrice();
+      check(dedicated > shared && await estimate.locator('.est-rival').count() === 0,
+        'Dedicated cores change the bill and hide the shared comparison', item);
+      await estimate.getByRole('radio', { name: /8 vCPU/ }).click();
+      check(await monthlyPrice() > dedicated && await total.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+        'The largest machine shows its full price', item);
+      await estimate.locator('a[href="#cap"]').click();
+      await page.locator('#cap .tg-cb').waitFor();
 
       await page.goto(base + '/?example=sandboxes/branch-into-two#quickstart-title', { waitUntil: 'commit' });
       await selectedFile('branch-into-two').waitFor();

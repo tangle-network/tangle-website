@@ -4,7 +4,7 @@
  * The identity service publishes the plans at PLANS_URL. `pnpm check:plans`
  * (scripts/check-plans.mjs) runs before every deploy and fails when a price,
  * credit or feature here differs from that response, or when the built
- * homepage does not render them. Change a plan there first; this file follows.
+ * homepage or pricing page does not render them. Change a plan there first; this file follows.
  */
 
 export const PLANS_URL = 'https://id.tangle.tools/v1/plans';
@@ -57,30 +57,56 @@ export const FEATURE_WORDING = new Map([
  */
 export const shownFeatures = (plan) => plan.features.map((feature) => ({ feature, text: FEATURE_WORDING.get(feature) ?? feature }));
 
-/**
- * How the /pricing comparison table prints a served feature: the row it belongs to and the words in that plan's cell. The
- * row's label names what the feature counts, so the cell holds only the plan's value ("100", "No plan limit", "2 TB, then
- * $0.05/GB"). `pnpm check:plans` reads a cell marked data-plan-row against these same words.
- * @type {{ row: string, label: string, read: (feature: string) => string | undefined }[]}
- */
-export const FEATURE_ROWS = [
-  { row: 'concurrent', label: 'Sandboxes at a time', read: (f) => (f === 'Unlimited sandboxes' ? 'No plan limit' : /^(\d+) concurrent sandboxes?$/.exec(f)?.[1]) },
-  { row: 'snapshots', label: 'Snapshots per sandbox', read: (f) => /^(\d+) snapshots per sandbox$/.exec(f)?.[1] },
-  { row: 'egress', label: 'Data out each month', read: (f) => { const m = /^(\d+ (?:GiB|TB)) egress per account each month, (.+)$/.exec(f); return m ? `${m[1]}, ${m[2]}` : undefined; } },
-];
+// Sandbox enforces these GPU counts in PLAN_LIMITS.maxAccelerators. The public limits endpoint omits this field.
+// https://github.com/tangle-network/agent-container/blob/e3b58b10637f3c121cc2a805bae54eb41ad26118/products/sandbox/api/src/types.ts#L122-L163
+/** @type {Record<string, number>} */
+const GPUS_PER_SANDBOX = { free: 0, pro: 2, enterprise: 16 };
 
 /**
- * A served feature as the comparison table prints it. A feature no row reads stops the build: the catalog changed and the
- * table has not followed.
- * @param {string} feature
- * @returns {{ row: string, text: string }}
+ * A plan's served features, split into comparable values. Unknown wording, an extra feature or a missing condition
+ * needs a new row or a new parser before we publish the plan.
+ * @param {typeof PLANS[number]} plan
  */
-export function featureCell(feature) {
-  for (const { row, read } of FEATURE_ROWS) {
-    const text = read(feature);
-    if (text) return { row, text };
+function comparisonValues(plan) {
+  const [concurrency, snapshots, dataOut] = plan.features;
+  const atOnce = sandboxesAtOnce(concurrency);
+  const count = /^(\d+) snapshots per sandbox$/.exec(snapshots)?.[1];
+  const transfer = /^(\d+ (?:GiB|TB)) egress per account each month, (?:refused beyond it, never charged|then (\$\d+\.\d{2}\/GB))$/.exec(dataOut);
+  const gpus = GPUS_PER_SANDBOX[plan.id];
+  if (plan.features.length !== 3 || !count || !transfer || !Number.isInteger(gpus)) {
+    throw new Error(`plans: check the comparison rows for ${plan.id}`);
   }
-  throw new Error(`plans: no comparison row reads the feature "${feature}"`);
+  return {
+    price: planPrice(plan),
+    credit: plan.creditsPerMonth ? formatUsdCents(plan.creditsPerMonth) : 'None',
+    concurrent: atOnce === null ? 'No plan limit' : String(atOnce),
+    snapshots: count,
+    gpus: String(gpus),
+    egress: transfer[1],
+    overage: transfer[2] ?? 'Blocked',
+  };
+}
+
+/** The same columns and rows drive the server-rendered comparison and the deploy check. */
+export function comparisonRows(plans = PLANS) {
+  const columns = plans.map(comparisonValues);
+  /** @type {[keyof ReturnType<typeof comparisonValues>, string, number?][]} */
+  const rows = [
+    ['price', 'Monthly fee'],
+    ['credit', 'Monthly usage credit'],
+    ['concurrent', 'Sandboxes at once', 0],
+    ['snapshots', 'Snapshots per sandbox', 1],
+    ['gpus', 'GPUs per sandbox'],
+    ['egress', 'Data out per account each month', 2],
+    ['overage', 'Extra data out', 2],
+  ];
+  return rows.map(([id, label, feature]) => ({
+    id, label,
+    cells: columns.map((values, index) => ({
+      text: values[id],
+      feature: feature === undefined ? undefined : plans[index].features[feature],
+    })),
+  }));
 }
 
 /**

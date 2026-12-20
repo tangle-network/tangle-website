@@ -1,4 +1,4 @@
-// Shared rates for the two charts, the calculator and the 100-hour example.
+// Shared rates for the homepage and the pricing calculator.
 import { E2B_CPU_SECOND, E2B_GIB_SECOND } from './e2b-bill.mjs';
 import { STANDARD, standardHour, type Rates } from '../components/home/price';
 

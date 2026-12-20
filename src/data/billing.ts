@@ -8,9 +8,7 @@ export const EGRESS_CARD = 'https://sandbox.tangle.tools/v1/pricing/egress';
 
 export const stoppedCompute = 'A stopped sandbox costs nothing for vCPU, memory or disk.';
 export const stoppedGpu = 'A GPU keeps billing while the sandbox is stopped. Detach the GPU or delete the sandbox to end the charge.';
-/** GPUs a sandbox can attach on each plan, by plan id, as /pricing has stated them; no rate card serves this yet. */
-export const GPUS_PER_SANDBOX: Record<'free' | 'pro' | 'enterprise', number> = { free: 0, pro: 2, enterprise: 16 };
-export const stoppedFiles ='Files stay until you delete the sandbox, your auto-delete time passes, or 7 days after your balance hits zero, whichever comes first.';
+export const stoppedFiles = 'Files stay until you delete the sandbox, your auto-delete time passes, or 7 days after your balance hits zero, whichever comes first.';
 
 
 type Storage = { usdPerGbMonth: number; pullsFree?: boolean };
