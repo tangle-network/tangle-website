@@ -100,7 +100,7 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
               aria-label={'View ' + task.label + ' runs'} aria-haspopup="dialog"
               onClick={event => inspect({ task: task.id, index: 0, round, opener: event.currentTarget })}>
               <span><b>{improved} of {workers.length}</b> beat round 1</span>
-              <span>View runs <ArrowRight size={16} /></span>
+              <span>Runs <ArrowRight size={16} /></span>
             </Button>
           </section>)}
       </div>
@@ -112,6 +112,14 @@ export default function Hill({ tasks, agents, rounds }: Campaign) {
         <span><b>{totals.missing}</b> missing either score</span>
       </div>
     </div>
-    {selection && viewed && <RunDetails {...viewed} agents={agents} selection={selection} onClose={() => inspect(undefined)} />}
+    {selection && viewed && <RunDetails {...viewed} agents={agents} selection={selection} onClose={() => {
+      if (!selection.opener) {
+        const url = new URL(location.href);
+        url.searchParams.delete('run');
+        url.searchParams.delete('round');
+        history.replaceState(history.state, '', url);
+      }
+      inspect(undefined);
+    }} />}
   </div>;
 }

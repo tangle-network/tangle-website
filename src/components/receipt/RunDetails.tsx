@@ -23,7 +23,7 @@ export default function RunDetails({ task, workers, agents, selection, onClose }
   const agent = agents.find(a => a.id === worker.agent)!;
   const turn = history?.[sandbox]?.[round];
   const value = scores[round];
-  const best = Math.max(...scores.filter(s => s != null));
+  const bestRound = scores.indexOf(Math.max(...scores.filter(s => s != null)));
   const link = '/?run=' + encodeURIComponent(sandbox) + '&round=' + (round + 1) + '#benchmark-run';
 
   useEffect(() => {
@@ -61,8 +61,8 @@ export default function RunDetails({ task, workers, agents, selection, onClose }
       <div className="climb-attempts" role="group" aria-label={'Score by round in ' + task.unit}>
         {scores.map((s, i) =>
           <Button type="button" variant="bare" aria-pressed={i === round} key={i}
-            aria-label={'Round ' + (i + 1) + (s == null ? ', no score' : ', ' + s + ' ' + task.unit)}
-            data-best={s === best || undefined} onClick={() => pick(i)}>
+            aria-label={'Round ' + (i + 1) + (s == null ? ', no score' : ', ' + s + ' ' + task.unit) + (i === bestRound ? ', best score' : '')}
+            data-best={i === bestRound || undefined} onClick={() => pick(i)}>
             <span>R{i + 1}</span><b>{s == null ? '—' : formatClimbScore(s)}</b>
           </Button>)}
       </div>
