@@ -33,19 +33,8 @@ function pull(svg: SVGSVGElement, strand: Element | null) {
 }
 
 function lift(panel: HTMLElement) {
-  const rect = panel.getBoundingClientRect();
-  const joins = [...document.querySelectorAll<SVGSVGElement>('.receipt .job-cord')].flatMap(wire => {
-    const r = wire.getBoundingClientRect();
-    if (!r.height) return [];
-    const side = Math.abs(rect.top - r.bottom) < 4 ? 1 : Math.abs(rect.bottom - r.top) < 4 ? -1 : 0;
-    return side ? [{ wire, side, height: r.height }] : [];
-  });
   return (x: number, y: number) => {
     panel.style.translate = x || y ? x + 'px ' + y + 'px' : '';
-    for (const { wire, side, height } of joins) {
-      wire.style.transformOrigin = side === 1 ? 'top' : 'bottom';
-      wire.style.transform = x || y ? 'matrix(1,0,' + (side*x/height) + ',' + (1+side*y/height) + ',0,0)' : '';
-    }
   };
 }
 
@@ -54,7 +43,7 @@ document.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
   const target = event.target;
   if (!target.closest('.receipt') || target.closest('a,button,input,select,[role=combobox]')) return;
-  const bar = target.closest('.source-heading,.shell-window > div,.job-chrome');
+  const bar = target.closest('.source-grip,.source-heading,.shell-window > div,.job-chrome');
   const panel = bar?.closest<HTMLElement>('.source-pane,.shell-window,.job-app');
   const svg = target.closest<SVGSVGElement>('.cables,.branch-pair,.parser-feed,.patch-leads,.painted-lead,.est-cables svg,.sky');
   const strand = target.closest('.sr-wire');

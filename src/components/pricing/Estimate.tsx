@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, Field, Input, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
 import { PaintingStage, Wire } from '@tangle-network/ui/story';
 import { range, shapes, volumes, volumeLimit, workload } from '../../data/sandbox-sizes.mjs';
@@ -65,6 +65,8 @@ function Cables({ active }: { active: boolean }) {
 // Use the same quote and fixed receipt on /pricing/ or inside a home section.
 export default function Estimate({ rates, limits, comparison = true }: Props) {
   const id = useId();
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const presets = useMemo(() => examples(rates), [rates]);
   const [draft, setDraft] = useState(() => draftFor(presets[1]));
   const [shape, setShape] = useState(workload.machine.name);
@@ -119,7 +121,7 @@ export default function Estimate({ rates, limits, comparison = true }: Props) {
   }
 
   return (
-    <div className="est">
+    <fieldset className="est" disabled={!ready} aria-label="Sandbox estimate">
       <div className="est-intro">
         <h2 id="estimate-title">What will your sandboxes cost?</h2>
         <div className="est-presets" role="group" aria-label="Example months" data-theme="website">
@@ -167,6 +169,6 @@ export default function Estimate({ rates, limits, comparison = true }: Props) {
         </div>
       </PaintingStage>
       {comparison && <ProviderCosts bill={bill} volumeRate={rates.volumeStorage.usdPerGbMonth} maxDisk={limits.diskGB} />}
-    </div>
+    </fieldset>
   );
 }

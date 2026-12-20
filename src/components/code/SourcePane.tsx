@@ -98,6 +98,7 @@ export default function SourcePane({ title, agents, initial, file, revision }: P
     region.current!.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   };
   return <section className="source-pane light" aria-label={title} data-expanded={expanded}>
+    <div className="source-grip" title="Drag this code pane" aria-hidden="true" />
     <div className="source-heading">
       <Select value={agent.id} onValueChange={select}>
         <SelectTrigger aria-label={'Choose a coding agent for ' + title} size="lg"><AgentLabel agent={agent} /></SelectTrigger>

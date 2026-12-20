@@ -42,9 +42,10 @@ export default function Parser({ clips, prompt }: { clips: Clip[]; prompt: strin
         {clips.map(clip => <Terminal key={clip.agent.id} active={both || clip.agent.id === id} clip={clip} agent={clip.agent}
           start={clip.agent.id === 'claude-code' ? 36800 : 21700} />)}
       </div>
-      <div className="parser-outcomes" aria-label="Parser benchmark results">
+      <div className="parser-outcomes" role="group" aria-label="Parser benchmark results">
         {clips.map(({ agent, measure }) => <div key={agent.id} hidden={!both && agent.id !== id}>
-          <strong>{measure.result}</strong><span>{measure.before} → {measure.after}</span>
+          <strong><span className="sr-only">{agent.name} </span>{measure.result}</strong>
+          <span>{measure.after === 'unchanged' ? measure.before : measure.before + ' → ' + measure.after}</span>
         </div>)}
       </div>
     </section>

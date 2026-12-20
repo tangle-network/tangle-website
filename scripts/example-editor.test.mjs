@@ -494,6 +494,18 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await details.waitFor({ state: 'hidden' });
     check((await page.locator('#sandbox').innerText()).includes('bench/parse.js'), 'Review the parser patch inside Sandbox', item);
     const bill = page.locator('#price-day');
+    if (name === 'webkit-phone') {
+      let allowEstimate;
+      const held = new Promise(resolve => { allowEstimate = resolve; });
+      await page.route('**/Estimate.*.js', async route => { await held; await route.continue(); }, { times: 1 });
+      try {
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await bill.scrollIntoViewIfNeeded();
+        const field = bill.getByRole('spinbutton', { name: 'Sandboxes at once' });
+        check(await field.isDisabled() && (await bill.locator('.est-total b').innerText()).startsWith('$'),
+          'The server quote is readable and inputs wait for their price calculation', item);
+      } finally { allowEstimate(); }
+    }
     await bill.scrollIntoViewIfNeeded();
     const quantity = bill.getByRole('spinbutton', { name: 'Sandboxes at once' });
     const disk = bill.getByRole('spinbutton', { name: 'Sandbox disk (GiB)' });
