@@ -16,7 +16,7 @@ type Series = ComponentProps<typeof Lines>['series'];
 const palette = ['var(--btn-primary-bg)', 'var(--teal-7)', 'var(--amber-6)', 'var(--iris-5)'];
 const roundLabel = (round: number) => 'Round ' + round;
 const toast: Series = [{ name: 'Toast score', label: roundLabel, points: toastScore, color: palette[0], marker: 'circle' }];
-const shortNames: Record<string, string> = { toast: 'Toast', 'cli-flag': 'Flag', 'null-guard': 'Name', timezone: 'Date' };
+const shortNames: Record<string, string> = { 'cli-flag': 'Flags', 'null-guard': 'Names', timezone: 'Dates' };
 function taskOption(value: string, title: string) {
   const short = shortNames[value];
   return { value, label: short ? <>
@@ -24,7 +24,6 @@ function taskOption(value: string, title: string) {
     <span className="cr-task-short">{short}</span>
   </> : title };
 }
-const toastOption = taskOption('toast', 'Make the perfect toast');
 
 // One observation is a verdict. Only join consecutive scores from the same task
 // and agent. Until a task has follow-up rounds, offer the separate toast run.
@@ -57,46 +56,34 @@ function Chart({ series, title, isToast }: { series: Series; title: string; isTo
 
 export default function Scoreboard({ data, harnesses }: { data: Benchmark; harnesses: Harness[] }) {
   const measured = data.tasks.find(t => results(data, t.id).series.length > 0);
-  const [task, select] = useState(measured?.id ?? toastOption.value);
+  const [task, select] = useState(measured?.id ?? data.tasks[0]?.id ?? '');
   const options = data.tasks.map(t => taskOption(t.id, t.title));
   const { series, entries } = results(data, task);
-  const isToast = task === toastOption.value;
   const opencode = harnesses.find(h => h.id === 'opencode');
   const selected = data.tasks.find(t => t.id === task);
-  const models = [...new Set(entries.map(e => e.agent.model))];
+  const models = [...new Set(entries.map(e => e.agent.model).filter(Boolean))];
   return <>
     <div className="cr-board-header">
       <h2 className="display" id="benchmark-title">Benchmark agents on your code.</h2>
-      <p className="lead">Run each agent in its own sandbox. Give it the score after every attempt so it can try again.</p>
+      <p className="lead">Give each agent the same task in a fresh sandbox. Keep the model fixed to see what changes when you switch agents.</p>
     </div>
-    <div className="cr-matrix" data-circuit="">
-      <SegmentedControl aria-label="Benchmark task" value={task} onValueChange={select}
-        options={measured ? options : [toastOption, ...options]} fill />
+    {selected && <div className="cr-matrix" data-circuit="">
+      <SegmentedControl aria-label="Benchmark task" value={selected.id} onValueChange={select} options={options} fill />
       <div className="cr-board" aria-live="polite">
         <div className="cr-brief">
-          {isToast ? <>
-            <h3>The toast hill climb.</h3>
-            <p>Give OpenCode the evolve skill and a sandbox. Ask it to build a toast simulator and find the best recipe.</p>
-            <a className="jump" href="/?watch=opencode#terminal" data-cta="watch-climb">
-              {opencode && <img src={opencode.logo} alt="" width="24" height="24" />}
-              Watch OpenCode <span aria-hidden="true">→</span>
-            </a>
-          </> : <>
-            <h3>{selected?.title}</h3>
-            {series.length ? <div className="cr-legend">
-              {entries.map(({ agent, color }) => <span key={agent.id}><i style={{ backgroundColor: color }} />{agent.name}</span>)}
-            </div> : <>
-              <p>{selected?.prompt}</p>
-              {models.length === 1 && <small>{models[0]}</small>}
-            </>}
-            <a className="jump" href="/examples/?example=evals%2Fcompare-harnesses#quickstart-title" data-cta="run-benchmark">
-              Run the benchmark <span aria-hidden="true">→</span>
-            </a>
-          </>}
+          <h3>{selected.title}</h3>
+          <p>{selected.prompt}</p>
+          {series.length > 0 && <div className="cr-legend">
+            {series.map(({ name, color }) => <span key={name}><i style={{ backgroundColor: color }} />{name}</span>)}
+          </div>}
+          <a className="jump" href="/examples/?example=evals%2Fcompare-harnesses#quickstart-title" data-cta="run-benchmark">
+            Run the benchmark <span aria-hidden="true">→</span>
+          </a>
         </div>
-        {isToast || series.length > 0
-          ? <Chart series={isToast ? toast : series} title={isToast ? 'Toast score' : 'Score'} isToast={isToast} />
+        {series.length > 0
+          ? <Chart series={series} title="Score" />
           : <div className="cr-comparison">
+            {models.length === 1 && <div className="cr-model">{models[0]}</div>}
             <svg viewBox="0 0 600 64" preserveAspectRatio="none" aria-hidden="true">
               {entries.map(({ agent }, i) => {
                 const x = 600 * (i + .5) / entries.length;
@@ -108,6 +95,7 @@ export default function Scoreboard({ data, harnesses }: { data: Benchmark; harne
                 const logo = harnesses.find(h => h.id === agent.harness)?.logo;
                 return <div key={agent.id}>
                   <div className="cr-agent">{logo && <img src={logo} alt="" width="32" height="32" />}{agent.name}</div>
+                  {models.length > 1 && <small>{agent.model}</small>}
                   <span className="cr-verdict">{run.score === 1 ? 'Fixed' : run.score === 0 ? 'Unresolved' : 'Score ' + run.score}</span>
                   {typeof run.cost_usd === 'number' && <span>Prompt cost <b>${run.cost_usd.toFixed(4)}</b></span>}
                   {run.sandbox && <small>{run.sandbox}</small>}
@@ -116,6 +104,18 @@ export default function Scoreboard({ data, harnesses }: { data: Benchmark; harne
             </div>
           </div>}
       </div>
-    </div>
+    </div>}
+    {!measured && <article className="cr-row cr-reverse cr-climb">
+      <div className="cr-prose">
+        <h3>Run a hill climb.</h3>
+        <p>Send each score back to the agent in the same sandbox. It can change one thing and try again.</p>
+        <blockquote>Use your evolve skill. Build a hill-climbing loop that makes the perfect toast.</blockquote>
+        <a className="jump" href="/?watch=opencode#terminal" data-cta="watch-climb">
+          {opencode && <img src={opencode.logo} alt="" width="24" height="24" />}
+          Watch OpenCode <span aria-hidden="true">→</span>
+        </a>
+      </div>
+      <Chart series={toast} title="Toast score" isToast />
+    </article>}
   </>;
 }

@@ -46,11 +46,14 @@ function Patch({ back = false }: { back?: boolean }) {
 }
 
 function Recording({ agent, clip }: { agent: Harness; clip: StoryClip }) {
-  const { ref, clockMs } = useRunClock({ endMs: clip.durationMs });
+  // Open on Codex reading the skill, after its idle prompt.
+  const fromMs = agent.id === 'codex' ? 4200 : 0;
+  const endMs = clip.durationMs - fromMs;
+  const { ref, clockMs } = useRunClock({ endMs });
   const run: AgentRun = {
     id: agent.id, agent: { ...agent, model: { name: clip.model } }, sandboxId: clip.sandboxId,
-    startMs: 0, endMs: clip.durationMs, status: 'working',
-    terminal: { kind: 'cast', src: clip.cast },
+    startMs: 0, endMs, status: 'working', result: 'Done',
+    terminal: { kind: 'cast', src: clip.cast, fromMs },
   };
   return <div className="cr-tui" id="replay-screen" ref={ref}>
     <TerminalStage runs={[run]} clockMs={clockMs} clock={false} sandbox="tangle" />

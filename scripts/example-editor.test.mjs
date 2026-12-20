@@ -468,14 +468,15 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await page.waitForFunction(() => !document.querySelector('#benchmark astro-island')?.hasAttribute('ssr'));
     const tasks = board.getByRole('radiogroup', { name: 'Benchmark task' }).getByRole('radio');
     const benchmark = JSON.parse(await fs.readFile(join(ROOT, 'src/data/harness-benchmark.json'), 'utf8'));
-    if (await tasks.count() > benchmark.tasks.length) {
+    check(await tasks.count() === benchmark.tasks.length, 'One choice per measured task', item);
+    if (!benchmark.runs.some(r => r.round > 1 && Number.isFinite(r.score))) {
       const toast = board.getByRole('figure', { name: 'Toast score by round' });
       await toast.locator('svg').first().waitFor();
       check((await toast.innerText()).includes('Round') && (await toast.innerText()).includes('Toast score'),
         'The hill climb labels its score and round', item);
     }
     for (const [index, task] of benchmark.tasks.entries()) {
-      await tasks.nth((await tasks.count()) - benchmark.tasks.length + index).click();
+      await tasks.nth(index).click();
       const rows = benchmark.runs.filter(r => r.task === task.id && Number.isFinite(r.score));
       const text = await board.innerText();
       if (rows.some(r => r.round > 1)) {
