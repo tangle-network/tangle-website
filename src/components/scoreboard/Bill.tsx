@@ -17,7 +17,7 @@ export default function Bill({ rows }: { rows: PriceRow[] }) {
     <div className="wrap price-pair">
       <div className="price-copy">
         <h2 className="display" id="price-heading">What will your agents cost?</h2>
-        <p className="lead">Each agent gets a machine with {STANDARD_LABEL}. Model calls cost extra through Tangle Router. You can also use your own key or subscription.</p>
+        <p className="lead">Each agent gets a machine with {STANDARD_LABEL}. Model calls are separate.</p>
         <a className="mk-btn mk-ghost" data-track="score-pricing" href="/pricing/">See all pricing <span aria-hidden="true">→</span></a>
       </div>
       <div className="bill" data-theme="website">
@@ -25,7 +25,7 @@ export default function Bill({ rows }: { rows: PriceRow[] }) {
           <Field label="Agents at once" htmlFor="agent-count" size="lg" error={!valid ? 'Use a positive whole number.' : undefined}>
             <Input type="number" min={1} step={1} inputMode="numeric" value={count} onChange={e => setCount(e.currentTarget.value)} />
           </Field>
-          <Field label="Hours a day per agent" htmlFor="machine-hours" size="lg">
+          <Field label="Hours each day" htmlFor="machine-hours" size="lg">
             <SegmentedControl value={hours} onValueChange={setHours} fill
               options={['1', '8', '24'].map(value => ({ value, label: value }))} />
           </Field>

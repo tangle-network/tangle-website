@@ -95,7 +95,7 @@ function toastTask(registry: Harness[]): Task {
   if (seeds.length !== 2 || !common) throw new Error('The simulator recording no longer contains both climbs');
   return {
     id: 'toast', title: 'Make the perfect toast', sandbox: clip.sandboxId,
-    prompt: 'Adjust the heat and timing in a toaster simulator to get a golden slice.',
+    prompt: 'Write a toast simulator. Find the right heat and timing from different starting points.',
     agents: [{ name, logo }], metric: 'Toast score',
     tracks: seeds.map(track => ({ ...track, points: track.points.slice(0, common) })),
     href: '/?agent=opencode#terminal', action: 'Watch the run',

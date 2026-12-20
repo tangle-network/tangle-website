@@ -23,12 +23,12 @@ function Replay({ harness }: { harness: Harness }) {
     id, agent: { id, name, logo, model: { name: clip.model } },
     startMs: 0, sandboxId: clip.sandboxId, terminal: { kind: 'cast', src: clip.cast },
   };
-  return <div ref={ref} className="run-screen" data-socket="screen">
+  return <div ref={ref} className="run-screen" data-socket="screen" data-agent={id}>
     <TerminalStage runs={[run]} clockMs={clockMs} clock={false} sandbox="tangle" prompt={clip.prompt} />
   </div>;
 }
 
-export default function AgentLab({ harnesses, children, login }: { harnesses: Harness[]; children?: ReactNode; login: ReactNode }) {
+export default function AgentLab({ harnesses, children, login }: { harnesses: Harness[]; children?: ReactNode; login?: ReactNode }) {
   const agents = STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((h): h is Harness => !!h && !!story[h.id]);
   const more = harnesses.filter(h => !story[h.id]);
   const [selected, setSelected] = useState('opencode');
