@@ -333,7 +333,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(storyAgents.join(',') === 'Claude Code,Codex,Prime Agent,OpenCode,Pi,Hermes', 'All six recorded agents are in the picker', item);
     const cables = page.locator('svg.cables');
     check(await cables.count() === 4 && await cables.evaluateAll(nodes => nodes.every(svg =>
-      svg.querySelectorAll('[data-strand]').length >= 3 && [...svg.querySelectorAll('.sr-wire-pulse')].every(p =>
+      svg.querySelectorAll('[data-strand] .sr-wire-pulse').length >= 3 && [...svg.querySelectorAll('.sr-wire-pulse')].every(p =>
         p.getTotalLength() > svg.clientWidth / 2 && getComputedStyle(p).animationName === 'none'))),
       'Cables cross the gaps and keep their lights still with reduced motion', item);
     check(await panel.getByRole('radio', { name: /Claude Code/, checked: true }).isVisible() &&
@@ -363,6 +363,24 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     // Check a fresh view with motion on, then switch between real clips.
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await visit(page, home);
+    await cables.first().scrollIntoViewIfNeeded();
+    await page.locator('.hs-wire[data-run]').waitFor();
+    // A discrete jump by exactly one pitch can leave the light in place even while
+    // the CSS animation is running. Look for intermediate positions on the path.
+    const travelling = async pulses => {
+      const positions = pulses.map(() => new Set());
+      for (let frame = 0; frame < 12; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        pulses.forEach((pulse, i) => {
+          const style = getComputedStyle(pulse);
+          if (style.stroke !== 'none') positions[i].add(style.strokeDashoffset);
+        });
+        if (positions.length && positions.every(p => p.size >= 3)) return true;
+      }
+      return false;
+    };
+    check(await cables.first().locator('.sr-wire-pulse').evaluateAll(travelling),
+      'The lights travel along the hero wires on screen', item);
     await agents.scrollIntoViewIfNeeded();
     await panel.getByRole('radio', { name: /^Pi/ }).click();
     await panel.locator('.sc-term [aria-label^="Pi "][data-state="controlled"]').waitFor();
@@ -414,11 +432,25 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await build.getByText('Build the landing page for Midnight Broth', { exact: false }).count() >= 1, 'The site versions show their prompt', item);
     check(await build.locator('#site-versions .sc-card[data-compact]').count() === 4, 'Each version is its page and one line', item);
     const program = build.locator('#site-versions .sc-standalone');
-    for (const [name, loop, count] of [['TypeScript', 'Promise.all', '[1, 2, 3, 4]'], ['Python', 'asyncio.gather', 'range(1, 5)']]) {
+    for (const [name, loop, count, suffix] of [
+      ['TypeScript', 'Promise.all', '[1, 2, 3, 4]', 'mts'], ['Python', 'asyncio.gather', 'range(1, 5)', 'py'],
+    ]) {
       await program.getByRole('tab', { name }).click();
-      check((await program.locator('[data-lit]').textContent()).includes(loop) &&
+      const visible = await program.locator('[data-lit]').evaluate(async line => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const pane = line.closest('[role="tabpanel"]').getBoundingClientRect();
+        const rect = line.getBoundingClientRect();
+        return rect.top >= pane.top && rect.bottom <= pane.bottom;
+      });
+      check(visible && (await program.locator('[data-lit]').textContent()).includes(loop) &&
         (await program.locator('.sc-code').textContent()).includes(count),
         name + ' opens at the loop that starts four sandboxes', item);
+      if (engine === chromium) {
+        await program.getByRole('button', { name: 'Copy the ' + name + ' program' }).click();
+        await program.getByText('Copied', { exact: true }).waitFor();
+        const source = await fs.readFile(join(ROOT, 'scripts/examples-typecheck/agents/site-versions.' + suffix), 'utf8');
+        check(await page.evaluate(() => navigator.clipboard.readText()) === source, name + ' copies the entire recorded program', item);
+      }
     }
     check((await build.locator('#benchmark').innerText()).includes('/evolve') && !(await build.innerText()).includes('src/cron.js'),
       'The benchmark act runs the /evolve task, not the cron spec', item);
@@ -479,8 +511,14 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await pin('slack').click();
       const wires = hub.locator('[data-ray].on');
       check((await wires.evaluateAll(nodes => nodes.map(n => n.dataset.ray).sort())).join(',') === 'figma,slack' &&
-        await wires.locator('.sr-wire-pulse:visible').count() === 4 && await wires.locator('[data-return]').count() === 2,
+        await wires.locator('.sr-wire-pulse:visible').count() === 4 && await wires.locator('[data-return]').count() === 2 &&
+        await wires.locator('.sr-wire-pulse').evaluateAll(nodes => nodes.every(n => getComputedStyle(n).animationName === 'none')),
         'Only selected apps have outgoing and returning pulses', item);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await hub.locator('.sky[data-run]').waitFor();
+      check(await wires.locator('.sr-wire-pulse').evaluateAll(travelling),
+        'Both lights travel when motion is enabled on the selected apps', item);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       check(await hubSetup.getAttribute('href') === 'https://id.tangle.tools/app/integrations?connect=figma%2Cslack',
         'Set up just the two chosen apps in order', item);
       await pin('figma').click();

@@ -1,14 +1,32 @@
 # The home page's agent story: how each clip was made
 
-The agents section opens on four agents, Claude Code first, then OpenCode, Pi and Hermes; each clip moves on to the next
-when it ends. Every program prints the link the tangle CLI prints as "Watch & drive"
+The picker opens on Claude Code, then plays Codex, Prime Agent, OpenCode, Pi and Hermes. It starts again with Claude Code.
+The other agents open Sandbox directly. Each program prints the link the Tangle CLI calls "Watch & drive"
 (`https://sandbox.tangle.tools/dashboard/sandbox/<sandbox>?interactive=<session>`), which opens the agent's live terminal
-for the account that started the sandbox; the page shows that line under the clip. The clips were recorded before the
-programs printed it, so the line is not in them. A link anyone can open is ops-board #12049.
+for the account that started the sandbox. The page shows the URL pattern under the clip.
 
-The agents section shows four agents. For each one, the page shows the program that started the run beside a clip
-of that run, with the prompt in full above the clip. The programs are `scripts/examples-typecheck/agents/<agent>.mts`
+The page shows the program beside a clip of the run, with the full prompt above the clip.
+The programs are `scripts/examples-typecheck/agents/<agent>.mts`
 and `.py`. The clips are `public/recordings/story/*.cast`, and `src/data/agent-story.ts` ties them together.
+
+## The runs on 20 Dec 2026
+
+Both programs for each agent ran in separate us1 sandboxes. Each got a $0.10 cap and a 900 s lifetime.
+The clip keeps the sandbox ID of the recorded take in both language views. All four sandboxes were deleted.
+
+| Agent | Model | TypeScript sandbox | Python sandbox | Take |
+|---|---|---|---|---|
+| Codex 0.169.0 | GPT-6.2-Astra | sandbox-us1-a1ab8d243761 | sandbox-us1-44e1210dcdc2 | TypeScript |
+| Prime Agent 0.10.5 | glm-5.4 | sandbox-us1-97b389e3217b | sandbox-us1-5b619888561d | Python |
+
+Codex tried three time trips with the harden skill. Prime Agent used diagnose to fix a microwave timer that
+skipped zero. Each clip is one continuous window. The recording comparison matched all 451 Codex frames and
+all 541 Prime Agent frames. Both cuts and the four source recordings had zero castcheck hits.
+
+| Clip | Window of the run (s) | SHA-256 |
+|---|---|---|
+| codex-time-travel.cast | 8.370422–30.870422 | 59c6c9dc297a7276fe73f922097180a5bf11a5a19b2757d3ea9eb6425cae0548 |
+| prime-microwave.cast | 49.65–76.65 | 2eb0032758acaab7c7157f1e04d8543d876c1fa0cdef0d1f99f7a284dfeb6d08 |
 
 ## The runs on 19 Dec 2026
 
@@ -32,11 +50,11 @@ Each skill is the `SKILL.md` from github.com/drewstone/dotfiles `claude/skills/<
 The bytes match what the runs sent (SHA-1 checked for every file). Hermes cannot load skills from a profile's skill
 list, so its program mounts them as files under `skills/` and tells it where they are in the profile's instructions.
 
-## What the programs leave out
+### What the 19 Dec programs leave out
 
 Each program on the page has every SDK call its run made, in the same order and with the same arguments. The recording
-scripts (`watch-*.ts`, on drew-gtr-pro under `growth-runs/scout2-1218/wave2/`) also did some bookkeeping, which the
-page leaves out. They read the profile from a JSON file instead of writing it inline. They wrote a record of the run
+scripts (`watch-*.ts`) also kept records that the page leaves out.
+They read the profile from a JSON file instead of writing it inline. They wrote a record of the run
 (the sandbox id, the spend from `box.getSpendCap()`, and the time of each key they pressed). They re-attached when a
 stream closed or when the attach permission was about to expire. They also watched for a set time that differed per
 agent, where the programs on the page watch for five minutes. None of this changes what the agent was given.
@@ -54,7 +72,7 @@ The Python programs make the same calls through `tangle_sandbox` 0.1.13, using `
 start, attach, observe, a dropped socket re-attached, a second prompt, then stop). These clips came from the
 TypeScript programs.
 
-## Cutting the clips
+### Cutting the 19 Dec clips
 
 Each clip is one continuous stretch of its run's recording, cut with `slim_cast.py --fps 10 --from T1 --to T2`. Frame 0
 redraws the whole screen at T1. After that, only the rows that change are written, sampled every 0.1 s, with times
@@ -73,7 +91,7 @@ moves for its first 15 s, and after that only a seconds counter changes for 20 s
 changing throughout: the safety tests catch two deliberate breaks, it writes the README for "Fourteen", the sharpen
 run finishes and `Skill(reframe)` loads.
 
-## What a visitor sees in each clip
+### What a visitor sees in the 19 Dec clips
 
 - Hermes: it loads both skills, agrees the seams and writes a failing test for the last digit of pi. It then explains
   that the test must stay red ("the red is a theorem, not a bug"), keeps it as an expected failure, and starts a
@@ -85,5 +103,5 @@ run finishes and `Skill(reframe)` loads.
 - OpenCode: the climb table runs from raw to golden, "Seed 7 reaches PERFECT in 11 rounds", all 40 of 40 seeds
   succeed, and it starts looking into the slowest seed.
 
-The agents after these four on the rail play their earlier recordings: the 16 Dec run in
-[record-agent-grid.md](record-agent-grid.md) and Sandbox's catalog captures of 18 Nov.
+The OpenCode plot reads the score column at 4.2 s in `opencode-toast.cast`. It ends at round 7 because the terminal
+omits the subsequent rows. The plot below the JavaScript engine uses [the long run's Test262 results](record-long-run.md).

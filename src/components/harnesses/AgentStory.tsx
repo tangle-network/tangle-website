@@ -17,7 +17,7 @@ type Props = { harnesses: Harness[] };
 // OpenCode elided the later rounds. Don't interpolate through the missing rows.
 const scores: [number, number][] = [[1, 6.76], [2, 14.92], [3, 21.02], [4, 35.84], [5, 59.11], [6, 80.62], [7, 95.19]];
 function ToastScore() {
-  return <figure className="hs-toast" aria-label="Toast score by round">
+  return <figure className="hs-toast" data-theme="light" aria-label="Toast score by round">
     <div>Toast score</div>
     <Lines series={[{ name: 'Toast score', label: (round) => `Round ${round}`, points: scores,
       color: 'var(--btn-primary-bg)', marker: 'circle' }]} rows={6}

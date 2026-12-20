@@ -5,8 +5,8 @@ import record from '../../data/midnight-broth.json';
 // One prompt, four sandboxes, four versions of the same site. Each card is a real Claude Code run on production Tangle
 // (19 Dec 2026, Sonnet 5.5 on a Claude plan, the be-ambitious skill from dotfiles 8d61ec9 on its profile): the page it
 // wrote (drawn in a frame that runs no scripts), how long the run took and its machine bill from getSpendCap(). Every
-// sandbox was deleted after the run. The agent is named once, over the grid. The program that made them:
-// growth-runs/story-code-1218/work/versions5.ts on drew-gtr-pro.
+// sandbox was deleted after the run. The agent is named once, over the grid.
+// See scripts/recordings/record-site-versions.md for the source and the timing of each run.
 //
 // Compress the whole capture on one clock so the relative starts and finishes stay intact.
 
