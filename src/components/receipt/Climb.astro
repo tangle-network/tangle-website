@@ -1,0 +1,51 @@
+---
+import { Wire } from '@tangle-network/ui/story';
+import data from '../../data/harness-benchmark.json';
+import download from '../../data/harness-benchmark.json?url';
+import type { Harness } from '../../data/harnesses';
+import { climb, outcomes } from './climb';
+import Hill from './Hill';
+import './climb.css';
+
+interface Props { harnesses: Harness[] }
+const campaign = climb(Astro.props.harnesses);
+const workers = campaign.tasks.flatMap(t => t.workers);
+const totals = outcomes(workers);
+const paired = workers.length - totals.missing;
+const bill = data.fleet.compute_usd.toFixed(2);
+
+// The five painted runs between the rooms in the Switchyard hill.
+const cables = [
+  'M116 956 C526 886 483 827 542 754 Q560 733 639 741',
+  'M770 629 Q784 579 968 570',
+  'M1075 483 Q1052 443 1209 429',
+  'M1294 354 Q1277 322 1379 311',
+  'M1430 252 Q1407 215 1497 205',
+];
+---
+<section class="job-benchmark" id="benchmark" aria-labelledby="benchmark-title">
+  <div class="climb-hill" data-circuit>
+    <div class="climb-rooms" aria-hidden="true">
+      <img src="/images/switchyard/hill.webp" alt="" width="1672" height="941" loading="lazy" />
+      <svg viewBox="0 0 1672 941">
+        {cables.map(d => <Wire d={d} />)}
+      </svg>
+    </div>
+    <div class="wrap">
+      <h2 class="display" id="benchmark-title">{workers.length} sandboxes.<br /><span>${bill} in compute.</span></h2>
+      <p>We benchmarked {campaign.agents.length} coding agents on {campaign.tasks.length} tasks. Tangle ran up to {data.fleet.concurrent_peak} sandboxes at once. Each agent kept its files and its last score between rounds.</p>
+      <p>Model subscriptions cost extra.</p>
+    </div>
+  </div>
+  <div class="wrap climb-results">
+    <div class="climb-heading">
+      <h3 class="display">Who improved?</h3>
+      <p>Of the {paired} runs with a first and last score, {totals.improved} improved, {totals.tied} tied and {totals.worse} got worse. The other {totals.missing} lacked one or both scores.</p>
+    </div>
+    <Hill client:visible {...campaign} />
+    <div class="climb-method">
+      <span>Agents used different models and ran different numbers of times.</span>
+      <a href={download} download="harness-benchmark.json">Download the scores <span aria-hidden="true">↓</span></a>
+    </div>
+  </div>
+</section>

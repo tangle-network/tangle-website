@@ -1,91 +1,118 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
-import { SegmentedControl } from '@tangle-network/ui/primitives';
-import data from '../../data/harness-benchmark.json';
-import { toastScores } from '../../data/toast-scores';
-import type { Harness } from '../../data/harnesses';
+import {
+  Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SegmentedControl,
+} from '@tangle-network/ui/primitives';
+import { outcomes, type Campaign, type Worker } from './climb';
+import ShareLink from './ShareLink';
 
-type Run = { task: string; agent: string; round: number; score: number; cost_usd?: number };
-type Series = { name: string; logo?: string; points: [number, number][] };
-const runs: Run[] = data.runs.filter(r => Number.isFinite(r.score) && Number.isFinite(r.round));
-const tasks = data.tasks.filter(t => runs.some(r => r.task === t.id));
-const taskLabels: Record<string, string> = { 'cli-flag': 'Flag', 'null-guard': 'Name', timezone: 'UTC day' };
-const colors = ['#5f53cc', '#bd5103', '#198169', '#3a6ec3', '#a83877'];
+const number = new Intl.NumberFormat('en-US').format;
 
-function Plot({ series, axis }: { series: Series[]; axis: string }) {
+function Plot({ scores, unit }: { scores: Worker['scores']; unit: string }) {
+  // Keep the scale tight enough to show a change of one roll. The chart starts
+  // at zero, so offset coordinates and restore the units on every label.
+  const valid = scores.filter(score => score != null);
+  const lo = Math.min(...valid);
+  const hi = Math.max(...valid);
+  const step = Math.max(1, Math.ceil((hi - lo) / 3));
+  const base = lo === hi ? lo - 2 : lo;
+  const format = (n: number) => number(n + base);
+  const ticks = [0, 1, 2, 3, 4].map(i => ({ value: i * step, label: format(i * step) }));
+  const points: [number, number][] = [];
+  const gaps: { at: number; label: string; id: string }[] = [];
+  scores.forEach((score, i) => {
+    if (score == null) gaps.push({ at: i + 1, label: 'Round ' + (i + 1), id: String(i) });
+    else points.push([i + 1, score - base]);
+  });
   return (
-    <figure className="job-plot" aria-label={axis + ' by round'}>
-      <div className="plot-key">{series.map(({ name, logo }, i) =>
-        <span key={name} style={{ color: colors[i % colors.length] }}>
-          {logo && <img src={logo} alt="" width="24" height="24" />}{name}
-        </span>)}</div>
-      <div>{axis}</div>
-      <Lines series={series.map(({ name, points }, i) => ({
-        name, points, label: (round) => 'Round ' + round, color: colors[i % colors.length], marker: 'circle' as const,
-      }))} axis={String} rows={10}
-        ticks={axis === 'Toast score' ? [0, 25, 50, 75, 100].map(value => ({ value, label: String(value) })) : undefined} />
-      <figcaption>Round</figcaption>
+    <figure className="job-plot" aria-label={unit + ' by round'}>
+      <figcaption>{unit} <span>Lower is better</span></figcaption>
+      <div className="climb-plot">
+        {valid.length ? <Lines series={[{
+          name: unit, points, label: round => 'Round ' + round,
+          color: 'var(--climb-line)', dots: !!gaps.length, marker: 'circle',
+        }]} rows={gaps.length ? 13 : 11} axis={() => ''} format={format} ticks={ticks}
+          strip={{ label: 'No score', points: gaps }} />
+          : <p>No round produced a score in this sandbox.</p>}
+      </div>
+      <ol>{scores.map((score, i) => (
+        <li key={i}>Round {i + 1}<b>{score == null ? <span aria-label="No score">—</span> : number(score)}</b></li>
+      ))}</ol>
     </figure>
   );
 }
 
-export default function Hill({ harnesses }: { harnesses: Harness[] }) {
-  const [id, select] = useState(tasks[0].id);
-  const selected = tasks.find(t => t.id === id)!;
-  const logo = (key: string) => harnesses.find(h => h.id === key)?.logo;
-  const series = data.agents.map(agent => {
-    const rows = runs.filter(r => r.task === id && r.agent === agent.id).sort((a, b) => a.round - b.round);
-    const points = rows.map<[number, number]>(row => [row.round, row.score]);
-    return { ...agent, logo: logo(agent.harness || agent.id), points, rows };
-  }).filter(s => s.points.length);
-  // A single round is a result, never a slope. Keep the uninterrupted run
-  // from the terminal available until the campaign has consecutive scores.
-  const climbing = series.some(s => s.points.length > 1);
+export default function Hill({ tasks, agents, rounds }: Campaign) {
+  const [id, select] = useState('pack');
+  const [agent, filter] = useState('all');
+  const [index, show] = useState(0);
+  useEffect(() => {
+    const linked = new URL(location.href).searchParams.get('run');
+    if (!linked) return;
+    for (const task of tasks) {
+      const position = task.workers.findIndex(w => w.sandbox === linked);
+      if (position >= 0) {
+        select(task.id);
+        show(position);
+        break;
+      }
+    }
+  }, [tasks]);
+  const task = tasks.find(t => t.id === id) ?? tasks[0];
+  const workers = agent === 'all' ? task.workers : task.workers.filter(w => w.agent === agent);
+  const counts = outcomes(workers);
+  const run = workers[index];
+  const current = agents.find(a => a.id === run?.agent);
   return (
-    <section className="wrap job-benchmark" id="benchmark" aria-labelledby="benchmark-title">
-      <div className="job-scene">
-        <div className="job-copy">
-          <h2 className="display" id="benchmark-title">Benchmark your own task.</h2>
-          <p className="lead">Give each agent a fresh sandbox with the same repo, model and prompt. Run your own check on what comes back.</p>
-          <a className="jump" href="/examples/?example=evals/compare-harnesses#quickstart-title">
-            Open the benchmark code <span aria-hidden="true">→</span>
-          </a>
-        </div>
-        <div className="job-score">
-          <SegmentedControl aria-label="Benchmark task" value={id} onValueChange={select}
-            options={tasks.map(task => ({ value: task.id, label: taskLabels[task.id] ?? task.title }))} />
-          <div aria-live="polite">
-            {climbing ? <Plot series={series} axis="Score" /> : (
-              <div className="job-results">
-                <h3>{selected.title}</h3>
-                {series.map(({ id, name, logo, rows: [run] }) => (
-                  <div className="job-result" key={id}>
-                    {logo && <img src={logo} width="26" height="26" alt="" />}
-                    <strong>{name}</strong>
-                    <span>{run.score === 1 ? 'Fixed' : run.score === 0 ? 'Unfixed' : run.score}</span>
-                    <i />
-                    {run.cost_usd != null && <span>{(100 * run.cost_usd).toFixed(2)}¢</span>}
-                  </div>
-                ))}
-                {series.every(s => s.rows[0].cost_usd != null) && <div className="job-subtotal">
-                  Prompt costs <b>{(series.reduce((total, s) => total + s.rows[0].cost_usd!, 0) * 100).toFixed(2)}¢</b>
-                </div>}
-              </div>
-            )}
-          </div>
+    <div className="climb-board">
+      <div className="climb-picker">
+        <SegmentedControl aria-label="Benchmark task" size="sm" value={task.id}
+          onValueChange={value => { select(value); show(0); }}
+          options={tasks.map(t => ({ value: t.id, label: t.label }))} />
+        <Select value={agent} onValueChange={value => { filter(value); show(0); }}>
+          <SelectTrigger aria-label="Filter by agent"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All agents</SelectItem>
+            {agents.map(a => <SelectItem value={a.id} key={a.id}>
+              <span className="job-choice">{a.logo && <img src={a.logo} alt="" width="20" height="20" />}{a.name}</span>
+            </SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="job-score" aria-live="polite">
+        <h4>{task.title}</h4>
+        <details>
+          <summary>Read the prompt</summary>
+          <p>{task.prompt}</p>
+        </details>
+        <div className="till-lines">
+          <div>Round 1 to round {rounds}<i /><strong>{workers.length} runs</strong></div>
+          <div>Improved<i />{counts.improved}</div>
+          <div>Tied<i />{counts.tied}</div>
+          <div>Got worse<i />{counts.worse}</div>
+          <div>Missing first or last score<i />{counts.missing}</div>
         </div>
       </div>
-      {!climbing && (
-        <div className="job-scene job-flip job-toast">
-          <div className="job-copy">
-            <h3 className="display">Follow the hill climb.</h3>
-            <p className="lead">Keep the sandbox between rounds so the agent can try again. Here, OpenCode tunes a simulated toaster using its last score.</p>
-            <a className="jump" href="/?agent=opencode#terminal">Watch OpenCode <span aria-hidden="true">↑</span></a>
+      {run && current ? <div className="climb-run">
+        <div className="climb-switch">
+          <strong>{current.logo && <img src={current.logo} alt="" width="24" height="24" />}{current.name}</strong>
+          <div>
+            <Button variant="ghost" size="icon-sm" aria-label="Previous sandbox"
+              onClick={() => show((index + workers.length - 1) % workers.length)}><ChevronLeft /></Button>
+            <span aria-live="polite">{index + 1} / {workers.length}</span>
+            <Button variant="ghost" size="icon-sm" aria-label="Next sandbox"
+              onClick={() => show((index + 1) % workers.length)}><ChevronRight /></Button>
           </div>
-          <Plot series={[{ name: 'OpenCode', logo: logo('opencode'), points: toastScores }]} axis="Toast score" />
         </div>
-      )}
-    </section>
+        <div className="climb-id">{run.sandbox}</div>
+        <Plot key={run.sandbox} scores={run.scores} unit={task.unit} />
+        <div className="climb-source">
+          <span>{current.model}</span>
+          <ShareLink key={run.sandbox} subject="run" href={'/?run=' + encodeURIComponent(run.sandbox) + '#benchmark'} />
+        </div>
+      </div> : <p>No sandboxes ran this task with this agent.</p>}
+    </div>
   );
 }

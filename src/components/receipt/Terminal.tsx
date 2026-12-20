@@ -36,8 +36,8 @@ export default function Terminal({ agent, clip, start = 0 }: { agent: AgentRef; 
   const replay = (
     <Screen>
       <TerminalReplay src={clip.cast} title={agent.name + ' on Tangle'} readable
-        revealText={clockMs < 5500 && !start ? 'Use your' : undefined}
-        positionMs={start + clockMs} fontSize={start ? 13 : 15} theme={terminalTheme} />
+        revealText={clip.model && start + clockMs < 5500 ? 'Use your' : undefined}
+        positionMs={start + clockMs} fontSize={clip.model ? 15 : 13} theme={terminalTheme} />
     </Screen>
   );
   return (

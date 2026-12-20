@@ -141,7 +141,8 @@ export default function RunBook({ harnesses, children, forward, reverse }: Props
         <Switchboard agents={agents} selected={selected} choose={pick} />
       </section>
       <section className="wrap job-wall" id="terminal" aria-label="Agent terminal">
-        <Terminal key={selected.id} agent={selected} clip={clip} />
+        <Terminal key={selected.id} agent={selected} clip={clip}
+          start={selected.id === 'codex' ? 4900 : selected.id === 'prime' ? 7550 : 0} />
         <div className="job-actions">
           <a className="mk-btn mk-ghost" href="#program">Run {selected.name} from code <span aria-hidden="true">↓</span></a>
           <ShareLink key={id} subject="replay" href={'/?agent=' + encodeURIComponent(id) + '#terminal'} />
