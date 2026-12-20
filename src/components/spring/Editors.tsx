@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ProgramEditor, Wire } from '@tangle-network/ui/story';
 import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
+import { writeClipboard } from '@tangle-network/ui/code-presentation';
 import { Check, Link2 } from 'lucide-react';
 import { story, STORY_INSTALL } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
@@ -32,7 +33,7 @@ function Share({ id }: { id: string }) {
   async function share() {
     const link = new URL('/?run=' + encodeURIComponent(id) + '#agents', location.origin).href;
     try {
-      await navigator.clipboard.writeText(link);
+      await writeClipboard(link);
       setCopied(true);
     } catch { setManual(link); }
   }
