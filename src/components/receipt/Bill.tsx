@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Input } from '@tangle-network/ui/primitives';
+import { useId, useState } from 'react';
+import { Minus, Plus } from 'lucide-react';
+import { Button, Input } from '@tangle-network/ui/primitives';
 import { Wire, type PriceRow } from '@tangle-network/ui/story';
 import { STANDARD, SIGN_UP, type Rates } from '../home/price';
 import { estimate, money } from '../pricing/estimate.mjs';
@@ -10,20 +11,28 @@ const decimal = new Intl.NumberFormat('en-US');
 function Quantity({ label, value, max, change }: {
   label: string; value: number; max: number; change: (value: number) => void;
 }) {
+  const id = useId();
   const [draft, setDraft] = useState(String(value));
-  const valid = /^\d+$/.test(draft) && +draft >= 1 && +draft <= max;
+  const withinRange = (s: string) => /^\d+$/.test(s) && +s >= 1 && +s <= max;
+  const edit = (text: string) => {
+    setDraft(text);
+    if (withinRange(text)) change(+text);
+  };
+  const invalid = !withinRange(draft);
   return (
-    <label className="till-qty">
-      {label}
-      <Input type="number" min={1} max={max} step={1} value={draft} inputMode="numeric"
-        onFocus={(e) => e.target.select()}
-        onChange={({ target }) => {
-          setDraft(target.value);
-          if (Number.isInteger(+target.value) && +target.value >= 1 && +target.value <= max) change(+target.value);
-        }}
-        onBlur={() => setDraft(String(value))} aria-invalid={!valid} />
-      {!valid && <span role="alert">Enter 1–{decimal.format(max)}</span>}
-    </label>
+    <div className="till-qty">
+      <label htmlFor={id}>{label}</label>
+      <div className="till-stepper">
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={'Decrease ' + label.toLowerCase()}
+          onClick={() => edit(String(value - 1))} disabled={value === 1}><Minus /></Button>
+        <Input id={id} type="number" min={1} max={max} step={1} value={draft} inputMode="numeric"
+          onFocus={(e) => e.target.select()} onChange={e => edit(e.target.value)}
+          onBlur={() => setDraft(String(value))} aria-invalid={invalid} />
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={'Increase ' + label.toLowerCase()}
+          onClick={() => edit(String(value + 1))} disabled={value === max}><Plus /></Button>
+      </div>
+      {invalid && <span role="alert">Enter 1–{decimal.format(max)}</span>}
+    </div>
   );
 }
 
@@ -56,10 +65,13 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
   return (
     <div className="wrap till-layout">
       <div className="till-intro">
-        <h1 id="hero-title">Run {decimal.format(agents)} {agents === 1 ? 'agent' : 'agents'}<br />
-          <em>{hours === 24 ? 'all day' : 'for ' + hours + (hours === 1 ? ' hour' : ' hours')}.</em>
+        <h1 id="hero-title" data-long={agents === 1000 || span * tangle.hourlyUsd >= 1000 || undefined}>
+          Run {decimal.format(agents)} {agents === 1 ? 'agent' : 'agents'}<br />
+          {hours === 24 ? 'all day ' : ''}for <em>{money(total)}.</em>
         </h1>
-        <p className="lead">Tangle gives each agent its own Linux sandbox. Bring your model plan and pay for compute by the second.</p>
+        <p className="lead">Each agent gets {hours === 24 ? 'its own Linux sandbox' :
+          hours + (hours === 1 ? ' hour' : ' hours') + ' in its own Linux sandbox'} on Tangle.
+          Bring your model plan and pay for compute by the second.</p>
         <div className="cta">
           <a className="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
             Create account <span aria-hidden="true">→</span>

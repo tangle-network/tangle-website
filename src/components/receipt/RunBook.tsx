@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AgentRunCard, TerminalStage, Wire, useRunClock } from '@tangle-network/ui/story';
+import { TerminalReplay } from '@tangle-network/ui/marketing';
+import { AgentRunCard, TerminalStage, Wire, terminalTheme, useRunClock } from '@tangle-network/ui/story';
 import { story, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 import Programs from './Programs';
@@ -12,8 +13,9 @@ const subjects: Record<string, string> = {
 type Props = {
   harnesses: Harness[];
   children: ReactNode;
-  forward: ReactNode;
-  reverse: ReactNode;
+  // Filled by the named Astro slots in the page.
+  forward?: ReactNode;
+  reverse?: ReactNode;
 };
 
 // Take the path to the actual button, including when the cards fold into two columns.
@@ -67,7 +69,10 @@ function Switchboard({ agents, selected, choose }: {
           flow={agents[i].id === selected.id ? 'both' : 'forward'} onClick={() => choose(agents[i].id)} />)}
       </svg>
       <div className="job-ticket" aria-live="polite">
-        <div><img width="23" height="23" src={selected.logo} alt="" />Task for {selected.name}</div>
+        <div>
+          <img width="23" height="23" src={selected.logo} alt="" />Task for {selected.name}
+          <a href="#terminal">Watch <span aria-hidden="true">↓</span></a>
+        </div>
         <p>{story[selected.id].prompt}</p>
       </div>
       <div className="job-bank" role="group" aria-label="Choose an agent to see its task and terminal">
@@ -81,15 +86,47 @@ function Switchboard({ agents, selected, choose }: {
   );
 }
 
+// The active output changes socket with the selected card. On a phone the cards
+// share the vertical trunk in the middle of the bank.
+function Output({ index, count }: { index: number; count: number }) {
+  const socket = 1200 * (index + 0.5) / count;
+  return (
+    <div className="job-bridge" aria-hidden="true">
+      <div className="wrap">
+        <svg viewBox="0 0 1200 184" preserveAspectRatio="none" className="job-output">
+          {[-6, 0, 6].map(n => (
+            <Wire key={n} d={'M ' + (socket + n) + ' 0 V 26 C ' + (socket + n) + ' ' + (136 + n) +
+              ' ' + (824 + n) + ' ' + (50 + n) + ' ' + (824 + n) + ' 158 V 184'}
+              variant="bundle" flow={n === 0 ? 'reverse' : 'forward'} />
+          ))}
+        </svg>
+        <svg viewBox="0 0 360 120" preserveAspectRatio="none" className="job-trunk">
+          {[-5, 0, 5].map(n => <Wire key={n} d={'M ' + (180 + n) + ' -62 V 20 Q ' + (180 + n) +
+            ' ' + (60 + n) + ' 140 ' + (60 + n) + ' H 99 Q ' + (60 + n) + ' ' + (60 + n) +
+            ' ' + (60 + n) + ' 98 V 120'} variant="bundle" />)}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 function Terminal({ agent }: { agent: Harness }) {
   const s = story[agent.id];
-  const { ref, clockMs } = useRunClock({ endMs: s.durationMs, holdMs: 2400 });
+  const [pause, setPause] = useState<number>();
+  const { ref, clockMs, still } = useRunClock({ endMs: s.durationMs, holdMs: 2400, atMs: pause });
+  // Preserve the exact 120-column screen in the player, then wrap its rows at
+  // the available width. The page never has to scroll sideways to see the task.
+  const replay = <TerminalReplay src={s.cast} title={agent.name + ' on Tangle'} readable
+    positionMs={clockMs} fontSize={13} theme={terminalTheme} />;
   return (
     <div className="job-terminal" ref={ref}>
-      <TerminalStage clockMs={clockMs} clock={false} runs={[{
+      <TerminalStage sandbox="tangle" clockMs={clockMs} clock={false} runs={[{
         id: agent.id, agent, startMs: 0, status: 'working', sandboxId: s.sandboxId,
-        terminal: { kind: 'cast', src: s.cast },
+        terminal: { kind: 'live', node: replay },
       }]} />
+      {!still && <button type="button" className="job-pause" onClick={() => setPause(pause == null ? clockMs : undefined)}>
+        {pause == null ? 'Pause' : 'Play'}
+      </button>}
     </div>
   );
 }
@@ -109,20 +146,23 @@ export default function RunBook({ harnesses, children, forward, reverse }: Props
       <section className="wrap job-runs" id="agents" aria-labelledby="agents-title" data-cta-placement="agents">
         <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
         <Switchboard agents={agents} selected={selected} choose={choose} />
-        <div className="job-others">
-          {harnesses.filter(h => !story[h.id]).map(h =>
-            <a href={h.launchHref ?? '/agent/'} key={h.id} data-track={'agent-other:' + h.id}>
-              <img width="23" height="23" src={h.logo} alt="" loading="lazy" />{h.name}
-            </a>)}
-        </div>
       </section>
-      <div className="wrap job-bridge">{forward}</div>
+      <Output index={agents.indexOf(selected)} count={agents.length} />
       <div className="daylight" data-theme="website">
         <section className="wrap job-scene" id="terminal" aria-labelledby="terminal-title">
           <div className="job-copy">
             <h2 className="display" id="terminal-title">Watch from your terminal.</h2>
-            <p className="lead">Send a prompt to {selected.name} on Tangle. Close your laptop and come back to the same files, shell and running processes.</p>
+            <p className="lead">Give {selected.name} a prompt, then close your laptop. Your agent keeps working on Tangle until the job ends or it hits your spending limit.</p>
             <a className="jump" href="#program">See the code <span aria-hidden="true">↓</span></a>
+            <details className="job-more">
+              <summary>Set up another agent</summary>
+              <div className="job-others">
+                {harnesses.filter(h => !story[h.id]).map(h =>
+                  <a href={h.launchHref ?? '/agent/'} key={h.id} data-track={'agent-other:' + h.id}>
+                    <img width="23" height="23" src={h.logo} alt="" loading="lazy" />{h.name}
+                  </a>)}
+              </div>
+            </details>
           </div>
           <Terminal key={selected.id} agent={selected} />
         </section>

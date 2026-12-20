@@ -10,6 +10,7 @@ type Run = { task: string; agent: string; round: number; score: number; cost_usd
 type Series = { name: string; logo?: string; points: [number, number][] };
 const runs: Run[] = data.runs.filter(r => Number.isFinite(r.score) && Number.isFinite(r.round));
 const tasks = data.tasks.filter(t => runs.some(r => r.task === t.id));
+const taskLabels: Record<string, string> = { 'cli-flag': 'CLI flag', 'null-guard': 'Missing name', timezone: 'UTC day' };
 const colors = ['#5f53cc', '#bd5103', '#198169', '#3a6ec3', '#a83877'];
 
 function Plot({ series, axis }: { series: Series[]; axis: string }) {
@@ -48,12 +49,12 @@ export default function Hill({ harnesses }: { harnesses: Harness[] }) {
           <h2 className="display" id="benchmark-title">Benchmark your own task.</h2>
           <p className="lead">Give each agent a fresh sandbox with the same repo, model and prompt. Run your own check on what comes back.</p>
           <a className="jump" href="/examples/?example=evals/compare-harnesses#quickstart-title">
-            Run the comparison <span aria-hidden="true">→</span>
+            Open the benchmark code <span aria-hidden="true">→</span>
           </a>
         </div>
         <div className="job-score">
           <SegmentedControl value={id} onValueChange={select}
-            options={tasks.map(task => ({ value: task.id, label: task.title }))} />
+            options={tasks.map(task => ({ value: task.id, label: taskLabels[task.id] ?? task.title }))} />
           <div aria-live="polite">
             {climbing ? <Plot series={series} axis="Score" /> : (
               <div className="job-results">
