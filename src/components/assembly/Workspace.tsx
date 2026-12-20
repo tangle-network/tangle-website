@@ -13,7 +13,7 @@ const Preview = lazy(async () => {
 function Poster() {
   return <picture className="al-poster">
     <source media="(max-width: 479px)" srcSet="/recordings/preview/midnight-358.webp" />
-    <img src="/recordings/preview/midnight-624.webp" width="624" height="458" loading="lazy"
+    <img src="/recordings/preview/midnight-624.webp" width="624" height="980" loading="lazy"
       alt="Midnight Broth, a moon and chopsticks above a bowl of ramen" />
   </picture>;
 }

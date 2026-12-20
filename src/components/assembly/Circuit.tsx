@@ -38,7 +38,8 @@ export function Circuit({ from, to, className = '', continueOnPhone }: Props) {
         const end = continueOnPhone ? rail : .22;
         const y = width * (phone && to !== .5 ? (to > .5 ? 1 - end : end) : to);
         return (
-          <svg className={phone ? 'narrow' : width === 840 ? 'tablet' : 'wide'} data-circuit="" key={width} viewBox={'0 0 ' + width + ' 128'} preserveAspectRatio="none">
+          <svg className={phone ? 'narrow' : width === 840 ? 'tablet' : 'wide'} data-circuit=""
+            key={width} viewBox={'0 0 ' + width + ' 128'} preserveAspectRatio="none">
             {strands.map(dx =>
               <Wire key={dx} d={bend(x, y, dx)} variant="bundle" className={!dx ? 'al-trace' : undefined} pathLength={!dx ? 900 : undefined} />
             )}

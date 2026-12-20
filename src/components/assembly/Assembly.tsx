@@ -114,6 +114,7 @@ function Watch({ agent, take }: { agent: Harness; take: StoryClip }) {
       </div>
       <div className="al-screen">
         <TerminalReplay src={take.cast} positionMs={clockMs} title={agent.name + ' on ' + take.sandboxId}
+          revealText={clockMs < 6400 ? take.prompt.slice(0, 15) : undefined}
           fontSize={13} readable theme={terminalTheme} />
       </div>
     </div>
@@ -196,7 +197,7 @@ export default function Assembly({ harnesses }: { harnesses: Harness[] }) {
       <div className="daylight al-floor" data-theme="light">
         <Editors id={active.id} take={take} />
         <div className="wrap">
-          <article id="watch" className="al-watch" data-station="">
+          <article className="al-watch" data-station="">
             <div className="al-explain">
               <Rail right />
               <h3>Step in from your terminal.</h3>
@@ -214,7 +215,7 @@ export default function Assembly({ harnesses }: { harnesses: Harness[] }) {
                 ))}
               </ul>
             </div>
-            <div className="al-playback">
+            <div id="watch" className="al-playback">
               {ready ? <Watch key={active.id} agent={active} take={take} /> : <div className="al-loading" />}
               <WatchLink agent={active} />
             </div>
