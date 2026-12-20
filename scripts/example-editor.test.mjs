@@ -348,8 +348,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     // Reduced motion is still on from the editor check above: once the recording has loaded, the clip rests on its
     // finished frame.
     const shown = () => clip.innerText();
-    await page.waitForFunction(() => document.querySelector('#agents .sc-term')?.innerText.trim().length > 40);
-    await page.waitForTimeout(1000);
+    // The prompt is already visible while xterm loads. Wait for the last fetch in Claude Code's recording to render.
+    await clip.locator('.xterm-rows').filter({ hasText: 'package-lock-json' }).waitFor();
     const rested = await shown();
     await page.waitForTimeout(1500);
     check(await shown() === rested, 'Reduced motion keeps the clip on its finished frame', item);
