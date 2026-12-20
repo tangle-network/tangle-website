@@ -1,0 +1,110 @@
+---
+import { sandboxRates, hourlyPrice, SIGN_UP } from '../home/price';
+import { workload } from '../../data/sandbox-sizes.mjs';
+import { recordedClimbTurns } from '../../data/climb-recordings';
+import study from '../../data/harness-benchmark.json';
+import Console from './Console';
+import '@tangle-network/ui/styles/presentation.css';
+import './conductor.css';
+
+const machine = workload.machine;
+const hourly = hourlyPrice(await sandboxRates(), machine.cpu, machine.memory, machine.diskGB);
+const agents = study.climb.agents.filter(agent => ['codex','opencode','pi'].includes(agent.id));
+const answerLabels: Record<string, string> = {
+  traffic: 'Server weights',
+  audio: 'Delays in ms',
+  bakery: 'Daily quantities',
+};
+const measuredBills = new Map(study.climb.trajectories.map(row => [row.sandbox, row.compute_usd]));
+const bills: Record<string, number> = {};
+const tasks = study.climb.tasks.map(task => ({
+  title: task.title, unit: task.unit, prompt: task.prompt, answerLabel: answerLabels[task.id],
+  histories: Object.fromEntries(agents.map(agent => {
+    const turns = study.climb.runs.filter(row => row.task === task.id && row.agent === agent.id);
+    const sandbox = turns.find(row => row.score !== null)?.sandbox ?? turns[0].sandbox;
+    const selected = turns.filter(row => row.sandbox === sandbox).sort((a, b) => a.round - b.round);
+    const billed = measuredBills.get(sandbox);
+    if (billed === undefined) throw new Error('Missing sandbox bill for ' + sandbox);
+    bills[sandbox] = billed;
+    const history = recordedClimbTurns(sandbox, selected.map(row => row.score));
+    return [agent.id, selected.map((row, i) => ({
+      round: row.round, score: row.score, sandbox, seconds: row.seconds,
+      cost: row.cost_usd, output: history[i].output,
+    }))];
+  })),
+}));
+---
+<section class="conductor" aria-labelledby="hero-title" data-cta-placement="hero">
+  <div class="site-wrap">
+    <div class="conductor-heading">
+      <h1 id="hero-title">A computer for<br/><em>every agent.</em></h1>
+      <div><p>Give each coding agent a cloud sandbox. Send a task, follow the work, and see what it costs.</p>
+        <a class="conductor-start" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">Start a sandbox <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+    <div class="conductor-frame">
+      <div class="conductor-desk">
+        <Console client:load agents={agents.map(({id,name,model}) => ({id,name,model}))} tasks={tasks} bills={bills} hourly={hourly} machine={machine}/>
+      </div>
+      <svg class="conductor-paint" viewBox="0 0 1654 923" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Inside Tangle’s painted switchyard, cables run from a central machine to individual workstations.">
+        <defs>
+          <linearGradient id="paint-edge" gradientUnits="userSpaceOnUse" x1="210" x2="710"><stop stop-color="black"/><stop offset="1" stop-color="white"/></linearGradient>
+          <mask id="paint-to-wire"><rect width="1654" height="923" fill="url(#paint-edge)"/></mask>
+          </defs>
+        <image href="/images/company-switchyard.webp" width="1654" height="923" mask="url(#paint-to-wire)"/>
+      </svg>
+      <svg class="paint-feed" data-pull-wire aria-hidden="true">
+        <defs><linearGradient id="feed-tint">
+          <stop stop-color="var(--iris-10)" /><stop offset=".5" stop-color="var(--terminal-bright-blue)" />
+          <stop offset="1" stop-color="var(--terminal-white)" stop-opacity="0" />
+        </linearGradient></defs>
+        <path fill="none" stroke="url(#feed-tint)" stroke-width="2" />
+      </svg>
+    </div>
+  </div>
+</section>
+
+<script>
+  const frame = document.querySelector<HTMLElement>('.conductor-frame');
+  const painting = frame?.querySelector<SVGSVGElement>('.conductor-paint');
+  const cable = frame?.querySelector<SVGPathElement>('.paint-feed path');
+  const port = frame?.querySelector<HTMLElement>('.tc-running');
+  if (frame && painting && cable && port) {
+    // Transform points on the painted trestle into frame pixels after the image crops.
+    const redraw = () => {
+      const matrix = painting.getScreenCTM();
+      if (!matrix) return;
+      const rect = frame.getBoundingClientRect();
+      const point = (x: number, y: number) => {
+        const screen = new DOMPoint(x, y).matrixTransform(matrix);
+        return [screen.x - rect.left, screen.y - rect.top];
+      };
+      const box = port.getBoundingClientRect();
+      const y = box.top - rect.top + box.height / 2;
+      if (matchMedia('(max-width: 650px)').matches) {
+        // On the stacked layout, the lead follows the left gutter and joins the nearer bundle.
+        const x = box.left - rect.left;
+        const gutter = x / 2;
+        const [joinX, joinY] = point(115, 670);
+        const [endX, endY] = point(365, 637);
+        cable.setAttribute('d', [
+          `M ${x} ${y} Q ${gutter} ${y} ${gutter} ${y + 10}`,
+          `V ${joinY - 16} Q ${gutter} ${joinY + 4} ${joinX} ${joinY}`,
+          `Q ${endX - 18} ${endY + 3} ${endX} ${endY}`,
+        ].join(' '));
+        return;
+      }
+      const x = box.right - rect.left;
+      const [joinX, joinY] = point(585, 589);
+      const [endX, endY] = point(859, 510);
+      cable.setAttribute('d', [
+        `M ${x} ${y} C ${x + 30} ${y} ${joinX - 64} ${joinY + 12} ${joinX} ${joinY}`,
+        `Q ${endX - 26} ${endY + 20} ${endX} ${endY}`,
+      ].join(' '));
+    };
+    const observer = new ResizeObserver(redraw);
+    observer.observe(frame);
+    observer.observe(port);
+    redraw();
+  }
+</script>

@@ -57,7 +57,7 @@ export function factLines({ rates, benchmarks, limits, router }) {
     `- Plans: ${plans.join('. ')}. Plan list: https://tangle.tools/pricing/`,
     limitsLine(limits),
     `- Sandbox rates: ${hour(rates.cpuCoreHourUsd)} per vCPU-hour, ${hour(rates.memoryGBHourUsd)} per GB-hour of memory and ${hour(rates.diskGBHourUsd)} per GB-hour of disk, charged per second while a sandbox runs and never below $${rates.minChargeHourUsd.toFixed(2)} an hour.`,
-    `- ${sandboxPriceSentence(rates)} The price on https://tangle.tools/pricing/ is that machine. The minimum is the floor on the rate card, including for a smaller machine.`,
+    `- ${sandboxPriceSentence(rates)} Choose your own machine at https://tangle.tools/pricing/.`,
     ...(router ? [`- ${routerCatalogSentence(router)}`] : []),
     [
       `- Production benchmarks (${recordDates(benchmarks.window, 'iso')}).`,

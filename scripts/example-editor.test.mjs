@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-const { chromium, webkit } = createRequire(new URL('./examples-typecheck/package.json', import.meta.url))('playwright');
+const { chromium, firefox, webkit } = createRequire(new URL('./examples-typecheck/package.json', import.meta.url))('playwright');
 import fs from 'node:fs/promises';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const out = process.env.EDITOR_EVIDENCE_DIR ?? await fs.mkdtemp(join(tmpdir(), 'tangle-editor-'));
@@ -66,7 +66,7 @@ const source = await fs.readFile(join(ROOT, 'src/examples/sandboxes/fix-a-test.m
 const record = await read('sandboxes/fix-a-test');
 const report = { cases: [], failures: [], quality: 'UNREVIEWED: render inspection is separate from functional checks' };
 const check = (ok, message, item) => { if (!ok) report.failures.push({ case: item.name, message }); };
-for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], ['phone', chromium, 390, 844], ['narrow', chromium, 320, 740], ['webkit-phone', webkit, 390, 844]]) {
+for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], ['phone', chromium, 390, 844], ['narrow', chromium, 320, 740], ['firefox', firefox, 1280, 900], ['webkit-phone', webkit, 390, 844]]) {
   const browser = await engine.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width, height }, acceptDownloads: true,
     ...(width <= 680 ? { isMobile: true, hasTouch: true } : {}),
@@ -125,7 +125,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const planes = await controls.evaluate(root => ['.qs-source', '.qs-machine'].map(selector => getComputedStyle(root.querySelector(selector)).backgroundColor));
     check(new Set(planes).size === 2 && planes.every(color => color !== 'rgba(0, 0, 0, 0)'), 'Source and output have distinct surfaces', item);
     check(await editor.locator('.qs-actions .qs-run-id, .qs-actions .qs-stamp, .qs-actions .qs-clock').evaluateAll(nodes => nodes.every(node => !node.getClientRects().length)), 'Run metadata does not create a toolbar', item);
-    if (name === 'desktop') {
+    if (width > 680) {
       const sourceEdge = (await editor.locator('.qs-source').boundingBox());
       const resultEdge = (await editor.locator('.qs-machine').boundingBox());
       check(Math.abs(sourceEdge.y + sourceEdge.height - resultEdge.y - resultEdge.height) <= 1, 'Source and output end together in the desktop editor', item);
@@ -302,7 +302,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     }
     // Home shows a recorded terminal. The runnable editor lives at /examples/.
     await visit(page, home);
-    // The phone menu contains the header links as well as the four products.
+    // The phone menu contains the header links as well as the products.
     const phone = width <= 680;
     const menuName = phone ? 'Main menu' : 'Products';
     const trigger = page.locator('header astro-island:not([ssr])').getByRole('button', { name: menuName });
@@ -310,10 +310,11 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     else await trigger.press('ArrowDown');
     const products = page.getByRole('menu', { name: menuName });
     await products.getByRole('menuitem', { name: /^Sandbox/ }).waitFor();
-    for (const label of ['Sandbox', 'Router', 'Disco', 'Intelligence']) {
+    for (const label of ['Sandbox', 'Router', 'Disco']) {
       const row = products.getByRole('menuitem', { name: new RegExp('^' + label) });
       check(await row.getAttribute('href') === `https://${label.toLowerCase()}.tangle.tools`, label + ' destination', item);
     }
+    check(!await products.getByRole('menuitem', { name: /^Intelligence/ }).count(), 'Public products only', item);
     const benchmarks = phone
       ? products.getByRole('menuitem', { name: 'Benchmarks' })
       : page.locator('header').getByRole('link', { name: 'Benchmarks' });
@@ -326,74 +327,64 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await page.keyboard.press('Escape');
     await products.waitFor({ state: 'hidden' });
     if (!phone) await trigger.and(page.locator(':focus')).waitFor();
-    const sections = await page.locator('.world > section, .world > .daylight > section')
-      .evaluateAll(nodes => nodes.map(node => node.id || (node.matches('.hero') && 'hero')));
-    check(sections.join(',') === 'hero,agents,use-cases,integrations,why,pricing,start', 'Home sections in reading order', item);
-    for (const section of ['.hero', '#start']) {
-      const signup = page.locator(section + ' .cta a[data-cta$="create-account"]');
-      const target = new URL(await signup.getAttribute('href'));
-      check(await signup.isVisible() && target.origin === 'https://sandbox.tangle.tools' && target.pathname === '/login' &&
-        target.searchParams.get('mode') === 'signup' && target.searchParams.get('returnTo') === '/dashboard/new',
-        'One signup link to a new sandbox in ' + section, item);
-    }
-    const login = page.locator('.hero [data-copy]');
-    check(await login.locator('code').innerText() === 'npx tangle-sandbox auth login', 'Show the sandbox login command', item);
-    if (engine === chromium) {
-      await login.click();
-      await login.getByText('Copied', { exact: true }).waitFor();
-      check(await page.evaluate(() => navigator.clipboard.readText()) === 'npx tangle-sandbox auth login', 'Copy the login command', item);
-    }
+    const conductor = page.locator('.conductor-console');
+    const task = conductor.getByRole('textbox');
+    await task.waitFor();
+    const examples = conductor.getByRole('combobox', { name: 'Choose an example task' });
+    await examples.click();
+    const second = page.getByRole('option').nth(1);
+    const example = (await second.innerText()).trim();
+    await second.click();
+    check(await task.inputValue() === example, 'The example replaces the task in the composer', item);
+    await conductor.locator('.conductor-picker summary').click();
+    await conductor.getByRole('checkbox').filter({ visible: true }).last().check();
+    const pickedCount = await conductor.getByRole('checkbox', { checked: true }).count();
+    await conductor.locator('.conductor-picker summary').click();
+    check(await conductor.locator('.conductor-destination').count() === pickedCount &&
+      await conductor.locator('.conductor-wire').count() === pickedCount, 'Each selected sandbox has its own prompt wire', item);
+    await conductor.locator('.conductor-destination').first().click();
+    const single = page.getByRole('dialog');
+    check(await single.locator('.conductor-log').count() === 1, 'A sandbox opens its own rounds', item);
+    await single.getByText('Opening prompt', { exact: true }).click();
+    check((await single.locator('.conductor-prompt p').innerText()).length > 0, 'The recorded task includes its original instructions', item);
+    await single.getByRole('button', { name: 'Close run details' }).click();
+    await conductor.getByRole('button', { name: 'Play run' }).click();
+    await conductor.getByRole('button', { name: 'Open run details' }).click();
+    const dialog = page.getByRole('dialog');
+    check(await dialog.locator('.conductor-log').count() === pickedCount, 'Recorded rounds for each selected harness', item);
+    await dialog.getByRole('button', { name: 'Close run details' }).click();
+    const customTask = "Audit the parser's daily totals";
+    await task.fill(customTask);
+    await conductor.getByRole('button', { name: 'Set up run' }).click();
+    check((await dialog.locator('code').innerText()).includes('tangle sandbox create'), 'Custom tasks produce a sandbox launch script', item);
+    const launch = new URL(await dialog.getByRole('link', { name: 'Set up Codex', exact: true }).getAttribute('href'));
+    check(launch.origin === 'https://sandbox.tangle.tools' && launch.pathname === '/dashboard/new' &&
+      [...launch.searchParams.values()].includes(customTask), 'The real sandbox form receives the typed task', item);
+    await dialog.getByRole('button', { name: 'Close run details' }).click();
+    const studio = page.locator('#agents');
+    await studio.scrollIntoViewIfNeeded();
+    await studio.getByRole('button', { name: /Hermes/ }).click();
+    check((await studio.locator('.studio-prompt').innerText()).includes('Hermes'), 'The selected agent owns the prompt', item);
+    await studio.getByRole('button', { name: 'Code', exact: true }).click();
+    const pane = studio.locator('.source-pane:visible');
+    await pane.getByRole('button', { name: 'Python' }).click();
+    check((await pane.getByRole('link', { name: 'Full file' }).getAttribute('href')).includes('hermes.py#L'), 'Python opens the harness source at the selected line', item);
+    await pane.getByRole('button', { name: 'Expand' }).click();
+    await pane.getByRole('button', { name: 'Reset' }).click();
+    check(await pane.locator('pre').getAttribute('data-language') === 'typescript' && await pane.getAttribute('data-expanded') === 'false', 'Reset restores the original snippet', item);
+    check(!await page.getByText(/(copy replay link|share replay)/i).count(), 'No replay-sharing controls', item);
+    const homeEstimate = page.locator('#price-day .est');
+    await homeEstimate.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => !!document.querySelector('#price-day astro-island:not([ssr])'));
+    const homeDisk = homeEstimate.getByRole('spinbutton', { name: /Sandbox disk/ });
+    check(Number(await homeDisk.inputValue()) >= 50, 'The homepage quotes a realistic disk', item);
+    const before = await homeEstimate.locator('.est-total b').innerText();
+    await homeDisk.fill('100');
+    check((await homeEstimate.locator('.est-total b').innerText()) !== before, 'Disk storage changes the bill', item);
 
-    const agents = page.locator('#agents');
-    check(await agents.locator('.sc-panel').count() <= 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
-      'One agent story without an embedded example editor', item);
-    await agents.scrollIntoViewIfNeeded();
-    // The story: pick an agent, see the program that gave it a profile beside the clip of its run, whose first line is the
-    // prompt; under it, the watch link the program prints.
-    const panel = agents.locator('.sc-panel');
-    const clip = panel.locator('.sc-term [data-state="controlled"]');
-    await clip.waitFor();
-    const storyAgents = await panel.locator('.sc-agents .sc-agent b').allInnerTexts();
-    check(storyAgents.join(',') === 'Claude Code,Codex,Prime Agent,OpenCode,Pi,Hermes', 'All six recorded agents are in the picker', item);
-    const cables = page.locator('svg.cables');
-    check(await cables.count() === 4 && await cables.evaluateAll(nodes => nodes.every(svg =>
-      svg.querySelectorAll('[data-strand] .sr-wire-pulse').length >= 3 && [...svg.querySelectorAll('.sr-wire-pulse')].every(p =>
-        p.getTotalLength() > svg.clientWidth / 2 && getComputedStyle(p).animationName === 'none'))),
-      'Cables cross the gaps and keep their lights still with reduced motion', item);
-    check(await panel.getByRole('radio', { name: /Claude Code/, checked: true }).isVisible() &&
-      (await clip.getAttribute('aria-label')).startsWith('Claude Code '), 'Claude Code opens on its own clip', item);
-    const code = () => panel.locator('.sc-code').innerText();
-    const caption = () => panel.locator('.sc-term-prompt').innerText();
-    check(await panel.getByRole('tab', { name: 'TypeScript', selected: true }).isVisible() &&
-      /harness: "claude-code"/.test(await code()) && /\.interactive\(\)/.test(await code()) && /Watch it live: /.test(await code()),
-      'The TypeScript program gives Claude Code its profile, attaches to its terminal and prints a watch link', item);
-    check((await caption()).includes('Use your sharpen skill and run it: build me a company.') &&
-      (await caption()).endsWith('Make no mistakes.'), 'The whole prompt is the first line of the terminal', item);
-    check((await panel.locator('.sc-watch').innerText()).includes('sandbox.tangle.tools/dashboard/sandbox/'), 'Under the clip, the watch link the program prints', item);
-    await panel.getByRole('tab', { name: 'Python' }).click();
-    check(/box\.session\(\)\.interactive\(\)/.test(await code()) && /"harness": "claude-code"/.test(await code()) && /tui\.session_id/.test(await code()),
-      'The Python program runs the same profile and prints the same link', item);
-    await panel.getByRole('tab', { name: 'TypeScript' }).click();
-    // Reduced motion is still on from the editor check above: once the recording has loaded, the clip rests on its
-    // finished frame.
-    const shown = () => clip.innerText();
-    await page.waitForFunction(() => document.querySelector('#agents .sc-term')?.innerText.trim().length > 40);
-    await page.waitForTimeout(1000);
-    const rested = await shown();
-    await page.waitForTimeout(1500);
-    check(await shown() === rested, 'Reduced motion keeps the clip on its finished frame', item);
-    check(await agents.getByRole('button', { name: /^(Play|Pause|Resume|Replay)$/ }).count() === 0 &&
-      !/Clip\s·/.test(await agents.innerText()), 'The recording has no play, pause or replay button and no clip length', item);
-    // Check a fresh view with motion on, then switch between real clips.
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await visit(page, home);
-    await cables.first().scrollIntoViewIfNeeded();
-    await page.locator('.hs-wire[data-run]').waitFor();
-    // A discrete jump by exactly one pitch can leave the light in place even while
-    // the CSS animation is running. Look for intermediate positions on the path.
     const travelling = async pulses => {
       const positions = pulses.map(() => new Set());
-      for (let frame = 0; frame < 12; frame++) {
+      for (let frame = 0; frame < 30; frame++) {
         await new Promise(resolve => requestAnimationFrame(resolve));
         pulses.forEach((pulse, i) => {
           const style = getComputedStyle(pulse);
@@ -403,90 +394,6 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       }
       return false;
     };
-    check(await cables.first().locator('.sr-wire-pulse').evaluateAll(travelling),
-      'The lights travel along the hero wires on screen', item);
-    await agents.scrollIntoViewIfNeeded();
-    await panel.getByRole('radio', { name: /^Pi/ }).click();
-    await panel.locator('.sc-term [aria-label^="Pi "][data-state="controlled"]').waitFor();
-    const playing = await shown();
-    await page.waitForFunction(before => document.querySelector('#agents .sc-term').innerText !== before, playing);
-    check(await agents.getByRole('link', { name: 'Set up Pi' }).first().getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=pi',
-      'Sandbox setup follows the agent on screen', item);
-    for (const [name, id, sandbox] of [
-      ['Codex', 'codex', 'sandbox-us1-a1ab8d243761'],
-      ['Prime Agent', 'prime', 'sandbox-us1-5b619888561d'],
-    ]) {
-      await panel.getByRole('radio', { name: new RegExp('^' + name) }).click();
-      await clip.waitFor();
-      check((await clip.getAttribute('aria-label')).startsWith(name + ' ') &&
-        (await panel.locator('.sc-location').textContent()).includes(sandbox) &&
-        (await code()).includes('harness: "' + id + '"') &&
-        (await agents.getByRole('link', { name: 'Set up ' + name }).getAttribute('href')).endsWith('harness=' + id),
-        name + ' has its own recording, sandbox, profile and setup link', item);
-      await panel.getByRole('tab', { name: 'Python' }).click();
-      check((await code()).includes('"harness": "' + id + '"'), name + ' has the same Python profile', item);
-      await panel.getByRole('tab', { name: 'TypeScript' }).click();
-    }
-    await panel.getByRole('radio', { name: /OpenCode/ }).click();
-    const toast = panel.getByRole('figure', { name: 'Toast score by round' });
-    await toast.locator('svg').waitFor();
-    check((await toast.innerText()).includes('Toast score') && (await toast.innerText()).includes('Round'),
-      'The toast plot labels its score and round', item);
-    await panel.getByRole('radio', { name: /Hermes/ }).click();
-    await panel.locator('.sc-term [aria-label^="Hermes "]').waitFor();
-    check(/harness: "hermes"/.test(await code()) && (await caption()).includes('Use your tdd skill. Find the last digit of pi.'),
-      'Each story agent shows its own program and prompt', item);
-    // Every other agent is a chip with its logo that opens Sandbox with it chosen.
-    const others = agents.locator('.hs-others a');
-    check(await others.count() >= 6 && await others.locator('img').count() === await others.count() &&
-      await agents.getByRole('link', { name: 'Set up Kimi Code' }).getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=kimi-code',
-      'Every other agent is a chip with its logo that sets it up', item);
-
-    // What you can build: the long run, four versions of one site, one task wired to several agents.
-    const build = page.locator('#use-cases');
-    check((await build.locator('h3').allInnerTexts()).length === 3, 'Three things you can build', item);
-    check(await build.locator('.sr-stage-prompt').first().innerText().then(t => t.includes('Build me a JavaScript engine from scratch.')) &&
-      (await build.locator('.lr-label').allTextContents()).join(',') === 'Tests passed,Elapsed time (hours)' &&
-      (await build.locator('.sr-stage-location').textContent()).includes('sandbox-us1-678c0b93702b') &&
-      await build.locator('.sr-stage-location [data-region="us1"]').isVisible(),
-      'The long run identifies its sandbox and labels both axes', item);
-    // The site versions hydrate when they come into view.
-    await build.locator('#site-versions').scrollIntoViewIfNeeded();
-    await build.locator('#site-versions .sc-products').waitFor();
-    check(await build.getByText('Build the landing page for Midnight Broth', { exact: false }).count() >= 1, 'The site versions show their prompt', item);
-    check(await build.locator('#site-versions .sc-card[data-compact]').count() === 4, 'Each version is its page and one line', item);
-    const program = build.locator('#site-versions .sc-standalone');
-    for (const [name, loop, count, suffix] of [
-      ['TypeScript', 'Promise.all', '[1, 2, 3, 4]', 'mts'], ['Python', 'asyncio.gather', 'range(1, 5)', 'py'],
-    ]) {
-      await program.getByRole('tab', { name }).click();
-      const visible = await program.locator('[data-lit]').evaluate(async line => {
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const pane = line.closest('[role="tabpanel"]').getBoundingClientRect();
-        const rect = line.getBoundingClientRect();
-        return rect.top >= pane.top && rect.bottom <= pane.bottom;
-      });
-      check(visible && (await program.locator('[data-lit]').textContent()).includes(loop) &&
-        (await program.locator('.sc-code').textContent()).includes(count),
-        name + ' opens at the loop that starts four sandboxes', item);
-      if (engine === chromium) {
-        await program.getByRole('button', { name: 'Copy the ' + name + ' program' }).click();
-        await program.getByText('Copied', { exact: true }).waitFor();
-        const source = await fs.readFile(join(ROOT, 'scripts/examples-typecheck/agents/site-versions.' + suffix), 'utf8');
-        check(await page.evaluate(() => navigator.clipboard.readText()) === source, name + ' copies the entire recorded program', item);
-      }
-    }
-    check((await build.locator('#benchmark').innerText()).includes('/evolve') && !(await build.innerText()).includes('src/cron.js'),
-      'The benchmark act runs the /evolve task, not the cron spec', item);
-
-    // Why Tangle: a day of one machine on each provider, then the bill that stops at its cap.
-    const why = page.locator('#why');
-    check(await why.locator('img[src*="/images/providers/price/"]').count() >= 5, 'Every price row is drawn with its logo', item);
-    check(await why.locator('.tg-pd-caption').count() === 0 && !(await why.innerText()).includes('This is the price across'),
-      'The price comparison has no redundant caption', item);
-    // The checks after this one were written with reduced motion on.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-
     // The prompt dialog is a client:load island; before it hydrates, the closer link is a plain link to /agent/.
     const sheet = page.locator('#quick-start');
     await page.waitForFunction(() => !document.querySelector('[data-quick-start-root] astro-island')?.hasAttribute('ssr'));
@@ -514,6 +421,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await page.keyboard.press('Escape');
       await sheet.waitFor({ state: 'hidden' });
 
+      await page.locator('#integrations > summary').click();
       const hub = page.locator('#integrations');
       for (const [id, apps] of [['release-notes-to-x', 'github,twitter'], ['open-prs-slack-digest', 'github,slack']]) {
         const template = hub.locator(`[data-template="${id}"]`);
@@ -581,57 +489,94 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         'Clearing removes the setup link and restores the last preview', item);
 
       // Follow the links a reader uses, then edit the estimate once the island hydrates.
+      await page.locator('#pricing > summary').click();
       await page.locator('#pricing [data-cta="plans-pricing"]').click();
       await page.waitForURL(url => url.origin === base && url.pathname === '/pricing/');
       await page.locator('[data-cta="pricing-estimate"]').click();
       await page.waitForFunction(() => !document.querySelector('#estimate astro-island')?.hasAttribute('ssr'));
       const estimate = page.locator('#estimate .est');
-      const agentCount = estimate.getByRole('spinbutton', { name: 'Agents at once' });
+      const sandboxCount = estimate.getByRole('spinbutton', { name: 'Sandboxes at once' });
       const dailyHours = estimate.getByRole('spinbutton', { name: 'Hours per day' });
       const total = estimate.locator('.est-total b');
       const monthlyPrice = async () => Number((await total.innerText()).replace(/[$,]/g, ''));
       const sliders = estimate.getByRole('slider');
       const ec2 = estimate.locator('[data-provider="EC2 On-Demand"]');
-      check(await agentCount.inputValue() === '200' && await dailyHours.inputValue() === '24' &&
-        (await estimate.locator('.est-time').innerText()).includes('144,000 machine hours') &&
+      check(await sandboxCount.inputValue() === '200' && await dailyHours.inputValue() === '24' &&
+        (await estimate.locator('.est-time').innerText()).includes('144,000 sandbox hours') &&
         (await estimate.locator('.est-extras').innerText()).includes('Billed separately') &&
-        (await ec2.innerText()).includes('c7a.large'), 'The initial receipt prices 200 machines all day and excludes inference', item);
+        (await ec2.innerText()).includes('c7a.large'), 'The initial receipt prices 200 sandboxes all day and excludes inference', item);
       await estimate.locator('#compare').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await page.locator('#estimate').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
-      check(await agentCount.evaluate(input => {
+      check(await sandboxCount.evaluate(input => {
         const r = input.getBoundingClientRect();
         return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === input;
-      }), 'The agent count is reachable after returning from the provider comparison', item);
+      }), 'The sandbox count is reachable after returning from the provider comparison', item);
       await sliders.first().press('Home');
       await dailyHours.fill('1');
-      check(await agentCount.inputValue() === '1' && await sliders.last().getAttribute('aria-valuenow') === '1',
-        'Input and slider agree on one agent for one hour a day', item);
+      check(await sandboxCount.inputValue() === '1' && await sliders.last().getAttribute('aria-valuenow') === '1',
+        'Input and slider agree on one sandbox for one hour a day', item);
       const rate = Number((await estimate.locator('.est-rate b').innerText()).slice(1));
       check(rate > 0 && Math.abs(await monthlyPrice() - 30 * rate) < 0.01,
         'One hour a day costs 30 hours at the displayed rate', item);
-      check(await estimate.getByRole('spinbutton').count() === 2 && await estimate.getByLabel(/usage cap/i).count() === 0,
-        'The only numeric inputs are agents and hours', item);
+      check(await estimate.getByRole('spinbutton').count() === 6 && await estimate.getByLabel(/usage cap/i).count() === 0,
+        'Estimate compute and storage without a spending cap', item);
+      const frame = () => estimate.evaluate(node => Array.from(node.querySelectorAll(
+        '.est-stage,.est-bill,.est-providers,.est-providers th,.est-charges th'
+      ), el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return width ? [x, Math.round(y + scrollY), width, height] : null;
+      }));
+      const dimensions = JSON.stringify(await frame());
       await dailyHours.fill('');
-      check(await total.innerText() === '—' && await dailyHours.getAttribute('aria-invalid') === 'true',
+      check(await total.innerText() === '—' && await dailyHours.getAttribute('aria-invalid') === 'true' &&
+        JSON.stringify(await frame()) === dimensions,
         'Editing an empty field hides the previous quote', item);
-      await agentCount.fill('77');
+      await sandboxCount.fill('77');
       await dailyHours.fill('4.5');
       check(await monthlyPrice() > 200 && await sliders.first().getAttribute('aria-valuenow') === '77' &&
-        await ec2.locator('[data-column="continuous"]').isVisible(),
-        'An exact count and a partial day show the full month alongside 24/7 EC2', item);
-      await agentCount.fill('101');
+        JSON.stringify(await frame()) === dimensions,
+        'An exact count and a partial day show the full month without moving the columns', item);
+      const disk = estimate.getByRole('spinbutton', { name: /Sandbox disk/ });
+      await estimate.getByRole('button', { name: /What \$1,000 buys/ }).click();
+      check(await monthlyPrice() <= 1000 && await disk.inputValue() === '50' && JSON.stringify(await frame()) === dimensions,
+        'The smaller example loads its complete month and keeps the receipt in place', item);
+      await estimate.getByRole('button', { name: /Around the clock/ }).click();
+      await disk.fill('100');
+      check((await estimate.locator('.est-advice').innerText()).includes('EC2 costs') &&
+        JSON.stringify(await frame()) === dimensions, 'Larger disks can make EC2 cheaper without moving the comparison', item);
+      const volumes = estimate.getByRole('spinbutton', { name: /Volume/ });
+      await volumes.fill('100');
+      check(await total.innerText() === '—' && await volumes.getAttribute('aria-invalid') === 'true',
+        'Storage over the account allowance does not show a made-up quote', item);
+      await volumes.fill('50');
+      check((await estimate.locator('.est-bill').innerText()).includes('50 GB'), 'Volume storage is a separate charge', item);
+      const providerTable = estimate.getByRole('table', { name: 'Compute and storage charges' });
+      const providers = providerTable.locator('tbody tr');
+      check(await providers.count() === 7 && await providers.locator('img').count() === 7,
+        'All providers keep their row and logo even where the disk has no public rate', item);
+      const compareBy = estimate.getByRole('radiogroup', { name: 'Compare monthly charges' });
+      if (await compareBy.isVisible()) {
+        const before = await providerTable.boundingBox();
+        for (const [label, column] of [['Compute', 'compute'], ['Disk', 'disk'], ['Volumes', 'volume'], ['Total', 'month']]) {
+          await compareBy.getByRole('radio', { name: label }).click();
+          const after = await providerTable.boundingBox();
+          check(await ec2.locator(`td[data-column="${column}"]`).isVisible() &&
+            before.width === after.width && before.height === after.height, `Mobile ${label} keeps the same table size`, item);
+        }
+      }
+      await sandboxCount.fill('101');
       check((await estimate.locator('.est-merchant').innerText()).includes('Pro') &&
         (await estimate.locator('dl').innerText()).includes('Usage credit'), 'The paid plan includes a usage credit', item);
       await sliders.first().press('End');
       await sliders.last().press('End');
       const shared = await monthlyPrice();
-      check(await agentCount.inputValue() === '10000' && await dailyHours.inputValue() === '24' && shared > 100000,
+      check(await sandboxCount.inputValue() === '10000' && await dailyHours.inputValue() === '24' && shared > 100000,
         'Both sliders reach the full month at maximum load', item);
       await estimate.getByRole('radio', { name: 'Dedicated' }).click();
       const dedicated = await monthlyPrice();
       check(dedicated > shared && (await estimate.locator('.est-charges').innerText()).includes('dedicated') &&
         (await ec2.innerText()).includes('c7a.large'), 'Dedicated cores change the bill at the same size', item);
-      await estimate.getByRole('radio', { name: /8 vCPU/ }).click();
+      await estimate.getByRole('radio', { name: 'Large' }).click();
       const amountsFit = await estimate.locator('.est-total b, .tangle-data-table-scroll, td[data-align="end"]')
         .evaluateAll(cells => cells.every(el => el.scrollWidth <= el.clientWidth + 1));
       check(await monthlyPrice() > dedicated && (await ec2.innerText()).includes('c7a.2xlarge') && amountsFit,

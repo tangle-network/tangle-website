@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 from tangle_sandbox import (
@@ -71,7 +72,7 @@ try:
         raise RuntimeError(repo.stderr)
 
     tui = box.session().interactive()
-    tui.start(
+    started = tui.start(
         profile=profile,
         initial_prompt=(
             "Use your harden skill. Ship time travel behind a "
@@ -80,10 +81,14 @@ try:
             "paradoxes on main."
         ),
     )
-    # The account that started the sandbox can watch here.
+    # Open this exact terminal, even if the session has been restarted.
+    target = urllib.parse.urlencode({
+        "interactive": started.ref["run"]["sessionId"],
+        "incarnationId": started.ref["incarnationId"],
+    })
     print(
         "Watch it live: https://sandbox.tangle.tools/dashboard/"
-        f"sandbox/{box.id}?interactive={tui.session_id}",
+        f"sandbox/{box.id}?{target}",
         flush=True,
     )
 

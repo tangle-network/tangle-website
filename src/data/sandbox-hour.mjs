@@ -1,3 +1,5 @@
+import { workload } from './sandbox-sizes.mjs';
+
 // https://sandbox.tangle.tools/v1/pricing/sandboxes publishes the general pool's
 // shared and dedicated CPU, memory, disk and minimum rates. The meter sums before flooring:
 // https://github.com/tangle-network/agent-container/blob/621d526a4376385fd207f8746a5b4f00e8b56bad/products/sandbox/api/src/pricing-engine.ts#L349-L377
@@ -35,12 +37,16 @@ export function hourlyPrice(rate, cpu, memoryGB, diskGB, dedicated = false) {
   return hourlyBreakdown(rate, cpu, memoryGB, diskGB, dedicated).hourly;
 }
 
-/** The standard machine for /pricing has 2 shared vCPU, 4 GiB of RAM and 2 GiB of disk. */
-export const STANDARD_MACHINE = { cpu: 2, memoryGB: 4, diskGB: 2 };
+/** The editable small-machine example shared by the homepage and pricing estimator. */
+export const STANDARD_MACHINE = {
+  cpu: workload.machine.cpu,
+  memoryGB: workload.machine.memory,
+  diskGB: workload.machine.diskGB,
+};
 
-/** "5¢" under a dollar, "$1.24" above it. 0.0506 an hour is 5¢. */
+/** @param {number} hourly */
 export function hourLabel(hourly) {
-  return hourly < 1 ? `${Math.round(hourly * 100)}¢` : `$${hourly.toFixed(2)}`;
+  return `$${hourly.toFixed(hourly < 1 ? 4 : 2)}`;
 }
 
 /**
@@ -50,5 +56,5 @@ export function hourLabel(hourly) {
  */
 export function sandboxPriceSentence(rate) {
   const hour = hourLabel(hourlyPrice(rate, STANDARD_MACHINE.cpu, STANDARD_MACHINE.memoryGB, STANDARD_MACHINE.diskGB));
-  return `A ${STANDARD_MACHINE.cpu} vCPU, ${STANDARD_MACHINE.memoryGB} GB memory, ${STANDARD_MACHINE.diskGB} GB disk machine is ${hour} an hour on shared cores. The minimum charge is $${rate.minChargeHourUsd.toFixed(2)} an hour.`;
+  return `A ${STANDARD_MACHINE.cpu} vCPU, ${STANDARD_MACHINE.memoryGB} GiB memory, ${STANDARD_MACHINE.diskGB} GiB disk machine is ${hour} an hour on shared cores. The minimum charge is $${rate.minChargeHourUsd.toFixed(2)} an hour.`;
 }

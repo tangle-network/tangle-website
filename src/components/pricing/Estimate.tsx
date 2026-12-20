@@ -1,98 +1,173 @@
-import { useId, useState } from 'react';
-import { Field, Input, SegmentedControl, Slider, fieldMessageId } from '@tangle-network/ui/primitives';
+import { useId, useMemo, useState } from 'react';
+import { Button, Field, Input, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
 import { PaintingStage, Wire } from '@tangle-network/ui/story';
-import { STANDARD, type Rates } from '../home/price';
-import { machines } from '../../data/compute-prices.mjs';
-import { receipt } from './estimate.mjs';
+import { range, shapes, volumes, volumeLimit, workload } from '../../data/sandbox-sizes.mjs';
+import { examples, money, number, receipt } from './estimate.mjs';
 import { ComputeBill, ProviderCosts } from './ComputeBill';
+import '@tangle-network/ui/styles/presentation.css';
+import '@tangle-network/ui/styles/story-money.css';
+import '@tangle-network/ui/styles/story-run.css';
+import './estimate.css';
 
-type Scale = { label: string; marks: number[]; step: number; scale: 'log' | 'linear'; error: string };
-const AGENTS: Scale = {
-  label: 'Agents at once', marks: [1, 10, 100, 1000, 10000], step: 1, scale: 'log',
-  error: 'Enter a whole number from 1 to 10,000.',
+type Props = {
+  rates: Parameters<typeof receipt>[0];
+  limits: { cpuCores: number; memoryGB: number; diskGB: number };
+  comparison?: boolean;
+  initialExample?: 'workday' | 'fleet';
 };
-const HOURS: Scale = {
-  label: 'Hours per day', marks: [0.25, 8, 16, 24], step: 0.25, scale: 'linear',
-  error: 'Enter 0.25 to 24 hours in 15-minute increments.',
-};
-const number = new Intl.NumberFormat('en-US');
+type Bill = ReturnType<typeof receipt>;
 
-// A number field reaches every value between the logarithmic slider's marks.
-function useQuantity(setting: Scale, initial: number) {
-  const [raw, setRaw] = useState(String(initial));
-  const { marks, label, step, scale } = setting;
-  const min = marks[0];
-  const max = marks[marks.length - 1];
-  const value = Number(raw);
-  const valid = value >= min && value <= max && Number.isInteger(value / step);
-  const id = useId();
+function draftFor({ sandboxes, hours, machine }: Bill) {
   return {
-    value: valid ? value : null,
-    field: (
-      <Field label={label} size="lg" htmlFor={id} error={valid ? undefined : setting.error} aside={
-        <Input
-          id={id} size="lg" type="number" inputMode={step === 1 ? 'numeric' : 'decimal'} min={min} max={max} step={step}
-          value={raw} onChange={(event) => setRaw(event.target.value)} className="est-number"
-          aria-invalid={!valid} aria-describedby={valid ? undefined : fieldMessageId(id)}
-        />
-      }>
-        <Slider
-          id={id + '-slider'} size="lg" aria-label={label} scale={scale} formatValue={number.format}
-          marks={marks.map(n => n >= 1000 ? { value: n, label: n / 1000 + 'k' } : n)}
-          min={min} max={max} step={step} value={[valid ? value : min]} onValueChange={([n]) => setRaw(String(n))}
-        />
-      </Field>
-    ),
+    sandboxes: String(sandboxes), hours: String(hours), cpu: String(machine.cpu), memory: String(machine.memory),
+    diskGB: String(machine.diskGB), volumeGB: String(machine.volumeGB),
+  };
+}
+type Draft = ReturnType<typeof draftFor>;
+type Key = keyof Draft;
+const labels: Record<Key, string> = {
+  sandboxes: 'Sandboxes at once', hours: 'Hours per day', cpu: 'vCPU', memory: 'RAM (GiB)',
+  diskGB: 'Sandbox disk (GiB)', volumeGB: 'Volumes (GB)',
+};
+const sizes = [...shapes.map(s => s.name), 'Custom'].map(name => ({ value: name, label: name }));
+
+function bounds(limits: Props['limits'], bytesPerGb: number) {
+  return {
+    sandboxes: range.sandboxes, hours: range.hours,
+    volumeGB: { ...range.volumeGB, max: volumeLimit(bytesPerGb) },
+    cpu: { ...range.cpu, max: limits.cpuCores }, memory: { ...range.memory, max: limits.memoryGB },
+    diskGB: { ...range.diskGB, max: limits.diskGB },
   };
 }
 
-export default function Estimate({ rates }: { rates: Rates }) {
-  const agents = useQuantity(AGENTS, 200);
-  const hours = useQuantity(HOURS, 24);
-  const [cpu, setCpu] = useState(String(STANDARD.cpu));
+function validate(key: Key, raw: string, limits: ReturnType<typeof bounds>, dedicated: boolean) {
+  const { min, max, step } = limits[key];
+  const value = Number(raw);
+  if (!raw || value < min || value > max || !Number.isInteger(value / step)) {
+    if (key === 'hours') return `Use ${min} to ${max} hours in quarter hours.`;
+    return `${labels[key]} must be a whole number from ${min} to ${number(max)}.`;
+  }
+  if (key === 'cpu' && dedicated && value % range.dedicatedStep) return 'Choose Shared or enter an even number of vCPUs.';
+}
+
+function Cables({ active }: { active: boolean }) {
+  return (
+    <div className="est-cables" aria-hidden="true">
+      <svg data-pull-wire="" viewBox="0 0 100 240" preserveAspectRatio="none">
+        {[0, 1, 2, 3].map(i => (
+          <Wire key={i} variant="bundle" flow={active ? 'forward' : 'off'}
+            d={`M0 ${12 + 72 * i} C54 ${12 + 72 * i} 46 ${96 + 16 * i} 100 ${96 + 16 * i}`} />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+// Use the same quote and fixed receipt on /pricing/ or inside a home section.
+export default function Estimate({ rates, limits, comparison = true, initialExample = 'fleet' }: Props) {
+  const id = useId();
+  const presets = useMemo(() => examples(rates), [rates]);
+  const [draft, setDraft] = useState(() => draftFor(presets[initialExample === 'workday' ? 0 : 1]));
+  const [shape, setShape] = useState(workload.machine.name);
   const [cores, setCores] = useState<'shared' | 'dedicated'>('shared');
-  const machine = machines.find((m) => m.cpu === Number(cpu))!;
-  const bill = agents.value !== null && hours.value !== null
-    ? receipt(rates, machine, cores === 'dedicated', agents.value, hours.value)
-    : null;
-  const machineId = useId();
-  const coresId = useId();
+  const dedicated = cores === 'dedicated';
+  const ranges = bounds(limits, rates.volumeStorage.bytesPerGb);
+  const keys = Object.keys(draft) as Key[];
+  const errors = keys.map(key => validate(key, draft[key], ranges, dedicated));
+  const error = errors.find(Boolean);
+  const { cpu, memory, diskGB, volumeGB } = draft;
+  const machine = { cpu: +cpu, memory: +memory, diskGB: +diskGB, volumeGB: +volumeGB };
+  const bill = error ? null : receipt(rates, machine, dedicated, +draft.sandboxes, +draft.hours);
+
+  function load(preset: Bill) {
+    setDraft(draftFor(preset));
+    setShape(workload.machine.name);
+    setCores('shared');
+  }
+
+  function choose(name: string) {
+    setShape(name);
+    const preset = shapes.find(item => item.name === name);
+    if (preset) setDraft({ ...draft, cpu: String(preset.cpu), memory: String(preset.memory), diskGB: String(preset.diskGB) });
+  }
+
+  function update(key: Key, value: string) {
+    setDraft({ ...draft, [key]: value });
+    if (key === 'cpu' || key === 'memory') setShape('Custom');
+  }
+
+  function input(key: Key) {
+    const fieldId = id + key;
+    const invalid = !!errors[keys.indexOf(key)];
+    return (
+      <Input id={fieldId} size="lg" type="number" inputMode={key === 'hours' ? 'decimal' : 'numeric'}
+        {...ranges[key]} value={draft[key]} onChange={event => update(key, event.target.value)}
+        onFocus={event => event.currentTarget.select()} className="est-number"
+        aria-invalid={invalid} aria-describedby={invalid ? id + 'note' : undefined} />
+    );
+  }
+
+  function quantity(key: 'sandboxes' | 'hours') {
+    const { min, max, step } = ranges[key];
+    const value = Math.max(min, Math.min(max, Number(draft[key]) || min));
+    return (
+      <Field label={labels[key]} size="lg" htmlFor={id + key} aside={input(key)} className="est-scale">
+        <Slider id={id + key + '-slider'} size="lg" aria-label={labels[key]} scale={key === 'sandboxes' ? 'log' : 'linear'}
+          min={min} max={max} step={step} value={[value]} formatValue={number}
+          onValueChange={([n]) => update(key, String(n))} />
+      </Field>
+    );
+  }
 
   return (
-    <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [68, 56], zoom: 1.2 }}>
-      <div className="est">
-        <div className="tg-money est-inputs" data-slot="card">
-          {agents.field}
-          {hours.field}
-          <Field label="vCPU per machine" size="lg" htmlFor={machineId} aside={
-            <span>{machine.memory} GiB RAM</span>
-          }>
-            <SegmentedControl
-              fill value={cpu} onValueChange={setCpu}
-              options={machines.map((m) => ({
-                value: String(m.cpu),
-                label: <span>{m.cpu}<span className="sr-only"> vCPU, {m.memory} GiB RAM</span></span>,
-              }))}
-            />
-          </Field>
-          <Field label="Core type" size="lg" htmlFor={coresId}>
-            <SegmentedControl
-              fill value={cores} onValueChange={setCores}
-              options={[{ value: 'shared', label: 'Shared' }, { value: 'dedicated', label: 'Dedicated' }]}
-            />
-          </Field>
+    <div className="est">
+      <div className="est-intro">
+        <h2 id="estimate-title">What will your sandboxes cost?</h2>
+        <div className="est-presets" role="group" aria-label="Example months" data-theme="website">
+          {presets.map((preset, index) => {
+            const example = draftFor(preset);
+            const selected = !dedicated && keys.every(k => draft[k] === example[k]);
+            return <Button type="button" key={index} variant="bare" onClick={() => load(preset)} aria-pressed={selected}>
+              <span className="est-example">
+                <strong>{index === 0 ? `What $${number(workload.budget)} buys` : 'Around the clock'}</strong>
+                <span>{number(preset.sandboxes)} sandboxes · {preset.hours} h/day</span>
+                <b>{money(preset.month)}</b>
+              </span>
+            </Button>;
+          })}
         </div>
-        <div className="est-cables" aria-hidden="true">
-          <svg viewBox="0 0 100 180" preserveAspectRatio="none">
-            {[0, 1, 2, 3].map((i) => (
-              <Wire key={i} variant="bundle" flow={bill ? 'forward' : 'off'}
-                d={`M0 ${12 + 52 * i} C50 ${12 + 52 * i} 48 ${72 + 12 * i} 100 ${72 + 12 * i}`} />
-            ))}
-          </svg>
-        </div>
-        <ComputeBill bill={bill} />
-        {bill && <ProviderCosts machine={machine} bill={bill} />}
       </div>
-    </PaintingStage>
+      <PaintingStage className="est-stage" painting={{ src: '/images/company-switchyard.webp', focus: [68, 56], zoom: 1.2 }}>
+        <div className="est-layout">
+          <div className="tg-money est-inputs dark" data-theme="website" data-slot="card">
+            <div className="est-quantities">
+              {quantity('sandboxes')}
+              {quantity('hours')}
+            </div>
+            <Field label="Sandbox size" size="lg" htmlFor={id + 'shape'}>
+              <SegmentedControl fill className="est-sizes" value={shape} onValueChange={choose} options={sizes} />
+            </Field>
+            <Field label="CPU type" size="lg" htmlFor={id + 'cores'}>
+              <SegmentedControl fill value={cores} onValueChange={setCores}
+                options={[{ value: 'shared', label: 'Shared' }, { value: 'dedicated', label: 'Dedicated' }]} />
+            </Field>
+            <div className="est-machine">
+              <Field label={labels.cpu} size="lg" htmlFor={id + 'cpu'}>{input('cpu')}</Field>
+              <Field label={labels.memory} size="lg" htmlFor={id + 'memory'}>{input('memory')}</Field>
+            </div>
+            <div className="est-storage">
+              <Field label={labels.diskGB} size="lg" htmlFor={id + 'diskGB'}>{input('diskGB')}</Field>
+              <Field label={labels.volumeGB} size="lg" htmlFor={id + 'volumeGB'}>{input('volumeGB')}</Field>
+            </div>
+            <p id={id + 'note'} className="est-note" aria-live="polite" data-invalid={!!error}>
+              {error ?? `Disk is per sandbox. Enter the GB in unattached volumes (${volumes.count} per account, ${volumes.sizeGiB} GiB each).`}
+            </p>
+          </div>
+          <Cables active={!!bill} />
+          <ComputeBill bill={bill} />
+        </div>
+      </PaintingStage>
+      {comparison && <ProviderCosts bill={bill} volumeRate={rates.volumeStorage.usdPerGbMonth} maxDisk={limits.diskGB} />}
+    </div>
   );
 }

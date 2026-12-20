@@ -1,0 +1,27 @@
+---
+// The homepage can render <SandboxEstimate /> with no page-specific styles or data loaders.
+import Estimate from './Estimate';
+import { sandboxRates } from '../home/price';
+import { loadBilling } from '../../data/billing';
+import { fetchPlanLimits } from '../../data/plan-limits.mjs';
+
+interface Props {
+  limits?: Awaited<ReturnType<typeof fetchPlanLimits>>;
+  comparison?: boolean;
+  initialExample?: 'workday' | 'fleet';
+}
+
+const { comparison = true } = Astro.props;
+const [rates, billing, limits] = await Promise.all([sandboxRates(), loadBilling(), Astro.props.limits ?? fetchPlanLimits()]);
+const [common] = limits;
+if (!common || limits.some(l => l.cpuCores !== common.cpuCores || l.memoryGB !== common.memoryGB || l.diskGB !== common.diskGB)) {
+  throw new Error('Sandbox sizes now differ by plan. Select a plan before estimating usage.');
+}
+const { cpuCores, memoryGB, diskGB } = common;
+---
+<Estimate client:visible rates={{ ...rates, volumeStorage: billing.volumes }}
+  limits={{ cpuCores, memoryGB, diskGB }} comparison={comparison} initialExample={Astro.props.initialExample} />
+
+<script>
+  import '../shell/pull-wire';
+</script>

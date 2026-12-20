@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 from tangle_sandbox import (
@@ -74,7 +75,7 @@ box = Sandbox().create(
 )
 try:
     tui = box.session().interactive()
-    tui.start(
+    started = tui.start(
         profile=profile,
         initial_prompt=(
             "Use your tdd skill. Find the last digit of pi. "
@@ -84,10 +85,14 @@ try:
             "can and run it."
         ),
     )
-    # Open this link to watch the agent's terminal live.
+    # Open this exact terminal, even if the session has been restarted.
+    target = urllib.parse.urlencode({
+        "interactive": started.ref["run"]["sessionId"],
+        "incarnationId": started.ref["incarnationId"],
+    })
     print(
         "Watch it live: https://sandbox.tangle.tools/dashboard/"
-        f"sandbox/{box.id}?interactive={tui.session_id}",
+        f"sandbox/{box.id}?{target}",
         flush=True,
     )
     screen = ""
