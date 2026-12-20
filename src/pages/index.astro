@@ -1,26 +1,30 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SIGN_UP, sandboxRates } from '../components/home/price';
-import { homeBars, under } from '../data/price-chart';
-import Harnesses from '../components/harnesses/Harnesses.astro';
-import BuildStory from '../components/home/BuildStory.astro';
+import { SIGN_UP, sandboxRates, standardHour, hourText } from '../components/home/price';
+import { loadHarnesses } from '../data/harnesses';
+import AgentDeck from '../components/spring/AgentDeck';
+import Products from '../components/spring/Products.astro';
+import Bills from '../components/spring/Bills';
+import { priceDayRows } from '../data/price-day';
+import Money from '../components/home/Money';
+import CableRun from '../components/world/CableRun.astro';
+import { Wire } from '@tangle-network/ui/story';
 import HubMap from '../components/home/HubMap.astro';
-import WhyTangle from '../components/home/WhyTangle.astro';
 import PlanSection from '../components/home/PlanSection.astro';
 import Closer from '../components/home/Closer.astro';
 import '../components/world/world.css';
 import '@tangle-network/ui/styles/story-run.css';
 import '@tangle-network/ui/styles/story-money.css';
+import '../components/spring/spring.css';
 
+const [harnesses, rows, rates] = await Promise.all([loadHarnesses(), priceDayRows(), sandboxRates()]);
+const hourly = standardHour(rates);
 const pageTitle = 'Cloud sandboxes for AI agents';
-const pageDescription = 'Run Claude Code, Codex or your own agent in an isolated Linux sandbox. Start a fresh machine for each task or keep a workspace for each customer.';
-const CLI = 'npx tangle-sandbox auth login';
-// The price line names the smallest fraction of E2B's hourly rate that the served Tangle rate is still under.
-const [tangle, e2b] = homeBars(await sandboxRates());
-const share = under(tangle.hourly / e2b.hourly);
+const pageDescription = 'Run coding agents in parallel on Tangle, give each one a cloud computer and watch the work in your terminal or browser.';
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
+  <link slot="head" rel="preload" href="/fonts/bricolage/latin.woff2" as="font" type="font/woff2" crossorigin />
   <script is:inline slot="head">
   {
     // Preserve bookmarks and campaign parameters on links to the old embedded demos.
@@ -37,56 +41,59 @@ const share = under(tangle.hourly / e2b.hourly);
     }
   }
   </script>
-  <div class="world">
+  <div class="world spring">
     <section class="hero" aria-labelledby="hero-title" data-cta-placement="hero">
-      <div class="copyblock">
-        <h1 id="hero-title" class="display">A computer for every agent.</h1>
-        <p class="lead">Run Claude Code, Codex or your own agent on its own cloud computer, for <a href="/pricing/#compare" data-cta="hero-price-basis" data-track="hero-price-basis">under {share} of E2B’s hourly rate</a>.</p>
-        <div class="cta">
-          <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
-            Create account <span aria-hidden="true">→</span>
-          </a>
-          <button class="mk mk-install" type="button" data-copy={CLI} aria-label="Copy the sandbox login command">
-            <code>{CLI}</code><span class="copy-state" data-copy-state role="status">Copy</span>
-          </button>
-          <a class="mk-btn mk-ghost" href="/agent/" data-open-start data-cta="hero-prompt" data-track="hero-prompt">Get a setup prompt</a>
+      <div class="wrap launch">
+        <div class="pitch">
+          <h1 id="hero-title" class="display">A computer<br/> for every<br/> agent.</h1>
+          <p class="lead">Run coding agents in parallel. Each gets its own cloud sandbox on Tangle for <a href="/pricing/#compare" data-cta="hero-price-basis" data-track="hero-price-basis">{hourText(hourly)} an hour</a>.</p>
+          <div class="cta">
+            <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">Create account <span aria-hidden="true">→</span></a>
+            <a class="mk-btn mk-ghost" href="/agent/" data-open-start data-cta="hero-prompt" data-track="hero-prompt">Get a setup prompt</a>
+          </div>
         </div>
+        <a href="#agents" class="tower" aria-label="Explore the coding agents">
+          <img src="/images/spring/computers.webp" alt="" width="1254" height="1254" fetchpriority="high" />
+          <svg class="jumpers" viewBox="0 0 1254 1254" data-circuit aria-hidden="true">
+            <Wire d="M228 328 C87 404 77 597 232 641" pathLength={100} />
+            <Wire d="M232 678 C61 759 74 962 197 996" pathLength={100} />
+            <Wire d="M1002 308 C1175 335 1176 601 1041 638" pathLength={100} flow="reverse" />
+          </svg>
+          <span class="beacon" aria-hidden="true"></span>
+        </a>
       </div>
-      <picture class="painting">
-        <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
-        <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
-      </picture>
+      <div class="wrap"><CableRun class="umbilical" from={0.78} to={0.18} strands={4} /></div>
     </section>
-    <Harnesses />
-    <div class="daylight">
-      <BuildStory />
+
+    <section id="agents" class="station" aria-labelledby="agents-title" data-cta-placement="agents">
+      <div class="wrap">
+        <h2 class="display" id="agents-title">Bring the agent you already use.</h2>
+        <AgentDeck client:load harnesses={harnesses} />
+      </div>
+    </section>
+    <div class="daylight" data-theme="website">
+      <Products />
+      <div class="wrap"><CableRun from={0.74} to={0.2} /></div>
       <HubMap />
-      <WhyTangle />
+      <section id="why" class="sect" aria-labelledby="why-title" data-cta-placement="why">
+        <div class="wrap">
+          <CableRun from={0.77} to={0.23} strands={4} />
+          <h2 class="display" id="why-title">What will your agents cost?</h2>
+          <div id="price-day"><Bills client:visible rows={rows} /></div>
+          <CableRun from={0.32} to={0.72} />
+          <div class="duet" id="cap-bill">
+            <div class="aside">
+              <h3>One limit for the whole team.</h3>
+              <p>Set a spending cap on a key. Tangle stops new charges before your agents go over it, including model calls through Router.</p>
+            </div>
+            <div class="sp-cap"><Money client:visible part="cap" /></div>
+          </div>
+          <CableRun from={0.72} to={0.19} />
+        </div>
+      </section>
       <PlanSection />
     </div>
+    <div class="wrap"><CableRun from={0.2} to={0.5} /></div>
     <Closer />
   </div>
 </BaseLayout>
-
-<script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.world [data-copy]')) {
-    let clear: number;
-    const state = button.querySelector<HTMLElement>('[data-copy-state]')!;
-    const idleText = state.textContent;
-    button.addEventListener('click', async () => {
-      window.clearTimeout(clear);
-      try {
-        await navigator.clipboard.writeText(button.dataset.copy!);
-        state.textContent = 'Copied';
-      } catch {
-        const range = document.createRange();
-        range.selectNodeContents(button.querySelector('code')!);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-        state.textContent = 'Selected';
-      }
-      clear = window.setTimeout(() => { state.textContent = idleText; }, 2000);
-    });
-  }
-</script>

@@ -1,0 +1,51 @@
+---
+import { evolveRun } from '../../data/benchmark';
+import baseline from '../../data/parse-before.js.txt?raw';
+import { SIGN_UP } from '../home/price';
+import CableRun from '../world/CableRun.astro';
+import Workbench from './Workbench';
+import Terminals from './Terminals';
+import HillClimb from './HillClimb';
+import { benchmark } from '../../data/hill-climb';
+
+const change = evolveRun.outcomes[0];
+const { before, after } = change.measure!;
+// The file is blob 6447c63 in sandbox-demo. Apply the recording's single hunk, including context,
+// so the product's Code and Diff tabs see the same file as the agent.
+const hunk = change.patch!.trimEnd().split('\n').slice(5);
+const lines = (sign: string) => hunk.filter(line => line.startsWith(' ') || line.startsWith(sign)).map(line => line.slice(1)).join('\n');
+if (!baseline.includes(lines('-'))) throw new Error('bench/parse.js does not match the recorded patch');
+const content = baseline.replace(lines('-'), () => lines('+'));
+---
+<section class="wrap products" id="use-cases" aria-labelledby="build-title">
+  <h2 class="display" id="build-title">Build ambitious projects from a prompt.</h2>
+  <div class="duet" id="tui">
+    <div class="aside">
+      <h3>Switch agents in your terminal.</h3>
+      <p>Tangle gives each agent its own copy of the repo. Follow one while the other keeps working.</p>
+      <blockquote>{evolveRun.task.text}</blockquote>
+      <a class="quiet" href="/agent/">Set up your terminal →</a>
+    </div>
+    <Terminals client:visible runs={evolveRun.runs} />
+  </div>
+  <CableRun from={0.75} to={0.25} strands={4} />
+  <div class="duet reverse" id="sandbox">
+    <div class="aside">
+      <h3>Review the change in Sandbox.</h3>
+      <p>Open the files in your browser. In this run, Claude Code cut the parser’s time from {before} to {after}. OpenCode left the file alone.</p>
+      <a class="quiet" href={SIGN_UP} data-track="workbench-signup">Open Sandbox →</a>
+    </div>
+    <div class="sp-workbench" data-code-scheme="dark">
+      <Workbench client:visible baselineContent={baseline} content={content} />
+    </div>
+  </div>
+  <CableRun from={0.26} to={0.74} />
+  <div id="benchmark" class="duet">
+    <div class="aside">
+      <h3>Benchmark your agents.</h3>
+      <p>Give each agent the same task and a score to beat. Run another round with the best change so far.</p>
+      <a class="quiet" href="/benchmarks/">Explore benchmarks →</a>
+    </div>
+    <HillClimb client:visible data={benchmark} />
+  </div>
+</section>

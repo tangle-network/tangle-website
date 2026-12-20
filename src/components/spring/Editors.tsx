@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react';
+import { ProgramEditor, Wire } from '@tangle-network/ui/story';
+import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
+import { Check, Link2 } from 'lucide-react';
+import { story, STORY_INSTALL } from '../../data/agent-story';
+import type { Harness } from '../../data/harnesses';
+
+// Each window looks into the same executable file. Copy always includes imports, credentials
+// references and teardown, even when the reader starts at the watch link.
+const windows = [
+  { title: 'Give it skills', typescript: 'const profile:', python: 'profile =' },
+  { title: 'Create a sandbox', typescript: 'const box =', python: 'box =' },
+  { title: 'Send the prompt', typescript: 'const tui =', python: 'tui =' },
+  { title: 'Open the live terminal', typescript: 'console.log("Watch', python: 'print(' },
+] as const;
+
+function PatchLead({ index }: { index: number }) {
+  return <svg className={`patch-lead lead-${index}`} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-circuit="">
+    {[0, 1, 2].map(i => <Wire key={i} variant="bundle" pathLength={100}
+      d={`M0 ${12 + i * 7} C73 ${12 + i * 7} 27 ${74 + i * 7} 100 ${74 + i * 7}`} />)}
+  </svg>;
+}
+
+function Share({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState('');
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function share() {
+    const link = new URL('/?run=' + encodeURIComponent(id) + '#agents', location.origin).href;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch { setManual(link); }
+  }
+  return <div className="share-run">
+    <Button variant="outline" size="lg" onClick={share}>
+      {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+      <span role="status">{copied ? 'Link copied' : 'Copy replay link'}</span>
+    </Button>
+    {manual && <a href={manual}>{manual}</a>}
+  </div>;
+}
+
+export default function Editors({ agent }: { agent: Harness }) {
+  const [language, setLanguage] = useState<'typescript' | 'python'>('typescript');
+  const source = story[agent.id][language];
+  const filename = agent.id + (language === 'typescript' ? '.mts' : '.py');
+  return <div className="blueprint" id="program">
+    <div className="file-heading">
+      <div><h2 className="display">From profile to watch link.</h2>
+        <p className="lead"><img src={agent.logo} alt="" />{agent.name} <code>{filename}</code></p>
+      </div>
+      <SegmentedControl aria-label="Program language" value={language} onValueChange={setLanguage}
+        options={[{ value: 'typescript', label: 'TypeScript' }, { value: 'python', label: 'Python' }]} />
+    </div>
+    <div className="sp-editor-grid">
+      {windows.map((step, i) => {
+        const focusLine = 1 + source.split('\n').findIndex(s => s.trimStart().startsWith(step[language]));
+        return <div className={`step step-${i}`} key={step.title}>
+          <h3>{step.title}</h3>
+          <ProgramEditor key={language} programs={{ [language]: { source, focusLine, filename } }}
+            install={i === 0 ? STORY_INSTALL : undefined} />
+          {i < 3 ? <PatchLead index={i} /> : <div className="sp-share">
+            <p>The link your program prints opens in your account. Anyone can watch this replay.</p>
+            <Share id={agent.id} />
+          </div>}
+        </div>;
+      })}
+    </div>
+  </div>;
+}
