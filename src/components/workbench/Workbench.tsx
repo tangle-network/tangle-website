@@ -119,7 +119,9 @@ const CodeSteps = memo(function CodeSteps({ id }: { id: string }) {
 
 export function Recording({ agent, compact = false }: { agent: Harness; compact?: boolean }) {
   const clip = story[agent.id];
-  const { ref, clockMs } = useRunClock<HTMLDivElement>({ endMs: clip.durationMs, holdMs: 2400 });
+  // The first part of the Codex cast is its waiting screen. Open when the commands are in view.
+  const start = agent.id === 'codex' ? 12_900 : 0;
+  const { ref, clockMs } = useRunClock<HTMLDivElement>({ endMs: clip.durationMs - start, holdMs: 3800 });
   const [folded, setFolded] = useState(false);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -129,14 +131,14 @@ export function Recording({ agent, compact = false }: { agent: Harness; compact?
       <strong>{agent.name}</strong>
       <span className="wb-location"><img src="/images/providers/price/tangle-knot.svg" alt="Tangle" width="18" height="18" />{clip.sandboxId}</span>
       {compact && <div className="wb-term-actions">
-        <a href="#watch" aria-label="Open full terminal" title="Open full terminal"><ChevronUp size={19} /></a>
+        <a href="#use-cases" aria-label="Open full terminal" title="Open full terminal"><ChevronUp size={19} /></a>
         <button type="button" onClick={() => setFolded(!folded)} aria-label={folded ? 'Show terminal' : 'Hide terminal'} aria-expanded={!folded}>
           {folded ? <PanelBottomOpen size={18} /> : <PanelBottomClose size={18} />}
         </button>
       </div>}
     </div>
     <div className="wb-screen" hidden={folded}>
-      {mounted && <TerminalReplay src={clip.cast} positionMs={clockMs} title={`${agent.name} terminal on Tangle`}
+      {mounted && <TerminalReplay src={clip.cast} positionMs={start + clockMs} title={`${agent.name} terminal on Tangle`}
         fontSize={13} theme={terminalTheme} readable />}
     </div>
   </div>;
@@ -194,7 +196,7 @@ export default function Workbench({ harnesses, activity }: Props) {
     select(target);
     tabs.current?.querySelectorAll('button')[target].focus();
   };
-  const shareUrl = `${origin}/?agent=${agent.id}#watch`;
+  const shareUrl = `${origin}/?agent=${agent.id}#use-cases`;
 
   return <section id="agents" className="wb-editor" aria-labelledby="agents-title" data-cta-placement="agents">
     <Files active={file} selected={agent} />
@@ -236,7 +238,7 @@ export default function Workbench({ harnesses, activity }: Props) {
           <h2 className="display">Build ambitious projects from a prompt.</h2>
           <div className="wb-pair wb-product">
             <div className="wb-words">
-              <h3>Watch from the terminal.</h3>
+              <h3>Follow the terminal.</h3>
               <p>Attach to the session to see the commands your agent runs and the files it edits.</p>
             </div>
             <Recording key={agent.id} agent={agent} />
