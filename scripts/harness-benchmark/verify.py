@@ -58,3 +58,21 @@ def replay(client, records, destination):
         report["ended"] = now()
         store(destination, report)
     return report
+
+
+if __name__ == "__main__":
+    import os
+    import time
+    from tangle_sandbox import Sandbox
+    from summarize import read
+
+    rows, _ = read(ROOT.parent.parent / "src/data/harness-benchmark")
+    sample = [r for r in rows if r["phase"] == "benchmark" and r.get("sandbox")]
+    sample.sort(key=lambda r: r["id"])
+    path = Path(f"replay-{time.time_ns()}.json")
+    key = os.environ["TANGLE_API_KEY"]
+    with Sandbox(api_key=key, base_url="https://sandbox.tangle.tools") as api:
+        receipt = replay(api, sample, path)
+    print(path, receipt["scored"], "numeric scores,", len(receipt["mismatches"]), "disagreements")
+    if receipt["mismatches"] or receipt["cleanup"].get("state") != "deleted":
+        raise SystemExit(1)

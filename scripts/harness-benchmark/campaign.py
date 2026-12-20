@@ -8,30 +8,15 @@ from pathlib import Path
 
 from tangle_sandbox import Sandbox, SandboxError
 
-from collect import MODEL, PLAN, backend, create, initialize, measure, now
-from workload import TASKS
+from collect import MODEL, PLAN, backend, create, initialize, now
 
 FREE = ("opencode", "pi", "prime", "hermes", "nanocode", "openclaw", "factory-droids", "grok")
-NAMES = {"codex": "Codex", "opencode": "OpenCode", "pi": "Pi", "prime": "Prime Agent",
-         "hermes": "Hermes", "nanocode": "NanoCode", "openclaw": "OpenClaw",
-         "factory-droids": "Factory Droid", "grok": "Grok"}
 
 
 def assignment(label, row, task):
     harness = "codex" if row.startswith("codex-") else row
     return dict(id=f"{label}-{row}-{task}", row=row, harness=harness,
                 task=task, model=PLAN if harness == "codex" else MODEL)
-
-
-def matrix(label="main", copies=8):
-    rows = []
-    for i in range(copies):
-        for k, task in enumerate(TASKS):
-            for prefix in ("codex-a", "codex-b"):
-                rows.append(assignment(f"{label}{i:02}", prefix, task))
-            if i < len(FREE):
-                rows.append(assignment(f"{label}{i:02}", FREE[(i + k) % len(FREE)], task))
-    return rows
 
 
 def clean(value):
@@ -105,7 +90,7 @@ def admit(client, job, ref, row, save, gate):
     raise RuntimeError("No capacity before release")
 
 
-def worker(job, reference, proof, directory, gate, api_key):
+def worker(job, reference, proof, directory, gate, api_key, play):
     path = directory / (job["id"] + ".json")
     if path.exists():
         raise FileExistsError(path.name)
@@ -135,10 +120,8 @@ def worker(job, reference, proof, directory, gate, api_key):
         gate.open()
         record["released"] = now()
         save()
-        last = None
-        for n in range(1, 5):
-            last = measure(box, job["task"], n, last, clean, watch, routing)
-            record["turns"].append(last)
+        for turn in play(box, job["task"], watch, routing):
+            record["turns"].append(turn)
             save()
     except Exception as exc:
         record.update(error=clean(exc), error_type=type(exc).__name__,
@@ -164,7 +147,7 @@ def worker(job, reference, proof, directory, gate, api_key):
     return record
 
 
-def run(jobs, references, proofs, directory, api_key, width=10, staging_seconds=240):
+def run(jobs, references, proofs, directory, api_key, play, width=2, staging_seconds=540):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     pending = [job["id"] for job in jobs]
@@ -178,7 +161,7 @@ def run(jobs, references, proofs, directory, api_key, width=10, staging_seconds=
     gate = Start(len(jobs), width, staging_seconds)
     with ThreadPoolExecutor(len(jobs)) as pool:
         tasks = [pool.submit(worker, job, references[job["row"]], proofs[job["row"]],
-                             directory, gate, api_key) for job in jobs]
+                             directory, gate, api_key, play) for job in jobs]
         for future in as_completed(tasks):
             row = future.result()
             print(row["id"], row.get("error_code", row.get("sandbox")),
