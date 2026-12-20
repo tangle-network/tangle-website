@@ -7,7 +7,7 @@ export const HARNESSES_URL = 'https://sandbox.tangle.tools/harnesses.json';
 export type Harness = {
   id: string;
   name: string;
-  /** A pinned copy under /images/harness/. */
+  /** The image URL for this shared product mark. */
   logo: string;
   /** Registry destination for a new sandbox with this agent selected, when offered. */
   launchHref?: string;
@@ -17,7 +17,7 @@ export type Harness = {
 export const GRID_RUN = '/runs/five-agents/';
 
 /** The pinned logo for each registry id. A registry id with no file here fails the build, so no tile is ever blank. */
-const logos: Record<string, string> = {
+export const harnessLogoFiles: Record<string, string> = {
   opencode: 'opencode.svg', 'claude-code': 'claude-code.svg', codex: 'codex.png', 'kimi-code': 'kimi-code.png',
   openclaw: 'openclaw.png', hermes: 'hermes.png', prime: 'prime-agent.png', pi: 'pi.svg', 'factory-droids': 'factory-droids.svg',
   exo: 'exo.svg', nanocode: 'nanocode.svg', acp: 'acp.png',
@@ -39,8 +39,8 @@ export function loadHarnesses(): Promise<Harness[]> {
     if (!body.harnesses?.length) throw new Error('Harness registry lists no harnesses');
     const working = body.harnesses.filter((h) => h.capture?.ok === true);
     return working.map(({ id, name, launchHref }) => {
-      const logo = logos[id];
-      if (!logo) throw new Error(`harnesses: no pinned logo for "${id}"; add it to public/images/harness/ and to logos in src/data/harnesses.ts`);
+      const logo = harnessLogoFiles[id];
+      if (!logo) throw new Error(`harnesses: no pinned logo for "${id}"; register its shared mark in the image route and in src/data/harnesses.ts`);
       const setup = `https://sandbox.tangle.tools/dashboard/new?harness=${encodeURIComponent(id)}`;
       return { id, name, logo: `/images/harness/${logo}`, launchHref: launchHref === setup ? setup : undefined };
     });

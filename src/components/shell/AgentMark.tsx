@@ -1,4 +1,5 @@
-export default function AgentMark({id}: {id: string}) {
-  const extension = id === 'codex' ? 'png' : 'svg';
-  return <img className="conductor-agent-mark" src={`/images/harness/${id}.${extension}`} alt="" width="20" height="20"/>;
+import { ProductMark } from '@tangle-network/ui/primitives';
+
+export default function AgentMark({ id }: { id: string }) {
+  return <ProductMark name={id} size="1.1rem" decorative className="conductor-agent-mark" />;
 }
