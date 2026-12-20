@@ -67,8 +67,7 @@ const Chart = memo(function Chart({ data, maximum }: {
     name: 'Average ' + i, color: 'var(--type)', marker: 'circle' as const, points,
   }));
   return <div className="climb-marks" ref={frame} aria-hidden="true">
-    {visible && <Lines series={[...dots, ...averages]} rows={10} ticks={ticks} axis={() => ''} />}
-    <noscript>
+    {visible ? <Lines series={[...dots, ...averages]} rows={10} ticks={ticks} axis={() => ''} /> :
       <div className="climb-static">
         <div className="climb-static-axis">{ticks.toReversed().map(t => <span key={t.value}>{t.label}</span>)}</div>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -78,8 +77,7 @@ const Chart = memo(function Chart({ data, maximum }: {
           {averages.map(series => <path key={series.name} fill="none" stroke={series.color} strokeWidth="2"
             vectorEffect="non-scaling-stroke" d={'M' + series.points.map(coordinate).join('L')} />)}
         </svg>
-      </div>
-    </noscript>
+      </div>}
   </div>;
 });
 
