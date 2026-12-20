@@ -19,6 +19,17 @@ def blind(rows):
     return json.dumps(samples, ensure_ascii=False, separators=(",", ":"))
 
 
+def submissions(folder):
+    def records(name):
+        return [json.loads(line) for line in (folder / name).read_text().splitlines()]
+
+    rows = records("records.jsonl")
+    rows.extend(e["record"] for e in records("examples.jsonl") if e["kind"] == "example")
+    for r in records("late.jsonl"):
+        rows.append(dict(id="late-" + r["id"], task=r["task"], sandbox=r["sandbox"], turns=[r]))
+    return rows
+
+
 def replay(rows, target, api_key):
     from tangle_sandbox import Sandbox
     from live import CAP, URL, now, region, retire, store
@@ -57,7 +68,8 @@ def replay(rows, target, api_key):
             for r in rows:
                 for t in r["turns"]:
                     ref = f"{r['id']}/{t['round']}"
-                    if actual[ref] != [t["score"], t["feedback"]]:
+                    score, feedback = actual[ref]
+                    if score != t["score"] or (t["output"] is not None and feedback != t["feedback"]):
                         mismatches.append(ref)
             report.update(returned=now(), node=proc.stdout.strip(), mismatches=mismatches,
                           rows=len(refs), scored=sum(s is not None for s, _ in actual.values()),
@@ -69,8 +81,7 @@ def replay(rows, target, api_key):
 
 
 if __name__ == "__main__":
-    src = Path(sys.argv[1]) if len(sys.argv) > 1 else DATA / "records.jsonl"
-    rows = [json.loads(line) for line in src.read_text().splitlines()]
+    rows = submissions(Path(sys.argv[1]) if len(sys.argv) > 1 else DATA)
     target = Path(f"replay-{time.time_ns()}.json")
     r = replay(rows, target, os.environ["TANGLE_API_KEY"])
     print(target, r["rows"], "rounds,", r["scored"], "scores,", len(r["mismatches"]), "disagreements")

@@ -1,14 +1,12 @@
 """Network-only controller. Each job keeps a workspace for its full trajectory."""
-import json
-import os
 import sys
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
-from pathlib import Path
+from threading import Lock
 
-from tangle_sandbox import BackendConfig, ExecOptions, PromptOptions, Sandbox, SandboxError
+from tangle_sandbox import ExecOptions, PromptOptions, Sandbox, SandboxError
 from tangle_sandbox.errors import parse_error_response
 
 from experiment import INIT, INSTRUCTIONS, ROOT, ROUNDS, SECONDS, TASKS, digest, prompt
@@ -20,7 +18,7 @@ from collect import MODEL, PLAN, backend, now, region
 
 URL = "https://sandbox.tangle.tools"
 CAP = 0.08
-TTL = 1800
+TTL = 2400
 COMMIT = "5d862346205489d5e56367b75b5b15086a561da3"
 FREE = ("opencode", "pi", "prime", "hermes", "nanocode", "openclaw", "factory-droids",
         "grok", "exo", "acp", "kimi-code", "claude-code")
@@ -28,6 +26,20 @@ ROWS = ("codex-a", "codex-b", *FREE)
 OVERRIDE = {"factory-droids", "grok", "exo", "acp", "kimi-code", "claude-code"}
 RAW = {"nanocode", "grok", "exo"}
 RECEIPT = "Run one shell command: echo 7429 > /home/agent/receipt.txt\nStop."
+
+
+class Dispatch(Start):
+    """Release the first turn together. Spread later requests over the runtime quota window."""
+    def __init__(self, size, width, staging_seconds):
+        super().__init__(size, width, staging_seconds)
+        self.lock = Lock()
+        self.next_at = 0.0
+
+    def follow_up(self):
+        with self.lock:
+            due = max(self.next_at, time.monotonic())
+            self.next_at = due + 0.5
+        time.sleep(max(0, due - time.monotonic()))
 
 
 def assignment(label, row, task):
@@ -43,6 +55,7 @@ def route(job, reference):
     if job["row"] not in ROWS or job["model"] != (PLAN if h == "codex" else MODEL):
         raise ValueError("Unrecognized model route")
     if h == "exo":
+        # Exo requires the same wire format as NanoCode on this SDK.
         names, cfg = backend("nanocode", reference)
         cfg.profile["harness"] = h
         return names, cfg
@@ -121,6 +134,8 @@ def observe(box, turn, cfg, seconds):
                 effective = d.get("effectiveBackend", {})
                 turn["effective"] = {k: effective[k] for k in ("model", "provider", "type")
                                      if isinstance(effective.get(k), str)}
+            if event.type == "warning" and "warning" not in turn:
+                turn["warning"] = clean(d.get("message", d.get("code", "unknown")))[:170]
             if event.type == "error":
                 turn["terminal_error"] = clean(d.get("message", "unknown"))
             if event.type == "done":
@@ -132,6 +147,8 @@ def observe(box, turn, cfg, seconds):
                 turn.update(cost_usd=d["computeCostUsd"], compute_ms=d["computeMs"],
                             rate_usd_per_hour=d["computeRateUsdPerHour"])
     except Exception as exc:
+        if getattr(exc, "retry_after_ms", None):
+            turn["retry_after_ms"] = exc.retry_after_ms
         turn.update(stream_error=clean(exc), stream_status=getattr(exc, "status", None),
                     stream_code=clean(getattr(exc, "code", type(exc).__name__)))
     finally:
@@ -145,7 +162,7 @@ head -c {LIMIT + 1} {name}"""
     r = box.exec(cmd, ExecOptions(timeout_ms=8000))
     if r.exit_code not in (0, 4):
         raise RuntimeError(f"Read failed ({r.exit_code})")
-    return r.stdout or None if r.exit_code == 0 else None
+    return (r.stdout or None) if r.exit_code == 0 else None
 
 
 def capture(box, name, watch, future, turn, seconds):
@@ -170,17 +187,20 @@ def capture(box, name, watch, future, turn, seconds):
                 turn.setdefault("read_retries", []).append(clean(exc))
                 check = time.monotonic() + 1
         time.sleep(0.2)
-    for attempt in range(3):
+    if future.done() and not turn.get("execution") and turn.get("stream_status") == 429:
+        return None
+    for attempt in range(6):
         try:
             return read_file(box, name)
         except Exception as exc:
             turn.setdefault("read_retries", []).append(clean(exc))
-            time.sleep(attempt + 0.5)
-    turn["read_error"] = "File unavailable after three final reads"
+            if attempt < 5:
+                time.sleep(max(2 ** attempt, (getattr(exc, "retry_after_ms", 0) or 0) / 1000))
+    turn["read_error"] = "File unavailable after six final reads"
     return None
 
 
-def measure(box, task, turns, watch, cfg, harness, probe=False):
+def attempt_turn(box, task, turns, watch, cfg, harness, probe):
     n = len(turns) + 1
     seconds = 40 if probe else SECONDS
     name = "receipt.txt" if probe else f"r{n}.txt"
@@ -210,6 +230,22 @@ def measure(box, task, turns, watch, cfg, harness, probe=False):
     return turn
 
 
+def measure(box, task, turns, watch, cfg, harness, probe=False):
+    refusals = []
+    for attempt in range(4):
+        t = attempt_turn(box, task, turns, watch, cfg, harness, probe)
+        if (t.get("execution") or t["events"] or t.get("output") is not None or
+                t.get("stream_status") != 429 or t.get("stream_code") != "RATE_LIMIT_EXCEEDED"
+                or attempt == 3):
+            if refusals:
+                t["refusals"] = refusals
+            return t
+        delay = max(10 * 2 ** attempt, t.get("retry_after_ms", 0) / 1000)
+        refusals.append(dict(start=t["started"], end=t["finished"], code=t["stream_code"],
+                             status=429, wait_seconds=delay))
+        time.sleep(delay)
+
+
 def worker(spec, ref, proof, path, gate, key, count):
     job = dict(**spec, probe=proof, start=now(), turns=[])
     save = lambda: store(path, job)
@@ -233,7 +269,9 @@ def worker(spec, ref, proof, path, gate, key, count):
         gate.open()
         job["released"] = now()
         save()
-        for _ in range(count):
+        for index in range(count):
+            if index:
+                gate.follow_up()
             t = measure(box, job["task"], job["turns"], watch,
                         cfg if job["turn_override"] else None, job["harness"], probe=proof is None)
             job["turns"].append(t)
@@ -274,7 +312,7 @@ def run(jobs, refs, proofs, out, key, count=ROUNDS, width=2, staging_seconds=480
             raise ValueError("Missing billing proof")
         if (out / (j["id"] + ".json")).exists():
             raise FileExistsError(j["id"])
-    gate = Start(len(jobs), width, staging_seconds)
+    gate = Dispatch(len(jobs), width, staging_seconds)
     with ThreadPoolExecutor(len(jobs)) as pool:
         tasks = [pool.submit(worker, j, refs[j["row"]], proofs[j["row"]],
                              out / (j["id"] + ".json"), gate, key, count) for j in jobs]
