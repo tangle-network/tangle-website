@@ -1,14 +1,16 @@
-import { memo, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronUp, PanelBottomClose, PanelBottomOpen, Pause, Play } from 'lucide-react';
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@tangle-network/ui/primitives';
-import { TerminalReplay } from '@tangle-network/ui/marketing';
-import { terminalTheme, useRunClock } from '@tangle-network/ui/story';
+import { Cast } from './Cast';
+import { useRunClock } from '@tangle-network/ui/story';
 import { story } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 
-const Frame = memo(TerminalReplay);
+// The bottom rows in each TUI hold input shortcuts and status controls. Keep the most
+// recent line of actual output in view. The entire screen is available by scrolling.
+const footer: Record<string, number> = { 'claude-code': 24, codex: 25, opencode: 20, pi: 26, hermes: 28, prime: 23 };
 
-function Screen({ agent, paused, folded, compact }: { agent: Harness; paused: boolean; folded: boolean; compact: boolean }) {
+function Screen({ agent, paused, folded }: { agent: Harness; paused: boolean; folded: boolean }) {
   const clip = story[agent.id];
   // Open on the first commands instead of the waiting screen at the start of the Codex take.
   const start = agent.id === 'codex' ? 12_900 : 0;
@@ -16,8 +18,6 @@ function Screen({ agent, paused, folded, compact }: { agent: Harness; paused: bo
   const { ref, clockMs } = useRunClock<HTMLDivElement>({
     endMs: clip.durationMs - start, holdMs: 3800, atMs: held,
   });
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   useEffect(() => {
     if (paused !== (held != null)) hold(paused ? clockMs : undefined);
   }, [paused, clockMs, held]);
@@ -25,9 +25,8 @@ function Screen({ agent, paused, folded, compact }: { agent: Harness; paused: bo
   // Batch adjacent writes from the same TUI refresh. The replay still applies every recorded byte.
   const time = start + Math.floor(clockMs / 100) * 100;
   return <div ref={ref} className="wb-screen" hidden={folded}>
-    {mounted && <Frame src={clip.cast} positionMs={time} title={`${agent.name} terminal on Tangle`}
-      revealText={compact && agent.id === 'codex' ? 'TIME_TRAVEL=1' : undefined}
-      fontSize={14} theme={terminalTheme} readable />}
+    <Cast src={clip.cast} positionMs={time} title={`${agent.name} terminal on Tangle`}
+      footer={footer[agent.id]} />
   </div>;
 }
 
@@ -63,6 +62,6 @@ export function Recording({ agent, agents, choose, compact = false }: Props) {
         </>}
       </div>
     </div>
-    <Screen key={agent.id} agent={agent} paused={paused} folded={folded} compact={compact} />
+    <Screen key={agent.id} agent={agent} paused={paused} folded={folded} />
   </div>;
 }
