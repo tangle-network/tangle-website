@@ -2,8 +2,8 @@
 export const PRODUCTS = /** @type {const} */ ([
   { label: 'Sandbox', href: 'https://sandbox.tangle.tools', line: 'Run coding agents in the cloud', icon: 'terminal', tone: 'violet' },
   { label: 'Router', href: 'https://router.tangle.tools', line: 'Call models through one API', icon: 'route', tone: 'teal' },
-  { label: 'Disco', href: 'https://disco.tangle.tools', line: 'Research a question with agents', icon: 'telescope', tone: 'orange' },
-  { label: 'Intelligence', href: 'https://intelligence.tangle.tools', line: 'Trace agent runs, costs and errors', icon: 'activity', tone: 'blue' },
+  { label: 'Disco', href: 'https://disco.tangle.tools', line: 'Research topics with agents', icon: 'telescope', tone: 'orange' },
+  { label: 'Intelligence', href: 'https://intelligence.tangle.tools', line: 'Trace runs, costs and errors', icon: 'activity', tone: 'blue' },
 ]);
 
 export const PRODUCT_LINKS = PRODUCTS.map(({ label, href }) => ({ label, href }));

@@ -302,6 +302,29 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     }
     // Home shows a recorded terminal. The runnable editor lives at /examples/.
     await visit(page, home);
+    // The phone menu contains the header links as well as the four products.
+    const phone = width <= 680;
+    const trigger = page.locator('header astro-island:not([ssr])').getByRole('button', { name: phone ? 'Open menu' : 'Products' });
+    if (phone) await trigger.tap();
+    else await trigger.press('ArrowDown');
+    const products = page.getByRole('menu');
+    await products.getByRole('menuitem', { name: /^Sandbox/ }).waitFor();
+    for (const label of ['Sandbox', 'Router', 'Disco', 'Intelligence']) {
+      const row = products.getByRole('menuitem', { name: new RegExp('^' + label) });
+      check(await row.getAttribute('href') === `https://${label.toLowerCase()}.tangle.tools`, label + ' destination', item);
+    }
+    const benchmarks = phone
+      ? products.getByRole('menuitem', { name: 'Benchmarks' })
+      : page.locator('header').getByRole('link', { name: 'Benchmarks' });
+    check(await benchmarks.getAttribute('href') === '/benchmarks/', 'Benchmarks in the header', item);
+    if (!phone) {
+      await products.locator('[role=menuitem]:focus').filter({ hasText: 'Sandbox' }).waitFor();
+      await page.keyboard.press('ArrowDown');
+      await products.locator('[role=menuitem]:focus').filter({ hasText: 'Router' }).waitFor();
+    }
+    await page.keyboard.press('Escape');
+    await products.waitFor({ state: 'hidden' });
+    if (!phone) await trigger.and(page.locator(':focus')).waitFor();
     const sections = await page.locator('.world > section, .world > .daylight > section')
       .evaluateAll(nodes => nodes.map(node => node.id || (node.matches('.hero') && 'hero')));
     check(sections.join(',') === 'hero,agents,use-cases,integrations,why,pricing,start', 'Home sections in reading order', item);

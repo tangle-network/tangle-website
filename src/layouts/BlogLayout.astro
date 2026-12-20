@@ -6,6 +6,7 @@ import '@fontsource-variable/source-serif-4/wght-italic.css';
 import serifLatin from '@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2?url';
 import { HERO_COLORS, renderHero, type Hero } from "@tangle-network/charts";
 import BaseLayout from "./BaseLayout.astro";
+import BlogPaper from "../components/BlogPaper.astro";
 import PageTitle from "../components/PageTitle.astro";
 import PostList from "../components/PostList.astro";
 import { formatDate } from "../utils/date";
@@ -76,7 +77,7 @@ const articleJsonLd = [
 >
   <link slot="head" rel="preload" href={serifLatin} as="font" type="font/woff2" crossorigin />
   <div slot="title" class:list={["post-head", { illustrated: hero }]}>
-    <PageTitle title={title} eyebrow={seriesTitle || "Blog"} eyebrowHref={seriesHref}>
+    <PageTitle id="post-title" title={title} eyebrow={seriesTitle || "Blog"} eyebrowHref={seriesHref}>
       <p class="post-meta">
         {part > 0 && multipart && <span>Part {part} of {seriesPosts.length}</span>}
         <span>{author}</span>
@@ -87,23 +88,25 @@ const articleJsonLd = [
     {hero && <div class="post-hero" style={{ backgroundColor: HERO_COLORS.field }} set:html={heroSvg} />}
   </div>
 
-  <article class="post site-wrap">
-    <div class="blog-content" data-code-scheme="light">
-      {network && (
-        <blockquote>
-          This post is about the Tangle Network protocol, a separate project from Tangle's infrastructure for AI agents.{' '}
-          <a href="/blog/series/introduction-to-tangle/">Introduction to Tangle</a> covers the agent infrastructure.
-        </blockquote>
+  <BlogPaper>
+    <article aria-labelledby="post-title">
+      <div class="blog-content" data-code-scheme="light">
+        {network && (
+          <blockquote>
+            This post is about the Tangle Network protocol, a separate project from Tangle's infrastructure for AI agents.{' '}
+            <a href="/blog/series/introduction-to-tangle/">Introduction to Tangle</a> covers the agent infrastructure.
+          </blockquote>
+        )}
+        <slot />
+      </div>
+      {multipart && (
+        <nav class="post-series" aria-labelledby="post-series-title">
+          <h2 id="post-series-title"><a href={seriesHref}>{seriesTitle}</a></h2>
+          <PostList posts={seriesPosts} current={slug} />
+        </nav>
       )}
-      <slot />
-    </div>
-    {multipart && (
-      <nav class="post-series" aria-labelledby="post-series-title">
-        <h2 id="post-series-title"><a href={seriesHref}>{seriesTitle}</a></h2>
-        <PostList posts={seriesPosts} current={slug} />
-      </nav>
-    )}
-  </article>
+    </article>
+  </BlogPaper>
 </BaseLayout>
 
 <style is:global>
@@ -121,19 +124,27 @@ const articleJsonLd = [
     font-size: var(--font-size-sm);
     color: var(--text-secondary);
   }
-  .post-hero { aspect-ratio: 3; margin-inline: calc(-1 * var(--site-gutter)); overflow: hidden; }
+  .illustrated {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 3rem;
+    align-items: center;
+  }
+  .post-hero { aspect-ratio: 2; margin: 1.5rem 0; overflow: hidden; border-radius: var(--radius-xl); }
   .post-hero :global(svg) { display: block; width: 100%; height: 100%; }
-  @media (min-width: 56rem) {
+  @media (width < 56rem) {
+    /* Keep the illustration beside the byline so the first paragraph fits on a phone. */
     .illustrated {
-      display: grid;
-      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-      gap: 3rem;
-      align-items: center;
+      grid-template-columns: minmax(0, 1fr) min(36%, 14rem);
+      gap: 1rem;
+      padding-block: var(--blog-space);
     }
-    .post-hero { aspect-ratio: 2; margin: 1.5rem 0; border-radius: var(--radius-xl); }
+    .illustrated :global(.page-title) { display: contents; }
+    .illustrated :global(.page-title-eyebrow), .illustrated :global(h1) { grid-column: 1 / -1; }
+    .post-meta { gap: 0.2rem 1rem; }
+    .post-hero { margin: 0; border-radius: var(--radius-lg); }
   }
 
-  .post { padding-block: var(--blog-space) 5rem; }
   .post-series { margin-top: 4rem; max-width: var(--blog-measure); }
   .post-series h2 { margin-bottom: 1rem; font-size: var(--font-size-2xl); font-weight: 600; letter-spacing: -0.02em; }
   .post-series a:hover, .post-series a:focus-visible { color: var(--accent-text); }
@@ -149,9 +160,20 @@ const articleJsonLd = [
   .blog-content > :global(:is(pre, figure, table, .post-figure, .post-table, .code-fence, p:has(> img:only-child))) { max-width: var(--blog-media); }
   .blog-content :global(:is(p, li, blockquote):not(.post-figure *)) { hanging-punctuation: first; }
   .blog-content :global(p:not(.post-figure *)) { margin: 0 0 1.15em; text-wrap: pretty; }
-  .blog-content :global(h2:not(.post-notes *)) { margin: 1.8em 0 0.6em; font-family: var(--font-display); font-size: var(--font-size-3xl); font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: var(--longform-ink); text-wrap: balance; }
-  .blog-content :global(h3) { margin: 1.9em 0 0.5em; font-family: var(--font-display); font-size: var(--font-size-xl); font-weight: 600; line-height: 1.3; color: var(--longform-ink); }
-  .blog-content :global(h4) { margin: 1.6em 0 0.4em; font-family: var(--font-display); font-size: var(--font-size-lg); font-weight: 600; line-height: 1.35; color: var(--longform-ink); }
+  .blog-content :global(:is(h2, h3, h4):not(.post-notes *)) {
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--longform-ink);
+    text-wrap: balance;
+  }
+  .blog-content :global(h2:not(.post-notes *)) {
+    margin: 1.8em 0 0.6em;
+    font-size: var(--font-size-3xl);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+  .blog-content :global(h3) { margin: 1.9em 0 0.5em; font-size: var(--font-size-xl); line-height: 1.3; }
+  .blog-content :global(h4) { margin: 1.6em 0 0.4em; font-size: var(--font-size-lg); line-height: 1.35; }
   @media (max-width: 40rem) { .blog-content :global(h2:not(.post-notes *)) { font-size: var(--font-size-2xl); } }
   .blog-content :global(a:not(.post-figure *)) { color: var(--accent-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
   .blog-content :global(a:hover:not(.post-figure *)) { text-decoration-thickness: 2px; }
