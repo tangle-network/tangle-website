@@ -1,23 +1,26 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SIGN_UP, sandboxRates } from '../components/home/price';
-import { homeBars, under } from '../data/price-chart';
-import Harnesses from '../components/harnesses/Harnesses.astro';
-import BuildStory from '../components/home/BuildStory.astro';
+import { SIGN_UP, sandboxRates, standardHour, hourText } from '../components/home/price';
+import { loadHarnesses } from '../data/harnesses';
+import { priceDayRows } from '../data/price-day';
+import Story from '../components/one-wire/Story';
+import Circuit from '../components/one-wire/Circuit';
+import Workspace from '../components/one-wire/Workspace';
+import Climb from '../components/one-wire/Climb';
+import Bill from '../components/one-wire/Bill';
 import HubMap from '../components/home/HubMap.astro';
-import WhyTangle from '../components/home/WhyTangle.astro';
 import PlanSection from '../components/home/PlanSection.astro';
 import Closer from '../components/home/Closer.astro';
+import { Wire } from '@tangle-network/ui/story';
+import { ArrowDown } from 'lucide-react';
 import '../components/world/world.css';
 import '@tangle-network/ui/styles/story-run.css';
-import '@tangle-network/ui/styles/story-money.css';
+import '../components/one-wire/one-wire.css';
 
+const [rates, harnesses, rows] = await Promise.all([sandboxRates(), loadHarnesses(), priceDayRows()]);
+const hour = hourText(standardHour(rates));
 const pageTitle = 'Cloud sandboxes for AI agents';
-const pageDescription = 'Run Claude Code, Codex or your own agent in an isolated Linux sandbox. Start a fresh machine for each task or keep a workspace for each customer.';
-const CLI = 'npx tangle-sandbox auth login';
-// The price line names the smallest fraction of E2B's hourly rate that the served Tangle rate is still under.
-const [tangle, e2b] = homeBars(await sandboxRates());
-const share = under(tangle.hourly / e2b.hourly);
+const pageDescription = 'Run coding agents side by side on Tangle, give each one its own tools and watch them work from your terminal or browser.';
 ---
 
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
@@ -37,56 +40,53 @@ const share = under(tangle.hourly / e2b.hourly);
     }
   }
   </script>
-  <div class="world">
+  <div class="world ow">
+    <Circuit client:load />
     <section class="hero" aria-labelledby="hero-title" data-cta-placement="hero">
       <div class="copyblock">
-        <h1 id="hero-title" class="display">A computer for every agent.</h1>
-        <p class="lead">Run Claude Code, Codex or your own agent on its own cloud computer, for <a href="/pricing/#compare" data-cta="hero-price-basis" data-track="hero-price-basis">under {share} of E2B’s hourly rate</a>.</p>
+        <h1 id="hero-title" class="display">A computer for<br /> every agent.</h1>
+        <p class="lead">Run coding agents side by side on Tangle. Each gets its own cloud sandbox for <a href="#why">{hour} an hour</a>.</p>
         <div class="cta">
           <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
             Create account <span aria-hidden="true">→</span>
           </a>
-          <button class="mk mk-install" type="button" data-copy={CLI} aria-label="Copy the sandbox login command">
-            <code>{CLI}</code><span class="copy-state" data-copy-state role="status">Copy</span>
-          </button>
           <a class="mk-btn mk-ghost" href="/agent/" data-open-start data-cta="hero-prompt" data-track="hero-prompt">Get a setup prompt</a>
         </div>
       </div>
-      <picture class="painting">
-        <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
-        <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
-      </picture>
+      <div class="ow-scene">
+        <picture>
+          <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
+          <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
+        </picture>
+        <!-- Trace the painted cable out of the rack, across the bridge, and into the page. -->
+        <svg class="ow-trace ow-wide" viewBox="0 0 1654 923" aria-hidden="true">
+          <Wire d="M1035 395 C939 395 935 498 819 554 C710 606 583 620 458 685 C337 748 497 791 497 870" />
+          <path class="ow-rack" d="M1035 345 C930 345 946 455 815 518 C594 624 287 599 -22 717" />
+          <path class="ow-rack" d="M1332 411 C1590 411 1469 517 1318 588 S1067 681 1172 718" />
+        </svg>
+        <svg class="ow-trace ow-small" viewBox="0 0 760 597" aria-hidden="true">
+          <Wire d="M364 263 C290 263 311 349 149 394 C28 428 380 414 380 548" />
+          <path class="ow-rack" d="M551 277 C702 277 633 340 526 392 S374 455 469 477" />
+        </svg>
+        <a class="ow-jack mk-btn mk-ghost" href="#agents" data-plug="hero" data-device="hero">
+          <img src="/images/harness/codex.png" width="24" height="24" alt="" /> Watch Codex <ArrowDown size={17} aria-hidden="true" />
+        </a>
+      </div>
     </section>
-    <Harnesses />
+    <Story client:load harnesses={harnesses} />
     <div class="daylight">
-      <BuildStory />
-      <HubMap />
-      <WhyTangle />
-      <PlanSection />
+      <Workspace client:visible />
+      <Climb client:visible />
+      <div data-device="apps" data-bay><HubMap /></div>
+      <section class="ow-bill wrap" id="why" data-cta-placement="why" aria-labelledby="why-title">
+        <div data-bay data-device="price">
+          <h2 id="why-title" class="display">{hour} an hour.</h2>
+          <Bill client:visible rows={rows} />
+        </div>
+      </section>
+      <div data-bay data-device="plans"><PlanSection /></div>
     </div>
-    <Closer />
+    <div data-bay data-device="start"><Closer /></div>
+    <div class="ow-end" data-plug="footer" aria-hidden="true"></div>
   </div>
 </BaseLayout>
-
-<script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.world [data-copy]')) {
-    let clear: number;
-    const state = button.querySelector<HTMLElement>('[data-copy-state]')!;
-    const idleText = state.textContent;
-    button.addEventListener('click', async () => {
-      window.clearTimeout(clear);
-      try {
-        await navigator.clipboard.writeText(button.dataset.copy!);
-        state.textContent = 'Copied';
-      } catch {
-        const range = document.createRange();
-        range.selectNodeContents(button.querySelector('code')!);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-        state.textContent = 'Selected';
-      }
-      clear = window.setTimeout(() => { state.textContent = idleText; }, 2000);
-    });
-  }
-</script>
