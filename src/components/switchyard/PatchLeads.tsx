@@ -13,7 +13,12 @@ export default function PatchLeads({ cables }: { cables: Connection[] }) {
 
   useEffect(() => {
     const board = svg.current!.parentElement!;
-    const observer = new ResizeObserver(route);
+    let frame = 0;
+    function schedule() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(route);
+    }
+    const observer = new ResizeObserver(schedule);
     const small = window.matchMedia('(max-width: 1000px)');
     const socket = (id: string) => board.querySelector<HTMLElement>(`[data-jack="${id}"]`)!;
     function route() {
@@ -45,8 +50,12 @@ export default function PatchLeads({ cables }: { cables: Connection[] }) {
     }
     observer.observe(board);
     board.querySelectorAll('[data-jack]').forEach(el => observer.observe(el));
-    small.addEventListener('change', route);
-    return () => { observer.disconnect(); small.removeEventListener('change', route); };
+    small.addEventListener('change', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      small.removeEventListener('change', schedule);
+    };
   }, [cables]);
 
   return <svg ref={svg} className="patch-leads" aria-hidden="true">

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { TerminalReplay, terminalTheme } from '@tangle-network/ui/marketing';
 import { ProgramEditor, TerminalStage, useRunClock } from '@tangle-network/ui/story';
 import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
@@ -8,7 +8,7 @@ import PatchLeads from './PatchLeads';
 import Scenery from './Scenery';
 import { Pause, Play } from 'lucide-react';
 
-const BrowserDesk = lazy(() => import('./BrowserDesk'));
+const BrowserDesk = memo(lazy(() => import('./BrowserDesk')));
 const tasks: Record<string, string> = {
   'claude-code': 'Build a company', codex: 'Ship time travel', prime: 'Fix the microwave',
   opencode: 'Perfect the toast', pi: 'Center a div', hermes: 'Find π’s last digit',
@@ -68,9 +68,23 @@ function lineOf(pattern: RegExp) {
 
 // Each pane opens the tested file at one point. Copy always gives the complete
 // program, including its imports, credentials setup and sandbox cleanup.
-function Program({agent, ready}: {agent: Harness; ready: boolean}) {
+function Program({agent}: {agent: Harness}) {
   const clip = story[agent.id];
-  return <section className="room drawing" id="program" aria-labelledby="program-title">
+  const section = useRef<HTMLElement>(null);
+  const [prepared, setPrepared] = useState<string>();
+  useEffect(() => {
+    // Opening another recording changes the code several rooms below. Wait
+    // until the plotter approaches before highlighting four copies of it.
+    setPrepared(undefined);
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setPrepared(agent.id);
+      observer.disconnect();
+    }, {rootMargin: '720px 0px'});
+    observer.observe(section.current!);
+    return () => observer.disconnect();
+  }, [agent.id]);
+  return <section ref={section} className="room drawing" id="program" aria-labelledby="program-title">
     <Scenery name="blueprint"/>
     <Scenery name="loom"/>
     <div className="wrap">
@@ -87,7 +101,7 @@ function Program({agent, ready}: {agent: Harness; ready: boolean}) {
         {steps.map(({id,title,focus}) => <div className="draft-step" key={id}>
           <h3>{title}</h3>
           <div className="draft-pane" data-jack={id}>
-            {ready && <ProgramEditor key={agent.id}
+            {prepared === agent.id && <ProgramEditor
               install={id === 'profile' ? STORY_INSTALL : undefined}
               programs={{
                 typescript: {source: clip.typescript, filename: agent.id + '.mts', focusLine: focus(clip.typescript)},
@@ -97,7 +111,8 @@ function Program({agent, ready}: {agent: Harness; ready: boolean}) {
           {id === 'watch' && <>
             <p>Your link opens the live terminal in your Tangle account. <a href="#terminal">Watch this replay ↑</a></p>
             <div className="cta">
-              <a href={agent.launchHref ?? '/agent/'} className="mk-btn mk-primary" data-track="agent-setup" data-cta="agent-setup">Set up {agent.name} →</a>
+              <a href={agent.launchHref ?? '/agent/'} className="mk-btn mk-primary"
+                data-track="agent-setup" data-cta="agent-setup">Set up {agent.name} →</a>
               <ReplayLink id={agent.id} key={agent.id}/>
             </div>
           </>}
@@ -183,7 +198,7 @@ export default function Switchboard({harnesses, children}: {harnesses: Harness[]
         {ready && <Suspense><BrowserDesk/></Suspense>}
       </div>
     </section>
-    <Program agent={active} ready={ready}/>
+    <Program agent={active}/>
   </>;
 }
 

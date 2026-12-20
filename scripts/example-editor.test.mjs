@@ -354,7 +354,10 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const ticket = () => agents.locator('.slip p').textContent();
     const draft = page.locator('#program .draft');
     const panel = draft.locator('[data-jack=profile]');
-    const code = () => panel.locator('.sc-code').textContent();
+    const code = async () => {
+      await panel.scrollIntoViewIfNeeded();
+      return panel.locator('.sc-code').textContent();
+    };
     await clip.waitFor();
     const storyAgents = await ports.locator('strong').allInnerTexts();
     check(storyAgents.join(',') === 'Claude Code,Codex,Prime Agent,OpenCode,Pi,Hermes' &&
@@ -368,6 +371,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         p.getTotalLength() > 0 && getComputedStyle(p).animationName === 'none')),
       'Each agent has a wire from the task and to the terminal, both still with reduced motion', item);
     await switchTo('Claude Code', 'claude-code');
+    await panel.scrollIntoViewIfNeeded();
+    await panel.getByRole('tab', { name: 'TypeScript', selected: true }).waitFor();
     check(await panel.getByRole('tab', { name: 'TypeScript', selected: true }).isVisible() &&
       /harness: "claude-code"/.test(await code()) && /\.interactive\(\)/.test(await code()) && /Watch it live: /.test(await code()),
       'The TypeScript program gives Claude Code its profile, attaches to its terminal and prints a watch link', item);

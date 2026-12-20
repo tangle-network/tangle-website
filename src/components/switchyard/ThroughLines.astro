@@ -75,11 +75,18 @@ const connections = [
       svg.querySelector('[data-tip=b]')?.setAttribute('transform', `translate(${b} ${height}) rotate(180)`);
     }
   }
-  const resize = new ResizeObserver(connect);
+  // Follow a layout change once, after the browser finishes measuring
+  // the rooms. Updating the SVG during resize delivery can cause a loop.
+  let frame = 0;
+  function schedule() {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(connect);
+  }
+  const resize = new ResizeObserver(schedule);
   document.querySelectorAll('.switchyard, .switchyard .room, .switchyard .yard, .workbench, .tariffs, .dispatch, .receipt, .junction .tpl-card, .plan-table')
     .forEach(node => resize.observe(node));
-  document.fonts.ready.then(connect);
-  window.addEventListener('load', connect);
+  document.fonts.ready.then(schedule);
+  window.addEventListener('load', schedule);
 
   const visible = new IntersectionObserver(entries => {
     for (const entry of entries) entry.target.toggleAttribute('data-run', entry.isIntersecting);

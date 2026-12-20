@@ -35,7 +35,7 @@ export default function Receipt({rows}: {rows: PriceRow[]}) {
     <SegmentedControl value={days} onValueChange={setDays} options={periods} aria-label="Run time" fill/>
     <div className="hours" role="status">{issue ??
       <span title={'$' + rate + ' per hour'}>
-        {quantity.toLocaleString('en-US')} machine {quantity === 1 ? 'hour' : 'hours'} × {rateCents(rate)}
+        {quantity.toLocaleString('en-US')} {quantity === 1 ? 'hour' : 'hours'} at about {rateCents(rate)} each
       </span>}
     </div>
     <dl aria-live="polite">
