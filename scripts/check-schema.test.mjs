@@ -19,7 +19,7 @@ test('the standard machine and the minimum charge stay different numbers', () =>
     diskGBHourUsd: 0.0007344571932921447,
     minChargeHourUsd: 0.04,
   });
-  assert.match(sentence, /is 5¢ an hour on shared cores/);
+  assert.match(sentence, /is \$0\.0858 an hour on shared cores/);
   assert.match(sentence, /The minimum charge is \$0\.04 an hour/);
 });
 

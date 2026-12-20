@@ -7,7 +7,7 @@ export function wireHub(region: HTMLElement) {
   const go = region.querySelector<HTMLAnchorElement>('#tpl-go')!;
   const pins = [...region.querySelectorAll<HTMLButtonElement>('[data-provider]')];
   let template = items[0];
-  const rays = region.querySelectorAll<SVGLineElement>('[data-ray]');
+  const rays = region.querySelectorAll<SVGGElement>('[data-ray]');
   const browse = region.querySelector<HTMLButtonElement>('#browse-hub')!;
   const chosen = region.querySelector<HTMLElement>('#hub-chosen')!;
   const summary = region.querySelector<HTMLElement>('#hub-summary')!;

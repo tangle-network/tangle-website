@@ -1,13 +1,13 @@
-// Fails the deploy when the plans the website states differ from the plans
-// the identity service serves, or when the built pages do not render them:
-// the homepage and /pricing draw the plans with one component (src/components/PlanTable.astro), and each page must
-// print every plan's price and every feature in the words FEATURE_WORDING (src/data/plans.mjs) gives it, and the limits the
-// services that enforce them serve. The word "unlimited" must not appear.
+// The website's plan catalog must match the identity service. Validate the homepage cards and /pricing's columns,
+// including each feature's wording, its plan and the limits the services enforce.
 // It also fails when a built compare page, guide, llms.txt or llms-full.txt states a first top-up other than the one
 // the Sandbox rate card serves.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, RATE_CARD_URL, fetchFirstTopupMinUsd, formatUsdCents, planPrice, sandboxesAtOnce, shownFeatures } from '../src/data/plans.mjs';
+import {
+  PLANS, PLANS_URL, RATE_CARD_URL, comparisonRows, fetchFirstTopupMinUsd,
+  formatUsdCents, planPrice, sandboxesAtOnce, shownFeatures,
+} from '../src/data/plans.mjs';
 import { LIMITS_URL, SHARED_LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
 export function comparePlans(served) {
@@ -51,6 +51,45 @@ export function featureCells(html) {
     cells.push({ feature: decode(match[2]), text: visibleText(html.slice(open.lastIndex, end)) });
   }
   return cells;
+}
+
+/** The plan and the row both matter. A real price in the wrong column is still wrong. */
+export function comparisonProblems(html) {
+  const problems = [];
+  const table = html.match(/<table\b[^>]*\sdata-plan-table\b[^>]*>([\s\S]*?)<\/table>/)?.[1];
+  if (!table) return ['missing plan comparison table'];
+  const headings = [...table.matchAll(/<th\b[^>]*\sdata-plan="([^"]+)"[^>]*>([\s\S]*?)<\/th>/g)];
+  if (headings.length !== PLANS.length || PLANS.some((plan, index) =>
+    headings[index]?.[1] !== plan.id || visibleText(headings[index][2]) !== plan.name)) {
+    problems.push('the comparison columns must name each plan in catalog order');
+  }
+  const rows = [...table.matchAll(/<tr\b[^>]*\sdata-plan-row="([^"]+)"[^>]*>([\s\S]*?)<\/tr>/g)];
+  const expectedRows = comparisonRows();
+  if (rows.length !== expectedRows.length) problems.push('unexpected number of comparison rows');
+  for (const { id, label, cells } of expectedRows) {
+    const found = rows.filter((match) => match[1] === id);
+    if (found.length !== 1) {
+      problems.push(`expected one "${label}" row, found ${found.length}`);
+      continue;
+    }
+    const row = found[0][2];
+    const values = [...row.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/g)];
+    if (visibleText(row.match(/<th\b[^>]*>([\s\S]*?)<\/th>/)?.[1] ?? '') !== label || values.length !== cells.length) {
+      problems.push(`"${label}" must label one value per plan`);
+      continue;
+    }
+    cells.forEach(({ text, feature }, index) => {
+      const [, attrs, content] = values[index];
+      const source = /\sdata-plan-feature="([^"]*)"/.exec(attrs)?.[1];
+      if (visibleText(content) !== text || (source && decode(source)) !== feature) {
+        problems.push(`"${label}" on ${PLANS[index].name} must say "${text}" for this plan`);
+      }
+    });
+  }
+  const expected = expectedRows.flatMap((r) => r.cells).filter((cell) => cell.feature).length;
+  if (featureCells(html).length !== expected) problems.push('the comparison has a missing or extra feature');
+  if (/\bunlimited\b/i.test(visibleText(html))) problems.push('the page says "unlimited"');
+  return problems;
 }
 
 /**
@@ -99,7 +138,8 @@ export function renderedLimitProblems(html, limits) {
     if (wants.size !== 1) { cells.delete(row); problems.push(`"${label}" differs between plans (${[...wants].join(', ')}); the page prints it once`); continue; }
     const [want] = wants;
     if (!cells.has(row)) problems.push(`the plans have no "${label}" cell`);
-    else if (cells.get(row) !== want) problems.push(`"${label}" prints "${cells.get(row)}"; ${LIMITS_URL} says "${want}"`);
+    // Case aside: a sentence prints "no limit" where the table prints "No limit".
+    else if (cells.get(row).toLowerCase() !== want.toLowerCase()) problems.push(`"${label}" prints "${cells.get(row)}"; ${LIMITS_URL} says "${want}"`);
     cells.delete(row);
   }
   for (const key of cells.keys()) problems.push(`the page has a limit cell ${key} that no shared row backs`);
@@ -155,10 +195,15 @@ async function main() {
   }
   const limits = await fetchPlanLimits();
   const [topup, files] = await Promise.all([fetchFirstTopupMinUsd(), topupFiles()]);
-  const pages = [['homepage', await readFile('dist/client/index.html', 'utf8')], ['/pricing', await readFile('dist/client/pricing/index.html', 'utf8')]];
+  const pages = [
+    ['homepage', await readFile('dist/client/index.html', 'utf8'), renderedPlanProblems],
+    ['/pricing', await readFile('dist/client/pricing/index.html', 'utf8'), comparisonProblems],
+  ];
   const problems = [
     ...comparePlans(served),
-    ...pages.flatMap(([name, html]) => [...renderedPlanProblems(html), ...renderedLimitProblems(html, limits)].map((p) => `${name}: ${p}`)),
+    ...pages.flatMap(([name, html, check]) => [
+      ...check(html), ...renderedLimitProblems(html, limits),
+    ].map((p) => `${name}: ${p}`)),
     ...firstTopupProblems(files, topup),
   ];
   if (problems.length) {

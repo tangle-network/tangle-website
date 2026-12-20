@@ -7,7 +7,11 @@
 #   PREVIEW_WIDTHS=1440,390    widths to shoot (default 1440,390)
 #   PREVIEW_VERIFY=1           run `pnpm verify` instead of `pnpm build`, so one gate also gives the merge check
 #   PREVIEW_EDITOR=1           also run example-editor.test.mjs, the deploy's other browser check
-#   PREVIEW_VIDEO=<selector>   also record <slug>-<width>.webm: scroll that element into view and hold 12 s
+#   PREVIEW_VIDEO=<selector>   also record <slug>-<width>.webm on each route that has it: scroll it into view, hold 12 s
+#   PREVIEW_SECTIONS='name=<selector>@<ms>;...'  also shoot <slug>-<name>-<width>.png, each element held in view <ms>
+#   PREVIEW_DIST=1             also bring back the built site as dist.tar.gz, to browse with any static server
+#   PREVIEW_HOST=drew-gtr-pro  gate there instead of the Beelink auto places, when every Beelink holds it for pressure
+#   PREVIEW_UI_BRAND=<sha>     build @tangle-network/ui from that tangle-network/brand commit and the site against it
 #
 # The gate merges the default branch into the commit first, as a pre-merge gate does. Out dir gets <slug>-<width>.png
 # per route and width ("/" is home), manifest.json, frame/frame.json, preview.log, gate.log and gate.stdout. Exit: the
@@ -24,12 +28,15 @@ args=(--routes "$routes" --widths "$widths")
 [ "${PREVIEW_VERIFY:-0}" != 1 ] || args+=(--verify)
 [ "${PREVIEW_EDITOR:-0}" != 1 ] || args+=(--editor)
 [ -z "${PREVIEW_VIDEO:-}" ] || args+=(--video "$PREVIEW_VIDEO")
+[ -z "${PREVIEW_SECTIONS:-}" ] || args+=(--sections "$PREVIEW_SECTIONS")
+[ "${PREVIEW_DIST:-0}" != 1 ] || args+=(--dist)
+[ -z "${PREVIEW_UI_BRAND:-}" ] || args+=(--ui-brand "$PREVIEW_UI_BRAND")
 # The run uses docker and deploy.yml's Playwright image, so it stays on a gate host unless the caller says otherwise.
 export BEELINK_GATE_SANDBOX=${BEELINK_GATE_SANDBOX:-0}
 export BEELINK_GATE_SANDBOX_REASON=${BEELINK_GATE_SANDBOX_REASON:-needs-host:runs the Playwright image under docker as deploy.yml does}
 echo "preview: gating $sha for $routes at $widths px; about 5 minutes once a host admits it" >&2
 set +e
-beelink-gate auto https://github.com/tangle-network/tangle-website.git "$sha" -- bash scripts/preview-gate.sh "${args[@]}" \
+beelink-gate "${PREVIEW_HOST:-auto}" https://github.com/tangle-network/tangle-website.git "$sha" -- bash scripts/preview-gate.sh "${args[@]}" \
   > "$out/gate.stdout" 2> >(tee "$out/gate.log" >&2)
 status=$?
 set -e
@@ -59,7 +66,7 @@ except (OSError, ValueError, KeyError) as error:
     print(f"check:frame did not finish: no frame.json ({error})")
 try:
     for shot in json.load(open(os.path.join(out, 'manifest.json')))['shots']:
-        where = os.path.join(out, shot['file']) if shot.get('file') else shot.get('error')
+        where = os.path.join(out, shot['file']) if shot.get('file') else shot.get('error') or shot.get('note')
         print(f"{shot['width']:>5} {shot['route']:<28} {where}")
 except (OSError, ValueError, KeyError) as error:
     print(f"no screenshots: {error}")

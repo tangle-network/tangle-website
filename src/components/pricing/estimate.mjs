@@ -1,45 +1,83 @@
-// The estimator's sums, apart from the component so a test can run them. The month is 30 days.
+import { PLANS, sandboxesAtOnce } from '../../data/plans.mjs';
+import { hourlyBreakdown } from '../../data/sandbox-hour.mjs';
+import { priceLines } from '../../data/price-lines.mjs';
+import { workload, range, HOURS_PER_DAY, volumeLimit } from '../../data/sandbox-sizes.mjs';
 
-export const DAYS = 30;
+export const DAYS = workload.days;
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+/** @param {number} n */
+export const money = (n) => dollars.format(n);
+export const number = new Intl.NumberFormat('en-US').format;
 
 /** @param {number} n */
-export const money = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n < 100 ? 2 : 0 }).format(n);
+export const unitPrice = n => '$' + Number(n.toFixed(6));
 
-/** @typedef {{ name: string, fee: number, atOnce: number | null }} PlanFacts `atOnce` is null for no plan limit. */
+// https://id.tangle.tools/v1/plans owns plan fees, included credit and concurrency.
+const plans = PLANS.map((plan) => ({
+  name: plan.name,
+  fee: plan.monthlyPriceCents / 100,
+  credit: plan.creditsPerMonth / 100,
+  atOnce: sandboxesAtOnce(plan.features[0]),
+})).sort((a, b) => a.fee - b.fee);
 
 /**
- * @param {{ agents: number, hours: number, shape: { shared: number, dedicated: number, rival: number }, cores: 'shared' | 'dedicated', cap: number | null, single: PlanFacts, many: PlanFacts }} input
- *   `cap` is the monthly cap in dollars, or null for none.
+ * Apply one month's included credit once, up to the cost of actual usage.
+ * @param {{sandboxes:number, hours:number, hourly:number, storage?:number}} input
  */
-export function estimate({ agents, hours, shape, cores, cap, single, many }) {
-  const machineHours = agents * hours * DAYS;
-  const usage = machineHours * shape[cores];
-  const plan = single.atOnce === null || agents <= single.atOnce ? single : many;
-  const capped = cap !== null;
-  // A paid plan's fee is also its usage credit, so a month costs the larger of the fee and the usage. A cap stops usage
-  // at the cap: the worst case is the larger of the fee and the cap, and the expected month never passes it.
-  const spent = capped ? Math.min(usage, cap) : usage;
-  return {
-    plan,
-    expected: Math.max(plan.fee, spent),
-    worst: capped ? Math.max(plan.fee, cap) : null,
-    stopped: capped && usage > cap,
-    // What the whole month costs here with no cap. The rival's figure is for all of it, so when a cap stops usage this
-    // is the number to set beside it: the capped figure covers only part of the work.
-    full: Math.max(plan.fee, usage),
-    rival: machineHours * shape.rival,
-  };
+export function estimate({ sandboxes, hours, hourly, storage = 0 }) {
+  const plan = plans.find((p) => p.atOnce === null || sandboxes <= p.atOnce);
+  if (!plan) throw new Error('No plan covers this many sandboxes');
+  const dailyHours = sandboxes * hours;
+  const machineHours = dailyHours * DAYS;
+  const usage = machineHours * hourly + storage;
+  const credit = Math.min(plan.credit, usage);
+  const month = usage + (plan.fee - credit);
+  return { plan, sandboxes, hours, dailyHours, machineHours, hourly, usage, credit, day: month / DAYS, month };
 }
 
 /**
- * The last line, split around the rival's name (the component links the name). When a cap stopped usage the line first says
- * what the whole month costs here, so both prices are for the same running time.
- * @param {{ stopped: boolean, full: number, rival: number }} result
- * @returns {[string, string]}
+ * @typedef {{cpu:number, memory:number, diskGB:number, volumeGB:number}} Machine
+ * @typedef {Parameters<typeof hourlyBreakdown>[0] & {volumeStorage:{usdPerGbMonth:number, hoursPerMonth:number, bytesPerGb:number}}} Meter
  */
-export function rivalLine(result) {
-  return [
-    result.stopped ? `Uncapped, this month costs ${money(result.full)} here. ` : '',
-    ` CPU and memory cost ${money(result.rival)} for the same hours, before plan fees, add-ons or credits.`,
+
+/**
+ * Each sandbox pays for disk while running. Only detached volumes have a
+ * separate storage charge. Estimate the average detached GB for the account
+ * over the period. A stopped sandbox can still hold a volume.
+ * https://docs.tangle.tools/sandbox/volumes
+ * https://github.com/tangle-network/agent-container/blob/develop/products/sandbox/api/src/cf/volume-storage-billing.ts
+ * @param {Meter} rates
+ * @param {Machine} machine
+ * @param {boolean} dedicated
+ * @param {number} sandboxes
+ * @param {number} hours
+ */
+export function receipt(rates, machine, dedicated, sandboxes, hours) {
+  const { cpu, memory, diskGB, volumeGB } = machine;
+  if (dedicated && cpu % range.dedicatedStep) throw new Error('Dedicated CPUs require pairs of vCPUs');
+  const costs = hourlyBreakdown(rates, cpu, memory, diskGB, dedicated);
+  const volume = rates.volumeStorage;
+  if (volumeGB < 0 || volumeGB > volumeLimit(volume.bytesPerGb)) throw new Error('Outside the account volume allowance');
+  const periodHours = DAYS * HOURS_PER_DAY;
+  const storage = volumeGB * volume.usdPerGbMonth * periodHours / volume.hoursPerMonth;
+  const bill = estimate({ sandboxes, hours, hourly: costs.hourly, storage });
+  const items = [
+    { id: 'cpu', name: `${cpu} ${dedicated ? 'dedicated' : 'shared'} vCPU`, cost: costs.processor * bill.machineHours },
+    { id: 'ram', name: `${memory} GiB memory`, cost: costs.memory * bill.machineHours },
+    { id: 'disk', name: `${diskGB} GiB sandbox disk`, cost: costs.disk * bill.machineHours },
+    { id: 'minimum', name: 'To reach minimum', cost: costs.minimum * bill.machineHours },
   ];
+  const day = priceLines(items.map(item => item.cost / DAYS), storage / DAYS, bill.usage / DAYS);
+  const month = priceLines(items.map(item => item.cost), storage, bill.usage);
+  const volumeRow = { id: 'volume', name: `${number(volumeGB)} GB in volumes` };
+  const lines = [...items, volumeRow].map(({ id, name }, i) => ({ id, name, day: day[i], month: month[i] }));
+  return { ...bill, machine, dedicated, rates, lines, periodHours };
+}
+
+/** @param {Meter} rates */
+export function examples(rates) {
+  const { budget, machine, workday, sandboxes, hours } = workload;
+  const perSandbox = receipt(rates, machine, false, 1, workday).month;
+  const count = Math.floor(budget / perSandbox);
+  return [receipt(rates, machine, false, count, workday), receipt(rates, machine, false, sandboxes, hours)];
 }

@@ -1,0 +1,128 @@
+---
+// Home section 3: what you can build, as three real runs that alternate sides. First the long run (one prompt, five and a
+// half hours, a JavaScript engine scored against the official conformance tests), then four versions of one site from one
+// prompt, then one task wired to several agents at once. Every number here is read from the run's own record.
+import LongRun from './LongRun';
+import SiteVersions from './SiteVersions';
+import BenchmarkBoard from './BenchmarkBoard';
+import CableRun from '../world/CableRun.astro';
+import { ProgramEditor } from '@tangle-network/ui/story';
+import typescript from '../../../scripts/examples-typecheck/agents/site-versions.mts?raw';
+import python from '../../../scripts/examples-typecheck/agents/site-versions.py?raw';
+import run from '../../data/long-run.json';
+import broth from '../../data/midnight-broth.json';
+import { GRID_RUN } from '../../data/harnesses';
+
+const { facts } = run;
+const n = (v: number) => v.toLocaleString('en-US');
+const hours = Math.floor(facts.durationMs / 3_600_000);
+const minutes = Math.floor((facts.durationMs % 3_600_000) / 60_000);
+// Rounded up to the cent: the bill is never shown smaller than it was.
+const compute = `$${(Math.ceil(facts.computeUsd * 100) / 100).toFixed(2)}`;
+const resume = `${(Math.ceil(facts.resumeMs / 100) / 10).toFixed(1)} s`;
+const stopped = Math.floor(facts.stoppedForMs / 60_000);
+const versions = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'][broth.runs.length] ?? String(broth.runs.length);
+function program(source: string, loop: string) {
+  const focusLine = source.split('\n').findIndex(line => line.includes(loop)) + 1;
+  if (!focusLine) throw new Error(`Missing site builder loop: ${loop}`);
+  return { source, focusLine };
+}
+const programs = { typescript: program(typescript, 'Promise.all('), python: program(python, 'asyncio.gather(') };
+---
+<section class="sect build" id="use-cases" aria-labelledby="use-cases-title" data-cta-placement="use-cases">
+  <div class="wrap">
+    <div class="sect-head">
+      <h2 id="use-cases-title" class="display">What you can build.</h2>
+    </div>
+
+    <article class="act" id="long-run">
+      <div class="act-copy">
+        <h3>A JavaScript engine from scratch.</h3>
+        <p>Claude Code refined the engine over {facts.passes} passes in {hours}&nbsp;h {minutes}&nbsp;min. The sandbox kept its files and test results through a {stopped}‑minute stop.</p>
+        <dl class="act-facts">
+          <div><dt>Test262 sample passed</dt><dd>{n(facts.tests.passed)}<small>/{n(facts.tests.total)}</small></dd></div>
+          <div><dt>Time to resume</dt><dd>{resume}</dd></div>
+          <div><dt>Compute</dt><dd>{compute}</dd></div>
+        </dl>
+      </div>
+      <div class="act-stage"><LongRun client:visible /></div>
+    </article>
+
+    <CableRun from={0.72} to={0.18} />
+    <article class="act act-flip" id="site-versions">
+      <div class="act-copy">
+        <h3>{versions} designs from one prompt.</h3>
+        <p>Your app sends the same brief to {versions.toLowerCase()} sandboxes at once. Each runs Claude Code and returns its own page.</p>
+        <!-- The editor installs its line layout when it mounts. Reserve its space
+             so the browser never lays the whole program out as one unstyled line. -->
+        <div class="version-program">
+          <ProgramEditor client:only="react" programs={programs} />
+        </div>
+      </div>
+      <div class="act-stage"><SiteVersions client:visible /></div>
+    </article>
+
+    <CableRun from={0.23} to={0.78} />
+    <article class="act" id="benchmark">
+      <div class="act-copy">
+        <h3>Benchmark agents on your own code.</h3>
+        <p>Give each agent a fresh copy of the same repository. Compare their patches with the benchmark you already use.</p>
+        <a class="jump" href={GRID_RUN} data-cta="use-case-benchmark" data-track="use-case-benchmark">Watch the benchmark <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="act-stage"><BenchmarkBoard client:visible benchmark="evolve" /></div>
+    </article>
+  </div>
+</section>
+
+<style>
+  .build .sect-head { margin-bottom: clamp(32px, 4vw, 56px); }
+  .act { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 4vw, 64px); align-items: center; }
+  .act-flip { grid-template-columns: minmax(0, 6.5fr) minmax(0, 5.5fr); align-items: start; }
+  #site-versions .act-copy { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
+  #site-versions .version-program {
+    --sc-editor-height: clamp(18rem, 27vw, 25rem);
+    min-width: 0; min-height: calc(var(--sc-editor-height) + 50px); margin-top: 8px;
+  }
+  /* The long run's terminal is 120 columns wide, so it takes the whole column under its words and its three numbers. */
+  #long-run { grid-template-columns: minmax(0, 1fr); gap: clamp(24px, 3vw, 40px); }
+  #long-run .act-copy { grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); column-gap: clamp(32px, 4vw, 64px); align-items: end; }
+  #long-run .act-copy > :not(.act-facts) { grid-column: 1; }
+  #long-run .act-facts { grid-column: 2; grid-row: 1 / span 2; grid-template-columns: repeat(3, auto); justify-content: space-between; justify-self: stretch; margin: 0; }
+  .act-flip .act-copy { order: 2; }
+  .act-copy { display: grid; gap: 16px; justify-items: start; align-content: center; }
+  .act-copy > * { margin: 0; }
+  .act-copy h3 { font: 600 clamp(28px, 2.9vw, 44px)/1.05 var(--sans); letter-spacing: -.035em; color: var(--paper); text-wrap: balance; }
+  .act-copy p { color: var(--soft); font-size: var(--body); line-height: 1.5; text-wrap: pretty; }
+  .act-facts { display: grid; gap: 14px; margin: 8px 0 0; }
+  .act-facts div { display: grid; gap: 2px; }
+  .act-facts dt { color: var(--soft); font-size: var(--font-size-sm); }
+  .act-facts dd { margin: 0; font: 600 clamp(28px, 2.6vw, 40px)/1 var(--sans); letter-spacing: -.03em; color: var(--paper); font-variant-numeric: tabular-nums; }
+  .act-facts dd small { font-size: .5em; color: var(--soft); font-weight: 550; letter-spacing: 0; }
+  .act-stage { min-width: 0; }
+  @media (max-width: 1099px) {
+    .act, .act-flip, #long-run, #long-run .act-copy { grid-template-columns: minmax(0, 1fr); }
+    .build :global(.cables) { margin-bottom: 24px; }
+    .act-flip .act-copy { order: 0; }
+    #long-run .act-facts { grid-column: 1; grid-row: auto; justify-content: start; gap: 14px clamp(24px, 6vw, 56px); margin-top: 8px; }
+  }
+  @media (max-width: 719px) {
+    #long-run .act-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #long-run .act-facts div:first-child { grid-column: 1 / -1; }
+  }
+</style>
+
+<style is:global>
+  /* The long run's score under its terminal. */
+  .lr { display: grid; gap: 12px; }
+  .lr-curve { display: block; width: 100%; height: auto; }
+  .lr-grid { stroke: rgba(255, 255, 255, .08); }
+  .lr-axis { fill: rgba(232, 233, 242, .72); font: 12px var(--mono, ui-monospace); }
+  .lr-label { fill: var(--mauve-12); font: 550 var(--font-size-sm)/1 var(--sans); }
+  .lr-line { fill: none; stroke: var(--iris-11); stroke-width: 2.25; }
+  .lr-line-all { stroke: color-mix(in srgb, var(--iris-11) 30%, transparent); stroke-width: 1.5; stroke-dasharray: 2 3; }
+  .lr-area { fill: color-mix(in srgb, var(--iris-11) 16%, transparent); stroke: none; }
+  .lr-stop { stroke: rgba(240, 220, 184, .55); stroke-dasharray: 3 4; }
+  .lr-head { stroke: rgba(255, 255, 255, .5); }
+  .lr-dot { fill: white; stroke: var(--iris-11); stroke-width: 2; }
+  .sv-wait { min-height: 520px; }
+</style>

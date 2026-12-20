@@ -1,43 +1,26 @@
 ---
-// Home section 6. The plans are PlanTable, the same component /pricing renders, so there is one plan list, one price
-// for each plan and one look. Pricing explains model charges in its billing table. Home explains them here.
 import { MODEL_BILLING } from './price';
 import PlanTable from '../PlanTable.astro';
-import { SHARED_LIMIT_ROWS, fetchPlanLimits } from '../../data/plan-limits.mjs';
+import { fetchPlanLimits, sharedAgentRun } from '../../data/plan-limits.mjs';
 
-interface Props { title?: string; lead?: string; onPricingPage?: boolean }
-const {
-  title = 'Pay by the second.',
-  lead = 'A paid plan’s monthly fee comes back to you as usage.',
-  onPricingPage = false,
-} = Astro.props;
-
-// What every plan shares is said once: on the home page in the paragraph above the cards, on /pricing in the "Longest
-// run" row of its table. A shared row must agree across plans; if the services ever serve different values it fails
-// here, not on the page.
-const limits = await fetchPlanLimits();
-const [[row, label, cell]] = SHARED_LIMIT_ROWS;
-const values = [...new Set(limits.map(cell))];
-if (values.length !== 1) throw new Error(`PlanSection: "${label}" differs between plans (${values.join(', ')}); print it on each plan instead of once`);
-const [agentRun] = values;
+const { id: row, text: agentRun } = sharedAgentRun(await fetchPlanLimits());
 ---
-<section class="sect" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
+<section class="sect" id={Astro.props.id ?? 'pricing'} aria-labelledby="pricing-title" data-cta-placement="pricing">
   <div class="wrap">
     <div class="sect-head">
-      <h2 id="pricing-title" class="display">{title}</h2>
-      {onPricingPage
-        ? <p class="lead">{lead}</p>
-        : <p class="lead">{lead} A coding agent can run for <b data-limit={row}>{agentRun}</b>.</p>}
-      {!onPricingPage && <p class="lead">{MODEL_BILLING}</p>}
+      <h2 id="pricing-title" class="display">Pay by the second.</h2>
+      <p class="lead">A paid plan’s monthly fee comes back to you as usage. {/^no limit$/i.test(agentRun)
+        ? <>There is <b data-limit={row}>no limit</b> on how long a coding agent can run.</>
+        : <>A coding agent can run for <b data-limit={row}>{agentRun}</b>.</>}</p>
+      <p class="lead">{MODEL_BILLING}</p>
     </div>
+    <slot />
     <PlanTable />
-    {!onPricingPage && (
-      <div class="more">
-        <a class="jump" href="/pricing/" data-cta="plans-pricing" data-track="plans-pricing">
-          See all prices <span aria-hidden="true">→</span>
-        </a>
-      </div>
-    )}
+    <div class="more">
+      <a class="jump" href="/pricing/" data-cta="plans-pricing" data-track="plans-pricing">
+        See all prices <span aria-hidden="true">→</span>
+      </a>
+    </div>
   </div>
 </section>
 

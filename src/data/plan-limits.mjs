@@ -105,6 +105,16 @@ export const LIMIT_ROWS = [
  */
 export const SHARED_LIMIT_ROWS = LIMIT_ROWS.filter(([row]) => row === 'agent-run');
 
+/** Home and pricing show the run length once, only while it is common to every plan.
+ * @param {PlanLimit[]} limits
+ */
+export function sharedAgentRun(limits) {
+  const [[id, label, cell]] = SHARED_LIMIT_ROWS;
+  const values = [...new Set(limits.map(cell))];
+  if (values.length !== 1) throw new Error(`"${label}" differs between plans (${values.join(', ')}). Print it per plan.`);
+  return { id, text: values[0] };
+}
+
 /**
  * The plan limits llms.txt and llms-full.txt print. It names no machine size and no concurrency for a paid plan.
  * @param {PlanLimit[]} limits

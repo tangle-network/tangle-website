@@ -53,7 +53,7 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
   assert.match(unlimited, /A coding-agent run has no time limit: it stops when it finishes, at your dollar cap or when your balance runs out\./);
   assert.match(llms, /\$0\.0100 per vCPU-hour/);
   assert.match(llms, /never below \$0\.04 an hour/);
-  assert.match(llms, /A 2 vCPU, 4 GB memory, 2 GB disk machine is 5¢ an hour on shared cores\. The minimum charge is \$0\.04 an hour\./);
+  assert.match(llms, /A 2 vCPU, 4 GiB memory, 50 GiB disk machine is \$0\.0830 an hour on shared cores\. The minimum charge is \$0\.04 an hour\./);
   assert.ok(llms.includes(DISAMBIGUATION));
   assert.ok(llms.includes(DISCO_SUMMARY));
   assert.match(llms, /lists 2 models from 3 providers/);
@@ -177,22 +177,20 @@ test('the weekly read counts a tag only on verified assistants and Platform rows
 
 test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and what the first top-up covers together', () => {
   const bill = e2bBill(rates, rates.firstTopupMinUsd);
-  assert.equal(bill.price, '$4.94');
-  assert.equal(bill.larger, '$5.50');
+  assert.equal(bill.price, '$8.30');
   assert.equal(bill.hobby, '$16.56');
   for (const text of [llms, e2bMarkdown(bill).join('\n')]) {
     assert.ok(text.includes(bill.lead));
     assert.ok(text.includes(bill.credits));
     assert.ok(text.includes('10 GiB'));
-    assert.ok(text.includes('10 GB'));
-    assert.ok(text.includes(bill.larger));
+    assert.ok(text.includes('50 GiB'));
+    assert.ok(text.includes(bill.diskNote));
     assert.ok(text.includes(bill.terms));
     assert.ok(!text.includes('{{E2B_BILL}}'));
   }
-  const minimum = e2bBill({ ...rates, minChargeHourUsd: 0.06 }, rates.firstTopupMinUsd);
-  assert.equal(minimum.price, '$6.00');
-  assert.equal(minimum.larger, '$6.00');
-  assert.equal(minimum.credits, 'Your first $5 covers 83 of these hours.');
-  assert.equal(bill.credits, 'Your first $5 covers all 100 hours.');
+  const minimum = e2bBill({ ...rates, minChargeHourUsd: 0.10 }, rates.firstTopupMinUsd);
+  assert.equal(minimum.price, '$10.00');
+  assert.equal(minimum.credits, 'Your first $5 covers 50 of these hours.');
+  assert.equal(bill.credits, 'Your first $5 covers 60 of these hours.');
   for (const text of [bill.summary, minimum.summary]) assert.doesNotMatch(text, /free credit|falls short|one-time|\$100 credit/);
 });

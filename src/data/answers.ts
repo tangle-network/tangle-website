@@ -124,7 +124,7 @@ function best(facts: TangleFacts): Answer {
     faq: [
       { q: 'Which page has every provider?', a: 'The [comparison index](/compare/) lists E2B, Daytona, Modal, Vercel, Cloudflare and the others, one page each.' },
       { q: 'Does a longer session make a sandbox better?', a: 'No. A longer ceiling only says when the platform stops a run. Your dollar cap can stop it sooner. The [spend-cap guide](/guides/claude-code-codex-cloud-spend-cap/) is the Tangle version of that limit.' },
-      { q: 'Where is the hourly rate for a Tangle machine?', a: 'The pricing title is the standard machine. The table states that figure and the minimum charge, which is a lower floor for a smaller machine. [Pricing](/pricing/) is the page.' },
+      { q: 'Where is the hourly rate for a Tangle machine?', a: 'Choose the CPU, memory and disk in the [pricing calculator](/pricing/). The receipt updates the hourly rate for your sandbox.' },
     ],
   };
 }

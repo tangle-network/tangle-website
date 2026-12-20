@@ -89,7 +89,10 @@ for (const width of widths) {
     try {
       const response = await page.goto(base + route, { waitUntil: 'load', timeout: 60000 });
       if (!response?.ok()) return { route, width, error: `HTTP ${response?.status()}` };
-      await page.evaluate(() => document.fonts.ready);
+      // A meta refresh can replace the original document while its FontFaceSet is still pending.
+      // Wait in the active document so a redirect and a slow font both have a bounded outcome.
+      await page.waitForFunction(() => !document.querySelector('meta[http-equiv="refresh" i]') &&
+        document.readyState === 'complete' && document.fonts.status === 'loaded', null, { timeout: 15000 });
       await page.waitForTimeout(300);
       return { route, width, ...(await page.evaluate(measure)), charts: await page.evaluate(measureCharts) };
     } catch (error) {

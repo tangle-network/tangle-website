@@ -6,15 +6,14 @@ import Terminal from '../components/code/Terminal.astro';
 import CommandText from '../components/code/CommandText.astro';
 import { help, version } from '../data/cli-help.json';
 
-import { fetchRates, RATE_CARD_URL } from '../data/llms-full.mjs';
-import { standardHour, MODEL_BILLING } from '../components/home/price';
+import { fetchRates } from '../data/llms-full.mjs';
+import { MODEL_BILLING } from '../components/home/price';
 import { formatUsdCents } from '../data/plans.mjs';
 import { fetchPlanLimits, payGoLimits } from '../data/plan-limits.mjs';
 
 const [rates, limits] = await Promise.all([fetchRates(), fetchPlanLimits()]);
 const { name, capacity, run } = payGoLimits(limits);
 const firstTopup = formatUsdCents(Math.round(rates.firstTopupMinUsd * 100));
-const fiveMinutes = (standardHour(rates) * 5 / 60).toFixed(4);
 const billing = 'https://id.tangle.tools/app/billing';
 const installer = 'https://sandbox.tangle.tools/install.sh';
 const install = `curl -fsSL ${installer} | sh`;
@@ -32,11 +31,22 @@ const helpRows = (body: string) => body.trimEnd().replace(/\n {4,}/g, ' ').split
   const option = /^  (\S.*?) {2,}(.+)$/.exec(line);
   return option ? { text: option[1], description: option[2] } : { text: line };
 });
-const topics = Object.entries(help).map(([topic, body]) => ({
-  id: topic.replaceAll(' ', '-') || 'all',
-  command: ['tangle', topic, '--help'].filter(Boolean).join(' '),
-  rows: helpRows(body),
-}));
+// Folded, the help shows eight lines that say the most: the Usage line, then "Commands:" and the first six commands when
+// the help lists commands, otherwise its first eight lines. Show all opens the rest.
+const FOLDED = 8;
+const folded = (rows: { text: string }[]) => {
+  const commands = rows.findIndex(({ text }) => text.startsWith('Commands:'));
+  return rows.map((_, i) => commands > 0 ? i !== 0 && (i < commands || i > commands + FOLDED - 2) : i >= FOLDED);
+};
+const topics = Object.entries(help).map(([topic, body]) => {
+  const rows = helpRows(body);
+  const fold = folded(rows);
+  return {
+    id: topic.replaceAll(' ', '-') || 'all',
+    command: ['tangle', topic, '--help'].filter(Boolean).join(' '),
+    rows: rows.map((row, i) => ({ ...row, fold: fold[i] })),
+  };
+});
 ---
 
 <BaseLayout
@@ -78,7 +88,7 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     <section id="first-run" aria-labelledby="first-heading">
       <h2 id="first-heading">Run the test from your terminal</h2>
       <p>
-        Five minutes on the default machine costs <a href={RATE_CARD_URL}>${fiveMinutes}</a> in compute.
+        Run <code>tangle sandbox try --json</code> to see the cost before you start.
         You pay for the seconds it runs. If you need credit, Sandbox offers a {firstTopup} top-up.{' '}
         <a href={billing} data-track="cli-billing">Check your balance</a>
       </p>
@@ -90,21 +100,25 @@ const topics = Object.entries(help).map(([topic, body]) => ({
       ))}
     </section>
 
-    <section class="card" aria-labelledby="delegate-heading">
-      <h2 id="delegate-heading">Or give the test to your agent</h2>
-      <p>
-        Paste <a href="/agent/" data-track="cli-agent">the agent prompt</a> into Claude Code, Codex or Cursor. Your agent asks for Sandbox access with this command.
-      </p>
-      <div class="card-command">
-        <CommandRow command="tangle signup sandbox --budget-usd 1 --json" label="the Sandbox approval command" track="cli-agent-key" />
+    <section class="card agent-card" aria-labelledby="delegate-heading">
+      <div>
+        <h2 id="delegate-heading">Or give the test to your agent</h2>
+        <p>
+          Paste <a href="/agent/" data-track="cli-agent">the agent prompt</a> into Claude Code, Codex or Cursor. Your agent asks for Sandbox access with this command.
+        </p>
       </div>
-      <p>Check the code and approve the $1 lifetime limit. Your agent repeats the command to save its key. Its spending stops at $1 of your existing credit. <a href="/agent-setup.md">Agent guide</a></p>
+      <div>
+        <div class="card-command">
+          <CommandRow command="tangle signup sandbox --budget-usd 1 --json" label="the Sandbox approval command" track="cli-agent-key" />
+        </div>
+        <p>Check the code and approve the $1 lifetime limit. Your agent repeats the command to save its key. Its spending stops at $1 of your existing credit. <a href="/agent-setup.md">Agent guide</a></p>
+      </div>
     </section>
 
     <div class="after-card">
       <details class="more">
         <summary>How many sandboxes can I run?</summary>
-        <p>The {name} plan supports {capacity} at once. A <a href="/guides/claude-code-codex-cloud-spend-cap/">coding agent</a> can run for {run}.</p>
+        <p>The {name} plan supports {capacity} at once. {!run || /^no limit$/i.test(run) ? <>A <a href="/guides/claude-code-codex-cloud-spend-cap/">coding agent</a> can run as long as it needs.</> : <>A <a href="/guides/claude-code-codex-cloud-spend-cap/">coding agent</a> can run for {run}.</>}</p>
         <p>{MODEL_BILLING} <a href="/pricing/">See prices</a>.</p>
       </details>
       <p class="paths">
@@ -115,8 +129,8 @@ const topics = Object.entries(help).map(([topic, body]) => ({
     <section aria-labelledby="help-heading" class="reference">
       <h2 id="help-heading">Command help</h2>
       <p>Read the help for CLI {version} before you sign in.</p>
-      <div class="help">
-      <Terminal scroll label="the help command">
+      <div class="help" id="cli-help">
+      <Terminal label="the help command">
         <details class="code-picker" id="cli-topic" slot="command">
           <summary title="Choose a command"><CommandText command={topics[0].command} /><span class="code-picker-mark" aria-hidden="true">▾</span></summary>
           <nav aria-label="Command help">
@@ -124,12 +138,13 @@ const topics = Object.entries(help).map(([topic, body]) => ({
           </nav>
         </details>
         {topics.map(({ id, command, rows }, i) => (
-          <pre tabindex="0" aria-label={command} data-help={id} hidden={i !== 0}>{rows.map(({ text, description }) =>
+          <pre tabindex="0" aria-label={command} data-help={id} hidden={i !== 0}>{rows.map(({ text, description, fold }) =>
             description
-              ? <span class="code-out-pair"><span>{text}</span> <span>{description}</span></span>
-              : <span class="code-out-line">{text}</span>
+              ? <span class="code-out-pair" data-fold={fold || undefined}><span>{text}</span> <span>{description}</span></span>
+              : <span class="code-out-line" data-fold={fold || undefined}>{text}</span>
           )}</pre>
         ))}
+        <div class="help-fold"><button type="button" class="code-copy help-all" aria-controls="cli-help" aria-expanded="false" hidden>Show all</button></div>
       </Terminal>
       </div>
       <p class="source">
@@ -174,8 +189,21 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   document.addEventListener('click', event => {
     if (event.target instanceof Node && !topic.contains(event.target)) topic.open = false;
   });
+  // The help shows eight lines (its commands, when it has them); Show all opens the rest of the chosen command's help.
+  const help = document.querySelector<HTMLElement>('#cli-help')!;
+  const all = help.querySelector<HTMLButtonElement>('.help-all')!;
+  function fold(open = false) {
+    const shown = panels.find(p => !p.hidden);
+    help.toggleAttribute('data-all', open);
+    all.hidden = !shown?.querySelector('[data-fold]');
+    help.toggleAttribute('data-folds', !all.hidden);
+    all.setAttribute('aria-expanded', String(open));
+    all.textContent = open ? 'Show less' : `Show all ${shown?.children.length ?? ''} lines`;
+  }
+  all.addEventListener('click', () => fold(!help.hasAttribute('data-all')));
   fromLocation();
-  window.addEventListener('hashchange', fromLocation);
+  fold();
+  window.addEventListener('hashchange', () => { fromLocation(); fold(); });
 </script>
 
 <style>
@@ -205,9 +233,21 @@ const topics = Object.entries(help).map(([topic, body]) => ({
   .cli > .after-card { margin-top: 1.5rem; }
   .after-card p { margin: .5rem 0 0; color: var(--text-secondary); line-height: 1.6; }
   .after-card .paths { margin-top: 1rem; font-weight: 500; }
-  .help { margin-top: 1.25rem; }
+  .help { margin-top: 1.25rem; display: grid; justify-items: start; gap: .75rem; }
+  .help > :global(.code-terminal) { justify-self: stretch; }
+  /* Eight lines until the reader asks for the rest; Show all sits on the terminal's bottom edge, under a fade. */
+  .help:not([data-all]) :global(pre > [data-fold]) { display: none; }
+  .help-fold { position: relative; display: flex; justify-content: center; padding: 0 0 .875rem; }
+  .help:not([data-folds]) .help-fold { display: none; }
+  .help:not([data-all]) .help-fold::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 3.5rem; background: linear-gradient(transparent, var(--code-surface)); pointer-events: none; }
+  .help-fold .help-all { margin: 0; }
+  .agent-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 2.5rem; align-items: center; }
+  .agent-card > div > p:first-child, .agent-card .card-command { margin-top: 0; }
+  .agent-card .card-command + p { margin: .75rem 0 0; color: var(--text-secondary); line-height: 1.6; }
+  .agent-card h2 + p { margin: .75rem 0 0; color: var(--text-secondary); line-height: 1.6; }
   .source { display: flex; flex-wrap: wrap; gap: .625rem 1.5rem; align-items: center; }
   @media (max-width: 64rem) {
     .step { grid-template-columns: 1fr; padding: 1rem 0; }
+    .agent-card { grid-template-columns: 1fr; }
   }
 </style>

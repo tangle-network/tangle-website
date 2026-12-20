@@ -29,17 +29,14 @@ async function readRates(): Promise<Rates> {
   return pool;
 }
 
-/** The standard machine every price on the site is quoted for: 2 vCPU, 4 GB of memory, 2 GB of disk. */
+/** The example machine displayed by the shared estimator. */
 export const STANDARD = STANDARD_MACHINE;
-export const STANDARD_LABEL = `${STANDARD.cpu} vCPU, ${STANDARD.memoryGB} GiB memory, ${STANDARD.diskGB} GB disk`;
+export const STANDARD_LABEL = `${STANDARD.cpu} vCPU, ${STANDARD.memoryGB} GiB memory, ${STANDARD.diskGB} GiB disk`;
 
 /** The standard machine's hourly price on shared cores, or on dedicated whole cores. */
 export function standardHour(rate: Rates, dedicated = false) {
   return hourlyPrice(rate, STANDARD.cpu, STANDARD.memoryGB, STANDARD.diskGB, dedicated);
 }
-
-/** An hourly rate in cents to three significant digits: 0.0104454 is "1.04¢", 0.0007345 is "0.0734¢", 0.04 is "4¢". */
-export const rateCents = (hourly: number) => `${Number((hourly * 100).toPrecision(3))}¢`;
 
 export const hourExact = (hourly: number) => `$${hourly.toFixed(4)}`;
 
@@ -55,3 +52,7 @@ export const MODEL_BILLING =
 
 // The home's one action: opens the Sign Up form directly and lands on New sandbox once the account exists.
 export const SIGN_UP = 'https://sandbox.tangle.tools/login?mode=signup&returnTo=%2Fdashboard%2Fnew&utm_source=tangle-website';
+
+/** The plan columns and homepage cards open the same account and plan pages. */
+export const planHref = (plan: { monthlyPriceCents: number }) =>
+  plan.monthlyPriceCents > 0 ? 'https://id.tangle.tools/app/plans' : SIGN_UP;

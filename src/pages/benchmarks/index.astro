@@ -57,7 +57,25 @@ const runtime = runtimeOf(window);
 const memoryRuntime = data.memory_runtime ?? runtime;
 
 const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const marks = (rows: { label: string; logo?: string }[]) => Object.fromEntries(rows.flatMap((r) => (r.logo ? [[r.label, { model: { label: r.label, src: r.logo } }]] : [])));
+// Older measurements omit the marks for these harnesses.
+const extraLogos: Record<string, string> = {
+  'Hermes over ACP': '/images/harness/hermes.png',
+  'Factory Droid': '/images/harness/factory-droids.svg',
+  Grok: '/images/harness/grok.svg',
+};
+const logoFor = (row: { label: string; logo?: string }) => row.logo ?? extraLogos[row.label];
+const marks = (rows: Row[]) => Object.fromEntries(rows.flatMap(row => {
+  const src = logoFor(row);
+  return src ? [[row.label, { model: { label: row.label, src } }]] : [];
+}));
+const plotLabels: Record<string, string> = {
+  'First text, in the sandbox': 'Sandbox first text',
+  'First text, at your client': 'Client first text',
+  'Outside the sandbox': 'Outside sandbox',
+  'Startup script, from registration': 'Register + start',
+  'Startup script, from create': 'Create + start',
+  'Round trip, client to host': 'Client–host RTT',
+};
 const count = (n: number) => n.toLocaleString('en-US');
 const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 // The one cell a row or panel was measured in, or null when it ran in more than one.
@@ -103,7 +121,7 @@ const range = ({ title, rows, span = 6 }: Panel) => {
   const figure = latencyRange(rows.map((r) => {
     const tail = allMax ? r.max : r.p95;
     return {
-      id: r.label, label: r.label, p50Ms: r.p50, p95Ms: tail, n: r.n,
+      id: r.label, label: plotLabels[r.label] ?? r.label, p50Ms: r.p50, p95Ms: tail, n: r.n,
       ...(r.p50_band ? { p50Band: [r.p50_band[0], r.p50_band[1]] as const } : {}),
       ...(r.p95_band && !allMax ? { p95Band: [r.p95_band[0], r.p95_band[1]] as const } : {}),
       facts: [
@@ -176,13 +194,8 @@ const note = (p: Panel) => {
   return lines.join(' ');
 };
 
-// The two harnesses without marks in the snapshot have local assets. ACP runs Hermes with Copilot CLI.
-const extraLogos: Record<string, string> = {
-  'Hermes over ACP': '/images/harness/hermes.png',
-  'Factory Droid': '/images/harness/factory-droids.svg',
-};
 const memoryRows = [...memory].sort((a, b) => a.p50 - b.p50).map((r) => ({
-  label: r.label, logo: r.logo ?? extraLogos[r.label],
+  label: r.label, logo: logoFor(r),
   value: r.p50, text: `${r.p50.toLocaleString('en-US')} MiB`,
   lower: r.p50_band![0], upper: r.p50_band![1],
   detail: `${r.n} runs · 95% interval ${r.p50_band!.join('–')} MiB · ${r.p95 !== null ? `p95 ${r.p95} MiB` : `max of ${r.n}: ${r.max} MiB`}`,

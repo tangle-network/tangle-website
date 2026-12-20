@@ -22,6 +22,9 @@ hero:
 ---
 
 import Example from '../../components/Example.astro'
+import CodePair from '../../components/code/CodePair.astro'
+import typescript from '../../../scripts/examples-typecheck/guides/budget-floor.mts?raw'
+import python from '../../../scripts/examples-typecheck/guides/budget-floor.py?raw'
 import Figure from '../../components/Figure.astro'
 import FigureNotes from '../../components/FigureNotes.astro'
 import { authored, budgetFloorFigures, overrun, settlements } from '../../data/blog/agent-runtime-budget-floor'
@@ -118,13 +121,13 @@ A turn already in flight is refused at its own next charge, and a refused turn e
 The fleet's policy is also checked before any sandbox is provisioned.
 
 Here are four agents under a one-dollar cap.
-The recorded run spent about six cents, as reported by the fleet's spend() call.
+The recorded run spent about $0.06, as reported by the fleet's spend() call.
 
 <Example path="fleets/under-a-budget" />
 
 If you want to stop work below the hard cap, poll spend and cancel.
 This fleet runs six Claude Code agents on DeepSeek V4.1 Flash under a two-dollar hard cap and cancels every agent still running at $0.20.
-The recorded run read $0.199, then $0.213 five seconds later, and stopped all six agents at $0.21, about a cent past the line, because a five-second poll only sees spend at the moment it reads.
+The recorded run read $0.199, then $0.213 five seconds later, and stopped all six agents at $0.21, about $0.01 past the line, because a five-second poll only sees spend at the moment it reads.
 
 <Example path="fleets/cancel-on-cap" />
 
@@ -162,29 +165,9 @@ Before you spawn, refuse any budget below the smallest settlement you have seen 
 Treat a pairing you have never run as unknown: admit it, and record what it spends.
 Compare like with like: if your budget counts input minus cache reads plus output, record settlements in that unit too.
 
-Sketch, not run: adapt it to your own ledger.
+Replace the six August measurements with the input counts from your own ledger.
 
-```ts
-// Smallest settled input tokens seen per coding agent and model, from your own runs.
-const smallestSeen = new Map<string, number>([
-  ['pi|tangle-router/glm-5.2', 31_211], // our August sample; measure your own
-]);
-
-type Admit = { ok: true; measured: boolean } | { ok: false; raiseTo: number };
-
-function admitChild(agent: string, model: string, maxInputTokens: number): Admit {
-  const seen = smallestSeen.get(`${agent}|${model}`);
-  if (seen === undefined) return { ok: true, measured: false }; // unknown, not zero
-  if (maxInputTokens < seen) return { ok: false, raiseTo: seen };
-  return { ok: true, measured: true };
-}
-
-function recordSettlement(agent: string, model: string, inputTokens: number) {
-  const key = `${agent}|${model}`;
-  const seen = smallestSeen.get(key);
-  if (seen === undefined || inputTokens < seen) smallestSeen.set(key, inputTokens);
-}
-```
+<CodePair title="Check a child’s token budget" typescript={typescript} python={python} />
 
 Use the minimum, not the median.
 A median would refuse budgets that a short, lucky run proves are enough.
@@ -201,7 +184,7 @@ We read every source on 17 Nov 2026, except OpenAI's Codex agent-loop post, Anth
 - **The removal.** [agent-runtime #736](https://github.com/tangle-network/agent-runtime/pull/736), merged on 4 Aug 2026, deleted the floor in a commit titled "fix(supervise): remove guessed worker token floor". The refusal reason and its constant are absent from the runtime's main branch as of 17 Nov 2026. The changelog does not mention the removal.
 - **Today's token budget.** The header of the [runtime's budget ledger](https://github.com/tangle-network/agent-runtime/blob/main/src/runtime/supervise/budget.ts) on main describes conserved accounting (total equals free plus reserved plus committed), reservation and reconciliation, overspend returned as a budget violation, unknown counts kept as a lower bound, and tokens charged as input minus cache reads plus output.
 - **The pre-dispatch gate.** The preflightSpawn section of the [runtime's MCP API docs](https://github.com/tangle-network/agent-runtime/blob/main/docs/api/mcp.md) lists its timing, what a refusal leaves behind, and its four refusal causes. Its context type has no token budget field.
-- **Dollar caps.** Fleet budget behavior is from the sandbox SDK typings, version 1.0.438; the 402 refusal and KeyBudgetExhaustedError are from the sandbox SDK changelog. That costUsd is model spend only, with sandbox time billed separately, is from the sandbox SDK README. The two fleet examples above are recorded production runs; the receipt above each one gives its date and reported cost. The under-a-budget run used sandbox SDK 1.0.134 and reported $0.0611 against a $1 cap. The cancel-on-cap run, re-recorded on 18 November 2026 with SDK 1.0.443, reported $0.2129 against a $0.20 soft line and a $2 hard cap, and `fleet.cancel()` counted all six agents.
+- **Dollar caps.** Fleet budget behavior is from the sandbox SDK typings, version 1.0.438; the 402 refusal and KeyBudgetExhaustedError are from the sandbox SDK changelog. That costUsd is model spend only, with sandbox time billed separately, is from the sandbox SDK README. Each fleet example links to its recorded run. The under-a-budget run used sandbox SDK 1.0.134 and reported $0.0611 against a $1 cap. The cancel-on-cap run, re-recorded on 18 November 2026 with SDK 1.0.443, reported $0.2129 against a $0.20 soft line and a $2 hard cap, and `fleet.cancel()` counted all six agents.
 - **Token counting.** Anthropic's [token counting docs](https://platform.claude.com/docs/en/build-with-claude/token-counting), read on 17 Nov 2026.
 
 [^removed]: The refusal shipped in agent-runtime #685 on 1 Aug 2026 and was removed in [#736](https://github.com/tangle-network/agent-runtime/pull/736), merged on 4 Aug 2026. This post was first dated 9 Aug 2026.
