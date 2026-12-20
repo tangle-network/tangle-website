@@ -2,6 +2,7 @@
 import { Layers3 } from 'lucide-react';
 import { sandboxRates, hourlyPrice, SIGN_UP } from '../home/price';
 import { workload } from '../../data/sandbox-sizes.mjs';
+import { recordedClimbTurns } from '../../data/climb-recordings';
 import study from '../../data/harness-benchmark.json';
 import Console from './Console';
 import '@tangle-network/ui/styles/presentation.css';
@@ -11,11 +12,16 @@ const machine = workload.machine;
 const hourly = hourlyPrice(await sandboxRates(), machine.cpu, machine.memory, machine.diskGB);
 const agents = study.climb.agents.filter(agent => ['codex','opencode','pi'].includes(agent.id));
 const tasks = study.climb.tasks.map(task => ({
-  title: task.title, unit: task.unit,
+  title: task.title, unit: task.unit, prompt: task.prompt,
   histories: Object.fromEntries(agents.map(agent => {
     const turns = study.climb.runs.filter(row => row.task === task.id && row.agent === agent.id);
     const sandbox = turns.find(row => row.score !== null)?.sandbox ?? turns[0].sandbox;
-    return [agent.id, turns.filter(row => row.sandbox === sandbox).map(({round, score, sandbox, seconds, cost_usd}) => ({ round, score, sandbox, seconds, cost: cost_usd }))];
+    const selected = turns.filter(row => row.sandbox === sandbox).sort((a, b) => a.round - b.round);
+    const history = recordedClimbTurns(sandbox, selected.map(row => row.score));
+    return [agent.id, selected.map((row, i) => ({
+      round: row.round, score: row.score, sandbox, seconds: row.seconds,
+      cost: row.cost_usd, output: history[i].output,
+    }))];
   })),
 }));
 ---

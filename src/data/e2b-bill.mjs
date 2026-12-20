@@ -61,7 +61,7 @@ export function e2bMarkdown(bill) {
     '| Plan | Machine | 100 hours |',
     '| --- | --- | ---: |',
     `| [Tangle Pay as you go](${RATE_CARD_URL}) | ${bill.machine} | ${bill.price} |`,
-    `| [E2B Hobby](${E2B_PRICING}) | ${STANDARD_MACHINE.cpu} vCPU, ${STANDARD_MACHINE.memoryGB} GiB memory | ${bill.hobby} CPU and memory only |`,
+    `| [E2B Hobby](https://tangle.tools/pricing/#compare) | ${STANDARD_MACHINE.cpu} vCPU, ${STANDARD_MACHINE.memoryGB} GiB memory | ${bill.hobby} CPU and memory only |`,
     '',
     `${bill.diskNote} Rates checked ${E2B_CHECKED}.`,
     '',

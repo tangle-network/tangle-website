@@ -331,14 +331,23 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const task = conductor.getByRole('textbox');
     await task.waitFor();
     const examples = conductor.getByRole('combobox', { name: 'Choose an example task' });
-    await examples.selectOption({ index: 2 });
-    check(await task.inputValue() === await examples.locator('option').nth(2).innerText(), 'The example replaces the task in the composer', item);
+    await examples.click();
+    const second = page.getByRole('option').nth(1);
+    const example = (await second.innerText()).trim();
+    await second.click();
+    check(await task.inputValue() === example, 'The example replaces the task in the composer', item);
     await conductor.locator('.conductor-picker summary').click();
     await conductor.getByRole('checkbox').filter({ visible: true }).last().check();
     const pickedCount = await conductor.getByRole('checkbox', { checked: true }).count();
     await conductor.locator('.conductor-picker summary').click();
     check(await conductor.locator('.conductor-destination').count() === pickedCount &&
       await conductor.locator('.conductor-wire').count() === pickedCount, 'Each selected sandbox has its own prompt wire', item);
+    await conductor.locator('.conductor-destination').first().click();
+    const single = conductor.getByRole('dialog');
+    check(await single.locator('.conductor-log').count() === 1, 'A sandbox opens its own rounds', item);
+    await single.getByText('Opening prompt', { exact: true }).click();
+    check((await single.locator('.conductor-prompt p').innerText()).length > 0, 'The recorded task includes its original instructions', item);
+    await single.getByRole('button', { name: 'Close run details' }).click();
     await conductor.getByRole('button', { name: 'Play run' }).click();
     await conductor.getByRole('button', { name: 'Open run details' }).click();
     const dialog = conductor.getByRole('dialog');
