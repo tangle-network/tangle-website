@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { buttonVariants } from '@tangle-network/ui/presentation';
 import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import { writeClipboard } from '@tangle-network/ui/code-presentation';
 import { ProgramEditor, TerminalStage, Wire, useRunClock, type AgentRun } from '@tangle-network/ui/story';
@@ -9,8 +10,7 @@ import designs from '../../data/midnight-broth.json';
 import typescript from '../../../scripts/examples-typecheck/agents/site-versions.mts?raw';
 import python from '../../../scripts/examples-typecheck/agents/site-versions.py?raw';
 
-const Workbench = lazy(() => import('@tangle-network/sandbox-ui/workbench')
-  .then((m) => ({ default: m.SandboxArtifactPane })));
+const Workbench = lazy(() => import('./SandboxPane'));
 
 // The editors are different views into one checked program. Every Copy returns the
 // whole file, including the imports, the setup of the skill and the finally block.
@@ -45,14 +45,20 @@ function Patch({ back = false }: { back?: boolean }) {
   </svg>;
 }
 
-function Watch({ agent, clip }: { agent: Harness; clip: StoryClip }) {
+function Recording({ agent, clip }: { agent: Harness; clip: StoryClip }) {
   const { ref, clockMs } = useRunClock({ endMs: clip.durationMs });
-  const [notice, setNotice] = useState('');
   const run: AgentRun = {
     id: agent.id, agent: { ...agent, model: { name: clip.model } }, sandboxId: clip.sandboxId,
     startMs: 0, endMs: clip.durationMs, status: 'working',
     terminal: { kind: 'cast', src: clip.cast },
   };
+  return <div className="cr-tui" ref={ref}>
+    <TerminalStage runs={[run]} clockMs={clockMs} clock={false} sandbox="tangle" />
+  </div>;
+}
+
+function Watch({ agent, clip }: { agent: Harness; clip: StoryClip }) {
+  const [notice, setNotice] = useState('');
   const share = async () => {
     const url = new URL('/', location.origin);
     url.searchParams.set('watch', agent.id);
@@ -65,33 +71,42 @@ function Watch({ agent, clip }: { agent: Harness; clip: StoryClip }) {
   return <div className="cr-watch cr-row" id="terminal">
     <div className="cr-prose">
       <h3>Watch from your terminal.</h3>
-      <p>The same session opens in your browser. Use the link your program prints while you’re signed in to Tangle.</p>
+      <p>Your program prints a link to the same session in Tangle Sandbox. Sign in to open it in your browser.</p>
       <Editor file={agent.id} clip={clip} step="link" />
       <div className="cr-share">
-        <a className="mk-btn mk-primary" href={agent.launchHref ?? '/agent/'} data-track="watch-setup" data-cta="watch-setup">Open Sandbox</a>
+        <a className={buttonVariants({ size: 'lg' })}
+          href={agent.launchHref ?? '/agent/'} data-track="watch-setup" data-cta="watch-setup">Open Sandbox</a>
         <Button variant="outline" size="lg" onClick={share}><Link2 aria-hidden="true" />Share replay</Button>
       </div>
       <span className="cr-notice" role="status">{notice}</span>
     </div>
-    <div className="cr-tui" ref={ref}>
-      <TerminalStage runs={[run]} clockMs={clockMs} clock={false} sandbox="tangle" />
-    </div>
+    <Recording agent={agent} clip={clip} />
   </div>;
 }
 
 function SandboxView() {
   const [index, select] = useState('0');
-  const [origin, setOrigin] = useState('');
-  useEffect(() => setOrigin(location.origin), []);
+  const product = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setReady(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: '500px' });
+    observer.observe(product.current!);
+    return () => observer.disconnect();
+  }, []);
   const run = designs.runs[Number(index)];
   return <article id="site-versions" className="cr-row cr-versions">
     <div className="cr-prose">
       <h3>Open the work in Tangle Sandbox.</h3>
-      <p>Send the same brief to {designs.runs.length} sandboxes in parallel. Each agent writes its own page so you can try every design.</p>
+      <p>The loop starts {designs.runs.length} sandboxes at once. Each runs Claude Code with the same brief. Open a design or inspect its HTML.</p>
       <blockquote>{designs.prompt}</blockquote>
       <Editor file="site-versions" clip={{ typescript, python }} step="designs" />
     </div>
-    <div className="cr-product">
+    <div className="cr-product" ref={product}>
       <div className="cr-toolbox">
         <img src="/images/providers/price/tangle-knot.svg" width="26" height="26" alt="" />
         <strong>Sandbox</strong>
@@ -100,8 +115,7 @@ function SandboxView() {
       </div>
       <div className="cr-browser">
         <Suspense fallback={<p>Opening preview…</p>}>
-          {origin && <Workbench key={run.id} artifact={{ id: run.id, path: 'site/index.html', filename: 'index.html', content: run.html }}
-            showTree={false} previewUrl={origin + '/preview/broth/' + run.id + '/'} defaultView="preview" />}
+          {ready && <Workbench id={run.id} html={run.html} />}
         </Suspense>
       </div>
       <div className="cr-product-foot">
@@ -119,7 +133,12 @@ export default function Workflow({ harnesses }: { harnesses: Harness[] }) {
   const clip = story[active.id];
   useEffect(() => {
     const chosen = new URL(location.href).searchParams.get('watch');
-    if (chosen && STORY_ORDER.includes(chosen)) setId(chosen);
+    if (chosen && STORY_ORDER.includes(chosen)) {
+      setId(chosen);
+      if (location.hash === '#terminal') {
+        requestAnimationFrame(() => document.getElementById('terminal')?.scrollIntoView({ block: 'center' }));
+      }
+    }
   }, []);
   return <div className="cr-story">
     <SegmentedControl aria-label="Agent profile" value={active.id} onValueChange={setId}

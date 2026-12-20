@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Field, Input } from '@tangle-network/ui/primitives';
-import type { PriceRow } from '@tangle-network/ui/story';
-import { STANDARD, standardHour, hourExact, type Rates } from '../home/price';
+import { Wire, type PriceRow } from '@tangle-network/ui/story';
+import { STANDARD, standardHour, type Rates } from '../home/price';
 import { estimate, money, DAYS } from '../pricing/estimate.mjs';
 
 export default function Bill({ rates, rows }: { rates: Rates; rows: PriceRow[] }) {
@@ -16,7 +16,10 @@ export default function Bill({ rates, rows }: { rates: Rates; rows: PriceRow[] }
   return <div className="cr-cost">
     <div className="cr-estimate">
       <h2 id="bill-title" className="display">One bill for the fleet.</h2>
-      <p className="lead">Each agent gets {STANDARD.cpu} vCPU, {STANDARD.memoryGB} GB of memory and {STANDARD.diskGB} GB of disk. Pay for the seconds each sandbox runs.</p>
+      <p className="lead">
+        Each agent gets {STANDARD.cpu} vCPU, {STANDARD.memoryGB} GB of memory and {STANDARD.diskGB} GB of disk.
+        Pay for the seconds each sandbox runs.
+      </p>
       <div className="cr-fields">
         <Field label="Agents at once" htmlFor="cr-count" error={enough ? undefined : 'Enter a positive whole number.'}>
           <Input id="cr-count" type="number" inputMode="numeric" min="1" step="1" value={agents}
@@ -37,6 +40,10 @@ export default function Bill({ rates, rows }: { rates: Rates; rows: PriceRow[] }
       </div>
     </div>
     <div className="cr-receipt" data-theme="website">
+      <svg className="cr-meter" viewBox="0 0 180 100" preserveAspectRatio="none" data-circuit="" aria-hidden="true">
+        {[-2, -1, 0, 1, 2].map(i => <Wire key={i} variant="bundle"
+          d={'M' + (48 + i * 7) + ' 0 C' + (48 + i * 7) + ' 66 ' + (90 + i * 7) + ' 34 ' + (90 + i * 7) + ' 100'} />)}
+      </svg>
       <div className="cr-logo">
         <img width="36" height="36" src="/images/providers/price/tangle-knot.svg" alt="" />
         Tangle
@@ -47,12 +54,15 @@ export default function Bill({ rates, rows }: { rates: Rates; rows: PriceRow[] }
       </div>
       <dl>
         <div><dt>Sandbox hours</dt><dd>{bill ? bill.machineHours.toLocaleString('en-US') : '—'}</dd></div>
-        <div><dt>Hourly rate</dt><dd>{hourExact(hourly)}</dd></div>
+        <div><dt>Hourly rate</dt><dd>
+          <a href="https://sandbox.tangle.tools/v1/pricing/sandboxes" target="_blank" rel="noopener">${hourly.toFixed(9)}</a>
+        </dd></div>
         <div><dt>Compute</dt><dd>{bill ? money(bill.usage) : '—'}</dd></div>
         <div><dt>Monthly fee</dt><dd>{bill ? money(bill.plan.fee) : '—'}</dd></div>
         <div><dt>Included credit</dt><dd>{bill ? (bill.credit ? '−' : '') + money(bill.credit) : '—'}</dd></div>
+        <div><dt>Model calls</dt><dd>Separate</dd></div>
       </dl>
-      <p>Use your own key or subscription for model calls. Tangle Router usage is extra.</p>
+      <p>Bring your own key or subscription, or pay for model calls through Tangle Router.</p>
       <a href="/pricing/" className="mk-btn mk-primary" data-track="bill-pricing" data-cta="bill-pricing">See pricing →</a>
     </div>
   </div>;

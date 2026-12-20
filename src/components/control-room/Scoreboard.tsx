@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
 import { SegmentedControl } from '@tangle-network/ui/primitives';
@@ -7,68 +7,107 @@ import { toastScore } from '../../data/toast-score';
 import type { Harness } from '../../data/harnesses';
 
 type Benchmark = {
-  tasks: { id: string; title: string }[];
+  tasks: { id: string; title: string; prompt: string }[];
   agents: { id: string; name: string; harness: string; model: string }[];
   runs: { task: string; agent: string; round: number; score: number; cost_usd?: number; sandbox?: string }[];
 };
 
-// A yes/no verdict is not a trajectory. Only join consecutive scores for
-// the same task and agent. The toast run has its own units and its own axis.
-export default function Scoreboard({ data, harnesses }: { data: Benchmark; harnesses: Harness[] }) {
-  const [task, select] = useState(data.tasks[0].id);
-  const entries = data.agents.flatMap((agent) => {
+type Series = ComponentProps<typeof Lines>['series'];
+const palette = ['var(--btn-primary-bg)', 'var(--teal-7)', 'var(--amber-6)', 'var(--iris-5)'];
+const roundLabel = (round: number) => 'Round ' + round;
+const toast: Series = [{ name: 'Toast score', label: roundLabel, points: toastScore, color: palette[0], marker: 'circle' }];
+const toastOption = { value: 'toast', label: 'Make the perfect toast' };
+
+// One observation is a verdict. Only join consecutive scores from the same task
+// and agent. Until a task has follow-up rounds, offer the separate toast run.
+function results(data: Benchmark, task: string) {
+  const series: Series = [];
+  const entries = data.agents.flatMap((agent, i) => {
     const runs = data.runs.filter(r => r.task === task && r.agent === agent.id && Number.isFinite(r.score))
       .sort((a, b) => a.round - b.round);
-    return runs.length ? [{ agent, logo: harnesses.find(h => h.id === agent.harness)?.logo, runs }] : [];
+    if (!runs.length) return [];
+    const color = palette[i % palette.length];
+    if (runs.length > 1 && runs.every((r, j) => !j || r.round === runs[j - 1].round + 1)) {
+      series.push({
+        name: agent.name, color, points: runs.map(r => [r.round, r.score]),
+        marker: i % 2 ? 'square' : 'circle', label: roundLabel,
+      });
+    }
+    return [{ agent, run: runs[runs.length - 1], color }];
   });
-  const series = entries.flatMap(({ agent, runs }, i) => {
-    if (runs.length < 2 || runs.some((r, j) => j > 0 && r.round !== runs[j - 1].round + 1)) return [];
-    return [{
-      name: agent.name, color: i % 2 ? 'var(--iris-7)' : 'var(--teal-7)',
-      points: runs.map((r): [number, number] => [r.round, r.score]),
-      marker: i % 2 ? 'circle' as const : 'square' as const,
-      label: (round: number) => 'Round ' + round,
-    }];
-  });
+  return { series, entries };
+}
+
+function Chart({ series, title, isToast }: { series: Series; title: string; isToast?: boolean }) {
+  return <figure className="cr-chart" data-theme="website" aria-label={title + ' by round'}>
+    <figcaption>{title}</figcaption>
+    <Lines series={series} rows={10} axis={String}
+      ticks={isToast ? [0, 25, 50, 75, 100].map(value => ({ value, label: String(value) })) : undefined} />
+    <div className="cr-axes">Round</div>
+  </figure>;
+}
+
+export default function Scoreboard({ data, harnesses }: { data: Benchmark; harnesses: Harness[] }) {
+  const measured = data.tasks.find(t => results(data, t.id).series.length > 0);
+  const [task, select] = useState(measured?.id ?? toastOption.value);
+  const options = data.tasks.map(t => ({ value: t.id, label: t.title }));
+  const { series, entries } = results(data, task);
+  const isToast = task === toastOption.value;
+  const opencode = harnesses.find(h => h.id === 'opencode');
+  const selected = data.tasks.find(t => t.id === task);
+  const models = [...new Set(entries.map(e => e.agent.model))];
   return <>
     <div className="cr-board-header">
       <h2 className="display" id="benchmark-title">Benchmark agents on your code.</h2>
-      <p className="lead">Give each agent a fresh copy of the repo. Keep the model fixed and let the agents tackle the same bug.</p>
+      <p className="lead">Run each agent in its own sandbox. Give it the score after every attempt so it can try again.</p>
     </div>
-    <div className="cr-board">
-      <div className="cr-comparison">
-        <SegmentedControl aria-label="Benchmark task" value={task} onValueChange={select}
-          options={data.tasks.map(t => ({ value: t.id, label: t.title }))} />
-        <svg viewBox="0 0 600 74" preserveAspectRatio="none" aria-hidden="true" data-circuit="">
-          {entries.map(({ agent }, i) => {
-            const x = 600 * (i + .5) / entries.length;
-            return <Wire key={agent.id} d={'M300 0 C300 56 ' + x + ' 15 ' + x + ' 74'} />;
-          })}
-        </svg>
-        <div className="cr-outcomes" aria-live="polite">
-          {entries.map(({ agent, logo, runs }) => {
-            const run = runs[runs.length - 1];
-            return <div key={agent.id}>
-              <div className="cr-agent">{logo && <img src={logo} alt="" width="32" height="32" />}{agent.name}</div>
-              <span className="cr-verdict">{series.length ? 'Score ' + run.score : run.score ? 'Fixed' : 'Unresolved'}</span>
-              {run.cost_usd !== undefined && <span>Prompt cost <b>${run.cost_usd.toFixed(4)}</b></span>}
-              <small>{run.sandbox}</small>
-            </div>;
-          })}
+    <div className="cr-matrix">
+      <SegmentedControl aria-label="Benchmark task" size="lg" value={task} onValueChange={select}
+        options={measured ? options : [toastOption, ...options]} fill />
+      <div className="cr-board" aria-live="polite">
+        <div className="cr-brief">
+          {isToast ? <>
+            <h3>Climb to a better score.</h3>
+            <p>OpenCode’s task was to build a toast simulator, then adjust the recipe to make a better slice.</p>
+            <a className="jump" href="/?watch=opencode#terminal" data-cta="watch-climb">
+              {opencode && <img src={opencode.logo} alt="" width="24" height="24" />}
+              Watch OpenCode <span aria-hidden="true">→</span>
+            </a>
+          </> : <>
+            <h3>{selected?.title}</h3>
+            {series.length ? <div className="cr-legend">
+              {entries.map(({ agent, color }) => <span key={agent.id}><i style={{ backgroundColor: color }} />{agent.name}</span>)}
+            </div> : <>
+              <p>{selected?.prompt}</p>
+              {models.length === 1 && <small>{models[0]}</small>}
+            </>}
+            <a className="jump" href="/examples/?example=evals%2Fcompare-harnesses#quickstart-title" data-cta="run-benchmark">
+              Run the benchmark <span aria-hidden="true">→</span>
+            </a>
+          </>}
         </div>
-        <a className="jump" href="/examples/?example=evals%2Fcompare-harnesses#quickstart-title"
-          data-cta="run-benchmark">Run the benchmark <span aria-hidden="true">→</span></a>
+        {isToast || series.length > 0
+          ? <Chart series={isToast ? toast : series} title={isToast ? 'Toast score' : 'Score'} isToast={isToast} />
+          : <div className="cr-comparison">
+            <svg viewBox="0 0 600 64" preserveAspectRatio="none" aria-hidden="true" data-circuit="">
+              {entries.map(({ agent }, i) => {
+                const x = 600 * (i + .5) / entries.length;
+                return <Wire key={agent.id} d={'M300 0 C300 56 ' + x + ' 8 ' + x + ' 64'} />;
+              })}
+            </svg>
+            <div className="cr-outcomes">
+              {entries.map(({ agent, run }) => {
+                const logo = harnesses.find(h => h.id === agent.harness)?.logo;
+                return <div key={agent.id}>
+                  <div className="cr-agent">{logo && <img src={logo} alt="" width="32" height="32" />}{agent.name}</div>
+                  <span className="cr-verdict">{run.score === 1 ? 'Fixed' : run.score === 0 ? 'Unresolved' : 'Score ' + run.score}</span>
+                  {typeof run.cost_usd === 'number' && <span>Prompt cost <b>${run.cost_usd.toFixed(4)}</b></span>}
+                  {run.sandbox && <small>{run.sandbox}</small>}
+                </div>;
+              })}
+            </div>
+          </div>}
       </div>
-      <figure className="cr-chart" data-theme="light">
-        <figcaption>{series.length ? 'Score by round' : 'OpenCode’s hill climb'}</figcaption>
-        {!series.length && <p>Build a toast simulator and change the settings each round to get a better slice.</p>}
-        <div className="cr-axes">{series.length ? 'Score' : 'Toast score'}</div>
-        <Lines series={series.length ? series : [{ name: 'Toast score', label: (round) => 'Round ' + round,
-          points: toastScore, color: 'var(--btn-primary-bg)', marker: 'circle' }]} rows={6}
-          axis={String} ticks={series.length ? undefined : [0, 50, 100].map(value => ({ value, label: String(value) }))} />
-        <div className="cr-axes">Round</div>
-        {!series.length && <a href="/?watch=opencode#terminal" data-cta="watch-climb">Watch the run ↗</a>}
-      </figure>
     </div>
   </>;
 }

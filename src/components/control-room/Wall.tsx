@@ -1,14 +1,14 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Button } from '@tangle-network/ui/primitives';
 import { RunFanout, TerminalStage, useRunClock, type AgentRun } from '@tangle-network/ui/story';
 import type { Harness } from '../../data/harnesses';
 import catalog from '../../data/recordings/control-room.json';
 
-// The same command in every recording at https://sandbox.tangle.tools/harnesses.json.
-// The cuts end on the agent's reply, before the CLI detaches. Play the last part of
-// each in parallel. The green segments are playback positions, never test scores.
+// https://sandbox.tangle.tools/harnesses.json records this task in each sandbox.
+// Skip installation and CLI splash screens, and cut before the terminal detaches.
 const order = ['claude-code', 'codex', 'opencode', 'kimi-code', 'pi', 'prime', 'hermes', 'openclaw', 'factory-droids', 'exo', 'nanocode', 'acp'];
 const start: Record<string, number> = {
-  'claude-code': 91300, codex: 4110, opencode: 13400, 'kimi-code': 4200, pi: 4210, prime: 1050,
+  'claude-code': 91300, codex: 5910, opencode: 13400, 'kimi-code': 4400, pi: 4210, prime: 1050,
   hermes: 7400, openclaw: 25000, acp: 10200,
 };
 const task = { text: catalog.task, repo: { url: 'https://github.com/tangle-network/sandbox-demo' } };
@@ -27,38 +27,65 @@ function recordingsFor(harnesses: Harness[]): AgentRun[] {
   });
 }
 
-export default function Wall({ harnesses }: { harnesses: Harness[] }) {
-  const runs = useMemo(() => recordingsFor(harnesses), [harnesses]);
-  const [selected, setSelected] = useState('codex');
-  const agent = harnesses.find((item) => item.id === selected)!;
-  const second = runs.findIndex((r) => r.id === selected) >= 6;
-  const visible = useMemo(() => second ? runs.slice(6) : runs.slice(0, 6), [runs, second]);
-  const rest = second ? runs.slice(0, 6) : runs.slice(6);
-  const end = Math.max(...visible.map((r) => r.endMs!));
-  const { ref, clockMs, still, playing } = useRunClock({ endMs: end * 2, holdMs: 2500 });
-  const at = still ? end : Math.floor(clockMs / 100) * 50;
-  const fill = Object.fromEntries(visible.map((r, i) => {
+type Bank = { runs: AgentRun[]; selected: string; choose: (id: string) => void };
+
+// The green segments are positions in the recording. Wires move independently
+// in CSS, so only ask the terminals to redraw on a new frame.
+const Rack = memo(function Rack({ runs, selected, choose, at, still }: Bank & { at: number; still: boolean }) {
+  const fill = Object.fromEntries(runs.map((r, i) => {
     const offset = r.terminal?.kind === 'cast' ? r.terminal.fromMs! : 0;
     return ['--clip' + i, Math.min(1, (offset + at) / (offset + r.endMs!))];
   }));
-  return <div className="cr-wall" ref={ref} data-playing={playing || undefined}>
-    <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
+  return <>
     <div className="cr-rack" style={fill as CSSProperties}>
-      <RunFanout task={task} runs={visible} activeId={selected} pinnedId={selected}
-        clockMs={at} clock={false} still={still} onSelect={setSelected} />
+      <RunFanout task={task} runs={runs} activeId={selected} pinnedId={selected}
+        clockMs={at} clock={false} still={still} onSelect={choose} />
     </div>
     <div className="cr-screen">
-      <TerminalStage runs={visible} activeId={selected} clockMs={at} clock={false} sandbox="tangle" />
+      <TerminalStage runs={runs} activeId={selected} clockMs={at} clock={false} sandbox="tangle" />
     </div>
+  </>;
+});
+
+function Recordings(props: Bank) {
+  const end = Math.max(...props.runs.map((r) => r.endMs!));
+  const { ref, clockMs, still, playing } = useRunClock({ endMs: end * 2, holdMs: 2000 });
+  return <div ref={ref} data-playing={playing || undefined}>
+    <Rack {...props} at={still ? end : Math.floor(clockMs / 100) * 50} still={still} />
+  </div>;
+}
+
+export default function Wall({ harnesses }: { harnesses: Harness[] }) {
+  const [first, other] = useMemo(() => {
+    const all = recordingsFor(harnesses);
+    return [all.slice(0, 6), all.slice(6)];
+  }, [harnesses]);
+  const [selected, setSelected] = useState('codex');
+  const wall = useRef<HTMLDivElement>(null);
+  const choose = useCallback((id: string) => {
+    setSelected(id);
+    const stage = wall.current?.querySelector('.cr-screen');
+    if (!stage) return;
+    const top = stage.getBoundingClientRect().top;
+    if (top > innerHeight * .72 || top < 0) {
+      stage.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    }
+  }, []);
+  const second = other.some(run => run.id === selected);
+  const agent = harnesses.find(item => item.id === selected) ?? (second ? other : first)[0].agent;
+  return <div className="cr-wall" ref={wall}>
+    <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
+    <Recordings key={Number(second)} runs={second ? other : first} selected={agent.id} choose={choose} />
     <div className="cr-bank">
-      <a className="mk-btn mk-ghost" href={agent.launchHref ?? '/agent/'} data-cta="agent-setup" data-track="agent-setup">
+      <a className="mk-btn mk-ghost" href={harnesses.find(h => h.id === agent.id)?.launchHref ?? '/agent/'}
+        data-cta="agent-setup" data-track="agent-setup">
         Set up {agent.name}
       </a>
       <div className="cr-more" role="group" aria-label="Other agents on the same task">
-        {rest.map((r) => <button type="button" key={r.id} onClick={() => setSelected(r.id)}
+        {(second ? first : other).map((r) => <Button variant="ghost" key={r.id} onClick={() => choose(r.id)}
           aria-label={'Watch ' + r.agent.name}>
           <img src={r.agent.logo} alt="" width="24" height="24" />{r.agent.name}
-        </button>)}
+        </Button>)}
       </div>
     </div>
   </div>;

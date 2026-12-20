@@ -2,20 +2,23 @@
 import { Wire } from '@tangle-network/ui/story';
 import { SIGN_UP, hourText, sandboxRates, standardHour } from '../home/price';
 
-// Paths follow the painted cables from the sockets on the desk to the foot of the picture.
+// Follow the actual sockets and bends in the painting.
 const cables = [
-  'M1047 634 C1045 700 749 659 749 790 C749 832 779 859 779 902',
-  'M1089 635 C1087 714 819 661 819 779 C819 820 868 858 881 902',
-  'M1137 636 C1133 723 889 670 895 777 C898 825 962 846 987 902',
-  'M1177 635 C1186 751 949 682 948 767 C947 819 1059 827 1096 902',
-  'M1194 634 C1207 744 988 691 981 760 C976 816 1139 832 1193 902',
+  'M1045 634 C1044 698 748 660 748 789 C748 831 776 850 783 887',
+  'M1089 635 C1087 706 807 670 809 766 C812 823 855 850 866 887',
+  'M1137 636 C1133 717 871 669 871 764 C871 820 932 847 953 887',
+  'M1177 635 C1186 741 936 672 932 763 C929 815 1021 831 1068 887',
+  'M1194 634 C1207 740 984 694 981 762 C979 814 1127 834 1177 887',
 ];
 const rate = hourText(standardHour(await sandboxRates()));
 ---
 <section class="hero cr-hero" aria-labelledby="hero-title" data-cta-placement="hero">
   <div class="site-wrap">
-    <h1 id="hero-title" class="display">A computer for every agent.</h1>
-    <p>Give the same task to several coding agents at once. Each gets a Tangle sandbox for <a href="#bill" data-cta="hero-price-basis" data-track="hero-price-basis">{rate} an hour</a>.</p>
+    <h1 id="hero-title" class="display">A computer for<br /> every agent.</h1>
+    <p>
+      Give the same task to several coding agents at once.
+      Each gets a Tangle sandbox for <a href="#bill" data-cta="hero-price-basis" data-track="hero-price-basis">about {rate} an hour</a>.
+    </p>
     <div class="cta">
       <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
         Create account <span aria-hidden="true">→</span>
@@ -28,9 +31,42 @@ const rate = hourText(standardHour(await sandboxRates()));
   <div class="cr-hall">
     <img src="/images/control-room.webp" width="1774" height="887" fetchpriority="high" alt="" />
     <svg viewBox="0 0 1774 887" fill="none" aria-hidden="true" data-circuit>
-      {cables.map((d, index) => <Wire d={d} style={{ '--wire-offset': -83 * index + 'px', '--wire-duration': 2 + index / 5 + 's' } as import('react').CSSProperties} />)}
+      {cables.map((d, i) => <Wire d={d} style={{
+        '--wire-offset': -83 * i + 'px', '--wire-duration': 2 + i / 5 + 's',
+      } as import('react').CSSProperties} />)}
       {[[782,181], [1304,275], [1696,26], [833,186], [654,303], [959,378]].map(([cx,cy], i) =>
         <circle cx={cx} cy={cy} r="4" class="signal" style={{animationDelay: -i * .61 + 's'}} />)}
     </svg>
   </div>
 </section>
+<svg class="cr-feed" data-circuit aria-hidden="true">
+  {cables.map(() => <Wire d="" variant="bundle" />)}
+</svg>
+
+<script>
+  // Carry the painted bundle across the gutter. The mobile painting is cropped,
+  // so measure the two ends in the same viewport, including after the font loads.
+  const hall = document.querySelector('.cr-hall')!;
+  const ticket = document.querySelector('.cr-wall .sr-ticket')!;
+  const svg = document.querySelector<SVGSVGElement>('.cr-feed')!;
+  const feed = new ResizeObserver(() => {
+    const art = hall.getBoundingClientRect();
+    const task = ticket.getBoundingClientRect();
+    const { top, width } = svg.getBoundingClientRect();
+    const height = task.top - top;
+    if (!width || height <= 0) return;
+    svg.style.height = height + 'px';
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    const stacked = matchMedia('(max-width: 859px)').matches;
+    const landing = task.left + (stacked ? 31 : task.width * .35);
+    const y = art.bottom - top;
+    svg.querySelectorAll('.sr-wire').forEach((wire, i) => {
+      const x = art.left + art.width * [783, 866, 953, 1068, 1177][i] / 1774;
+      const end = landing + 7 * (i - 2);
+      const bend = stacked ? 52 : height * .63;
+      const d = 'M' + x + ' ' + y + ' C' + (x + 8 + 4 * i) + ' 24 ' + end + ' ' + bend + ' ' + end + ' ' + (stacked ? 84 : height) + ' V' + height;
+      wire.querySelectorAll('path').forEach(path => path.setAttribute('d', d));
+    });
+  });
+  [hall, ticket, document.querySelector('.cr-wall')!].forEach(node => feed.observe(node));
+</script>
