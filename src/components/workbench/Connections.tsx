@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Wire } from '@tangle-network/ui/story';
 import { layout } from '../world/wire';
 
@@ -30,15 +30,42 @@ export function Bundle({ from, to }: { from: number; to: number }) {
   </svg>;
 }
 
-export function PatchBay({ selected, count, choose }: { selected: number; count: number; choose: (index: number) => void }) {
+type Tabs = RefObject<HTMLDivElement | null>;
+
+export function PatchBay({ selected, count, choose, tabs }: {
+  selected: number; count: number; choose: (index: number) => void; tabs: Tabs;
+}) {
   const { ref, width, height } = useSize();
-  const columns = width < 730 ? 3 : count;
+  // On a phone the first row's leads turn into the gaps alongside the second row.
+  // Measure the real cards so wrapped labels, zoom and text preferences keep their sockets.
+  const [sockets, setSockets] = useState<{ x: number; y: number; left: number; gap: number }[]>([]);
+  useEffect(() => {
+    const bar = tabs.current;
+    if (!bar) return;
+    const resize = new ResizeObserver(() => {
+      const row = bar.getBoundingClientRect();
+      const style = getComputedStyle(bar);
+      setSockets(Array.from(bar.children, button => {
+        const box = button.getBoundingClientRect();
+        return { x: box.left + box.width / 2 - row.left, y: box.bottom - row.bottom,
+          left: box.left - row.left - parseFloat(style.columnGap) / 2, gap: parseFloat(style.rowGap) };
+      }));
+    });
+    resize.observe(bar);
+    return () => resize.disconnect();
+  }, [tabs]);
+  const paired = sockets[0]?.y < -1;
   return <svg ref={ref} data-circuit="" className="wb-fan" aria-hidden="true" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
     {Array.from({ length: count }, (_, i) => {
-      const dx = (i - (count - 1) / 2);
-      const x = (i % columns + .5) * (width + 10) / columns - 5 + (columns < count ? (i >= columns ? 6 : -6) : 0);
-      const plug = width / 2 + dx * 13;
-      const d = `M${x} 0 C${x} ${height * .76}, ${plug} ${height * .24}, ${plug} ${height}`;
+      const socket = sockets[i];
+      const upper = paired && socket?.y < -1;
+      const slot = paired ? (i % (count / 2)) * 2 + (upper ? 0 : 1) : i;
+      const plug = width / 2 + (slot - (count - 1) / 2) * 13;
+      const x = upper ? socket.left : socket?.x ?? (i + .5) * width / count;
+      const start = upper
+        ? `M${socket.x} ${socket.y} q0 ${socket.gap / 2} -12 ${socket.gap / 2} H${x + 12} q-12 0 -12 12 V0`
+        : `M${x} 0`;
+      const d = `${start} C${x} ${height * .76}, ${plug} ${height * .24}, ${plug} ${height}`;
       return <g key={i} data-selected={i === selected}>
         <Wire d={d} flow={i === selected ? 'both' : 'forward'} onClick={() => choose(i)} />
         <circle cx={plug} cy={height - 3} r="3" fill="currentColor" />

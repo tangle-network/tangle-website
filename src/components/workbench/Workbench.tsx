@@ -1,15 +1,16 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  Box, Braces, Check, ChevronDown, ChevronUp, Copy, FileChartLine, FileCode2, FileText,
-  FolderClosed, FolderOpen, GitBranch, Globe, Link2, PanelBottomClose, PanelBottomOpen, Pause, Play,
-  PanelLeft, ReceiptText, SquareTerminal, ExternalLink, MonitorPlay,
+  Box, Braces, Check, ChevronDown, Copy, FileChartLine, FileCode2, FileText,
+  FolderClosed, FolderOpen, GitBranch, Globe, Link2,
+  Files as FileStack, ReceiptText, SquareTerminal, ExternalLink, MonitorPlay,
 } from 'lucide-react';
 import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
 import { Button } from '@tangle-network/ui/primitives';
-import { InstallRow, TerminalReplay } from '@tangle-network/ui/marketing';
-import { ProgramEditor, terminalTheme, useRunClock } from '@tangle-network/ui/story';
+import { InstallRow } from '@tangle-network/ui/marketing';
+import { ProgramEditor } from '@tangle-network/ui/story';
 import { story, STORY_INSTALL, STORY_ORDER, type StoryClip } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
+import { Recording } from './Recording';
 import { Bundle, PatchBay } from './Connections';
 
 type Props = { harnesses: Harness[]; activity: Record<string, number[]> };
@@ -55,7 +56,7 @@ function Files({ active, selected }: { active: string; selected: Harness }) {
     <div className="wb-files-head"><FolderOpen size={19} />Workbench</div>
     <Button variant="bare" type="button" ref={trigger} aria-expanded={open} aria-controls="wb-entries" className="wb-menu-btn"
       onClick={() => setOpen(!open)}>
-      <PanelLeft size={18} />Files <ChevronDown size={14} /><span>{name}</span>
+      <FileStack size={18} />Files <ChevronDown size={14} /><span>{name}</span>
     </Button>
     <div id="wb-entries">
       <div className="wb-folder"><ChevronDown size={14} /><FolderOpen size={17} />agents</div>
@@ -117,43 +118,6 @@ const CodeSteps = memo(function CodeSteps({ id }: { id: string }) {
     <Bundle from={.72} to={.29} />
   </>;
 });
-
-function Recording({ agent, compact = false }: { agent: Harness; compact?: boolean }) {
-  const clip = story[agent.id];
-  // The first part of the Codex cast is its waiting screen. Open when the commands are in view.
-  const start = agent.id === 'codex' ? 12_900 : 0;
-  const [paused, pause] = useState<number>();
-  const { ref, clockMs, still } = useRunClock<HTMLDivElement>({
-    endMs: clip.durationMs - start, holdMs: 3800, atMs: paused,
-  });
-  const [folded, setFolded] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  return <div ref={ref} className={`wb-terminal${compact ? ' wb-drawer' : ''}`} data-code-scheme="dark" data-folded={folded}>
-    <div className="wb-term-head">
-      <img src={agent.logo} alt="" width="25" height="25" />
-      <strong>{agent.name}</strong>
-      <span className="wb-location"><img src="/images/providers/price/tangle-knot.svg" alt="Tangle" width="18" height="18" />{clip.sandboxId}</span>
-      <div className="wb-term-actions">
-        {!still && !folded && <Button variant="bare" type="button" aria-label={paused == null ? 'Pause replay' : 'Resume replay'}
-          title={paused == null ? 'Pause replay' : 'Resume replay'} onClick={() => pause(paused == null ? clockMs : undefined)}>
-          {paused == null ? <Pause size={16} /> : <Play size={16} />}
-        </Button>}
-        {compact && <>
-          <a href="#use-cases" aria-label="Open full terminal" title="Open full terminal"><ChevronUp size={19} /></a>
-          <Button variant="bare" type="button" onClick={() => setFolded(!folded)}
-            aria-label={folded ? 'Show terminal' : 'Hide terminal'} title={folded ? 'Show terminal' : 'Hide terminal'} aria-expanded={!folded}>
-            {folded ? <PanelBottomOpen size={18} /> : <PanelBottomClose size={18} />}
-          </Button>
-        </>}
-      </div>
-    </div>
-    <div className="wb-screen" hidden={folded}>
-      {mounted && <TerminalReplay src={clip.cast} positionMs={start + clockMs} title={`${agent.name} terminal on Tangle`}
-        fontSize={14} theme={terminalTheme} readable />}
-    </div>
-  </div>;
-}
 
 export default function Workbench({ harnesses, activity }: Props) {
   const agents = STORY_ORDER.map(key => harnesses.find(h => h.id === key)).filter((h): h is Harness => !!h);
@@ -227,7 +191,7 @@ export default function Workbench({ harnesses, activity }: Props) {
                 <Markers bars={activity[id]} />
               </Button>)}
           </div>
-          <PatchBay count={agents.length} selected={active} choose={select} />
+          <PatchBay tabs={tabs} count={agents.length} selected={active} choose={select} />
           <div className="wb-ticket" role="tabpanel" id="assignment" aria-labelledby={`agent-${agent.id}`}>
             <div><img src={agent.logo} alt="" width="24" height="24" /><b>{agent.name}</b>
               <span className="wb-location"><img src="/images/providers/price/tangle-knot.svg" alt="Tangle" width="18" height="18" />{clip.sandboxId}</span>
@@ -238,7 +202,7 @@ export default function Workbench({ harnesses, activity }: Props) {
         </div>
         <div ref={dock} className="wb-path" data-docked={docked}>
           <CodeSteps id={agent.id} />
-          <Recording key={agent.id} agent={agent} compact />
+          <Recording agent={agent} agents={agents} choose={select} compact />
         </div>
         <article className="wb-pair wb-watch" id="watch" aria-labelledby="watch-title">
           <ProgramEditor programs={programs(agent.id, clip, 'console.log("Watch', 'print(')} />
@@ -253,10 +217,11 @@ export default function Workbench({ harnesses, activity }: Props) {
           <h2 className="display">Build ambitious projects from a prompt.</h2>
           <div className="wb-pair wb-product">
             <div className="wb-words">
-              <h3>Follow the terminal.</h3>
-              <p>See what the agent changed, send another prompt or run a command yourself. You and the agent work on the same files.</p>
+              <h3>Work in the terminal.</h3>
+              <p>Open {agent.name} on your laptop or phone. Send another prompt or run a command in the same sandbox.</p>
+              <blockquote>{clip.prompt}</blockquote>
             </div>
-            <Recording key={agent.id} agent={agent} />
+            <Recording agent={agent} agents={agents} choose={select} />
           </div>
         </div>
         <div className="wb-action" data-cta-placement="run">
