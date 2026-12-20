@@ -330,10 +330,15 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const conductor = page.locator('.conductor-console');
     const task = conductor.getByRole('textbox');
     await task.waitFor();
+    const examples = conductor.getByRole('combobox', { name: 'Choose an example task' });
+    await examples.selectOption({ index: 2 });
+    check(await task.inputValue() === await examples.locator('option').nth(2).innerText(), 'The example replaces the task in the composer', item);
     await conductor.locator('.conductor-picker summary').click();
     await conductor.getByRole('checkbox').filter({ visible: true }).last().check();
     const pickedCount = await conductor.getByRole('checkbox', { checked: true }).count();
     await conductor.locator('.conductor-picker summary').click();
+    check(await conductor.locator('.conductor-destination').count() === pickedCount &&
+      await conductor.locator('.conductor-wire').count() === pickedCount, 'Each selected sandbox has its own prompt wire', item);
     await conductor.getByRole('button', { name: 'Play run' }).click();
     await conductor.getByRole('button', { name: 'Open run details' }).click();
     const dialog = conductor.getByRole('dialog');
