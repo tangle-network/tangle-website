@@ -6,7 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from tangle_sandbox import Sandbox
+from tangle_sandbox import Sandbox, SandboxError
 
 from collect import MODEL, PLAN, backend, create, initialize, measure, now
 from workload import TASKS
@@ -80,6 +80,31 @@ class Start:
             pass
 
 
+# A refused create has no sandbox or model turn. Never replay an admitted turn.
+RETRY_CREATE = {"CAPACITY_EXHAUSTED", "SPEND_CAP_UNAVAILABLE", "HOST_PRESSURE",
+                "HOST_AGENT_RESTARTING", "PLACEMENT_WARMING", "RATE_LIMITED"}
+
+
+def admit(client, job, ref, row, save, gate):
+    for attempt in range(15):
+        with gate.admission:
+            try:
+                return create(client, job, ref, row, save)
+            except SandboxError as exc:
+                if (exc.code not in RETRY_CREATE or exc.capacity_hold is not None or
+                        row.get("sandbox") or client.created_ids or attempt == 14):
+                    raise
+                pause = max(2 ** min(attempt + 1, 5), (exc.retry_after_ms or 0) / 1000)
+                if time.monotonic() + pause + 15 >= gate.deadline:
+                    raise
+                row.setdefault("refusals", []).append(dict(
+                    requested=row["requested"], end=now(), key=row["create_key"],
+                    code=exc.code, status=exc.status, wait_seconds=pause))
+                save()
+        time.sleep(pause)
+    raise RuntimeError("No capacity before release")
+
+
 def worker(job, reference, proof, directory, gate, api_key):
     path = directory / (job["id"] + ".json")
     if path.exists():
@@ -90,8 +115,8 @@ def worker(job, reference, proof, directory, gate, api_key):
     box = watch = None
     joined = False
     try:
+        box = admit(client, job, reference, record, save, gate)
         with gate.admission:
-            box = create(client, job, reference, record, save)
             if not record["grant"]:
                 raise RuntimeError("Sandbox did not confirm the exact named secret grant")
             record["repository"] = initialize(box)

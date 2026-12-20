@@ -19,7 +19,7 @@ REPO = "b921b15c282e16d958b4c4d0c2120d5161420e2a"
 PROFILE = {"name": "dispatch", "harness": "codex", "model": {
     "default": PLAN, "provider": "openai", "metadata": {"credentialSource": "subscription"}}}
 CAP = 0.08
-TTL = 780
+TTL = 1200
 
 
 def now():
@@ -52,7 +52,8 @@ def create(client, spec, reference, record, save):
     names, config = backend(harness, reference)
     name = "dispatch-" + spec["id"]
     key = "dispatch-" + spec["id"] + "-" + str(time.time_ns())
-    record.update(start=now(), max_spend_usd=CAP, max_lifetime_seconds=TTL, create_key=key)
+    record.setdefault("start", now())
+    record.update(max_spend_usd=CAP, max_lifetime_seconds=TTL, create_key=key, requested=now())
     save()
     if harness in ("nanocode", "grok"):
         # The server supports these agents ahead of Python's BackendType literal.
@@ -61,7 +62,8 @@ def create(client, spec, reference, record, save):
                     backend=dict(type=harness, profile=config.profile, model=config.model_wire()))
         reply = client.fetch("POST", "/v1/sandboxes", json=body, headers={"Idempotency-Key": key})
         if not reply.is_success:
-            raise RuntimeError(f"create HTTP {reply.status_code}: {reply.json().get('code')}")
+            from tangle_sandbox.errors import parse_error_response
+            raise parse_error_response(reply.status_code, reply.text, reply.headers)
         data = reply.json()
         record["sandbox"] = data["id"]
         save()
