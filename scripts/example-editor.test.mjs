@@ -304,10 +304,11 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await visit(page, home);
     // The phone menu contains the header links as well as the four products.
     const phone = width <= 680;
-    const trigger = page.locator('header astro-island:not([ssr])').getByRole('button', { name: phone ? 'Open menu' : 'Products' });
+    const menuName = phone ? 'Main menu' : 'Products';
+    const trigger = page.locator('header astro-island:not([ssr])').getByRole('button', { name: menuName });
     if (phone) await trigger.tap();
     else await trigger.press('ArrowDown');
-    const products = page.getByRole('menu');
+    const products = page.getByRole('menu', { name: menuName });
     await products.getByRole('menuitem', { name: /^Sandbox/ }).waitFor();
     for (const label of ['Sandbox', 'Router', 'Disco', 'Intelligence']) {
       const row = products.getByRole('menuitem', { name: new RegExp('^' + label) });

@@ -49,11 +49,9 @@ export function ProductsMenu({ mobilePath }: { mobilePath?: string }) {
       sideOffset={12}
       collisionPadding={12}
       className="site-products"
-      aria-label={mobile ? 'Main navigation' : 'Products'}
       data-cta-placement="header"
       trigger={open => mobile ? (
-        <Button variant="secondary" size="icon" className="site-header-menu"
-          aria-label={open ? 'Close menu' : 'Open menu'}>
+        <Button variant="secondary" size="icon" className="site-header-menu" aria-label="Main menu">
           {open ? <X aria-hidden /> : <Menu aria-hidden />}
         </Button>
       ) : (
