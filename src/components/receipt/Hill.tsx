@@ -10,7 +10,7 @@ type Run = { task: string; agent: string; round: number; score: number; cost_usd
 type Series = { name: string; logo?: string; points: [number, number][] };
 const runs: Run[] = data.runs.filter(r => Number.isFinite(r.score) && Number.isFinite(r.round));
 const tasks = data.tasks.filter(t => runs.some(r => r.task === t.id));
-const taskLabels: Record<string, string> = { 'cli-flag': 'CLI flag', 'null-guard': 'Missing name', timezone: 'UTC day' };
+const taskLabels: Record<string, string> = { 'cli-flag': 'Flag', 'null-guard': 'Name', timezone: 'UTC day' };
 const colors = ['#5f53cc', '#bd5103', '#198169', '#3a6ec3', '#a83877'];
 
 function Plot({ series, axis }: { series: Series[]; axis: string }) {
@@ -53,7 +53,7 @@ export default function Hill({ harnesses }: { harnesses: Harness[] }) {
           </a>
         </div>
         <div className="job-score">
-          <SegmentedControl value={id} onValueChange={select}
+          <SegmentedControl aria-label="Benchmark task" value={id} onValueChange={select}
             options={tasks.map(task => ({ value: task.id, label: taskLabels[task.id] ?? task.title }))} />
           <div aria-live="polite">
             {climbing ? <Plot series={series} axis="Score" /> : (

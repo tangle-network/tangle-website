@@ -1,11 +1,12 @@
 import { useEffect, useId, useState } from 'react';
-import { Minus, Plus, Printer } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ChevronDown, Minus, Plus, Printer } from 'lucide-react';
 import { Button, Input } from '@tangle-network/ui/primitives';
 import { Wire } from '@tangle-network/ui/story';
 import type { CloudRate } from '../../data/price-day';
 import ShareLink from './ShareLink';
 import { STANDARD, SIGN_UP, type Rates } from '../home/price';
-import { estimate, money } from '../pricing/estimate.mjs';
+import { DAYS, estimate, money } from '../pricing/estimate.mjs';
 
 type Props = { rates: Rates; clouds: CloudRate[] };
 const agentMax = 1000;
@@ -27,6 +28,7 @@ function Quantity({ label, value, max, change }: {
   return (
     <div className="till-qty">
       <label htmlFor={id}>{label}</label>
+      <span className="till-on-paper">{decimal.format(value)}</span>
       <div className="till-stepper">
         <Button type="button" variant="ghost" size="icon-sm" aria-label={'Decrease ' + label.toLowerCase()}
           onClick={() => edit(String(value - 1))} disabled={value === 1}><Minus /></Button>
@@ -60,10 +62,35 @@ function charges(rates: Rates, hours: number, total: number) {
   return items.map(({ name }, i) => ({ name, amount: money(cents[i] / 100) }));
 }
 
+// Keep the monthly plan and the daily slip on the same inputs. The plan
+// cards remain static Astro content around this second copy of the bill.
+function Month({ agents, hours, hourly }: { agents: number; hours: number; hourly: number }) {
+  const { usage, plan, credit, month } = estimate({ agents, hours, hourly });
+  return (
+    <aside className="month-paper" aria-labelledby="month-title">
+      <div className="month-heading">
+        <h3 id="month-title">{DAYS} days on {plan.name}</h3>
+        <a href="#price-day">Edit <span aria-hidden="true">↑</span></a>
+      </div>
+      <div className="till-lines">
+        <div>
+          <span>{decimal.format(agents)} {agents === 1 ? 'agent' : 'agents'} × {hours} {hours === 1 ? 'hour' : 'hours'} a day</span>
+          <i />{money(usage)}
+        </div>
+        <div>Monthly fee<i />{money(plan.fee)}</div>
+        {credit > 0 && <div>Included usage<i />−{money(credit)}</div>}
+      </div>
+      <div className="job-subtotal">Before model costs<b>{money(month)}</b></div>
+    </aside>
+  );
+}
+
 export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
   const [agents, setAgents] = useState(200);
   const [hours, setHours] = useState(24);
+  const [month, setMonth] = useState<HTMLElement | null>(null);
   useEffect(() => {
+    setMonth(document.getElementById('month-bill'));
     const params = new URLSearchParams(location.search);
     const count = params.get('agents') ?? '';
     const duration = params.get('hours') ?? '';
@@ -94,6 +121,7 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
           <a className="mk-btn mk-ghost" href="/agent/" data-open-start="" data-cta="hero-prompt" data-track="hero-prompt">Get a setup prompt</a>
         </div>
       </div>
+      {month && createPortal(<Month agents={agents} hours={hours} hourly={tangle.hourlyUsd} />, month)}
       <div className="till-register" data-theme="website">
         <svg className="till-wires" aria-hidden="true" viewBox="0 0 500 200" preserveAspectRatio="none">
           {[0, 7, 14, 21, 28].map(n =>
@@ -104,7 +132,7 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
         <div className="till-slip" aria-label="Compute estimate" role="group">
           <div className="till-mark">
             <span><img src={tangle.logo} width="31" height="31" alt=""/>Tangle</span>
-            <a href="/pricing/" data-track="hero-price-basis" data-cta="hero-price-basis">{plan.name} ↗</a>
+            <a href={tangle.href} data-track="hero-price-basis" data-cta="hero-price-basis">{plan.name} ↓</a>
           </div>
           <div className="till-quantities">
             <Quantity value={agents} label="Agents" max={agentMax} change={setAgents} />
@@ -116,17 +144,28 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
               <div key={item.name}>{item.name}<i />{item.amount}</div>)}
           </div>
           <div className="till-total" aria-live="polite" aria-atomic="true">
-            <div><a href={tangle.pricing} target="_blank" rel="noreferrer" aria-label="Compute rates on Tangle">Compute</a><small>{decimal.format(span)} sandbox {span === 1 ? 'hour' : 'hours'}</small></div>
+            <div>Compute
+              <small>{decimal.format(span)} sandbox {span === 1 ? 'hour' : 'hours'}</small>
+            </div>
             <strong>{money(total)}</strong>
           </div>
           <div className="till-rivals">
             <h2>Same job on other clouds</h2>
+            <p>Both CPUs busy, before plan fees</p>
             <div className="till-lines">
               {rivals.map(row => (
-                <div key={row.name}>
-                  <img src={row.logo} width="20" height="20" alt="" />
-                  <a href={row.pricing} target="_blank" rel="noreferrer">{row.name}</a><i />{money(row.hourlyUsd * span)}
-                </div>
+                <details key={row.name} name="rate">
+                  <summary>
+                    <img src={row.logo} width="20" height="20" alt="" />
+                    <span>{row.name}</span>
+                    <ChevronDown size={15} aria-hidden="true" />
+                    <i />{money(row.hourlyUsd * span)}
+                  </summary>
+                  <div className="till-basis">
+                    <span>${row.hourlyUsd} × {decimal.format(span)} {span === 1 ? 'hour' : 'hours'}</span>
+                    <a href={row.href}>Compare with {row.name} <span aria-hidden="true">→</span></a>
+                  </div>
+                </details>
               ))}
             </div>
           </div>
@@ -134,7 +173,7 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
             <button type="button" onClick={() => window.print()}><Printer size={15} />Print</button>
             <ShareLink key={link} href={link} subject="bill" />
           </div>
-          <p className="till-print">Compute estimate · tangle.tools<br />Model costs and plan fees are separate.</p>
+          <p className="till-print">Compute estimate · tangle.tools<br />Model costs are separate.</p>
         </div>
       </div>
     </div>

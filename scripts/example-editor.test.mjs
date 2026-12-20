@@ -344,11 +344,22 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await bill.locator('img[src*="/images/providers/price/"]').count() >= 5, 'Every price row has a provider mark', item);
     const amount = () => bill.locator('.till-total strong').innerText();
     const day = await amount();
-    const rivals = () => bill.locator('.till-rivals .till-lines > div').allInnerTexts();
+    const month = page.locator('#month-bill');
+    const monthly = await month.locator('.job-subtotal b').innerText();
+    const rivals = () => bill.locator('.till-rivals summary').allInnerTexts();
     const full = await rivals();
+    const provider = bill.locator('.till-rivals details').first();
+    await provider.locator('summary').click();
+    check(await provider.locator('a[href^="/compare/"]').isVisible() &&
+      (await provider.locator('.till-basis').innerText()).includes('4,800 hours'),
+      'Open a provider to see the hourly calculation and comparison', item);
+    await provider.locator('summary').click();
     await quantity.fill('17');
     await hours.fill('3');
     const changed = await amount();
+    check(monthly !== await month.locator('.job-subtotal b').innerText() &&
+      (await month.innerText()).includes('17 agents × 3 hours a day'),
+      'The monthly estimate uses the same workload', item);
     check(day !== changed && (await bill.locator('h1').innerText()).includes(changed) &&
       (await rivals()).every((line, i) => line !== full[i]), 'Changing the workload reprices the same job on every cloud', item);
     if (engine === chromium) {
