@@ -1,0 +1,101 @@
+---
+import { Wire } from '@tangle-network/ui/story';
+
+// Each cut starts and ends at a physical port on the next object. Fractions run
+// across that object's edge, not the viewport. A phone has its own blocking.
+const routes = [
+  ['#foot-of-hill', '#agents .sr-ticket', .5, .5],
+  ['#agents .supporting', '#profile .window', .24, .26],
+  ['#profile .window', '#box .window', .76, .74],
+  ['#box .window', '#run .window', .26, .25],
+  ['#run .window', '#watch .window', .75, .74],
+  ['#watch .window', '#terminal-view .monitor', .26, .74],
+  ['#terminal-view .monitor', '#sandbox-view .monitor', .26, .46],
+  ['#sandbox-view .monitor', '#benchmark .chartboard', .26, .73],
+  ['#benchmark .chartboard', '#integrations .orbits', .3, .5],
+  ['#integrations .hub-inner', '#bill .receipt', .27, .75],
+  ['#bill .receipt', '#pricing .wrap', .3, .84],
+  ['#pricing .wrap', '#start', .65, .5],
+];
+---
+{routes.map(([from, to, x, y]) =>
+  <svg class="splice" aria-hidden="true" data-circuit data-from={from} data-to={to} data-x={x} data-y={y}
+    >
+    {[0,1,2].map(() => <Wire variant="bundle" d="M0 0" />)}
+    {[0,1].map(() =>
+      <g class="socket">
+        <rect x="-13" y="0" width="26" height="13" rx="3" />
+        <rect x="-16" y="-1" width="32" height="6" rx="2" />
+        {[-7,0,7].map(x => <circle cx={x} cy="8" r="1.6" />)}
+      </g>
+    )}
+  </svg>
+)}
+
+<script>
+  const film = document.querySelector<HTMLElement>('.film')!;
+  const links = [...film.querySelectorAll<SVGSVGElement>('.splice')];
+
+  function layCable() {
+    const frame = film.getBoundingClientRect();
+    const narrow = frame.width < 920;
+    const cuts = links.map(svg => {
+      const a = film.querySelector(svg.dataset.from!)?.getBoundingClientRect();
+      const b = film.querySelector(svg.dataset.to!)?.getBoundingClientRect();
+      if (!a || !b) return;
+      const start = a.left - frame.left + a.width * (narrow ? .32 : Number(svg.dataset.x));
+      const end = b.left - frame.left + b.width * (narrow ? .78 : Number(svg.dataset.y));
+      return { svg, start, end, top: a.bottom - frame.top, height: Math.max(0, b.top - a.bottom) };
+    });
+    for (const cut of cuts) {
+      if (!cut) continue;
+      const { svg, start, end, top, height } = cut;
+      const w = Math.abs(end - start);
+      const dir = Math.sign(end - start);
+      const margin = 24;
+      const x = (dir > 0 ? 0 : w) + margin;
+      const y = x + end - start;
+      const phoneCut = narrow && height > 165;
+      const bend = phoneCut ? Math.min(height * .5, 84) : height * .48;
+      const radius = Math.max(0, Math.min(bend - 16, w / 2 - 12, 58));
+      const left = Math.min(start, end) - margin;
+      const rail = frame.width - left - 13;
+      Object.assign(svg.style, { top: top + 'px', left: left + 'px',
+        width: (phoneCut ? rail + 13 : w + 2 * margin) + 'px', height: height + 'px', display: height < 26 ? 'none' : '' });
+      svg.querySelectorAll('.sr-wire').forEach((wire, n) => {
+        const offset = (n - 1) * 7;
+        const d = phoneCut
+          ? `M${x+offset} 0 V16 Q${x+offset} ${56-offset} ${x+40} ${56-offset}
+             H${rail-32} Q${rail+offset} ${56-offset} ${rail+offset} 88
+             V${height-36} Q${rail+offset} ${height-19+offset} ${rail-18} ${height-19+offset}
+             H${y+16} Q${y+offset} ${height-19+offset} ${y+offset} ${height-4} V${height}`
+          : radius < 10
+          ? `M${x + offset} 0 C${x + offset} ${bend} ${y + offset} ${bend} ${y + offset} ${height}`
+          : `M${x + offset} 0 V${bend - radius} Q${x + offset} ${bend - dir*offset} ${x + dir*radius} ${bend - dir*offset}
+              H${y - dir*radius} Q${y + offset} ${bend - dir*offset} ${y + offset} ${bend + radius} V${height}`;
+        wire.querySelectorAll('path').forEach(path => path.setAttribute('d', d));
+      });
+      const [cap, foot] = svg.querySelectorAll('.socket');
+      cap.setAttribute('transform', `translate(${x},0)`);
+      foot.setAttribute('transform', `translate(${y},${height}) rotate(180)`);
+    }
+  }
+  const ro = new ResizeObserver(layCable);
+  ro.observe(film);
+  film.querySelectorAll('section, .sequence, .window, .sr-ticket').forEach(el => ro.observe(el));
+  const io = new IntersectionObserver(entries => {
+    for (const e of entries) e.target.toggleAttribute('data-run', e.isIntersecting);
+  });
+  film.querySelectorAll('[data-circuit]').forEach(node => io.observe(node));
+  document.fonts.ready.then(layCable);
+  document.addEventListener('astro:after-swap', () => { ro.disconnect(); io.disconnect(); }, { once: true });
+</script>
+
+<style>
+  .splice { position: absolute; pointer-events: none; z-index: 1; width: 0; height: 0; overflow: visible; }
+  .socket rect { fill: var(--iris-3); stroke: var(--iris-9); stroke-width: 1.3; }
+  .socket circle { fill: var(--amber-9); }
+  .splice :global(.sr-wire[data-variant]) { --wire-case: var(--iris-4); --wire-width: 3.2; --wire-case-width: 5.4; --wire-pitch: 400px; }
+  .splice :global(.sr-wire:nth-of-type(2)) { --wire-core: var(--iris-9); }
+  .splice[data-from="#foot-of-hill"] .socket:nth-last-child(2) { opacity: 0; }
+</style>
