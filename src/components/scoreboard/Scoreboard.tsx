@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
-import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
-import { ArrowDown, ArrowUpRight, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Input, SegmentedControl } from '@tangle-network/ui/primitives';
+import { ArrowDown, ArrowUpRight, Check, ChevronLeft, ChevronRight, Link2 } from 'lucide-react';
 import { rateCents } from '../home/price';
-import type { Task } from '../../data/scoreboard';
+import type { Task, Track } from '../../data/scoreboard';
+import { useCopy } from './useCopy';
 import Connections from './Connections';
 import Trace, { traceColor } from './Trace';
 import './scoreboard.css';
@@ -12,6 +13,28 @@ const cases: Record<string, string> = {
   'null-guard': 'Missing name',
   timezone: 'UTC day',
 };
+
+function ResultLinks({ task, round, tracks }: { task: Task; round?: number; tracks?: Track[] }) {
+  // Share only public task settings. Leave the visitor's own project, campaign
+  // tags and any other query parameters out of the link.
+  const params = new URLSearchParams({ benchmark: task.id });
+  if (round != null) params.set('round', String(round));
+  if (task.tracks.length > 2) tracks?.forEach(track => params.append('trace', track.name));
+  const link = typeof location === 'undefined' ? '' : location.origin + '/?' + params + '#benchmark';
+  const { status, copy } = useCopy(link);
+  const Arrow = task.href.startsWith('/examples/') ? ArrowUpRight : ArrowDown;
+  return <>
+    <div className="score-action">
+      {task.sandbox && <span>{task.sandbox}</span>}
+      <Button variant="ghost" onClick={copy} aria-label={status === 'copied' ? 'Result link copied' : 'Copy result link'}
+        aria-live="polite" data-cta="copy-benchmark-result">
+        {status === 'copied' ? <><Check /> <span>Copied</span></> : <><Link2 /> <span>Copy link</span></>}
+      </Button>
+      <Button asChild variant="outline"><a href={task.href} data-cta="inspect-benchmark">{task.action} <Arrow /></a></Button>
+    </div>
+    {status === 'select' && <Input aria-label="Result link" readOnly value={link} autoFocus onFocus={e => e.currentTarget.select()} />}
+  </>;
+}
 
 function Results({ task }: { task: Task }) {
   return <div className="fix-results">
@@ -31,9 +54,7 @@ function Results({ task }: { task: Task }) {
         </div>;
       })}
     </div>
-    <div className="score-action">
-      <Button asChild variant="outline"><a href={task.href} data-cta="inspect-benchmark">{task.action} <ArrowUpRight /></a></Button>
-    </div>
+    <ResultLinks task={task} />
   </div>;
 }
 
@@ -43,13 +64,22 @@ function Plot({ task }: { task: Task }) {
   const [tracks, setTracks] = useState(() => task.tracks.slice(0, 2));
   const rounds = useMemo(() =>
     [...new Set(tracks.flatMap(track => track.points.map(([at]) => at)))].sort((a, b) => a - b), [tracks]);
-  const [step, setStep] = useState<number>();
-  const position = step ?? rounds.length - 1;
+  const [requested, choose] = useState<number>();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('benchmark') !== task.id) return;
+    const names = params.getAll('trace');
+    const selected = names.flatMap(name => task.tracks.filter(t => t.name === name));
+    if (selected.length === 2 && selected[0] !== selected[1]) setTracks(selected);
+    if (params.has('round')) choose(Number(params.get('round')));
+  }, [task]);
+  const position = requested != null && rounds.includes(requested) ? rounds.indexOf(requested) : rounds.length - 1;
+  const setStep = (index: number) => choose(rounds[index]);
   const round = rounds[position];
   const format = (score: number) => parser ? score.toFixed(1) + '×' : toast ? score.toFixed(2) : String(score);
   const label = (at: number) => parser ? (at === 0 ? 'Before' : 'After') : 'Round ' + at;
   const compare = (name: string, at: number) => {
-    setStep(undefined);
+    choose(undefined);
     setTracks(tracks.map((track, i) => i === at ? task.tracks.find(t => t.name === name)! : track));
   };
   return (
@@ -57,22 +87,27 @@ function Plot({ task }: { task: Task }) {
       {task.tracks.length > 2 && tracks.map((current, i) => (
         <SegmentedControl key={i} variant="tabs" aria-label={'Agent ' + (i + 1)}
           value={current.name} onValueChange={name => compare(name, i)}
-          options={task.tracks.filter(t => t !== tracks[1 - i]).map(t => ({ value: t.name, label: t.name }))} />
+          options={task.tracks.filter(t => t !== tracks[1 - i]).map(t => ({
+            value: t.name, label: <span className="trace-label"><img src={t.logo} alt="" width={20} height={20} />{t.name}</span>,
+          }))} />
       ))}
-      <div className="dials">
-        {tracks.map((track, i) => {
-          const point = track.points.find(([at]) => at === round);
-          const slice = track.slices?.[round];
-          return <div className="dial" key={track.name} style={{ color: traceColor(i) }}>
-            <div className="trace-label">
-              <i aria-hidden="true" />
-              {!toast && <img src={track.logo} width={22} height={22} alt="" />}<span>{track.name}</span>
-            </div>
-            <strong>{point ? format(point[1]) : '—'}</strong>
-            {slice && <span className="slice">{slice.color} · {slice.heat} °C</span>}
-            {parser && track.stopped && round === 1 && <span className="slice">Stopped</span>}
-          </div>;
-        })}
+      <figure className="chart-paper" aria-label={task.title}>
+        <figcaption>{task.metric}</figcaption>
+        <div className="dials">
+          {tracks.map((track, i) => {
+            const point = track.points.find(([at]) => at === round);
+            const slice = track.slices?.[round];
+            return <div className="dial" key={track.name} style={{ color: traceColor(i) }}>
+              <div className="trace-label">
+                <i aria-hidden="true" />
+                {!toast && <img src={track.logo} width={22} height={22} alt="" />}<span>{track.name}</span>
+              </div>
+              <strong>{point ? format(point[1]) : '—'}</strong>
+              {slice && <span className="slice">{slice.color} · {slice.heat} °C</span>}
+              {track.timing && <span className="slice">{track.timing[round]}</span>}
+            </div>;
+          })}
+        </div>
         {rounds.length > 1 && <div className="rounds">
           <Button variant="outline" size="icon" aria-label={parser ? 'Before the change' : 'Previous round'}
             disabled={position === 0} onClick={() => setStep(position - 1)}><ChevronLeft /></Button>
@@ -80,15 +115,9 @@ function Plot({ task }: { task: Task }) {
           <Button variant="outline" size="icon" aria-label={parser ? 'After the change' : 'Next round'}
             disabled={position === rounds.length - 1} onClick={() => setStep(position + 1)}><ChevronRight /></Button>
         </div>}
-      </div>
-      <figure className="chart-paper" aria-label={task.title}>
-        <figcaption>{task.metric}</figcaption>
         <Trace tracks={tracks} metric={task.metric} rounds={rounds} label={label} format={format} step={position} choose={setStep} />
       </figure>
-      <div className="score-action">
-        {task.sandbox && <span>{task.sandbox}</span>}
-        <Button asChild variant="outline"><a href={task.href} data-cta="inspect-benchmark">{task.action} <ArrowDown /></a></Button>
-      </div>
+      <ResultLinks task={task} round={round} tracks={tracks} />
     </>
   );
 }
@@ -123,6 +152,13 @@ export default function Scoreboard({ tasks }: { tasks: Task[] }) {
     task.metric === 'Score' ? { id: 'campaign', task: selected! } : { id: task.id, task });
   const [id, setId] = useState(tickets[0].id);
   const active = tickets.find(ticket => ticket.id === id)!.task;
+  useEffect(() => {
+    const requested = new URLSearchParams(location.search).get('benchmark');
+    const task = tasks.find(t => t.id === requested);
+    if (!task) return;
+    if (task.metric === 'Score') choose(task.id);
+    setId(task.metric === 'Score' ? 'campaign' : task.id);
+  }, [tasks]);
   return (
     <div className="scoreboard" id="benchmark">
       <Connections active={id} onPick={setId} />

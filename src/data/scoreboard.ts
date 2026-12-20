@@ -23,6 +23,7 @@ export type Track = {
   logo: string;
   points: Point[];
   slices?: Record<number, { heat: string; color: string }>;
+  timing?: Record<number, string>;
   stopped?: boolean;
   observation?: Observation;
 };
@@ -111,7 +112,10 @@ function parserTask(): Task {
     metric: 'Speedup', href: '#workbench', action: 'Inspect the patch',
     tracks: evolveRun.outcomes.map(({ agent, measure, outcome }) => {
       const speed = measure?.after === 'unchanged' ? 1 : Number.parseFloat(measure!.result);
-      return { name: agent.name, logo: agent.logo, stopped: outcome === 'stopped', points: [[0, 1], [1, speed]] };
+      return {
+        name: agent.name, logo: agent.logo, stopped: outcome === 'stopped', points: [[0, 1], [1, speed]],
+        timing: { 0: measure!.before, 1: outcome === 'stopped' ? 'Stopped' : measure!.after },
+      };
     }),
   };
 }

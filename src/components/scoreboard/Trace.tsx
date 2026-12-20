@@ -21,6 +21,7 @@ type Props = {
 // can only visit measured rounds, even if the histories skip different rounds.
 export default function Trace({ metric, tracks, step, rounds, choose, format, label }: Props) {
   const graph = useRef<HTMLDivElement>(null);
+  const pinned = useRef(false);
   const [positions, setPositions] = useState<Map<number, Dot[]>>(new Map());
   const parser = metric === 'Speedup';
   const ticks = metric === 'Toast score' ? [0, 25, 50, 75, 100] : parser ? [0, 2, 4, 6] : undefined;
@@ -45,7 +46,9 @@ export default function Trace({ metric, tracks, step, rounds, choose, format, la
   }, [tracks]);
 
   const point = (event: PointerEvent) => {
-    if (event.pointerType === 'touch' && !event.buttons) return;
+    // After clicking a round, the visitor can reach Copy link without the
+    // cursor following their mouse across another point on the way out.
+    if ((pinned.current || event.pointerType === 'touch') && !event.buttons) return;
     const x = event.clientX - graph.current!.getBoundingClientRect().left;
     let closest = Infinity;
     let nearest = step;
@@ -66,11 +69,14 @@ export default function Trace({ metric, tracks, step, rounds, choose, format, la
   return <div className="plot-window" ref={graph} role="slider" aria-label={metric}
     aria-valuemin={rounds[0]} aria-valuemax={rounds.at(-1)} aria-valuenow={round}
     aria-valuetext={[label(round), ...scores].join(', ')} tabIndex={0}
-    onPointerDown={point} onPointerMove={point} onKeyDown={event => {
+    onPointerEnter={() => { pinned.current = false; }}
+    onPointerDown={event => { pinned.current = true; point(event); }}
+    onPointerMove={point} onPointerLeave={() => { pinned.current = false; }} onKeyDown={event => {
       const next = { ArrowLeft: step - 1, ArrowRight: step + 1, ArrowUp: step + 1,
         ArrowDown: step - 1, Home: 0, End: rounds.length - 1 }[event.key];
       if (next == null) return;
       event.preventDefault();
+      pinned.current = true;
       choose(Math.max(0, Math.min(next, rounds.length - 1)));
     }}>
     <Lines series={tracks.map((track, i) => ({
