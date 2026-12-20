@@ -103,7 +103,7 @@ export default function Console({ agents, tasks, bills, machine, hourly }: Props
       </details>}
       actions={<Button variant="bare" type="button" className="conductor-send" disabled={!draft.trim()} onClick={send}>{sample ? <Play size={14}/> : <ArrowUp size={15}/>} {sample ? 'Play run' : 'Set up run'}</Button>}/>
     <Outputs destinations={destinations} answerLabel={sample?.answerLabel} running={active} disabled={!title} onInspect={showDetails} />
-    <RunningWorkStrip title={sample ? 'Run details' : 'Run setup'} detail={sample ? cost : chosen.map(agent=>agent.name).join(' + ') + ' · Local draft'}
+    <RunningWorkStrip title={sample ? 'Run details' : 'Run setup'} detail={sample ? cost : title ? 'Choose a machine' : 'Enter a task'}
       team={<span className="conductor-team">{chosen.map(agent => <img key={agent.id} alt="" src={'/images/harness/' + agent.id + (agent.id === 'codex' ? '.png' : '.svg')}/>)}</span>}
       state={active ? (frame ? 'Round ' + frame : 'Starting') : sample ? 'Recorded' : 'Draft'}
       action={<Button variant="bare" type="button" aria-label="Open run details" disabled={!title} onClick={() => showDetails()}><ChevronRight size={18}/></Button>}/>
