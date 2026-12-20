@@ -21,7 +21,7 @@ export type Template = { id: string; name: string; run: string; apps: string[]; 
  */
 const sources: { id: string; run: string; steps: [Step & { recorded?: string }, Step & { recorded?: string }, Step & { recorded?: string }] }[] = [
   { id: 'open-prs-slack-digest', run: 'open-prs-slack-morning', steps: [
-    { kind: 'trigger', label: 'Every weekday at 08:00 UTC' },
+    { kind: 'trigger', label: 'Every weekday morning' },
     { kind: 'script', label: 'List the open pull requests', app: 'github', recorded: 'prs' },
     { kind: 'delivery', label: 'Post the digest to Slack', app: 'slack' },
   ] },

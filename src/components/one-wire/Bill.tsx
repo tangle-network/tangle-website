@@ -7,7 +7,7 @@ import { STANDARD, type Rates } from '../home/price';
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const quantity = new Intl.NumberFormat('en-US');
 
-const charge = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 });
+const subcent = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 });
 
 export default function Bill({ rows, rates }: { rows: PriceRow[]; rates: Rates }) {
   const [input, setInput] = useState('1');
@@ -22,6 +22,10 @@ export default function Bill({ rows, rates }: { rows: PriceRow[]; rates: Rates }
   const memory = STANDARD.memoryGB * rates.memoryGBHourUsd;
   const disk = STANDARD.diskGB * rates.diskGBHourUsd;
   const minimum = rates.minChargeHourUsd - cpu - memory - disk;
+  // Keep sub-cent precision when rounding each item separately would change the total.
+  const cents = (rate: number) => Math.round(totalHours * rate * 100);
+  const parts = cents(cpu) + cents(memory) + cents(disk) + cents(Math.max(0, minimum));
+  const charge = parts === cents(ours.hourlyUsd) ? dollars : subcent;
   const line = (rate: number) => valid ? charge.format(totalHours * rate) : '—';
   return <div className="ow-meter" id="price-day" data-plug="price">
     <div className="ow-bill-body" data-theme="website">

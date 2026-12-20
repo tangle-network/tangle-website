@@ -551,6 +551,12 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await sheet.waitFor({ state: 'hidden' });
 
       const hub = page.locator('#integrations');
+      const junction = cables.locator('[data-to=apps] .ow-coupler');
+      await junction.click();
+      await page.waitForFunction(() => {
+        const bounds = document.querySelector('#integrations .orbits').getBoundingClientRect();
+        return bounds.top > 0 && bounds.top < innerHeight / 2;
+      });
       for (const [id, apps] of [['release-notes-to-x', 'github,twitter'], ['open-prs-slack-digest', 'github,slack']]) {
         const template = hub.locator(`[data-template="${id}"]`);
         await template.click();

@@ -31,11 +31,13 @@ const destinations: Record<string, [string, string]> = {
   start: ['start', 'Start a sandbox'], footer: ['footer-jack', 'Go to the footer'],
 };
 
+const deviceSelector = (id: string) => endpoints[id] ?? `[data-plug="${id}"]`;
+
 function paths(root: HTMLElement) {
   const rect = root.getBoundingClientRect();
   const mobile = rect.width < 940;
   const anchor = (id: string) => {
-    const el = root.querySelector<HTMLElement>(endpoints[id] ?? `[data-plug="${id}"]`);
+    const el = root.querySelector<HTMLElement>(deviceSelector(id));
     if (!el) return;
     const box = el.getBoundingClientRect();
     const bay = (el.closest('[data-bay]') ?? el).getBoundingClientRect();
@@ -123,7 +125,16 @@ function Link({route}: {route: Route}) {
       document.querySelector<HTMLButtonElement>(`[data-agent="${to}"] button`)?.click();
       return;
     }
-    document.getElementById(target)?.scrollIntoView({
+    // On a narrow screen the caption comes before the junction. Follow the cable down to the device.
+    const device = document.querySelector<HTMLElement>(deviceSelector(to));
+    const direct = matchMedia('(max-width: 939px)').matches || to === 'workflow';
+    const destination = direct && device ? device : document.getElementById(target);
+    if (!destination) return;
+    if (event.detail === 0) {
+      destination.tabIndex = -1;
+      destination.focus({ preventScroll: true });
+    }
+    destination.scrollIntoView({
       block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
   };
@@ -134,11 +145,13 @@ function Link({route}: {route: Route}) {
     '--wire-duration': selected ? '1.3s' : fine ? '2.3s' : '1.9s', '--wire-glow': 'none',
   } as CSSProperties;
   return <a className="ow-link" href={branch ? `/?agent=${to}#agents` : '#' + target} aria-label={label}
+    onClick={event => { if (event.target === event.currentTarget) follow(event); }}
     tabIndex={coupler ? 0 : -1} data-device={from} data-from={from} data-to={to} data-branch={branch} data-active={selected || undefined}>
     <title>{label}</title>
     <Wire d={d} style={cable} onClick={follow} />
     <path className="ow-reply" d={d} pathLength="1000" />
     {coupler && <g className="ow-coupler" transform={'translate(' + coupler.join(' ') + ')'} onClick={follow}>
+      <rect x="-22" y="-22" width="44" height="44" fill="transparent" />
       <circle r="15" /><path d="m-5 -2 5 5 5-5" />
     </g>}
     {!branch && <>{!side && <Socket at={start} />}<Socket at={end} reverse /></>}
@@ -166,6 +179,11 @@ export default function Circuit() {
       const next = paths(root);
       flushSync(() => setRoutes(next));
     });
+    // The app map and the painting have their own wires. Let them rest outside the viewport.
+    const visible = new IntersectionObserver(items => {
+      for (const item of items) item.target.toggleAttribute('data-run', item.isIntersecting);
+    });
+    root.querySelectorAll('[data-circuit], .ow-scene, .ow-cards').forEach(el => visible.observe(el));
     resize.observe(root);
     root.querySelectorAll('[data-plug], [data-bay], .orbits, .plan-table, .tpl-card').forEach(node => resize.observe(node));
     const changes = new MutationObserver(layout);
@@ -182,7 +200,7 @@ export default function Circuit() {
     const flash = (event: Event) => {
       if (reduce.matches || !(event.target instanceof Element)) return;
       if (!event.isTrusted && event.target.matches('[role="tab"]')) return;
-      const id = event.target.closest<HTMLElement>('[data-device]')?.dataset.device;
+      const id = event.target.closest('.tpl-card') ? 'workflow' : event.target.closest<HTMLElement>('[data-device]')?.dataset.device;
       if (!id) return;
       pending.current = id;
       layout();
@@ -190,7 +208,7 @@ export default function Circuit() {
     window.addEventListener('scroll', scroll, {passive: true});
     root.addEventListener('click', flash, true);
     return () => {
-      resize.disconnect(); changes.disconnect(); cancelAnimationFrame(frame); cancelAnimationFrame(scrollFrame);
+      visible.disconnect(); resize.disconnect(); changes.disconnect(); cancelAnimationFrame(frame); cancelAnimationFrame(scrollFrame);
       window.removeEventListener('scroll', scroll);
       root.removeEventListener('click', flash, true);
     };

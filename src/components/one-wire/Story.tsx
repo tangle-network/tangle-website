@@ -80,7 +80,7 @@ function Editors({ agent, clip, share, login }: { agent: Harness; clip: StoryCli
   ];
   return <section ref={program} className="ow-code wrap" id="program" aria-labelledby="program-title">
     <div className="ow-code-head ow-copy" data-device="profile">
-      <h2 className="display" id="program-title">Run <img src={agent.logo} alt="" /> {agent.name} from code.</h2>
+      <h2 className="display" id="program-title">Run <span><img src={agent.logo} alt="" /> {agent.name}</span> from code.</h2>
       <p>Sign in to Tangle. Copy the full program from any step.</p>
       {login}
     </div>
@@ -121,6 +121,15 @@ export default function Story({ harnesses, children, login }: { harnesses: Harne
   const [id, setId] = useState('codex');
   const agent = agents.find(a => a.id === id) ?? agents[0];
   const clip = story[agent.id];
+  const select = (next: string) => {
+    setId(next);
+    // A shared replay may already contain an agent. Keep that bookmark in sync with the card.
+    const url = new URL(location.href);
+    if (url.searchParams.has('agent')) {
+      url.searchParams.set('agent', next);
+      history.replaceState(history.state, '', url);
+    }
+  };
   const share = () => {
     const url = new URL('/', location.href);
     url.searchParams.set('agent', agent.id);
@@ -171,7 +180,7 @@ export default function Story({ harnesses, children, login }: { harnesses: Harne
           }
         }} data-plug={a.id} data-device={a.id} data-agent={a.id} data-chosen={a.id === agent.id || undefined}>
           <AgentRunCard agent={a} sandboxId={story[a.id].sandboxId} status="working" elapsedMs={0} clock={false} sandbox={false}
-            selected={a.id === agent.id} pinned={a.id === agent.id} lastLine={topics[a.id]} onSelect={() => setId(a.id)} />
+            selected={a.id === agent.id} pinned={a.id === agent.id} lastLine={topics[a.id]} onSelect={() => select(a.id)} />
         </div>)}
       </div>
       <article className="ow-product ow-tui" id="terminal" data-bay data-device="console">
