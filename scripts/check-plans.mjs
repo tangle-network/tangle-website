@@ -1,4 +1,4 @@
-// The website's plan catalog must match the identity service. Validate the homepage cards and /pricing's columns,
+// The website's plan catalog must match the identity service. Validate the shared sandbox estimate and /pricing's columns,
 // including each feature's wording, its plan and the limits the services enforce.
 // It also fails when a built compare page, guide, llms.txt or llms-full.txt states a first top-up other than the one
 // the Sandbox rate card serves.
@@ -195,15 +195,17 @@ async function main() {
   }
   const limits = await fetchPlanLimits();
   const [topup, files] = await Promise.all([fetchFirstTopupMinUsd(), topupFiles()]);
-  const pages = [
-    ['homepage', await readFile('dist/client/index.html', 'utf8'), renderedPlanProblems],
-    ['/pricing', await readFile('dist/client/pricing/index.html', 'utf8'), comparisonProblems],
-  ];
+  const [home, pricing] = await Promise.all(['index.html', 'pricing/index.html']
+    .map(path => readFile(join('dist/client', path), 'utf8')));
+  const receipt = /<astro-island\b[^>]*component-url="([^"]*\/Estimate\.[^"]+\.js)"/;
+  const pricingReceipt = pricing.match(receipt)?.[1];
+  const homeSection = home.split('id="price-day"')[1]?.split('id="start"')[0] ?? '';
   const problems = [
     ...comparePlans(served),
-    ...pages.flatMap(([name, html, check]) => [
-      ...check(html), ...renderedLimitProblems(html, limits),
-    ].map((p) => `${name}: ${p}`)),
+    ...comparisonProblems(pricing).concat(renderedLimitProblems(pricing, limits)).map(p => '/pricing: ' + p),
+    ...(!pricingReceipt || homeSection.match(receipt)?.[1] !== pricingReceipt
+      ? ['homepage and /pricing must mount the same sandbox estimate'] : []),
+    ...(!homeSection.includes('href="/pricing/"') ? ['homepage receipt must link to the plan comparison'] : []),
     ...firstTopupProblems(files, topup),
   ];
   if (problems.length) {
@@ -212,7 +214,7 @@ async function main() {
   }
   const want = `prepaid credit, from ${formatUsdCents(Math.round(topup * 100))}`;
   const stating = files.filter(([path, raw]) => (path.endsWith('.html') ? visibleText(raw) : raw).includes(want)).length;
-  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage and /pricing, with the limits ${LIMITS_URL} serves; ${stating} of ${files.length} compare, guide and llms files say "${want}", as ${RATE_CARD_URL} serves`);
+  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on /pricing beside the shared homepage estimate, with the limits ${LIMITS_URL} serves; ${stating} of ${files.length} compare, guide and llms files say "${want}", as ${RATE_CARD_URL} serves`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) await main();

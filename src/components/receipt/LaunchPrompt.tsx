@@ -3,6 +3,7 @@ import { ChatComposer } from '@tangle-network/ui/chat';
 import { ArrowUpRight, ChevronDown, TerminalSquare, X } from 'lucide-react';
 import type { Harness } from '../../data/harnesses';
 import { CopySource } from '../code/SourcePane';
+import '../code/code.css';
 
 const quote = (text: string) => "'" + text.replaceAll("'", "'\\''") + "'";
 
@@ -31,7 +32,9 @@ export default function LaunchPrompt({ agents }: { agents: Harness[] }) {
       <div><TerminalSquare size={20}/><h2 id="launch-title">Run {agent.name} on Tangle</h2>
         <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}><X size={19}/></button></div>
       <p>In a sandbox with {agent.name} signed in, run this command from the Tangle CLI. It opens the agent’s terminal and prints its browser link.</p>
-      <pre tabIndex={0}><code>{command}</code></pre>
+      <div className="code-command code-ink" data-code-scheme="dark" tabIndex={0}>
+        <code className="code-command-text">{command}</code>
+      </div>
       <footer><a href={agent.launchHref ?? '/cli/'}>Set up {agent.name} ↗</a><CopySource label="CLI command" text={command} /></footer>
     </dialog>
   </div>;

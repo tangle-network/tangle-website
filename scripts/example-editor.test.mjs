@@ -338,7 +338,17 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         target.searchParams.get('mode') === 'signup' && target.searchParams.get('returnTo') === '/dashboard/new',
         'One signup link to a new sandbox in ' + section, item);
     }
-    check(await page.locator('.yard .cta a[href="#price-day"]').isVisible(), 'The hero links to the receipt', item);
+    check(await page.locator('.yard a[href="#price-day"]').isVisible(), 'The hero links to the receipt', item);
+    const composer = page.locator('.launch-prompt');
+    await composer.getByRole('textbox', { name: 'Your task' }).fill("Review the parser's slow path");
+    await composer.getByLabel('Coding agent for your task').selectOption('claude-code');
+    await composer.getByRole('button', { name: 'Get command' }).click();
+    const generated = composer.getByRole('dialog');
+    const command = await generated.locator('code').innerText();
+    check(command.includes('--harness claude-code') && command.includes("parser'\\''s slow path"),
+      'The composer generates the selected harness command with shell-quoted task text', item);
+    await page.keyboard.press('Escape');
+    await generated.waitFor({ state: 'hidden' });
     const agents = page.locator('#agents');
     const panel = page.locator('#terminal');
     const clip = panel.locator('.job-terminal[aria-hidden=false] .mk-term[data-state="controlled"]');
@@ -719,6 +729,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     item.appErrors = item.errorDetails.filter(error => !telemetryDenials.has(error));
     check(item.appErrors.length === 0, 'Browser application errors', item);
   } catch (error) { report.failures.push({ case: name, message: String(error) }); }
+  const failures = report.failures.filter(f => f.case === name);
+  console.log(JSON.stringify({ case: name, failures }));
   await page.close(); await context.close(); await browser.close();
 }
 await fs.writeFile(`${out}/results.json`, JSON.stringify(report, null, 2));

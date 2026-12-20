@@ -16,8 +16,6 @@ type Props = {
   harnesses: Harness[];
   revision: string;
   children: ReactNode;
-  forward?: ReactNode;
-  reverse?: ReactNode;
 };
 
 // Both ends are measured in the same coordinate system. Below the tablet
@@ -29,13 +27,15 @@ function usePatchPanel() {
     const root = board.current!;
     const ticket = root.querySelector<HTMLElement>('.assignment')!;
     const cards = [...root.querySelectorAll<HTMLElement>('.sr-card')];
+    const terminal = root.parentElement!.querySelector<HTMLElement>('.job-wall .sr-stage')!;
     const resize = new ResizeObserver(() => {
-      const { width, height, top } = root.getBoundingClientRect();
+      const { width, left, top } = root.getBoundingClientRect();
+      const height = terminal.getBoundingClientRect().top - top + 1;
       const compact = cards[2].getBoundingClientRect().top !== cards[0].getBoundingClientRect().top;
       const start = ticket.getBoundingClientRect().bottom - top - 5;
       setRoutes(cards.map((el, i) => {
         const bounds = el.getBoundingClientRect();
-        const x = bounds.left - root.getBoundingClientRect().left + bounds.width / 2;
+        const x = bounds.left - left + bounds.width / 2;
         const y = bounds.top - top;
         const side = i % 2 === 0 ? -1 : 1;
         const port = width / 2 + (i - (cards.length - 1) / 2) * 14;
@@ -58,7 +58,7 @@ function usePatchPanel() {
         };
       }));
     });
-    for (const el of [root, ticket, ...cards]) resize.observe(el);
+    for (const el of [root, ticket, terminal, ...cards]) resize.observe(el);
     for (const [i, card] of cards.entries()) {
       card.removeAttribute('title');
       const id = STORY_ORDER[i];
@@ -69,7 +69,7 @@ function usePatchPanel() {
   return { board, routes };
 }
 
-export default function RunBook({ harnesses, children, forward, reverse, revision }: Props) {
+export default function RunBook({ harnesses, children, revision }: Props) {
   const agents = useMemo(() => STORY_ORDER.map(id => harnesses.find(h => h.id === id))
     .filter((h): h is Harness => !!h && !!story[h.id]), [harnesses]);
   const [id, choose] = useState('codex');
@@ -128,7 +128,7 @@ export default function RunBook({ harnesses, children, forward, reverse, revisio
     </section>
     <div className="daylight" data-theme="website">
       {children}
-      <Programs agents={agents} agent={example} revision={revision} forward={forward} reverse={reverse} />
+      <Programs agents={agents} agent={example} revision={revision} />
     </div>
   </>;
 }

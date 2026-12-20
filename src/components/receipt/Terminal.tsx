@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import stageStyles from '@tangle-network/ui/styles/story-run.css?inline';
 import { TerminalReplay } from '@tangle-network/ui/marketing';
-import { TerminalStage, terminalTheme, useRunClock, type AgentRef } from '@tangle-network/ui/story';
+import { TerminalStage, terminalTheme, type AgentRef } from '@tangle-network/ui/story';
 import { onApproach } from './on-approach';
 
 const terminalStyles = stageStyles + `
@@ -53,7 +53,7 @@ function Screen({ children }: { children: ReactNode }) {
   const [screen, mount] = useState<ShadowRoot>();
   useEffect(() => {
     const el = host.current!;
-    return onApproach(el, () => mount(el.shadowRoot ?? el.attachShadow({ mode: 'open' })), 1800);
+    return onApproach(el, () => mount(el.shadowRoot ?? el.attachShadow({ mode: 'open' })), 260);
   }, []);
   useEffect(() => screen && holdFrame(screen), [screen]);
   return (
@@ -71,12 +71,51 @@ type Clip = { cast: string; sandboxId: string; durationMs: number; model?: strin
 type Props = { agent: AgentRef; clip: Clip; start?: number; active?: boolean };
 
 const Terminal = memo(function Terminal({ agent, clip, start = 0, active = true }: Props) {
-  const endMs = clip.durationMs - start;
-  const { ref, clockMs } = useRunClock({ endMs, holdMs: 2400, atMs: active ? undefined : 0 });
-  // Batch the cursor and spinner updates in each short slice of the cast.
-  // Never round away the final output or the reduced-motion frame.
-  const frameMs = 200;
-  const position = clockMs >= endMs ? clip.durationMs : start + Math.floor(clockMs / frameMs) * frameMs;
+  const ref = useRef<HTMLDivElement>(null);
+  const elapsed = useRef(0);
+  const [position, setPosition] = useState(start);
+  useEffect(() => {
+    if (!active) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const end = clip.durationMs - start;
+    // xterm reflows a recorded screen on every seek. Paired terminals
+    // share the viewport, so give each fewer, larger writes. Keeping
+    // inactive frames mounted lets the picker still switch in one paint.
+    const cadence = clip.model ? 240 : 420;
+    const hold = 2400;
+    let timer = 0;
+    let since = 0;
+    let inView = false;
+    const tick = () => {
+      const now = performance.now();
+      elapsed.current = (elapsed.current + now - since) % (end + hold);
+      since = now;
+      setPosition(start + Math.min(end, Math.floor(elapsed.current)));
+    };
+    const sync = () => {
+      window.clearInterval(timer);
+      if (reduced.matches) setPosition(clip.durationMs);
+      else if (inView && !document.hidden) {
+        since = performance.now();
+        tick();
+        timer = window.setInterval(tick, cadence);
+      }
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting && entry.intersectionRatio >= .2;
+      sync();
+    }, { threshold: [0, .2] });
+    observer.observe(ref.current!);
+    reduced.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+    sync();
+    return () => {
+      window.clearInterval(timer);
+      observer.disconnect();
+      reduced.removeEventListener('change', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [active, clip.durationMs, clip.model, start]);
   return <div className="job-terminal" ref={ref} aria-hidden={!active}>
     <Frame active={active} agent={agent} clip={clip} position={position} />
   </div>;

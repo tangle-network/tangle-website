@@ -1,4 +1,4 @@
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useState } from 'react';
 import type { Harness } from '../../data/harnesses';
 import { story } from '../../data/agent-story';
 import SourcePane, { CopySource, Source } from '../code/SourcePane';
@@ -52,7 +52,7 @@ function Shell({ title, commands }: { title: string; commands: string }) {
 }
 
 function Programs({ agents, agent, revision }: {
-  agents: Harness[]; agent: Harness; forward: ReactNode; reverse: ReactNode; revision: string;
+  agents: Harness[]; agent: Harness; revision: string;
 }) {
   const [step, setStep] = useState(0);
   return <section id="program" className="wrap job-program" aria-labelledby="program-title">
@@ -76,20 +76,20 @@ function Programs({ agents, agent, revision }: {
     </div>
     <details className="cli-guide">
       <summary>Open a live terminal with the CLI</summary>
-    <article className="job-scene job-step job-flip shell-guide" id="web-terminal">
-      <div className="job-copy">
-        <h3 className="display">Open a live terminal.</h3>
-        <p className="lead">Pick a running sandbox with your coding agent signed in. Enter its ID to get two links.</p>
-        <p className="lead">Open <code>webUrl</code> and select <b>Connect to agent</b> to type in the browser.
-          Share only <code>watchUrl</code>. Anyone with it can read your prompt and watch the terminal.</p>
-        <details>
-          <summary>Stop sharing the terminal</summary>
-          <p className="lead">In the same shell, enter the <code>watchLinkId</code> from the command output.</p>
-          <Shell title="Revoke access" commands={revoke} />
-        </details>
-      </div>
-      <Shell title="Tangle CLI" commands={cli} />
-    </article>
+      <article className="job-scene job-step job-flip shell-guide" id="web-terminal">
+        <div className="job-copy">
+          <h3 className="display">Open a live terminal.</h3>
+          <p className="lead">Pick a running sandbox with your coding agent signed in. Enter its ID to get two links.</p>
+          <p className="lead">Open <code>webUrl</code> and select <b>Connect to agent</b> to type in the browser.
+            Share only <code>watchUrl</code>. Anyone with it can read your prompt and watch the terminal.</p>
+          <details>
+            <summary>Stop sharing the terminal</summary>
+            <p className="lead">In the same shell, enter the <code>watchLinkId</code> from the command output.</p>
+            <Shell title="Revoke access" commands={revoke} />
+          </details>
+        </div>
+        <Shell title="Tangle CLI" commands={cli} />
+      </article>
     </details>
   </section>;
 }
