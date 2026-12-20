@@ -328,7 +328,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     if (!phone) await trigger.and(page.locator(':focus')).waitFor();
     const sections = await page.locator('.receipt section[id]').evaluateAll(nodes =>
       nodes.filter(node => node.hasAttribute('aria-labelledby') || node.hasAttribute('aria-label')).map(node => node.id));
-    check(sections.join(',') === 'price-day,agents,terminal,sandbox,program,site-versions,benchmark,integrations,cap-bill,pricing,start',
+    check(sections.join(',') === 'price-day,agents,terminal,parser,sandbox,program,site-versions,benchmark,integrations,cap-bill,pricing,start',
       'Home sections in reading order', item);
     for (const section of ['#price-day', '#start']) {
       const signup = page.locator(section + ' .cta a[data-cta$="create-account"]');
@@ -348,6 +348,11 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const monthly = await month.locator('.job-subtotal b').innerText();
     const rivals = () => bill.locator('.till-rivals summary').allInnerTexts();
     const full = await rivals();
+    check(full.some(line => line.includes('EC2 On-Demand')), 'The receipt includes the matching EC2 machine', item);
+    await bill.getByRole('radio', { name: '30 days' }).click();
+    check(await amount() === monthly && (await rivals()).every((line, i) => line !== full[i]),
+      'A month matches the plan receipt and reprices every cloud', item);
+    await bill.getByRole('radio', { name: '1 day' }).click();
     const provider = bill.locator('.till-rivals details').first();
     await provider.locator('summary').click();
     check(await provider.locator('a[href^="/compare/"]').isVisible() &&
@@ -450,6 +455,12 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       [await clip.elementHandle(), playing], { timeout: 5000 });
     const other = panel.locator('.job-others a');
     check(await other.count() >= 6 && await other.locator('img').count() === await other.count(), 'Other agents have setup links and logos', item);
+    const race = page.locator('#parser');
+    for (const name of ['OpenCode', 'Claude Code']) {
+      await race.getByRole('radio', { name }).click();
+      await race.locator('.mk-term[aria-label^="' + name + ' "] .xterm-rows').waitFor();
+    }
+    check((await race.innerText()).includes('bench/parse.js'), 'Both terminals work on the file in the Sandbox diff', item);
     const build = page.locator('.receipt');
     await page.locator('#site-versions').scrollIntoViewIfNeeded();
     const program = build.locator('#site-versions .sc-standalone');

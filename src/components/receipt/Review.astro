@@ -1,11 +1,17 @@
 ---
 import Changes from './Changes';
+import Parser from './Parser';
+import CableRun from '../world/CableRun.astro';
 import { evolveRun } from '../../data/benchmark';
 import baseline from '../../data/benchmark-parse.js?raw';
 
 // tangle-network/sandbox-demo@cbdb899, bench/parse.js (blob 6447c63).
 // Apply just the recorded hunk so Copy in the product can return the actual patch.
 const [winner] = evolveRun.outcomes;
+const clips = evolveRun.runs.map(({ agent, terminal, sandboxId, endMs }) => {
+  if (terminal?.kind !== 'cast' || !endMs) throw new Error('Missing parser recording');
+  return { agent, cast: terminal.src, sandboxId, durationMs: endMs };
+});
 const spent = evolveRun.outcomes.reduce((sum, { costUsd }) => {
   if (costUsd == null) throw new Error('Missing the cost of a recorded parser run');
   return sum + costUsd;
@@ -20,10 +26,12 @@ const file = {
   current: baseline.replace(side('-'), () => side('+')),
 };
 ---
+<Parser client:visible clips={clips} prompt={evolveRun.task.text} />
+<div class="wrap"><CableRun class="job-cord" from={0.75} to={0.24} strands={4} /></div>
 <section class="wrap job-scene job-flip" id="sandbox" aria-labelledby="sandbox-title">
   <div class="job-copy">
     <h2 class="display" id="sandbox-title">Review the patch in Sandbox.</h2>
-    <p class="lead">We gave Claude Code and OpenCode separate copies of the same repo and asked both to speed up its parser.</p>
+    <p class="lead">Open the faster version in the Sandbox web app. Inspect the diff and copy the changes you want to keep.</p>
     <div class="till-lines job-times">
       {evolveRun.outcomes.map(({ agent, measure }) =>
         <div><img src={agent.logo} width="22" height="22" alt="" /><span>{agent.name}</span><i />

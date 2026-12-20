@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ProgramEditor } from '@tangle-network/ui/story';
-import ShareLink from './ShareLink';
 import type { Harness } from '../../data/harnesses';
 import { story, STORY_INSTALL } from '../../data/agent-story';
 
@@ -53,7 +52,7 @@ export default function Programs({ agent, forward, reverse }: {
                 <a className="mk-btn mk-primary" href={launchHref ?? '/agent/'} data-track="agent-setup" data-cta="agent-setup">
                   Set up {name} <span aria-hidden="true">→</span>
                 </a>
-                <ShareLink key={id} subject="replay" href={'/?agent=' + encodeURIComponent(id) + '#terminal'} />
+                <a className="mk-btn mk-ghost" href="#terminal">Watch the run <span aria-hidden="true">↑</span></a>
               </div>}
             </div>
             <div className="job-editor">

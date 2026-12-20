@@ -1,71 +1,57 @@
 import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Minus, Plus, Printer } from 'lucide-react';
-import { Button, Input } from '@tangle-network/ui/primitives';
+import { Button, Input, SegmentedControl } from '@tangle-network/ui/primitives';
 import { Wire } from '@tangle-network/ui/story';
 import type { CloudRate } from '../../data/price-day';
+import { computeCost } from '../../data/compute-prices.mjs';
 import ShareLink from './ShareLink';
 import { STANDARD, SIGN_UP, type Rates } from '../home/price';
-import { DAYS, estimate, money } from '../pricing/estimate.mjs';
+import { DAYS, money, receipt } from '../pricing/estimate.mjs';
 
 type Props = { rates: Rates; clouds: CloudRate[] };
-const agentMax = 1000;
+const agentMax = 10000;
 const hoursMax = 24;
-const valid = (text: string, max: number) => /^\d+$/.test(text) && +text >= 1 && +text <= max;
+const valid = (text: string, max: number, step = 1) =>
+  /^\d+(\.\d+)?$/.test(text) && +text >= step && +text <= max && Number.isInteger(+text / step);
 const decimal = new Intl.NumberFormat('en-US');
+const rate = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 9 });
+const machine = { cpu: STANDARD.cpu, memory: STANDARD.memoryGB };
+type Estimate = ReturnType<typeof receipt>;
 
-function Quantity({ label, value, max, change }: {
-  label: string; value: number; max: number; change: (value: number) => void;
+function Quantity({ label, value, max, step = 1, change }: {
+  label: string; value: number; max: number; step?: number; change: (value: number) => void;
 }) {
   const id = useId();
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
   const edit = (text: string) => {
     setDraft(text);
-    if (valid(text, max)) change(+text);
+    if (valid(text, max, step)) change(+text);
   };
-  const invalid = !valid(draft, max);
+  const invalid = !valid(draft, max, step);
   return (
     <div className="till-qty">
       <label htmlFor={id}>{label}</label>
       <span className="till-on-paper">{decimal.format(value)}</span>
       <div className="till-stepper">
         <Button type="button" variant="ghost" size="icon-sm" aria-label={'Decrease ' + label.toLowerCase()}
-          onClick={() => edit(String(value - 1))} disabled={value === 1}><Minus /></Button>
-        <Input id={id} type="number" min={1} max={max} step={1} value={draft} inputMode="numeric"
+          onClick={() => edit(String(value - step))} disabled={value <= step}><Minus /></Button>
+        <Input id={id} type="number" min={step} max={max} step={step} value={draft} inputMode={step === 1 ? 'numeric' : 'decimal'}
           onFocus={(e) => e.target.select()} onChange={e => edit(e.target.value)}
-          onBlur={() => setDraft(String(value))} aria-invalid={invalid} />
+          onBlur={() => setDraft(String(value))} aria-invalid={invalid} aria-describedby={invalid ? id + '-error' : undefined} />
         <Button type="button" variant="ghost" size="icon-sm" aria-label={'Increase ' + label.toLowerCase()}
-          onClick={() => edit(String(value + 1))} disabled={value === max}><Plus /></Button>
+          onClick={() => edit(String(value + step))} disabled={value === max}><Plus /></Button>
       </div>
-      {invalid && <span role="alert">Enter 1–{decimal.format(max)}</span>}
+      {invalid && <span role="alert" id={id + '-error'}>{step === 1 ? 'Enter 1–' + decimal.format(max) : '0.25–24 in ¼ hours'}</span>}
     </div>
   );
 }
 
-// Allocate the last cent to the largest outstanding fraction, so the lines
-// always add up to the price on the meter, even on very short runs.
-function charges(rates: Rates, hours: number, total: number) {
-  const { cpu, memoryGB, diskGB } = STANDARD;
-  const items = [
-    { name: cpu + ' shared vCPUs', cost: cpu * rates.cpuCoreHourUsd },
-    { name: memoryGB + ' GB memory', cost: memoryGB * rates.memoryGBHourUsd },
-    { name: diskGB + ' GB disk', cost: diskGB * rates.diskGBHourUsd },
-  ];
-  const minimum = rates.minChargeHourUsd - items.reduce((sum, item) => sum + item.cost, 0);
-  if (minimum > 0) items.push({ name: 'Minimum charge adjustment', cost: minimum });
-  const exact = items.map(({ cost }) => cost * hours * 100);
-  const cents = exact.map(Math.floor);
-  const remainder = Math.round(total * 100) - cents.reduce((sum, n) => sum + n, 0);
-  exact.map((n, index) => ({ index, part: n - cents[index] }))
-    .sort((a, b) => b.part - a.part).slice(0, remainder).forEach(({ index }) => cents[index]++);
-  return items.map(({ name }, i) => ({ name, amount: money(cents[i] / 100) }));
-}
-
 // Keep the monthly plan and the daily slip on the same inputs. The plan
 // cards remain static Astro content around this second copy of the bill.
-function Month({ agents, hours, hourly }: { agents: number; hours: number; hourly: number }) {
-  const { usage, plan, credit, month } = estimate({ agents, hours, hourly });
+function Month({ bill }: { bill: Estimate }) {
+  const { agents, hours, usage, plan, credit, month } = bill;
   return (
     <aside className="month-paper" aria-labelledby="month-title">
       <div className="month-heading">
@@ -88,40 +74,50 @@ function Month({ agents, hours, hourly }: { agents: number; hours: number; hourl
 export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
   const [agents, setAgents] = useState(200);
   const [hours, setHours] = useState(24);
+  const [period, setPeriod] = useState<'day' | 'month'>('day');
   const [month, setMonth] = useState<HTMLElement | null>(null);
   useEffect(() => {
     setMonth(document.getElementById('month-bill'));
     const params = new URLSearchParams(location.search);
     const count = params.get('agents') ?? '';
     const duration = params.get('hours') ?? '';
-    if (valid(count, agentMax) && valid(duration, hoursMax)) {
+    if (valid(count, agentMax) && valid(duration, hoursMax, 0.25)) {
       setAgents(+count);
       setHours(+duration);
+      if (params.get('days') === String(DAYS)) setPeriod('month');
     }
   }, []);
-  const link = '/?agents=' + agents + '&hours=' + hours;
-  const span = agents * hours;
-  const total = span * tangle.hourlyUsd;
-  const { plan } = estimate({ agents, hours, hourly: tangle.hourlyUsd });
+  const monthly = period === 'month';
+  const link = '/?agents=' + agents + '&hours=' + hours + (monthly ? '&days=' + DAYS : '');
+  const bill = receipt(rates, machine, false, agents, hours);
+  const { plan, credit } = bill;
+  const span = monthly ? bill.machineHours : bill.dailyHours;
+  const total = monthly ? bill.month : span * bill.hourly;
+  const allDay = !monthly && hours === 24;
 
   return (
     <div className="wrap till-layout">
       <div className="till-intro">
-        <h1 id="hero-title" data-long={agents === agentMax || total >= 1000 || undefined}>
+        <h1 id="hero-title" data-long={agents >= 1000 || total >= 1000 || undefined}>
           Run {decimal.format(agents)} {agents === 1 ? 'agent' : 'agents'}<br />
-          {hours === 24 ? 'all day ' : ''}for <em>{money(total)}.</em>
+          {allDay ? 'all day ' : ''}for <em>{money(total)}{monthly ? '' : '.'}</em>{monthly && ' a month.'}
         </h1>
-        <p className="lead">Each agent gets {hours === 24 ? 'its own Linux sandbox' :
-          hours + (hours === 1 ? ' hour' : ' hours') + ' in its own Linux sandbox'} on Tangle.
-          Pay for compute by the second. Model costs are separate.</p>
+        <p className="lead">
+          {allDay ? 'Each agent gets its own Linux sandbox on Tangle.' :
+            'Each agent runs for ' + hours + (hours === 1 ? ' hour' : ' hours') +
+            (monthly ? ' a day for ' + DAYS + ' days' : '') + ' in its own Tangle sandbox.'}
+          {' '}Pay for compute by the second. Model costs are separate.
+        </p>
         <div className="cta">
           <a className="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
             Create account <span aria-hidden="true">→</span>
           </a>
-          <a className="mk-btn mk-ghost" href="/agent/" data-open-start="" data-cta="hero-prompt" data-track="hero-prompt">Get a setup prompt</a>
+          <a className="mk-btn mk-ghost" href="/agent/" data-open-start="" data-cta="hero-prompt" data-track="hero-prompt">
+            <span className="till-prompt">Get a setup prompt</span><span className="till-short">Setup prompt</span>
+          </a>
         </div>
       </div>
-      {month && createPortal(<Month agents={agents} hours={hours} hourly={tangle.hourlyUsd} />, month)}
+      {month && createPortal(<Month bill={bill} />, month)}
       <div className="till-register" data-theme="website">
         <svg className="till-wires" aria-hidden="true" viewBox="0 0 500 200" preserveAspectRatio="none">
           {[0, 7, 14, 21, 28].map(n =>
@@ -132,28 +128,31 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
         <div className="till-slip" aria-label="Compute estimate" role="group">
           <div className="till-mark">
             <span><img src={tangle.logo} width="31" height="31" alt=""/>Tangle</span>
-            <a href={tangle.href} data-track="hero-price-basis" data-cta="hero-price-basis">
-              {plan.name} <span aria-hidden="true">↓</span>
-            </a>
+            <SegmentedControl aria-label="Billing period" size="sm" value={period} onValueChange={setPeriod}
+              options={[{ value: 'day', label: '1 day' }, { value: 'month', label: DAYS + ' days' }]} />
+            <b className="till-on-paper">{monthly ? DAYS + ' days' : '1 day'}</b>
           </div>
           <div className="till-quantities">
             <Quantity value={agents} label="Agents" max={agentMax} change={setAgents} />
             <span aria-hidden="true">×</span>
-            <Quantity value={hours} label="Hours each" max={hoursMax} change={setHours} />
+            <Quantity value={hours} label="Hours each" max={hoursMax} step={0.25} change={setHours} />
           </div>
           <div className="till-lines">
-            {charges(rates, span, total).map(item =>
-              <div key={item.name}>{item.name}<i />{item.amount}</div>)}
+            {bill.lines.map(line => <div key={line.name}>{line.name}<i />{money(line[period])}</div>)}
+            {monthly && plan.fee > 0 && <>
+              <div>{plan.name} fee<i />{money(plan.fee)}</div>
+              <div>Usage credit<i />−{money(credit)}</div>
+            </>}
           </div>
           <div className="till-total" aria-live="polite" aria-atomic="true">
-            <div>Compute
+            <div>{monthly ? 'Month' : 'Compute'}
               <small>{decimal.format(span)} sandbox {span === 1 ? 'hour' : 'hours'}</small>
             </div>
             <strong>{money(total)}</strong>
           </div>
           <div className="till-rivals">
             <h2>Same job on other clouds</h2>
-            <p>Both CPUs busy, before plan fees</p>
+            <p>Full CPU usage, before plan fees</p>
             <div className="till-lines">
               {rivals.map(row => (
                 <details key={row.name} name="rate">
@@ -161,17 +160,21 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
                     <img src={row.logo} width="20" height="20" alt="" />
                     <span>{row.name}</span>
                     <ChevronDown size={15} aria-hidden="true" />
-                    <i />{money(row.hourlyUsd * span)}
+                    <i />{money(computeCost(row, span))}
                   </summary>
                   <div className="till-basis">
-                    <span>${row.hourlyUsd} × {decimal.format(span)} {span === 1 ? 'hour' : 'hours'}</span>
-                    <a href={row.href}>Compare with {row.name} <span aria-hidden="true">→</span></a>
+                    {row.instance && <span>{row.instance} · us-east-1</span>}
+                    <span>{rate.format(row.hourlyUsd)} × {decimal.format(span)} {span === 1 ? 'hour' : 'hours'}</span>
+                    <a href={row.href}>{row.instance ? 'Compare machine sizes' : 'Compare with ' + row.name} <span aria-hidden="true">→</span></a>
                   </div>
                 </details>
               ))}
             </div>
           </div>
           <div className="till-rates">
+            <a href={tangle.href} data-track="hero-price-basis" data-cta="hero-price-basis">
+              {plan.name} <span aria-hidden="true">↓</span>
+            </a>
             <button type="button" onClick={() => window.print()}><Printer size={15} />Print</button>
             <ShareLink key={link} href={link} subject="bill" />
           </div>

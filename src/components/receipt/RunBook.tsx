@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import stageStyles from '@tangle-network/ui/styles/story-run.css?inline';
-import { TerminalReplay } from '@tangle-network/ui/marketing';
-import { AgentRunCard, TerminalStage, Wire, terminalTheme, useRunClock } from '@tangle-network/ui/story';
+import { AgentRunCard, Wire } from '@tangle-network/ui/story';
 import { story, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
-import { layout } from '../world/wire';
 import Programs from './Programs';
-import { onApproach } from './on-approach';
+import Terminal from './Terminal';
+import ShareLink from './ShareLink';
 
 const subjects: Record<string, string> = {
   'claude-code': 'Build a company', codex: 'Ship time travel', prime: 'Fix the microwave',
@@ -17,47 +14,55 @@ const subjects: Record<string, string> = {
 type Props = {
   harnesses: Harness[];
   children: ReactNode;
-  // Filled by the named Astro slots in the page.
   forward?: ReactNode;
   reverse?: ReactNode;
 };
 
-// Take the path to the actual button, including when the cards fold into two columns.
-// On the phone the middle channel carries the wires between the rows.
-function Switchboard({ agents, selected, choose }: {
-  agents: Harness[]; selected: Harness; choose: (id: string) => void;
-}) {
+// Trace the six sockets in the control-room painting. The fan below picks up
+// each lead at the bottom of the image, even when the browser scales the art.
+const leads = [
+  'M1045 634 C1044 698 748 660 748 789 C748 831 776 850 783 887',
+  'M1089 635 C1087 706 807 670 809 766 C812 823 855 850 866 887',
+  'M1120 636 C1118 710 844 669 844 770 C844 823 892 849 910 887',
+  'M1137 636 C1133 717 871 669 871 764 C871 820 932 847 953 887',
+  'M1177 635 C1186 741 936 672 932 763 C929 815 1021 831 1068 887',
+  'M1194 634 C1207 740 984 694 981 762 C979 814 1127 834 1177 887',
+];
+
+type Bank = { agents: Harness[]; selected: Harness; choose: (id: string) => void };
+
+function Switchboard({ agents, selected, choose }: Bank) {
   const board = useRef<HTMLDivElement>(null);
   const [paths, setPaths] = useState<string[]>([]);
   useEffect(() => {
     const root = board.current!;
     const ticket = root.querySelector<HTMLElement>('.job-ticket')!;
+    const plugs = [...root.querySelectorAll<SVGPathElement>('.job-art .sr-wire-core')];
     const cards = [...root.querySelectorAll<HTMLElement>('.sr-card')];
     const resize = new ResizeObserver(() => {
       const { width, top, left } = root.getBoundingClientRect();
-      const start = ticket.getBoundingClientRect().bottom - top - 5;
-      const compact = cards.length > 2 && cards[2].offsetTop !== cards[0].offsetTop;
-      setPaths(cards.map((el, index) => {
+      const compact = cards[2].offsetTop !== cards[0].offsetTop;
+      setPaths(cards.map((el, i) => {
         const box = el.getBoundingClientRect();
         const x = box.left - left + box.width / 2;
         const y = box.top - top;
-        const delta = index - (cards.length - 1) / 2;
         if (compact) {
-          const column = index % 2 === 0 ? -1 : 1;
-          const stem = width / 2 + (13 - Math.floor(index / 2) * 5) * column;
+          const column = i % 2 === 0 ? -1 : 1;
+          const stem = width / 2 + (13 - Math.floor(i / 2) * 5) * column;
           const mid = y + box.height / 2;
-          return 'M ' + stem + ' ' + start + ' V ' + (mid - 10) + ' q 0 10 ' + (column * 10) + ' 10 H ' + x;
+          return 'M ' + stem + ' ' + (ticket.getBoundingClientRect().bottom - top - 6) +
+            ' V ' + (mid - 10) + ' q 0 10 ' + (column * 10) + ' 10 H ' + x;
         }
-        const plug = width / 2 + delta * 22;
-        const bend = start + (y - start) * (.75 - Math.abs(delta) * .14);
-        const turn = Math.sign(delta) * 20;
-        return 'M ' + plug + ' ' + start + ' V ' + (bend - 20) + ' q 0 20 ' + turn + ' 20 H ' +
-          (x - turn) + ' q ' + turn + ' 0 ' + turn + ' 20 V ' + (y + 8);
+        const plug = plugs[i];
+        const point = plug.getPointAtLength(plug.getTotalLength()).matrixTransform(plug.getScreenCTM()!);
+        const start = point.y - top;
+        const origin = point.x - left;
+        const bend = start + (y - start) * (0.42 + i * 0.035);
+        return 'M' + origin + ' ' + (start - 1) + ' C' + (origin + 15) + ' ' + bend +
+          ' ' + x + ' ' + bend + ' ' + x + ' ' + (y + 5);
       }));
     });
     for (const el of [root, ticket, ...cards]) resize.observe(el);
-    // The kit's clock option hides the time in the card. Name its action and
-    // the job instead of reporting a zero time in the tooltip as well.
     cards.forEach((el, i) => {
       const { name, id } = agents[i];
       el.removeAttribute('title');
@@ -68,17 +73,26 @@ function Switchboard({ agents, selected, choose }: {
 
   return (
     <div className="job-board" ref={board} data-circuit="">
+      <div className="job-console">
+        <div className="job-art" aria-hidden="true">
+          <img src="/images/control-room.webp" loading="lazy" alt="" width="1774" height="887" />
+          <svg viewBox="0 0 1774 887">
+            {leads.map((d, i) => <Wire key={d} d={d} data-hot={agents[i]?.id === selected.id || undefined} />)}
+          </svg>
+        </div>
+        <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
+        <div className="job-ticket" aria-live="polite">
+          <div>
+            <img width="23" height="23" src={selected.logo} alt="" />Task for {selected.name}
+            <a href="#terminal">Watch <span aria-hidden="true">↓</span></a>
+          </div>
+          <p>{story[selected.id].prompt}</p>
+        </div>
+      </div>
       <svg className="job-fan" aria-hidden="true">
         {paths.map((d, i) => <Wire key={agents[i].id} d={d} data-hot={agents[i].id === selected.id || undefined}
           flow={agents[i].id === selected.id ? 'both' : 'forward'} onClick={() => choose(agents[i].id)} />)}
       </svg>
-      <div className="job-ticket" aria-live="polite">
-        <div>
-          <img width="23" height="23" src={selected.logo} alt="" />Task for {selected.name}
-          <a href="#terminal">Watch <span aria-hidden="true">↓</span></a>
-        </div>
-        <p>{story[selected.id].prompt}</p>
-      </div>
       <div className="job-bank" role="group" aria-label="Choose an agent to see its task and terminal">
         {agents.map(h => (
           <AgentRunCard key={h.id} agent={h} sandboxId={story[h.id].sandboxId} status="working" clock={false}
@@ -86,82 +100,17 @@ function Switchboard({ agents, selected, choose }: {
             onSelect={() => choose(h.id)} />
         ))}
       </div>
-    </div>
-  );
-}
-
-// The active output changes socket with the selected card. On a phone the cards
-// share the vertical trunk in the middle of the bank.
-function Output({ index, count }: { index: number; count: number }) {
-  // Account for the gap between buttons. Use the same bends as the other
-  // cables so each strand stays on its side when the selected port moves.
-  const socket = (1212 * (index + 0.5) / count - 6) / 1200;
-  const { paths, start, end } = layout(1200, 184, socket, 0.686, 3);
-  return (
-    <div className="job-bridge" aria-hidden="true" data-circuit="">
-      <div className="wrap">
-        <svg viewBox="0 0 1200 184" preserveAspectRatio="none" className="job-output">
-          {paths.map((d, i) => (
-            <Wire key={i} d={d} variant="bundle" flow={i === 1 ? 'reverse' : 'forward'} />
-          ))}
-          <rect className="job-jack" x={start - 14} width="28" height="8" rx="2" />
-          <rect className="job-jack" x={end - 14} y="176" width="28" height="8" rx="2" />
-        </svg>
-        <svg viewBox="0 0 360 120" preserveAspectRatio="none" className="job-trunk">
-          {[-5, 0, 5].map(n => <Wire key={n} d={'M ' + (180 + n) + ' -62 V 20 Q ' + (180 + n) +
-            ' ' + (60 + n) + ' 140 ' + (60 + n) + ' H 99 Q ' + (60 + n) + ' ' + (60 + n) +
-            ' ' + (60 + n) + ' 98 V 120'} variant="bundle" />)}
-        </svg>
-      </div>
-    </div>
-  );
-}
-
-// xterm measures each new glyph with a synchronous layout read. Keep those writes
-// local so typing a line does not make the browser rematch the page's :has rules.
-function Screen({ children }: { children: ReactNode }) {
-  const host = useRef<HTMLDivElement>(null);
-  const [screen, mount] = useState<ShadowRoot>();
-  useEffect(() => {
-    const el = host.current!;
-    return onApproach(el, () => mount(el.shadowRoot ?? el.attachShadow({ mode: 'open' })));
-  }, []);
-  return (
-    <div ref={host} className="job-display">
-      {screen && createPortal(<>
-        <style>{stageStyles + `
-          .sr-stage .mk-term[data-readable] .mk-term-screen {
-            max-height: var(--screen-height); overflow-x: hidden; overflow-y: auto;
-            scrollbar-width: thin; scrollbar-color: #46485f transparent;
-          }`}</style>
-        <div className="sr-stage" style={{ display: 'contents' }}>{children}</div>
-      </>, screen)}
-    </div>
-  );
-}
-
-function Terminal({ agent }: { agent: Harness }) {
-  const s = story[agent.id];
-  const [pause, setPause] = useState<number>();
-  const { ref, clockMs, still } = useRunClock({ endMs: s.durationMs, holdMs: 2400, atMs: pause });
-  // Preserve the exact 120-column screen in the player, then wrap its rows at
-  // the available width. The page never has to scroll sideways to see the task.
-  const replay = (
-    <Screen>
-      <TerminalReplay src={s.cast} title={agent.name + ' on Tangle'} readable
-        revealText={clockMs < 5500 ? 'Use your' : undefined}
-        positionMs={clockMs} fontSize={13} theme={terminalTheme} />
-    </Screen>
-  );
-  return (
-    <div className="job-terminal" ref={ref}>
-      <TerminalStage sandbox="tangle" clockMs={clockMs} clock={false} runs={[{
-        id: agent.id, agent, startMs: 0, status: 'working', sandboxId: s.sandboxId,
-        terminal: { kind: 'live', node: replay },
-      }]} />
-      {!still && <button type="button" className="job-pause" onClick={() => setPause(pause == null ? clockMs : undefined)}>
-        {pause == null ? 'Pause' : 'Play'}
-      </button>}
+      <svg className="job-return" viewBox="0 0 1200 78" preserveAspectRatio="none" aria-hidden="true">
+        {agents.map(({ id }, i) => {
+          const x = (1212 / agents.length) * (i + 0.5) - 6;
+          const port = 600 + (i - (agents.length - 1) / 2) * 14;
+          return <Wire key={id} data-hot={id === selected.id || undefined} flow={id === selected.id ? 'forward' : 'off'}
+            d={'M' + x + ' 0 C' + x + ' 46 ' + port + ' 28 ' + port + ' 78'} onClick={() => choose(id)} />;
+        })}
+      </svg>
+      <svg className="job-trunk" viewBox="0 0 360 52" aria-hidden="true">
+        {[-6, 0, 6].map(n => <Wire key={n} d={'M' + (180 + n) + ' -85 V52'} variant="bundle" />)}
+      </svg>
     </div>
   );
 }
@@ -171,36 +120,43 @@ export default function RunBook({ harnesses, children, forward, reverse }: Props
     .filter((h): h is Harness => !!h && !!story[h.id]), [harnesses]);
   const [id, choose] = useState('codex');
   const selected = agents.find(h => h.id === id) ?? agents[0];
+  const clip = story[selected.id];
   useEffect(() => {
     const linked = new URL(location.href).searchParams.get('agent');
     if (linked && agents.some(agent => agent.id === linked)) choose(linked);
   }, [agents]);
 
+  const pick = (next: string) => {
+    choose(next);
+    const stage = document.getElementById('terminal')!;
+    // On a phone the bank is three rows tall. Keep the selected terminal
+    // within reach, and leave the row of cards in view on larger screens.
+    if (stage.getBoundingClientRect().top > innerHeight * 0.65) {
+      stage.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    }
+  };
   return (
     <>
       <section className="wrap job-runs" id="agents" aria-labelledby="agents-title" data-cta-placement="agents">
-        <h2 className="display" id="agents-title">Bring the agent you already use.</h2>
-        <Switchboard agents={agents} selected={selected} choose={choose} />
+        <Switchboard agents={agents} selected={selected} choose={pick} />
       </section>
-      <Output index={agents.indexOf(selected)} count={agents.length} />
+      <section className="wrap job-wall" id="terminal" aria-label="Agent terminal">
+        <Terminal key={selected.id} agent={selected} clip={clip} />
+        <div className="job-actions">
+          <a className="mk-btn mk-ghost" href="#program">Run {selected.name} from code <span aria-hidden="true">↓</span></a>
+          <ShareLink key={id} subject="replay" href={'/?agent=' + encodeURIComponent(id) + '#terminal'} />
+          <details className="job-more">
+            <summary>Set up another agent</summary>
+            <div className="job-others">
+              {harnesses.filter(h => !story[h.id]).map(h =>
+                <a href={h.launchHref ?? '/agent/'} key={h.id} data-track={'agent-other:' + h.id}>
+                  <img width="23" height="23" src={h.logo} alt="" loading="lazy" />{h.name}
+                </a>)}
+            </div>
+          </details>
+        </div>
+      </section>
       <div className="daylight" data-theme="website">
-        <section className="wrap job-scene" id="terminal" aria-labelledby="terminal-title">
-          <div className="job-copy">
-            <h2 className="display" id="terminal-title">Watch from your terminal.</h2>
-            <p className="lead">Give {selected.name} a prompt, then close your laptop. Your agent keeps working on Tangle until the job ends or it hits your spending limit.</p>
-            <a className="jump" href="#program">See the code <span aria-hidden="true">↓</span></a>
-            <details className="job-more">
-              <summary>Set up another agent</summary>
-              <div className="job-others">
-                {harnesses.filter(h => !story[h.id]).map(h =>
-                  <a href={h.launchHref ?? '/agent/'} key={h.id} data-track={'agent-other:' + h.id}>
-                    <img width="23" height="23" src={h.logo} alt="" loading="lazy" />{h.name}
-                  </a>)}
-              </div>
-            </details>
-          </div>
-          <Terminal key={selected.id} agent={selected} />
-        </section>
         {children}
         <Programs agent={selected} forward={forward} reverse={reverse} />
       </div>
