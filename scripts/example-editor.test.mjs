@@ -597,10 +597,21 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await page.waitForFunction(() => !document.querySelector('#estimate astro-island')?.hasAttribute('ssr'));
       const estimate = page.locator('#estimate .est');
       const agentCount = estimate.getByRole('spinbutton', { name: 'Agents at once' });
-      const dailyHours = estimate.getByRole('spinbutton', { name: 'Hours a day, each' });
+      const dailyHours = estimate.getByRole('spinbutton', { name: 'Hours per day' });
       const total = estimate.locator('.est-total b');
       const monthlyPrice = async () => Number((await total.innerText()).replace(/[$,]/g, ''));
       const sliders = estimate.getByRole('slider');
+      const ec2 = estimate.locator('[data-provider="EC2 On-Demand"]');
+      check(await agentCount.inputValue() === '200' && await dailyHours.inputValue() === '24' &&
+        (await estimate.locator('.est-time').innerText()).includes('144,000 machine hours') &&
+        (await estimate.locator('.est-extras').innerText()).includes('Billed separately') &&
+        (await ec2.innerText()).includes('c7a.large'), 'The initial receipt prices 200 machines all day and excludes inference', item);
+      await estimate.locator('#compare').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.locator('#estimate').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      check(await agentCount.evaluate(input => {
+        const r = input.getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === input;
+      }), 'The agent count is reachable after returning from the provider comparison', item);
       await sliders.first().press('Home');
       await dailyHours.fill('1');
       check(await agentCount.inputValue() === '1' && await sliders.last().getAttribute('aria-valuenow') === '1',
@@ -615,24 +626,27 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         'Editing an empty field hides the previous quote', item);
       await agentCount.fill('77');
       await dailyHours.fill('4.5');
-      check(await monthlyPrice() > 200 && await sliders.first().getAttribute('aria-valuenow') === '77',
-        'An exact count between slider marks and a partial hour give the full month', item);
+      check(await monthlyPrice() > 200 && await sliders.first().getAttribute('aria-valuenow') === '77' &&
+        await ec2.locator('[data-column="continuous"]').isVisible(),
+        'An exact count and a partial day show the full month alongside 24/7 EC2', item);
       await agentCount.fill('101');
-      check((await estimate.locator('.est-total span').innerText()).includes('Pro') &&
+      check((await estimate.locator('.est-merchant').innerText()).includes('Pro') &&
         (await estimate.locator('dl').innerText()).includes('Usage credit'), 'The paid plan includes a usage credit', item);
       await sliders.first().press('End');
       await sliders.last().press('End');
       const shared = await monthlyPrice();
-      check(await agentCount.inputValue() === '1000' && await dailyHours.inputValue() === '24' && shared > 10000,
+      check(await agentCount.inputValue() === '10000' && await dailyHours.inputValue() === '24' && shared > 100000,
         'Both sliders reach the full month at maximum load', item);
       await estimate.getByRole('radio', { name: 'Dedicated' }).click();
       const dedicated = await monthlyPrice();
-      check(dedicated > shared && await estimate.locator('.est-rival').count() === 0,
-        'Dedicated cores change the bill and hide the shared comparison', item);
+      check(dedicated > shared && (await estimate.locator('.est-charges').innerText()).includes('dedicated') &&
+        (await ec2.innerText()).includes('c7a.large'), 'Dedicated cores change the bill at the same size', item);
       await estimate.getByRole('radio', { name: /8 vCPU/ }).click();
-      check(await monthlyPrice() > dedicated && await total.evaluate(el => el.scrollWidth <= el.clientWidth + 1),
-        'The largest machine shows its full price', item);
-      await estimate.locator('a[href="#cap"]').click();
+      const amountsFit = await estimate.locator('.est-total b, .tangle-data-table-scroll, td[data-align="end"]')
+        .evaluateAll(cells => cells.every(el => el.scrollWidth <= el.clientWidth + 1));
+      check(await monthlyPrice() > dedicated && (await ec2.innerText()).includes('c7a.2xlarge') && amountsFit,
+        'The largest bill and provider amounts fit without horizontal scrolling', item);
+      await page.locator('#cap').scrollIntoViewIfNeeded();
       await page.locator('#cap .tg-cb').waitFor();
 
       await page.goto(base + '/?example=sandboxes/branch-into-two#quickstart-title', { waitUntil: 'commit' });
