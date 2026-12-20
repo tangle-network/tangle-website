@@ -8,18 +8,26 @@ import { Wire } from '@tangle-network/ui/story';
 const connections = [
   { from: ['.yard-sky', .79, .906], to: ['.operator-canvas', .798, .285],
     compact: { from: ['.yard-sky', .824, .895], to: ['.operator-canvas', .798, .30], edge: true } },
-  { from: ['#terminal .sr-stage', .04, 1], to: ['.file-window', .12, 0] },
+  { from: ['#terminal .sr-stage', .04, 1], to: ['.file-window', .12, 0],
+    compact: { from: ['#terminal .replay-controls .mk-ghost', .80, 1], to: ['.scene-desk .canvas', .742, .235], edge: true } },
   { from: ['.file-window', .16, 1], to: ['.scene-loom .canvas', .33, .23],
     compact: { from: ['.parallel-launch .mk-btn', .31, 1], to: ['.scene-loom .canvas', .33, .23] } },
   { from: ['.draft .mk-ghost', .65, 1], to: ['#hill .instrument', .96, 0],
     compact: { from: ['.draft .mk-ghost', .65, 1], to: ['.scene-hill .canvas', .865, .275] } },
+  { from: ['.fleet-note', .64, 1], to: ['#integrations .orbits', .52, -.02],
+    compact: { from: ['.fleet-note', .89, 1], to: ['#integrations .orbits', .63, -.02], edge: true } },
   { from: ['#integrations .tpl-card:not([hidden])', .57, 1], to: ['.scene-meter .canvas', .516, .1],
     compact: { from: ['#integrations .tpl-card:not([hidden])', .78, 1], to: ['.scene-meter .canvas', .51, .175] } },
   ...['free', 'pro', 'enterprise'].map((plan, branch) => ({
     from: ['.receipt', .72 + .016 * branch, 1],
     to: ['.plan-table > li[data-plan="' + plan + '"]', .5, 0], branch, plan,
   })),
-  { from: ['.plan-table > li:first-child', .33, 1], to: ['.scene-gate .canvas', .08, .434] },
+  { from: ['.plan-table > li:first-child', .33, 1], to: ['.scene-gate .canvas', .08, .434],
+    compact: { from: ['.plan-table > li:last-child', .88, 1], to: ['.scene-gate .canvas', .862, .155], edge: true } },
+  // At phone widths the three cards form one vertical circuit.
+  { compact: { from: ['.receipt', .88, 1], to: ['.plan-table > li:first-child', .86, 0], edge: true } },
+  { compact: { from: ['.plan-table > li:first-child', .84, 1], to: ['.plan-table > li:nth-child(2)', .68, 0] } },
+  { compact: { from: ['.plan-table > li:nth-child(2)', .68, 1], to: ['.plan-table > li:last-child', .84, 0] } },
 ];
 ---
 <div class="through" aria-hidden="true">
@@ -55,8 +63,9 @@ const connections = [
       return {x: rect.left + rect.width * u - bounds.left, y: rect.top + rect.height * v - bounds.top};
     }
     const compact = bounds.width <= 1000;
+    const priceEdge = Math.min(bounds.width * .94, (port(['.plan-table', 1, 0])?.x ?? bounds.width) - 18);
     for (const { svg, line } of routes) {
-      const route = compact ? line.compact : line;
+      const route = compact ? line.compact : line.from ? line : undefined;
       const start = route && port(route.from), end = route && port(route.to);
       if (!start || !end || end.y <= start.y) { svg.style.visibility = 'hidden'; continue; }
       // The tablet layout puts the meter heading over the painted conduit.
@@ -74,12 +83,12 @@ const connections = [
       });
       svg.querySelectorAll<SVGGElement>('[data-cord]').forEach(wire => {
         const dx = Number(wire.dataset.cord) * (compact ? 5 : 8);
-        const edge = width - 12 + dx;
-        const bend = Math.min(height / 2, 96);
+        const edge = width - 9 + dx;
+        const bend = Math.min(height / 2, route?.from[0] === '.yard-sky' ? 96 : 44);
         // Run the three price leads together at the right of the heading.
         // Split them only in the empty space above the plan cards.
         const fork = route?.branch;
-        const lane = Math.min(bounds.width * .94, (port(['.plan-table', 1, 0])?.x ?? bounds.width) - 18) - left + ((fork ?? 1) - 1) * 9;
+        const lane = priceEdge - left + ((fork ?? 1) - 1) * 9;
         const y = height - 102 + (fork ?? 0) * 22;
         const d = fork != null
           ? `M${a} 0 C${a} 70 ${lane} 36 ${lane} 120 V${y - 30} Q${lane} ${y} ${lane - 30} ${y} H${b + 30} Q${b} ${y} ${b} ${y + 30} V${height}`

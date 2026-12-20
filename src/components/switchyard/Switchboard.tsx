@@ -1,6 +1,7 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import monitorStyles from './monitor.css?inline';
+import { Button } from '@tangle-network/ui/primitives';
 import { TerminalReplay, terminalTheme } from '@tangle-network/ui/marketing';
 import { ProgramEditor, TerminalStage, useRunClock } from '@tangle-network/ui/story';
 import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
@@ -21,12 +22,12 @@ function ReplayLink({id}: {id: string}) {
   const [feedback] = useState(() => createCopyFeedback(state => {
     setLabel(state.copied ? 'Link copied' : state.status && !state.pending ? 'Copy failed' : 'Copy replay link');
   }));
-  return <button type="button" className="mk-btn mk-ghost" aria-live="polite"
+  return <Button variant="bare" type="button" className="mk-btn mk-ghost" aria-live="polite"
     onClick={() => void feedback.copy(new URL('/?watch=' + id + '#terminal', location.origin).href)}>
     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
       <path d="M10 14l4-4m-2-3 2-2a4 4 0 0 1 6 6l-3 3m-5 3-2 2a4 4 0 0 1-6-6l3-3"/>
     </svg>{label}
-  </button>;
+  </Button>;
 }
 
 // Xterm reads each new glyph's width synchronously. Keep its changing
@@ -48,13 +49,17 @@ function Monitor({children}: {children: ReactNode}) {
 
 function Console({agent}: {agent: Harness}) {
   const clip = story[agent.id];
-  const {ref, clockMs} = useRunClock({endMs: clip.durationMs, holdMs: 2400});
+  // Codex first reads the harden skill 2.3 s into its recording.
+  // Start there, just below the task ticket, and play the clips at 2×.
+  const start = agent.id === 'codex' ? 2300 : 0;
+  const {ref, clockMs: elapsed} = useRunClock({endMs: (clip.durationMs - start) / 2, holdMs: 3200});
+  const clockMs = start + elapsed * 2;
   // Replay at the recorded width and wrap only the visible frame. Keep
   // the prompt in view during the opening screen, then follow the cursor.
   const node = <Monitor>
     <TerminalReplay src={clip.cast} title={agent.name + ' in ' + clip.sandboxId}
       positionMs={clockMs} readable fontSize={14} theme={terminalTheme}
-      revealText={clockMs < 3500 ? clip.prompt.slice(0, 12) : undefined}/>
+      revealText={clockMs < (agent.id === 'codex' ? 4200 : 3500) ? clip.prompt.slice(0, 12) : undefined}/>
     <p className="cue" aria-hidden="true">{clip.prompt}</p>
   </Monitor>;
   return <div ref={ref}>
@@ -167,7 +172,7 @@ export default function Switchboard({harnesses, children}: {harnesses: Harness[]
           </article>
         </div>
         <div className="ports" role="group" aria-label="Agent replays">
-          {agents.map(agent => <button type="button" data-jack={agent.id} key={agent.id}
+          {agents.map(agent => <Button variant="bare" type="button" data-jack={agent.id} key={agent.id}
             className="sr-card" data-status={active.id === agent.id ? 'working' : 'idle'} data-selected={active.id === agent.id || undefined}
             aria-controls="terminal" aria-pressed={active.id === agent.id} onClick={() => select(agent.id)}>
             <span className="sr-card-h">
@@ -179,7 +184,7 @@ export default function Switchboard({harnesses, children}: {harnesses: Harness[]
             <span className="location" title={story[agent.id].sandboxId}>
               Tangle · {story[agent.id].sandboxId.split('-')[1].toUpperCase()} · {story[agent.id].sandboxId.slice(-4)}
             </span>
-          </button>)}
+          </Button>)}
         </div>
         <div className="station" id="terminal">
           <div className="station-copy">

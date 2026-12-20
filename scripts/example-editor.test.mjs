@@ -447,10 +447,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       'The toast plot labels its score and round', item);
     const dataset = JSON.parse(await fs.readFile(join(ROOT, 'src/data/harness-benchmark.json'), 'utf8'));
     await page.waitForFunction(() => !document.querySelector('#hill').closest('astro-island')?.hasAttribute('ssr'));
-    const pick = async (name, option) => {
-      await hill.getByRole('combobox', {name}).click();
-      await page.getByRole('option', {name: option, exact: true}).click();
-    };
+    const pick = (name, index) => hill.getByRole('radiogroup', {name}).getByRole('radio').nth(index).click();
     const checkRun = async (task, agent) => {
       const rows = dataset.runs.filter(r => r.task === task.id && r.agent === agent.id);
       const starts = rows.filter(r => r.round === 1);
@@ -469,10 +466,10 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         agent.name + ' shows its own prompt, paired outcomes and round scores for ' + task.id, item);
     };
     for (const task of dataset.tasks) {
-      await pick('Benchmark task', task.title);
+      await pick('Benchmark task', dataset.tasks.indexOf(task));
       await checkRun(task, dataset.agents.find(a => a.id === 'codex'));
     }
-    await pick('Coding agent', 'Prime Agent');
+    await hill.getByRole('radio', {name: 'Prime Agent'}).click();
     await hill.getByRole('button', {name: 'Next sandbox'}).click();
     await checkRun(dataset.tasks.at(-1), dataset.agents.find(a => a.id === 'prime'));
     await switchTo('Hermes', 'hermes');
@@ -493,10 +490,18 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         (await desk.locator('.file-thumbnail img').getAttribute('src')).endsWith(run.id + '.webp'), 'The preview comes from ' + run.sandboxId, item);
     }
     await desk.locator('.file-thumbnail').click();
-    const frame = desk.frameLocator('iframe');
+    const preview = page.getByRole('dialog', {name: /Midnight Broth/});
+    const frame = preview.frameLocator('iframe');
     await frame.locator('h1').waitFor();
     check(await frame.locator('script').count() === 0, 'The expanded HTML file is isolated and scriptless', item);
-    await desk.getByRole('button', {name: 'Close preview'}).click();
+    await preview.getByRole('radio', {name: '2'}).click();
+    await preview.getByText(files.runs[1].sandboxId).waitFor({state: 'attached'});
+    await frame.locator('h1').waitFor();
+    check(await frame.locator('script').count() === 0, 'Switch designs while the isolated preview is open', item);
+    await preview.getByRole('button', {name: 'Close', exact: true}).click();
+    await preview.waitFor({state: 'hidden'});
+    check((await desk.locator('.file-foot').textContent()).includes(files.runs[1].sandboxId),
+      'The workbench keeps the design chosen in the preview', item);
     await desk.getByText('Code', {exact: true}).click();
     // CodeSurface draws each highlighted line in its own shadow tree.
     const titleLine = desk.locator('[data-code-surface] [data-line]').filter({hasText: 'Midnight Broth'}).first();

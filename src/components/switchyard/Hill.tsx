@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@tangle-network/ui/primitives';
+import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import { Lines } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
 import benchmarkFile from '../../data/harness-benchmark.json?url';
@@ -37,9 +37,18 @@ function outcome({scores}: Worker) {
   return last < first ? 'improved' : last > first ? 'worse' : 'tied';
 }
 
+const shortName: Record<string, string> = {
+  schedule: 'Jobs', pack: 'Cuts', tour: 'Tour', wire: 'Wire', depots: 'Depots',
+};
 const unit: Record<string, string> = {
   schedule: 'Longest load', pack: 'Rolls used', tour: 'Blocks traveled', wire: 'Wiring cost', depots: 'Total distance',
 };
+
+function summarize(runs: Worker[]) {
+  const counts = {improved: 0, tied: 0, worse: 0, unpaired: 0};
+  for (const run of runs) counts[outcome(run)]++;
+  return counts;
+}
 
 function RunBook({runs, task}: {runs: Worker[]; task: string}) {
   // Open to an improvement if there was one. Preserve the original order
@@ -47,8 +56,7 @@ function RunBook({runs, task}: {runs: Worker[]; task: string}) {
   const [index, setIndex] = useState(() => Math.max(0, runs.findIndex(run => outcome(run) === 'improved')));
   if (!runs.length) return <p>No runs for this task.</p>;
   const {sandbox, scores} = runs[index];
-  const counts = {improved: 0, tied: 0, worse: 0, unpaired: 0};
-  for (const run of runs) counts[outcome(run)]++;
+  const counts = summarize(runs);
   return <div className="run-book" aria-live="polite" aria-atomic="true">
     <div className="readout">
       <h3>{runs.length} {runs.length === 1 ? 'sandbox' : 'sandboxes'}</h3>
@@ -60,10 +68,10 @@ function RunBook({runs, task}: {runs: Worker[]; task: string}) {
       <div><dt>Worse</dt><dd>{counts.worse}</dd></div>
       <div><dt>Unpaired</dt><dd>{counts.unpaired}</dd></div>
     </dl>
-    <p>Unpaired runs lack a first or final score. A dash means no score.</p>
+    <p>Unpaired runs lack a score in round 1 or {scores.length}.</p>
     <div className="readout score-key">
       <h3>{unit[task]}</h3>
-      <span>Lower is better</span>
+      <span>Lower is better{scores.includes(null) && ' · — No score'}</span>
     </div>
     <dl className="rounds">
       {scores.map((score, i) => <div key={i}>
@@ -91,28 +99,24 @@ function Compare({data}: {data: HillData}) {
 
   return <div className="instrument" data-theme="website">
     <div className="assignment">
-      <Select value={task.id} onValueChange={setTask}>
-        <SelectTrigger aria-label="Benchmark task" size="lg"><SelectValue>{task.title}</SelectValue></SelectTrigger>
-        <SelectContent data-theme="website" className="hill-options">
-          {tasks.map(({id, title}) => <SelectItem key={id} value={id}>{title}</SelectItem>)}
-        </SelectContent>
-      </Select>
+      <SegmentedControl aria-label="Benchmark task" fill size="sm" value={task.id} onValueChange={setTask}
+        options={tasks.map(t => ({value: t.id, label: <span title={t.title}>{shortName[t.id] ?? t.title}</span>}))}/>
+      <h3>{task.title}</h3>
       <details>
         <summary>Read the prompt</summary>
         <p>{task.prompt}</p>
       </details>
     </div>
+    <SegmentedControl className="bench-choices" aria-label="Coding agent" size="sm" fill
+      value={agent.id} onValueChange={setAgent} options={agents.map(a => ({
+        value: a.id,
+        label: <span className="bench-choice" title={a.name}>
+          <img src={a.logo} alt={a.name} width="21" height="21"/>
+          <span aria-hidden="true">{a.name}</span>
+        </span>,
+      }))}/>
     <div className="bench-agent">
-      <Select value={agent.id} onValueChange={setAgent}>
-        <SelectTrigger aria-label="Coding agent" size="lg">
-          <SelectValue><img src={agent.logo} width="22" height="22" alt=""/>{agent.name}</SelectValue>
-        </SelectTrigger>
-        <SelectContent data-theme="website" className="hill-options">
-          {agents.map(a => <SelectItem key={a.id} value={a.id} textValue={a.name}>
-            <img src={a.logo} alt="" width="22" height="22"/>{a.name}
-          </SelectItem>)}
-        </SelectContent>
-      </Select>
+      <strong>{agent.name}</strong>
       <code>{agent.model}</code>
     </div>
     <RunBook runs={runs} task={task.id} key={agent.id + task.id}/>
@@ -120,23 +124,34 @@ function Compare({data}: {data: HillData}) {
 }
 
 export default function Hill({data}: {data: HillData}) {
+  const counts = summarize(data.workers);
+  const paired = data.workers.length - counts.unpaired;
+  const scored = data.workers.reduce((sum, run) => sum + run.scores.filter(n => n != null).length, 0);
   return <section id="hill" className="room climb" aria-labelledby="hill-title">
     <Scenery name="hill"/>
     <div className="wrap">
       <div className="hill-intro">
         <h2 className="display" id="hill-title">Benchmark your agents.</h2>
-        <p className="lead">We gave {data.agents.length} coding agents {data.rounds} tries at each of {data.tasks.length} tasks.
-          Tangle ran {data.workers.length} sandboxes, up to {data.peak} at once.</p>
+        <p className="lead">We gave {data.agents.length} coding agents {data.tasks.length} tasks in {data.workers.length} sandboxes.
+          Tangle ran {data.peak} of them at once.</p>
       </div>
       <div className="hill-desk">
         <Compare data={data}/>
         <div className="hill-side">
           <div className="instrument toast-plot" data-theme="website"><ToastClimb/></div>
+          <details className="fleet-note">
+            <summary>Compute for all {data.workers.length} runs <strong>${data.compute.toFixed(3)}</strong></summary>
+            <p>That covers the sandboxes from startup to shutdown. Codex used existing ChatGPT plans.
+              The other agents used free models on Tangle Router.</p>
+            <p>{scored} of {(data.workers.length * data.rounds).toLocaleString('en-US')} rounds scored.
+              Of the {paired} sandboxes with a first and final score, {counts.improved} improved, {counts.tied} tied and {counts.worse} did worse.</p>
+            <p>Models and run counts differ across agents. <a href="#bill">Estimate your own run →</a></p>
+          </details>
         </div>
       </div>
       <div className="hill-footer">
-        <a href="/benchmarks/" className="mk-btn mk-ghost">Explore benchmarks →</a>
-        <a className="quiet" download="harness-benchmark.json" href={benchmarkFile}>
+        <a href="/benchmarks/" className="mk-btn mk-primary">Explore benchmarks →</a>
+        <a className="mk-btn mk-ghost" download="harness-benchmark.json" href={benchmarkFile}>
           Download all {data.workers.length} runs ↓
         </a>
       </div>

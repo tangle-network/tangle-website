@@ -43,8 +43,11 @@ function BillActions({query, disabled}: {query: string; disabled: boolean}) {
     setLabel(state.copied ? 'Link copied' : state.status && !state.pending ? 'Copy failed' : 'Copy bill link');
   }));
   return <div className="bill-actions">
-    <Button type="button" variant="bare" size="sm" disabled={disabled} onClick={() => window.print()}><Printer size={16} aria-hidden="true"/>Print</Button>
-    <Button type="button" variant="bare" size="sm" disabled={disabled} aria-live="polite" onClick={() => void feedback.copy(new URL('/?' + query + '#why', location.origin).href)}>
+    <Button type="button" variant="bare" disabled={disabled} onClick={() => window.print()}>
+      <Printer size={16} aria-hidden="true"/>Print
+    </Button>
+    <Button type="button" variant="bare" disabled={disabled} aria-live="polite"
+      onClick={() => void feedback.copy(new URL('/?' + query + '#bill', location.origin).href)}>
       <Link2 size={16} aria-hidden="true"/>{label}
     </Button>
   </div>;
@@ -81,7 +84,7 @@ export default function Receipt({rates}: {rates: Rates}) {
     <h2 id="meter-title" className="display">{!issue && agents < 1e6
       ? <>Run {number.format(agents)} {agents === 1 ? 'agent' : 'agents'}<br/>{duration}.</>
       : 'What will your agents cost?'}</h2>
-    <div className="register" data-theme="website" data-plan={issue ? undefined : bill.plan.name}>
+    <div id="bill" className="register" data-theme="website" data-plan={issue ? undefined : bill.plan.name}>
       <div className="paper-feed" aria-hidden="true"/>
       <div className="slip receipt" role="group" aria-label="Compute estimate">
         <div className="merchant">
@@ -126,7 +129,7 @@ export default function Receipt({rates}: {rates: Rates}) {
           <div><dt>Usage credit</dt><dd>−{money(bill.credit)}</dd></div>
           <div><dt>With plan</dt><dd>{money(bill.month)}</dd></div>
         </dl>}
-        <p className="bill-print">{number.format(agents)} sandboxes × {number.format(daily)} h/day × {days} {monthly ? 'days' : 'day'}</p>
+        <p className="bill-print">{bill.plan.name} · {number.format(agents)} {agents === 1 ? 'sandbox' : 'sandboxes'} × {number.format(daily)} h/day × {days} {monthly ? 'days' : 'day'}</p>
         <BillActions key={query} query={query} disabled={!!issue}/>
       </div>
     </div>
