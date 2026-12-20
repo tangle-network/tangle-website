@@ -360,12 +360,13 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await editors.count() === 3 && /harness: "codex"/.test(await code()) && (await code()).includes('new Sandbox()') &&
       (await code()).includes('Watch it live: https://sandbox.tangle.tools/'), 'Profile, machine and live link come from one program', item);
     const login = agents.getByRole('button', { name: 'Copy Tangle login command' });
-    check(await login.locator('..').locator('code').innerText() === 'npx tangle-sandbox auth login',
+    const loginCommand = await login.locator('..').locator('code').innerText();
+    check(loginCommand === 'npx tangle-sandbox auth login',
       'The sandbox example includes the CLI login command', item);
     if (engine === chromium) {
       await login.click();
-      await login.locator('[data-copy-show="done"]').waitFor();
-      check(await page.evaluate(() => navigator.clipboard.readText()) === 'npx tangle-sandbox auth login', 'Copy the login command', item);
+      // The button's accessible name changes during feedback. Verify the paste result directly.
+      await page.waitForFunction(async command => (await navigator.clipboard.readText()) === command, loginCommand);
     }
     const languages = agents.getByRole('radiogroup', { name: 'Example language' });
     for (const [language, suffix] of [['TypeScript', 'mts'], ['Python', 'py']]) {
