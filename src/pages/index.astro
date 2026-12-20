@@ -1,25 +1,29 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { SIGN_UP, sandboxRates } from '../components/home/price';
-import { homeBars, under } from '../data/price-chart';
-import Harnesses from '../components/harnesses/Harnesses.astro';
-import BuildStory from '../components/home/BuildStory.astro';
+import { Wire } from '@tangle-network/ui/story';
+import { SIGN_UP, sandboxRates, standardHour, hourText } from '../components/home/price';
 import HubMap from '../components/home/HubMap.astro';
-import WhyTangle from '../components/home/WhyTangle.astro';
 import PlanSection from '../components/home/PlanSection.astro';
 import Closer from '../components/home/Closer.astro';
+import Workbench from '../components/workbench/Workbench';
+import Benchmarks from '../components/workbench/Benchmarks';
+import Projects from '../components/workbench/Projects';
+import Bill from '../components/workbench/Bill';
+import CableRun from '../components/world/CableRun.astro';
+import { loadHarnesses } from '../data/harnesses';
+import { priceDayRows } from '../data/price-day';
+import { recordingActivity, readBenchmark } from '../components/workbench/records';
 import '../components/world/world.css';
 import '@tangle-network/ui/styles/story-run.css';
-import '@tangle-network/ui/styles/story-money.css';
+import '../components/workbench/workbench.css';
 
 const pageTitle = 'Cloud sandboxes for AI agents';
-const pageDescription = 'Run Claude Code, Codex or your own agent in an isolated Linux sandbox. Start a fresh machine for each task or keep a workspace for each customer.';
-const CLI = 'npx tangle-sandbox auth login';
-// The price line names the smallest fraction of E2B's hourly rate that the served Tangle rate is still under.
-const [tangle, e2b] = homeBars(await sandboxRates());
-const share = under(tangle.hourly / e2b.hourly);
+const pageDescription = 'Run coding agents in parallel on Tangle, watch their terminals and open the files they build in your browser.';
+const [harnesses, rows, rates, activity, benchmark] = await Promise.all([
+  loadHarnesses(), priceDayRows(), sandboxRates(), recordingActivity(), readBenchmark(),
+]);
+const hourly = hourText(standardHour(rates));
 ---
-
 <BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
   <script is:inline slot="head">
   {
@@ -37,56 +41,52 @@ const share = under(tangle.hourly / e2b.hourly);
     }
   }
   </script>
-  <div class="world">
-    <section class="hero" aria-labelledby="hero-title" data-cta-placement="hero">
-      <div class="copyblock">
-        <h1 id="hero-title" class="display">A computer for every agent.</h1>
-        <p class="lead">Run Claude Code, Codex or your own agent on its own cloud computer, for <a href="/pricing/#compare" data-cta="hero-price-basis" data-track="hero-price-basis">under {share} of E2B’s hourly rate</a>.</p>
-        <div class="cta">
-          <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
-            Create account <span aria-hidden="true">→</span>
-          </a>
-          <button class="mk mk-install" type="button" data-copy={CLI} aria-label="Copy the sandbox login command">
-            <code>{CLI}</code><span class="copy-state" data-copy-state role="status">Copy</span>
-          </button>
-          <a class="mk-btn mk-ghost" href="/agent/" data-open-start data-cta="hero-prompt" data-track="hero-prompt">Get a setup prompt</a>
+  <div class="world bench">
+    <section class="workshop" id="readme" aria-labelledby="hero-title" data-cta-placement="hero">
+      <div class="wrap">
+        <div class="workshop-copy">
+          <h1 id="hero-title" class="display">A computer for<br /> every agent.</h1>
+          <p class="lead">Run coding agents side by side in the cloud. Each gets its own files, tools and terminal for <a href="/pricing/#compare" data-cta="hero-price-basis" data-track="hero-price-basis">{hourly} an hour</a>.</p>
+          <div class="cta">
+            <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">Create account <span aria-hidden="true">→</span></a>
+            <a class="mk-btn mk-ghost" href="/agent/" data-open-start data-cta="hero-prompt" data-track="hero-prompt">Get a setup prompt</a>
+          </div>
+        </div>
+        <div class="workshop-art" aria-hidden="true" data-circuit>
+          <img src="/images/router-workshop.webp" width="1080" height="720" alt="" fetchpriority="high" />
+          <svg viewBox="0 0 1080 968" fill="none">
+            <Wire className="copper" d="M716 482 C775 504 901 499 864 410 C835 343 715 326 760 258 Q777 237 821 236" />
+            <Wire className="copper" d="M1023 282 C1114 343 1031 455 1029 542 C1025 623 1114 705 1000 755 S693 763 693 904 V968" />
+            <g transform="translate(693 959)">
+              <rect x="-24" y="-18" width="48" height="25" rx="6" fill="var(--iris-5)" stroke="var(--iris-9)" />
+              <rect x="-31" width="62" height="12" rx="4" fill="var(--iris-8)" />
+              <rect x="-9" y="-10" width="18" height="4" rx="2" fill="var(--amber-9)" />
+            </g>
+            <circle class="filament" cx="520" cy="323" r="9" />
+          </svg>
         </div>
       </div>
-      <picture class="painting">
-        <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
-        <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
-      </picture>
     </section>
-    <Harnesses />
-    <div class="daylight">
-      <BuildStory />
+    <div class="worktop daylight">
+      <div class="workspace" data-theme="website">
+        <Workbench client:load harnesses={harnesses} activity={activity} />
+      </div>
+      <div class="wrap">
+        <CableRun from={0.72} to={0.19} />
+        <Projects client:visible />
+        <CableRun from={0.77} to={0.24} strands={4} />
+        <Benchmarks client:visible benchmark={benchmark} harnesses={harnesses} />
+        <CableRun from={0.27} to={0.8} />
+      </div>
       <HubMap />
-      <WhyTangle />
+      <section class="wrap costs" id="why" aria-labelledby="cost-title" data-cta-placement="why">
+        <CableRun from={0.82} to={0.17} strands={4} />
+        <Bill rows={rows} client:visible />
+        <CableRun from={0.84} to={0.19} />
+      </section>
       <PlanSection />
+      <div class="wrap"><CableRun from={0.18} to={0.5} /></div>
     </div>
     <Closer />
   </div>
 </BaseLayout>
-
-<script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.world [data-copy]')) {
-    let clear: number;
-    const state = button.querySelector<HTMLElement>('[data-copy-state]')!;
-    const idleText = state.textContent;
-    button.addEventListener('click', async () => {
-      window.clearTimeout(clear);
-      try {
-        await navigator.clipboard.writeText(button.dataset.copy!);
-        state.textContent = 'Copied';
-      } catch {
-        const range = document.createRange();
-        range.selectNodeContents(button.querySelector('code')!);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-        state.textContent = 'Selected';
-      }
-      clear = window.setTimeout(() => { state.textContent = idleText; }, 2000);
-    });
-  }
-</script>

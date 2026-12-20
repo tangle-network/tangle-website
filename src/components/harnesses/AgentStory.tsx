@@ -13,9 +13,7 @@ import type { Harness } from '../../data/harnesses';
 
 type Props = { harnesses: Harness[] };
 
-// opencode-toast.cast, 4.2 s. These are the consecutive rows printed for seed 7.
-// OpenCode elided the later rounds. Don't interpolate through the missing rows.
-const scores: [number, number][] = [[1, 6.76], [2, 14.92], [3, 21.02], [4, 35.84], [5, 59.11], [6, 80.62], [7, 95.19]];
+import { toastScores as scores } from '../../data/toast-score';
 function ToastScore() {
   return <figure className="hs-toast" data-theme="light" aria-label="Toast score by round">
     <div>Toast score</div>
