@@ -12,12 +12,12 @@ export default function Bills({ rows }: { rows: PriceRow[] }) {
   return <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [68, 45], zoom: 1.18 }}>
     <div className="sp-bill" data-theme="website">
       <div className="sp-receipt">
-        <h3><img src={ours.logo} alt="" />{ours.name}</h3>
+        <h3><img src={ours.logo} alt="" />{ours.name} compute</h3>
         <output aria-live="polite" aria-label="Tangle compute cost">{total(ours)}</output>
-        <p>{STANDARD.cpu} vCPU and {STANDARD.memoryGB} GB of memory per sandbox</p>
+        <p>{STANDARD.cpu} vCPU and {STANDARD.memoryGB} GB per sandbox</p>
         <div className="sp-controls">
           <SegmentedControl aria-label="Sandboxes" value={quantity} onValueChange={setQuantity} options={
-            ['1', '4', '10'].map(value => ({ value, label: value + (value === '1' ? ' agent' : ' agents') }))
+            ['1', '10', '200'].map(value => ({ value, label: value + (value === '1' ? ' agent' : ' agents') }))
           } />
           <SegmentedControl aria-label="Run length" value={hours} onValueChange={setHours} options={
             [{ value: '1', label: 'Hour' }, { value: '24', label: 'Day' }]

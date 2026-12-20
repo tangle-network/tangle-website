@@ -2,17 +2,17 @@ import { useEffect, useState } from 'react';
 import { ProgramEditor, Wire } from '@tangle-network/ui/story';
 import { Button, SegmentedControl } from '@tangle-network/ui/primitives';
 import { writeClipboard } from '@tangle-network/ui/code-presentation';
-import { Check, Link2 } from 'lucide-react';
+import { Box, Check, Link2, Radio, Send, SlidersHorizontal } from 'lucide-react';
 import { story, STORY_INSTALL } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
 
 // Each window looks into the same executable file. Copy always includes imports, credentials
 // references and teardown, even when the reader starts at the watch link.
 const windows = [
-  { title: 'Give it skills', typescript: 'const profile:', python: 'profile =' },
-  { title: 'Create a sandbox', typescript: 'const box =', python: 'box =' },
-  { title: 'Send the prompt', typescript: 'const tui =', python: 'tui =' },
-  { title: 'Open the live terminal', typescript: 'console.log("Watch', python: 'print(' },
+  { title: 'Define the profile', Icon: SlidersHorizontal, typescript: 'const profile:', python: 'profile =' },
+  { title: 'Create a sandbox', Icon: Box, typescript: 'const box =', python: 'box =' },
+  { title: 'Send the prompt', Icon: Send, typescript: 'const tui =', python: 'tui =' },
+  { title: 'Print a watch link', Icon: Radio, typescript: 'console.log("Watch', python: 'print(' },
 ] as const;
 
 function PatchLead({ index }: { index: number }) {
@@ -51,22 +51,23 @@ export default function Editors({ agent }: { agent: Harness }) {
   const source = story[agent.id][language];
   const filename = agent.id + (language === 'typescript' ? '.mts' : '.py');
   return <div className="blueprint" id="program">
+    <h2 className="display">From profile to watch link.</h2>
     <div className="file-heading">
-      <div><h2 className="display">From profile to watch link.</h2>
-        <p className="lead"><img src={agent.logo} alt="" />{agent.name} <code>{filename}</code></p>
-      </div>
+      <span className="sp-agent"><img src={agent.logo} alt="" />{agent.name}</span>
+      <code>{filename}</code>
       <SegmentedControl aria-label="Program language" value={language} onValueChange={setLanguage}
         options={[{ value: 'typescript', label: 'TypeScript' }, { value: 'python', label: 'Python' }]} />
     </div>
     <div className="sp-editor-grid">
       {windows.map((step, i) => {
         const focusLine = 1 + source.split('\n').findIndex(s => s.trimStart().startsWith(step[language]));
+        if (!focusLine) throw new Error('Missing ' + step.title + ' in ' + filename);
         return <div className={`step step-${i}`} key={step.title}>
-          <h3>{step.title}</h3>
-          <ProgramEditor key={language} programs={{ [language]: { source, focusLine, filename } }}
+          <h3><step.Icon aria-hidden="true" />{step.title}</h3>
+          <ProgramEditor key={language} programs={{ [language]: { source, focusLine } }}
             install={i === 0 ? STORY_INSTALL : undefined} />
           {i < 3 ? <PatchLead index={i} /> : <div className="sp-share">
-            <p>The link your program prints opens in your account. Anyone can watch this replay.</p>
+            <p>Your live terminal is private. Share <a href="#terminal">this replay</a> with anyone.</p>
             <Share id={agent.id} />
           </div>}
         </div>;

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { AgentRunCard, TerminalStage, useRunClock, Wire } from '@tangle-network/ui/story';
+import { AgentRunCard, useRunClock, Wire } from '@tangle-network/ui/story';
 import { story, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
+import Replay from './Replay';
 import Editors from './Editors';
 
 // Point to outcomes in the actual screen recordings. A clip that ends mid-task has no finish event.
@@ -19,7 +20,7 @@ function PatchCables({ active, agents }: { active: string; agents: Harness[] }) 
   const [paths, setPaths] = useState<string[]>([]);
   useEffect(() => {
     const panel = ref.current!.parentElement!;
-    const ticket = panel.querySelector<HTMLElement>('.ticket')!;
+    const ticket = panel.querySelector<HTMLElement>('.task-stack')!;
     const row = panel.querySelector<HTMLElement>('.sockets')!;
     // Use untransformed offsets so the wire stays anchored during a spring or a hover.
     function route() {
@@ -42,12 +43,12 @@ function PatchCables({ active, agents }: { active: string; agents: Harness[] }) 
       }));
     }
     const observer = new ResizeObserver(route);
-    [panel, row, ticket].forEach(el => observer.observe(el));
+    [panel, row, ticket, ...row.children].forEach(el => observer.observe(el));
     return () => observer.disconnect();
   }, []);
   return <svg className="patch-cables" ref={ref} aria-hidden="true" data-circuit="">
     {paths.map((d, i) => <Wire key={agents[i].id} d={d} pathLength={100}
-      data-connected={active === agents[i].id || undefined} />)}
+      style={{ animationDelay: -i * .3 + 's' }} data-connected={active === agents[i].id || undefined} />)}
   </svg>;
 }
 
@@ -65,17 +66,17 @@ function Confetti() {
 function Recording({ agent, onResult }: { agent: Harness; onResult: (done: boolean) => void }) {
   const clip = story[agent.id];
   const task = tasks[agent.id];
-  const { ref, clockMs } = useRunClock({ endMs: clip.durationMs, holdMs: 3000 });
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const first = agent.id === 'codex' ? 3_000 : 250;
+  const { ref, clockMs: elapsed } = useRunClock({ endMs: clip.durationMs - first, holdMs: 3000 });
+  const clockMs = first + elapsed;
   const done = !!task.finish && clockMs >= task.finish;
   useEffect(() => { onResult(done); }, [done, onResult]);
   return <div className="sp-monitor" id="terminal" ref={ref}>
-    {mounted && <TerminalStage clock={false} sandbox="tangle" clockMs={clockMs} runs={[{
+    <Replay clockMs={clockMs} run={{
       id: agent.id, agent: { ...agent, model: { name: clip.model } }, sandboxId: clip.sandboxId,
       startMs: 0, status: done ? 'passed' : 'working', result: done ? task.result : undefined,
       terminal: { kind: 'cast', src: clip.cast },
-    }]} />}
+    }} />
   </div>;
 }
 
@@ -99,15 +100,20 @@ export default function AgentDeck({ harnesses }: { harnesses: Harness[] }) {
   return <>
     <div className="patch-panel">
       <PatchCables active={active.id} agents={featured} />
-      <p className="ticket" aria-live="polite"><span aria-hidden="true">❯</span>{story[active.id].prompt}</p>
+      <div className="task-stack" aria-live="polite">
+        {featured.map(h => <div key={h.id} className="ticket" aria-hidden={h.id !== active.id}>
+          <span className="sp-agent"><img src={h.logo} alt="" />{h.name}</span>
+          <p>{story[h.id].prompt}</p>
+        </div>)}
+      </div>
       <div className="sockets" role="group" aria-label="Choose a task">
-        {featured.map(h => {
+        {featured.map((h, i) => {
           const selected = h.id === active.id;
-          return <div className="socket" key={h.id} data-lit={selected || undefined}>
+          return <div className="socket" key={h.id} data-lit={selected || undefined} style={{ animationDelay: -i * .3 + 's' }}>
             <AgentRunCard agent={h} sandboxId={story[h.id].sandboxId} clock={false} elapsedMs={0}
               selected={selected} pinned={selected} lastLine={tasks[h.id].name}
               status={selected && finished ? 'passed' : 'working'}
-              onSelect={() => { if (!selected) { setFinished(false); setChoice(h.id); } }} />
+              onSelect={() => { if (!selected) { setFinished(false); setCelebrated(false); setChoice(h.id); } }} />
             {selected && finished && !celebrated && <Confetti />}
           </div>;
         })}
