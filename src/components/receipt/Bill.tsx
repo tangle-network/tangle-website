@@ -1,11 +1,16 @@
-import { useId, useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { Minus, Plus, Printer } from 'lucide-react';
 import { Button, Input } from '@tangle-network/ui/primitives';
-import { Wire, type PriceRow } from '@tangle-network/ui/story';
+import { Wire } from '@tangle-network/ui/story';
+import type { CloudRate } from '../../data/price-day';
+import ShareLink from './ShareLink';
 import { STANDARD, SIGN_UP, type Rates } from '../home/price';
 import { estimate, money } from '../pricing/estimate.mjs';
 
-type Props = { rates: Rates; clouds: PriceRow[] };
+type Props = { rates: Rates; clouds: CloudRate[] };
+const agentMax = 1000;
+const hoursMax = 24;
+const valid = (text: string, max: number) => /^\d+$/.test(text) && +text >= 1 && +text <= max;
 const decimal = new Intl.NumberFormat('en-US');
 
 function Quantity({ label, value, max, change }: {
@@ -13,12 +18,12 @@ function Quantity({ label, value, max, change }: {
 }) {
   const id = useId();
   const [draft, setDraft] = useState(String(value));
-  const withinRange = (s: string) => /^\d+$/.test(s) && +s >= 1 && +s <= max;
+  useEffect(() => setDraft(String(value)), [value]);
   const edit = (text: string) => {
     setDraft(text);
-    if (withinRange(text)) change(+text);
+    if (valid(text, max)) change(+text);
   };
-  const invalid = !withinRange(draft);
+  const invalid = !valid(draft, max);
   return (
     <div className="till-qty">
       <label htmlFor={id}>{label}</label>
@@ -58,6 +63,16 @@ function charges(rates: Rates, hours: number, total: number) {
 export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
   const [agents, setAgents] = useState(200);
   const [hours, setHours] = useState(24);
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const count = params.get('agents') ?? '';
+    const duration = params.get('hours') ?? '';
+    if (valid(count, agentMax) && valid(duration, hoursMax)) {
+      setAgents(+count);
+      setHours(+duration);
+    }
+  }, []);
+  const link = '/?agents=' + agents + '&hours=' + hours;
   const span = agents * hours;
   const total = span * tangle.hourlyUsd;
   const { plan } = estimate({ agents, hours, hourly: tangle.hourlyUsd });
@@ -65,13 +80,13 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
   return (
     <div className="wrap till-layout">
       <div className="till-intro">
-        <h1 id="hero-title" data-long={agents === 1000 || span * tangle.hourlyUsd >= 1000 || undefined}>
+        <h1 id="hero-title" data-long={agents === agentMax || total >= 1000 || undefined}>
           Run {decimal.format(agents)} {agents === 1 ? 'agent' : 'agents'}<br />
           {hours === 24 ? 'all day ' : ''}for <em>{money(total)}.</em>
         </h1>
         <p className="lead">Each agent gets {hours === 24 ? 'its own Linux sandbox' :
           hours + (hours === 1 ? ' hour' : ' hours') + ' in its own Linux sandbox'} on Tangle.
-          Bring your model plan and pay for compute by the second.</p>
+          Pay for compute by the second. Model costs are separate.</p>
         <div className="cta">
           <a className="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
             Create account <span aria-hidden="true">→</span>
@@ -92,16 +107,16 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
             <a href="/pricing/" data-track="hero-price-basis" data-cta="hero-price-basis">{plan.name} ↗</a>
           </div>
           <div className="till-quantities">
-            <Quantity value={agents} label="Agents" max={1000} change={setAgents} />
+            <Quantity value={agents} label="Agents" max={agentMax} change={setAgents} />
             <span aria-hidden="true">×</span>
-            <Quantity value={hours} label="Hours each" max={24} change={setHours} />
+            <Quantity value={hours} label="Hours each" max={hoursMax} change={setHours} />
           </div>
           <div className="till-lines">
             {charges(rates, span, total).map(item =>
               <div key={item.name}>{item.name}<i />{item.amount}</div>)}
           </div>
           <div className="till-total" aria-live="polite" aria-atomic="true">
-            <div>Compute<small>{decimal.format(span)} sandbox {span === 1 ? 'hour' : 'hours'}</small></div>
+            <div><a href={tangle.pricing} target="_blank" rel="noreferrer" aria-label="Compute rates on Tangle">Compute</a><small>{decimal.format(span)} sandbox {span === 1 ? 'hour' : 'hours'}</small></div>
             <strong>{money(total)}</strong>
           </div>
           <div className="till-rivals">
@@ -110,12 +125,16 @@ export default function Bill({ rates, clouds: [tangle, ...rivals] }: Props) {
               {rivals.map(row => (
                 <div key={row.name}>
                   <img src={row.logo} width="20" height="20" alt="" />
-                  <span>{row.name}</span><i />{money(row.hourlyUsd * span)}
+                  <a href={row.pricing} target="_blank" rel="noreferrer">{row.name}</a><i />{money(row.hourlyUsd * span)}
                 </div>
               ))}
             </div>
           </div>
-          <a className="till-rates" href="/pricing/#compare">Compare rates <span aria-hidden="true">→</span></a>
+          <div className="till-rates">
+            <button type="button" onClick={() => window.print()}><Printer size={15} />Print</button>
+            <ShareLink key={link} href={link} subject="bill" />
+          </div>
+          <p className="till-print">Compute estimate · tangle.tools<br />Model costs and plan fees are separate.</p>
         </div>
       </div>
     </div>

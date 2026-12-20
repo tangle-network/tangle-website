@@ -351,6 +351,12 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const changed = await amount();
     check(day !== changed && (await bill.locator('h1').innerText()).includes(changed) &&
       (await rivals()).every((line, i) => line !== full[i]), 'Changing the workload reprices the same job on every cloud', item);
+    if (engine === chromium) {
+      await bill.getByRole('button', { name: 'Copy bill link' }).click();
+      await bill.getByText('Link copied').waitFor();
+      const url = await page.evaluate(() => navigator.clipboard.readText());
+      check(url === base + '/?agents=17&hours=3', 'The estimate link includes only the workload', item);
+    }
     await quantity.fill('200');
     await hours.fill('24');
     check(day === await amount(), 'The receipt can be restored', item);
@@ -412,7 +418,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=' + id,
         agent + ' has its own prompt, sandbox, program and launch link', item);
     }
-    for (const [i, line] of ['const profile', 'new Sandbox()', 'const sessionId', 'Watch it live:'].entries()) {
+    for (const [i, line] of ['const profile', 'new Sandbox()', 'initialPrompt:', 'Watch it live:'].entries()) {
       const sheet = editors.nth(i);
       check((await sheet.locator('[data-lit]').textContent()).includes(line), 'The editor opens at ' + line, item);
       await sheet.getByRole('tab', { name: 'Python' }).click();

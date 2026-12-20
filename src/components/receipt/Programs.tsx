@@ -1,23 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ProgramEditor } from '@tangle-network/ui/story';
-import { createCopyFeedback } from '@tangle-network/ui/code-presentation';
+import ShareLink from './ShareLink';
 import type { Harness } from '../../data/harnesses';
 import { story, STORY_INSTALL } from '../../data/agent-story';
-
-function Share({ id }: { id: string }) {
-  const [label, setLabel] = useState('');
-  const [failed, setFailed] = useState(false);
-  const copy = useMemo(() => createCopyFeedback(state => {
-    setLabel(state.copied ? 'Link copied' : '');
-    if (!state.pending && state.status) setFailed(!state.copied);
-  }), []);
-  useEffect(() => () => copy.dispose(), [copy]);
-  const href = '/?agent=' + encodeURIComponent(id) + '#terminal';
-  return failed
-    ? <a className="quiet" href={href}>Open replay ↗</a>
-    : <button type="button" className="quiet" aria-live="polite"
-        onClick={() => void copy.copy(new URL(href, location.origin).href)}>{label || 'Copy replay link'}</button>;
-}
 
 function program(source: string, filename: string, target: RegExp) {
   const focusLine = source.split('\n').findIndex(line => target.test(line)) + 1;
@@ -47,7 +32,7 @@ export default function Programs({ agent, forward, reverse }: {
     {
       title: 'Send the prompt.',
       text: 'Start an interactive session with the profile. Each sandbox has its own disk, so agents can change the same file without overwriting each other.',
-      target: /^(  const sessionId =|    tui =)/,
+      target: /initialPrompt:|initial_prompt=/,
     },
     {
       title: 'Open the watch link.',
@@ -68,7 +53,7 @@ export default function Programs({ agent, forward, reverse }: {
                 <a className="mk-btn mk-primary" href={launchHref ?? '/agent/'} data-track="agent-setup" data-cta="agent-setup">
                   Set up {name} <span aria-hidden="true">→</span>
                 </a>
-                <Share key={id} id={id} />
+                <ShareLink key={id} subject="replay" href={'/?agent=' + encodeURIComponent(id) + '#terminal'} />
               </div>}
             </div>
             <div className="job-editor">

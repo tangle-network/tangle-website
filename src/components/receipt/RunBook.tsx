@@ -5,6 +5,7 @@ import { TerminalReplay } from '@tangle-network/ui/marketing';
 import { AgentRunCard, TerminalStage, Wire, terminalTheme, useRunClock } from '@tangle-network/ui/story';
 import { story, STORY_ORDER } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
+import { layout } from '../world/wire';
 import Programs from './Programs';
 
 const subjects: Record<string, string> = {
@@ -91,16 +92,19 @@ function Switchboard({ agents, selected, choose }: {
 // The active output changes socket with the selected card. On a phone the cards
 // share the vertical trunk in the middle of the bank.
 function Output({ index, count }: { index: number; count: number }) {
-  const socket = 1200 * (index + 0.5) / count;
+  // Account for the gap between buttons. Use the same bends as the other
+  // cables so each strand stays on its side when the selected port moves.
+  const socket = (1212 * (index + 0.5) / count - 6) / 1200;
+  const { paths, start, end } = layout(1200, 184, socket, 0.686, 3);
   return (
     <div className="job-bridge" aria-hidden="true">
       <div className="wrap">
         <svg viewBox="0 0 1200 184" preserveAspectRatio="none" className="job-output">
-          {[-6, 0, 6].map(n => (
-            <Wire key={n} d={'M ' + (socket + n) + ' 0 V 26 C ' + (socket + n) + ' ' + (136 + n) +
-              ' ' + (824 + n) + ' ' + (50 + n) + ' ' + (824 + n) + ' 158 V 184'}
-              variant="bundle" flow={n === 0 ? 'reverse' : 'forward'} />
+          {paths.map((d, i) => (
+            <Wire key={i} d={d} variant="bundle" flow={i === 1 ? 'reverse' : 'forward'} />
           ))}
+          <rect className="job-jack" x={start - 14} width="28" height="8" rx="2" />
+          <rect className="job-jack" x={end - 14} y="176" width="28" height="8" rx="2" />
         </svg>
         <svg viewBox="0 0 360 120" preserveAspectRatio="none" className="job-trunk">
           {[-5, 0, 5].map(n => <Wire key={n} d={'M ' + (180 + n) + ' -62 V 20 Q ' + (180 + n) +
