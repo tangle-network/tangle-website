@@ -494,6 +494,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       'The menu is visible without running the generated scripts', item);
     await page.keyboard.press('Escape');
     await design.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.matches('.batch-window button'), null, { timeout: 3000 });
     const bench = page.locator('#benchmark');
     await bench.scrollIntoViewIfNeeded();
     await bench.getByRole('figure').locator('svg').first().waitFor();

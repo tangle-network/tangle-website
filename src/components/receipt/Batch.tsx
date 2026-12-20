@@ -30,6 +30,7 @@ export default function Batch() {
   const [selected, select] = useState(versions[0]);
   const [wide, expand] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   return (
@@ -45,7 +46,10 @@ export default function Batch() {
           <div className="batch-window">
             <img width={1200} height={744} src={'/images/receipt-designs/' + selected.id + '.jpg'}
               alt={'Midnight Broth · ' + selected.label} />
-            <Button variant="outline" onClick={() => expand(true)} aria-label={'Open ' + selected.label}>
+            <Button variant="outline" aria-label={'Open ' + selected.label} onClick={event => {
+              opener.current = event.currentTarget;
+              expand(true);
+            }}>
               <Maximize2 /> Open
             </Button>
           </div>
@@ -63,6 +67,9 @@ export default function Batch() {
         <DialogContent className="batch-modal" aria-describedby={undefined} onOpenAutoFocus={event => {
           event.preventDefault();
           title.current?.focus();
+        }} onCloseAutoFocus={event => {
+          event.preventDefault();
+          opener.current?.focus({ preventScroll: true });
         }}>
           <DialogTitle ref={title} tabIndex={-1}>Midnight Broth · {selected.label}</DialogTitle>
           <iframe title={'Full page · ' + selected.label} sandbox="" srcDoc={selected.html} />
