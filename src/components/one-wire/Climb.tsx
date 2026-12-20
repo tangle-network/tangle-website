@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Lines, type LineSeries } from '@tangle-network/charts/react';
 import '@tangle-network/charts/react/live.css';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@tangle-network/ui/primitives';
+import { SegmentedControl } from '@tangle-network/ui/primitives';
 import benchmark from '../../data/harness-benchmark.json';
 import { story } from '../../data/agent-story';
 import type { Harness } from '../../data/harnesses';
@@ -15,6 +15,7 @@ const prompt = (item: Entry) => typeof item === 'string' ? item : item.prompt ??
 const harness = (item: Entry) => typeof item === 'string' ? item : item.harness ?? item.id;
 const runs: Sample[] = benchmark.runs.filter(r => Number.isFinite(r.round) && Number.isFinite(r.score));
 const tasks: Entry[] = benchmark.tasks.filter(t => runs.some(r => r.task === id(t)));
+const short: Record<string, string> = { 'cli-flag':'CLI flag', 'null-guard':'User name', timezone:'UTC day' };
 const palette = ['var(--btn-primary-bg)', 'var(--iris-6)', 'var(--amber-8)', 'var(--mauve-7)'];
 const price = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD', minimumFractionDigits: 4});
 
@@ -46,28 +47,25 @@ function Compare({harnesses}: {harnesses: Harness[]}) {
   return <article className="ow-product" data-bay data-device="compare">
     <div className="ow-copy">
       <h2 id="climb-title" className="display">Which agent fits your task?</h2>
-      <p>Give each agent its own copy of the same project. Compare the results and the cost of each prompt.</p>
+      <p>Compare what each agent does with the same code and prompt. Each runs in a separate sandbox and reports its own cost.</p>
       <a className="mk-btn mk-primary" href="/examples/?example=evals/compare-harnesses#quickstart-title" data-track="use-case-benchmark">Run a benchmark</a>
     </div>
     <div className="ow-result" data-plug="compare" data-theme="website">
-      <Select value={task} onValueChange={setTask}>
-        <SelectTrigger size="lg" aria-label="Benchmark task"><SelectValue>{name(active)}</SelectValue></SelectTrigger>
-        <SelectContent data-theme="website">
-          {tasks.map(t => <SelectItem key={id(t)} value={id(t)}>{name(t)}</SelectItem>)}
-        </SelectContent>
-      </Select>
+      <SegmentedControl aria-label="Benchmark task" fill value={task} onValueChange={setTask}
+        options={tasks.map(t => ({value:id(t), label:short[id(t)] ?? name(t)}))} />
+      <h3>{name(active)}</h3>
       <blockquote>{prompt(active)}</blockquote>
       {multi && <Rounds series={entries.map(({agent,points}, i) => ({
         name: name(agent), marker: 'circle', color: palette[i % palette.length],
         label: n => 'Round ' + n, points: points.map(r => [r.round, r.score]),
       }))} />}
-      <div className="ow-outcomes" aria-live="polite">
+      <div className="ow-outcomes" aria-live="polite" aria-label="Result and cost per prompt">
         {entries.map(({agent,logo,last},i) => <div key={id(agent)}>
           <strong style={multi ? {color: palette[i % palette.length]} : undefined}>
             {logo && <img src={logo} width="26" height="26" alt="" />}{name(agent)}
           </strong>
-          <b>{verdict(task, last.score)}</b>
-          {last.cost_usd != null && <span>{price.format(last.cost_usd)} per prompt</span>}
+          {last.cost_usd != null && <b>{price.format(last.cost_usd)}</b>}
+          <span>{verdict(task, last.score)}</span>
           {last.sandbox && <small>{last.sandbox}</small>}
         </div>)}
       </div>

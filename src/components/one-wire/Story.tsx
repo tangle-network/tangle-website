@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowDown, Check, Copy, Link, Terminal } from 'lucide-react';
-import { AgentRunCard, ProgramEditor, TerminalStage, useRunClock, type AgentRun } from '@tangle-network/ui/story';
+import { TerminalReplay } from '@tangle-network/ui/marketing';
+import { AgentRunCard, ProgramEditor, TerminalStage, terminalTheme, useRunClock, type AgentRun } from '@tangle-network/ui/story';
 import { Button } from '@tangle-network/ui/primitives';
 import { writeClipboard } from '@tangle-network/ui/code-presentation';
 import { story, STORY_INSTALL, STORY_ORDER, type StoryClip } from '../../data/agent-story';
@@ -53,7 +54,7 @@ const stops = [
   { id: 'watch', title: 'Open the watch link.', focus: ['console.log("Watch', 'print('] },
 ] as const;
 
-function Editors({ agent, clip, share }: { agent: Harness; clip: StoryClip; share: () => string }) {
+function Editors({ agent, clip, share, login }: { agent: Harness; clip: StoryClip; share: () => string; login: ReactNode }) {
   const detail = [
     'Save the model, instructions and skills in a profile. Reuse it on every run.',
     'Tangle gives the agent a separate machine with its own files, credentials and spending limit.',
@@ -61,8 +62,10 @@ function Editors({ agent, clip, share }: { agent: Harness; clip: StoryClip; shar
     'The program prints a link to the live terminal. Open it in the account that started the sandbox.',
   ];
   return <section className="ow-code wrap" id="program" aria-labelledby="program-title">
-    <div className="ow-code-head">
+    <div className="ow-code-head ow-copy" data-device="profile">
       <h2 className="display" id="program-title">Run <img src={agent.logo} alt="" /> {agent.name} from code.</h2>
+      <p>Sign in to Tangle. Copy the full program from any step.</p>
+      {login}
     </div>
     {stops.map(({id, title, focus}, index) => <article key={id} className="ow-step" id={id} data-bay data-device={id}>
       <div className="ow-copy">
@@ -72,7 +75,7 @@ function Editors({ agent, clip, share }: { agent: Harness; clip: StoryClip; shar
           <Button size="lg" asChild><a href={agent.launchHref ?? '/agent/'} data-track="agent-setup" data-cta="agent-setup">
             Set up {agent.name}
           </a></Button>
-          <CopyAction label="Copy replay link" text={share} />
+          <CopyAction key={agent.id} label="Copy replay link" text={share} />
         </div>}
       </div>
       <div className="ow-editor" data-plug={id}>
@@ -85,13 +88,17 @@ function Editors({ agent, clip, share }: { agent: Harness; clip: StoryClip; shar
 function Console({ agent, clip }: { agent: Harness; clip: StoryClip }) {
   const {ref, clockMs} = useRunClock<HTMLDivElement>({endMs: clip.durationMs, holdMs: 2500});
   const run: AgentRun = { id: agent.id, agent: { ...agent, model: {name: clip.model} },
-    sandboxId: clip.sandboxId, startMs: 0, status: 'working', terminal: {kind: 'cast', src: clip.cast} };
+    sandboxId: clip.sandboxId, startMs: 0, status: 'working', terminal: {
+      kind: 'live',
+      node: <TerminalReplay src={clip.cast} title={agent.name + ' in ' + clip.sandboxId}
+        readable positionMs={clockMs} theme={terminalTheme} />,
+    } };
   return <div ref={ref} className="ow-terminal" data-plug="console">
     <TerminalStage runs={[run]} clockMs={clockMs} sandbox="tangle" clock={false} />
   </div>;
 }
 
-export default function Story({ harnesses, children }: { harnesses: Harness[]; children: ReactNode }) {
+export default function Story({ harnesses, children, login }: { harnesses: Harness[]; children: ReactNode; login: ReactNode }) {
   const agents = STORY_ORDER.map(id => harnesses.find(h => h.id === id)).filter((h): h is Harness => !!h);
   const others = harnesses.filter(h => !story[h.id]);
   const [id, setId] = useState('codex');
@@ -100,7 +107,7 @@ export default function Story({ harnesses, children }: { harnesses: Harness[]; c
   const share = () => {
     const url = new URL('/', location.href);
     url.searchParams.set('agent', agent.id);
-    url.hash = 'agents';
+    url.hash = 'terminal';
     return url.href;
   };
   useEffect(() => {
@@ -109,7 +116,12 @@ export default function Story({ harnesses, children }: { harnesses: Harness[]; c
       if (selected && STORY_ORDER.includes(selected)) setId(selected);
     };
     const reset = () => {
-      if (!location.search.includes('agent=')) setId('codex');
+      const url = new URL(location.href);
+      if (url.searchParams.has('agent')) {
+        url.searchParams.delete('agent');
+        history.replaceState(history.state, '', url);
+      }
+      setId('codex');
     };
     fromLink();
     const jack = document.querySelector('.ow-jack');
@@ -127,7 +139,7 @@ export default function Story({ harnesses, children }: { harnesses: Harness[]; c
         <div className="sr-ticket sr-fan ow-ticket" data-plug="task">
           <div className="ow-ticket-head">
             <strong><img src={agent.logo} width="26" height="26" alt="" />Task for {agent.name}</strong>
-            <CopyAction label="Copy" text={() => clip.prompt} />
+            <CopyAction key={agent.id} label="Copy" text={() => clip.prompt} />
           </div>
           <p aria-live="polite">{clip.prompt}</p>
         </div>
@@ -161,6 +173,6 @@ export default function Story({ harnesses, children }: { harnesses: Harness[]; c
         <Console key={agent.id} agent={agent} clip={clip} />
       </article>
     </section>
-    <div className="daylight">{children}<Editors agent={agent} clip={clip} share={share} /></div>
+    <div className="daylight">{children}<Editors login={login} agent={agent} clip={clip} share={share} /></div>
   </>;
 }

@@ -10,7 +10,7 @@ import { FileView } from './Story';
 const pages = record.runs.map(({ id, sandboxId }) => ({ id, sandboxId }));
 
 export default function Workspace() {
-  const [version, setVersion] = useState(pages[0].id);
+  const [version, setVersion] = useState('v2');
   const [origin, setOrigin] = useState('');
   useEffect(() => setOrigin(location.origin), []);
   const selected = pages.find(page => page.id === version)!;

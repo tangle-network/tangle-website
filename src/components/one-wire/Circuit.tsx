@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Wire } from '@tangle-network/ui/story';
 
 type Point = [number, number];
@@ -11,6 +12,7 @@ type Route = {
   branch?: string;
   selected?: boolean;
   side?: boolean;
+  coupler?: Point;
 };
 
 const endpoints: Record<string, string> = {
@@ -47,12 +49,14 @@ function paths(root: HTMLElement) {
     const a = anchor(from), b = anchor(to);
     if (!a || !b) return;
     const x = a.x, y = a.bottom, u = b.x, v = b.y;
-    let d: string;
+    let d: string, coupler: Point | undefined;
+    const junction = ['task', 'preview', 'profile', 'compare', 'apps', 'price', 'start'].includes(to);
     // On a phone the copy fills the row. Wrap around it, leaving the centres of both sockets clear.
     if (mobile && !['workflow', 'start', 'footer'].includes(to) && (b.y - b.top > 72 || to === 'profile')) {
       const dir = ['machine', 'watch', 'climb', 'price'].includes(to) ? 1 : -1;
       const side = dir > 0 ? rect.width - 10 : 10;
       const top = y + Math.min(48, (v-y) / 4), low = v - 40, r = 20;
+      if (junction) coupler = [(side + u) / 2, low];
       d = `M${x} ${y} V${top-r} Q${x} ${top} ${x+dir*r} ${top} H${side-dir*r} Q${side} ${top} ${side} ${top+r}
         V${low-r} Q${side} ${low} ${side-dir*r} ${low} H${u+dir*r} Q${u} ${low} ${u} ${low+r} V${v}`;
     } else {
@@ -62,9 +66,10 @@ function paths(root: HTMLElement) {
       if (y2 <= y1) { y1 = y; y2 = v; }
       const mid = (y1 + y2) / 2, dir = Math.sign(u - x);
       const r = Math.min((y2 - y1) * .4, Math.abs(u - x) / 2, 72);
+      if (junction) coupler = [(x + u) / 2, mid];
       d = `M${x} ${y} V${mid-r} Q${x} ${mid} ${x+dir*r} ${mid} H${u-dir*r} Q${u} ${mid} ${u} ${mid+r} V${v}`;
     }
-    result.push({ from, to, d, start:[x,y], end:[u,v] });
+    result.push({ from, to, d, coupler, start:[x,y], end:[u,v] });
   }
   join('hero', 'task');
   const cards = [...root.querySelectorAll<HTMLElement>('[data-agent]')];
@@ -109,7 +114,7 @@ function Socket({ at, reverse }: { at: Point; reverse?: boolean }) {
 }
 
 function Link({route}: {route: Route}) {
-  const {from,to,start,end,branch,selected,side,d} = route;
+  const {from,to,start,end,branch,selected,side,d,coupler} = route;
   const [target, label] = branch ? ['agents', 'Watch ' + branch] : destinations[to];
   const follow = (event: MouseEvent) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -129,10 +134,13 @@ function Link({route}: {route: Route}) {
     '--wire-duration': selected ? '1.3s' : fine ? '2.3s' : '1.9s', '--wire-glow': 'none',
   } as CSSProperties;
   return <a className="ow-link" href={branch ? `/?agent=${to}#agents` : '#' + target} aria-label={label}
-    data-device={from} data-from={from} data-to={to} data-branch={branch} data-active={selected || undefined}>
+    tabIndex={coupler ? 0 : -1} data-device={from} data-from={from} data-to={to} data-branch={branch} data-active={selected || undefined}>
     <title>{label}</title>
     <Wire d={d} style={cable} onClick={follow} />
     <path className="ow-reply" d={d} pathLength="1000" />
+    {coupler && <g className="ow-coupler" transform={'translate(' + coupler.join(' ') + ')'} onClick={follow}>
+      <circle r="15" /><path d="m-5 -2 5 5 5-5" />
+    </g>}
     {!branch && <>{!side && <Socket at={start} />}<Socket at={end} reverse /></>}
   </a>;
 }
@@ -148,9 +156,16 @@ export default function Circuit() {
     let frame = 0;
     const layout = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setRoutes(paths(root)));
+      frame = requestAnimationFrame(() => {
+        const next = paths(root);
+        flushSync(() => setRoutes(next));
+      });
     };
-    const resize = new ResizeObserver(layout);
+    const resize = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      const next = paths(root);
+      flushSync(() => setRoutes(next));
+    });
     resize.observe(root);
     root.querySelectorAll('[data-plug], [data-bay], .orbits, .plan-table, .tpl-card').forEach(node => resize.observe(node));
     const changes = new MutationObserver(layout);
