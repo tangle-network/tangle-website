@@ -201,7 +201,7 @@ test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and 
   assert.equal(bill.price, '$8.30');
   assert.equal(bill.hobby, '$16.56');
   // E2B's own rate is per vCPU and per GiB; the machine's totals must not read as E2B's rate.
-  assert.equal(bill.e2bMath, "[E2B's published rates](https://e2b.dev/pricing) are $0.000014 per vCPU and $0.0000045 per GiB of memory each second. For 2 vCPU and 4 GiB, that is $0.000028 for CPU and $0.000018 for memory each second, or $16.56 for 100 hours.");
+  assert.equal(bill.e2bMath, "E2B's published rates (e2b.dev/pricing) are $0.000014 per vCPU and $0.0000045 per GiB of memory each second. For 2 vCPU and 4 GiB, that is $0.000028 for CPU and $0.000018 for memory each second, or $16.56 for 100 hours.");
   for (const text of [llms, e2bMarkdown(bill).join('\n')]) {
     assert.ok(text.includes(bill.lead));
     assert.ok(text.includes(bill.credits));
