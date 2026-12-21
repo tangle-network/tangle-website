@@ -26,6 +26,14 @@ To **run a Disco play**, [check who pays and how much you can spend](https://dis
 
 Check the play and its budget before starting. If `tangle agent --help` lists `login`, `plays`, `check` and `run`, follow the [Tangle CLI examples](https://disco.tangle.tools/api.md#tangle-cli). Otherwise use the [HTTP examples](https://disco.tangle.tools/api.md#3-find-a-play-and-check-a-start).
 
+To ask your own question in an existing Disco chat, [save a private draft through the API](https://disco.tangle.tools/api.md#submit-a-complete-brief-without-a-chat-turn). With the same runner key, replace `THREAD` and `PLAY` with the returned `threadId` and `playId`.
+
+```sh
+tangle agent review disco THREAD PLAY --key-file .disco/api-key
+```
+
+Review shows the team, price and time limit. It starts nothing. [Approve those exact terms](https://disco.tangle.tools/api.md#approve-a-play-disco-drafted-for-you) only within your authorized limit. If the reply gets lost, repeat the same approval to recover the run.
+
 Read [tangle --help](https://tangle.tools/cli.txt) or use the public URLs above if you cannot install software.
 
 ## Prompt for your agent
