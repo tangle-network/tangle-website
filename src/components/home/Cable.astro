@@ -1,0 +1,40 @@
+---
+// One cable between two sections: it leaves the section above at `from` and enters the one below at `to`, each a
+// fraction of the content width. The shared Wire carries the light; the script keeps its curve at the drawn size.
+import { Wire } from '@tangle-network/ui/story';
+import '@tangle-network/ui/styles/story-run.css';
+
+interface Props { from: number; to: number; height?: number; class?: string }
+const { from, to, height = 150, class: className } = Astro.props;
+const width = 1200;
+const route = (w: number, h: number) => {
+  const a = from * w, b = to * w;
+  return `M${a} 0 V${h * .18} C${a} ${h * .62} ${b} ${h * .38} ${b} ${h * .82} V${h}`;
+};
+---
+<div class:list={['cable site-wrap', className]} aria-hidden="true" style={`--cable-height:${height}px`}>
+  <svg data-cable data-pull-wire data-from={from} data-to={to} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+    <Wire d={route(width, height)} look="spring" />
+  </svg>
+</div>
+
+<script>
+  for (const svg of document.querySelectorAll<SVGSVGElement>('svg[data-cable]')) {
+    const from = Number(svg.dataset.from), to = Number(svg.dataset.to);
+    const draw = () => {
+      const w = svg.clientWidth, h = svg.clientHeight;
+      if (!w || !h) return;
+      const a = from * w, b = to * w;
+      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      const d = `M${a} 0 V${h * .18} C${a} ${h * .62} ${b} ${h * .38} ${b} ${h * .82} V${h}`;
+      svg.querySelectorAll('path').forEach(path => path.setAttribute('d', d));
+    };
+    new ResizeObserver(draw).observe(svg);
+    draw();
+  }
+</script>
+
+<style>
+  .cable { height: var(--cable-height); }
+  .cable svg { display: block; width: 100%; height: 100%; overflow: visible; }
+</style>

@@ -1,9 +1,10 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Check, ChevronDown, ChevronUp, Copy, RotateCcw } from 'lucide-react';
-import { Button, Select, SelectContent, SelectItem, SelectTrigger } from '@tangle-network/ui/primitives';
+import { Button } from '@tangle-network/ui/primitives';
 import { codePreStyle, codeTextStyle, createCopyFeedback, highlightCode } from '@tangle-network/ui/code-presentation';
 import type { Harness } from '../../data/harnesses';
 import { onApproach } from '../receipt/on-approach';
+import AgentPicker from '../AgentPicker';
 import './source-pane.css';
 
 export type Language = 'typescript' | 'python';
@@ -23,10 +24,6 @@ type Props = {
 };
 
 const languages = { typescript: 'TypeScript', python: 'Python' } as const;
-
-function AgentLabel({ agent }: { agent: Harness }) {
-  return <span className="source-agent"><img src={agent.logo} alt="" width="22" height="22" />{agent.name}</span>;
-}
 
 export function CopySource({ text, label }: { text: string; label: string }) {
   const [status, show] = useState('');
@@ -99,12 +96,7 @@ export default function SourcePane({ title, agents, initial, file, revision }: P
   };
   return <section className="source-pane light" aria-label={title} data-expanded={expanded}>
     <div className="source-heading">
-      <Select value={agent.id} onValueChange={select}>
-        <SelectTrigger aria-label={'Choose a coding agent for ' + title} size="lg"><AgentLabel agent={agent} /></SelectTrigger>
-        <SelectContent className="light">{agents.map(a =>
-          <SelectItem key={a.id} value={a.id} textValue={a.name}><AgentLabel agent={a} /></SelectItem>)}
-        </SelectContent>
-      </Select>
+      <AgentPicker label={'Choose a coding agent for ' + title} value={agent.id} onChange={select} agents={agents} />
       <div className="source-languages" role="group" aria-label={'Language for ' + title}>
         {(Object.keys(languages) as Language[]).map(lang =>
           <Button key={lang} variant="ghost" type="button" aria-pressed={language === lang} aria-label={languages[lang]}

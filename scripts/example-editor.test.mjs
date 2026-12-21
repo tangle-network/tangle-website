@@ -327,51 +327,34 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await page.keyboard.press('Escape');
     await products.waitFor({ state: 'hidden' });
     if (!phone) await trigger.and(page.locator(':focus')).waitFor();
-    const conductor = page.locator('.conductor-console');
-    const task = conductor.getByRole('textbox');
+    const hero = page.locator('.hero-yard');
+    const task = hero.getByRole('textbox', { name: 'Your task' });
     await task.waitFor();
-    const examples = conductor.getByRole('combobox', { name: 'Choose an example task' });
-    await examples.click();
-    const second = page.getByRole('option').nth(1);
-    const example = (await second.innerText()).trim();
-    await second.click();
-    check(await task.inputValue() === example, 'The example replaces the task in the composer', item);
-    await conductor.locator('.conductor-picker summary').click();
-    await conductor.getByRole('checkbox').filter({ visible: true }).last().check();
-    const pickedCount = await conductor.getByRole('checkbox', { checked: true }).count();
-    await conductor.locator('.conductor-picker summary').click();
-    check(await conductor.locator('.conductor-destination').count() === pickedCount &&
-      await conductor.locator('.conductor-wire').count() === pickedCount, 'Each selected sandbox has its own prompt wire', item);
-    await conductor.locator('.conductor-destination').first().click();
-    const single = page.getByRole('dialog');
-    check(await single.locator('.conductor-log').count() === 1, 'A sandbox opens its own rounds', item);
-    await single.getByText('Opening prompt', { exact: true }).click();
-    check((await single.locator('.conductor-prompt p').innerText()).length > 0, 'The recorded task includes its original instructions', item);
-    await single.getByRole('button', { name: 'Close run details' }).click();
-    await conductor.getByRole('button', { name: 'Play run' }).click();
-    await conductor.getByRole('button', { name: 'Open run details' }).click();
-    const dialog = page.getByRole('dialog');
-    check(await dialog.locator('.conductor-log').count() === pickedCount, 'Recorded rounds for each selected harness', item);
-    await dialog.getByRole('button', { name: 'Close run details' }).click();
-    const customTask = "Audit the parser's daily totals";
+    await page.waitForFunction(() => !document.querySelector('.hero-yard astro-island')?.hasAttribute('ssr'));
+    check(await hero.locator('[data-run-slot]').count() >= 4 && await hero.locator('[data-run-wire]').count() === await hero.locator('[data-run-slot]').count(),
+      'At least four agents work on the hero task, each on its own wire', item);
+    check(await hero.locator('.tc-composer').count() === 1 && await hero.getByRole('button', { name: /^Agent Claude Code/ }).count() === 1,
+      'The hero composer is the shared composer with its agent and model control', item);
+    const customTask = 'Audit the parser daily totals';
     await task.fill(customTask);
-    await conductor.getByRole('button', { name: 'Set up run' }).click();
-    check((await dialog.locator('code').innerText()).includes('tangle sandbox create'), 'Custom tasks produce a sandbox launch script', item);
-    const launch = new URL(await dialog.getByRole('link', { name: 'Set up Codex', exact: true }).getAttribute('href'));
-    check(launch.origin === 'https://sandbox.tangle.tools' && launch.pathname === '/dashboard/new' &&
-      [...launch.searchParams.values()].includes(customTask), 'The real sandbox form receives the typed task', item);
-    await dialog.getByRole('button', { name: 'Close run details' }).click();
+    await hero.getByRole('button', { name: 'Run this task' }).click();
+    const command = hero.getByRole('dialog');
+    check((await command.locator('code').innerText()).includes(customTask), 'The typed task reaches the CLI command', item);
+    await command.getByRole('button', { name: 'Close' }).click();
     const studio = page.locator('#agents');
     await studio.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => !document.querySelector('#agents astro-island')?.hasAttribute('ssr'));
     await studio.getByRole('button', { name: /Hermes/ }).click();
     check((await studio.locator('.studio-prompt').innerText()).includes('Hermes'), 'The selected agent owns the prompt', item);
-    await studio.getByRole('button', { name: 'Code', exact: true }).click();
-    const pane = studio.locator('.source-pane:visible');
-    await pane.getByRole('button', { name: 'Python' }).click();
-    check((await pane.getByRole('link', { name: 'Full file' }).getAttribute('href')).includes('hermes.py#L'), 'Python opens the harness source at the selected line', item);
-    await pane.getByRole('button', { name: 'Expand' }).click();
-    await pane.getByRole('button', { name: 'Reset' }).click();
-    check(await pane.locator('pre').getAttribute('data-language') === 'typescript' && await pane.getAttribute('data-expanded') === 'false', 'Reset restores the original snippet', item);
+    check(await studio.locator('.studio-choice img').count() === await studio.locator('.studio-choice').count(),
+      'Every saved session shows its maker’s mark', item);
+    await studio.getByRole('radio', { name: 'Code' }).click();
+    await studio.getByRole('radio', { name: 'Python' }).click();
+    const program = studio.locator('#program');
+    check(await program.getAttribute('data-language') === 'python' && (await program.innerText()).length > 200, 'The code shows at once', item);
+    if (width > 640) check((await studio.getByRole('link', { name: 'Full file' }).getAttribute('href')).includes('hermes.py'), 'Python links its full file', item);
+    check(await studio.locator('.studio-bar').count() === 1 && await studio.locator('.studio-steps, .studio-grip, .source-heading').count() === 0,
+      'One row of controls above the code', item);
     check(!await page.getByText(/(copy replay link|share replay)/i).count(), 'No replay-sharing controls', item);
     const homeEstimate = page.locator('#price-day .est');
     await homeEstimate.scrollIntoViewIfNeeded();
@@ -394,33 +377,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       }
       return false;
     };
-    // The prompt dialog is a client:load island; before it hydrates, the closer link is a plain link to /agent/.
-    const sheet = page.locator('#quick-start');
-    await page.waitForFunction(() => !document.querySelector('[data-quick-start-root] astro-island')?.hasAttribute('ssr'));
-    await page.locator('#start [data-open-start]').click();
-    await sheet.waitFor();
-    check(await sheet.locator('pre').innerText().then(text => text.includes('saved note')), 'Start with a sandbox the user can resume', item);
-    check(await sheet.getByRole('radio').count() === 5 && await sheet.locator('select, a:not([data-cta])').count() === 0,
-      'Five prompt rows and no dropdown or text links', item);
-    check(await sheet.locator('label', { hasText: 'Draft release notes' }).locator('img').count() === 2, 'A project row shows the logos of its apps', item);
-    await sheet.getByRole('radio', { name: /Try a model with Router/ }).click();
-    check((await sheet.locator('pre').innerText()).includes('Tangle Router'), 'A model request can replace the sandbox prompt', item);
-    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-    await sheet.waitFor({ state: 'hidden' });
     if (name === 'desktop' || name === 'phone') {
-      await page.locator('#start [data-open-start]').click();
-      await sheet.getByRole('radio', { name: /Turn design feedback into tickets/ }).click();
-      const brief = await sheet.locator('pre').innerText();
-      check(brief.includes('Figma') && brief.includes('Linear') && !brief.includes('Tangle Router'), 'The project opens its own prompt', item);
-      if (engine === chromium) {
-        await sheet.locator('[data-start-now-copy]').click();
-        await page.waitForFunction(() => document.querySelector('#quick-start [data-start-now-copy] span').textContent === 'Copied');
-        const copy = await page.evaluate(() => navigator.clipboard.readText());
-        check(copy.includes('Figma') && copy.includes('Linear') && copy.includes('agent-setup.md?utm_source=assistant&utm_medium=home'), 'The copied project includes the setup link', item);
-      }
-      await page.keyboard.press('Escape');
-      await sheet.waitFor({ state: 'hidden' });
-
       const hub = page.locator('#integrations');
       for (const [id, apps] of [['release-notes-to-x', 'github,twitter'], ['open-prs-slack-digest', 'github,slack']]) {
         const template = hub.locator(`[data-template="${id}"]`);
