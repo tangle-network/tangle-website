@@ -35,7 +35,8 @@ export const getStaticPaths = () => [undefined, ...compare.rivals.map((r) => r.s
 const rival = rivals.find((r) => r.slug === Astro.params.rival);
 const page: Sell = rival?.sell ?? (compare.index as Sell);
 const name = rival?.name ?? `${rivals.slice(0, 3).map((r) => r.name).join(', ')} and ${rivals.length - 3} more`;
-const title = page.alternativeSummary
+// Under 60 characters with " | Tangle", leading with the comparison people search for.
+const title = !rival ? 'Daytona vs Modal vs E2B: coding agent sandboxes' : page.alternativeSummary
   ? `${name} alternative for coding agents`
   : `Tangle vs ${name}: ${page.headline[0].toLowerCase()}${page.headline.slice(1).replace(/\.$/, '')}`;
 const move = page.switch;
@@ -51,6 +52,11 @@ const example = examples[code.lang];
 const snippet = 'text' in code ? code.text
   : example.source.replace('"claude-code"', JSON.stringify(code.backend)).trimEnd();
 const facts = await tangleFacts();
+// The index's opening answers its top search ("daytona vs modal", 1,290 showings and 0 clicks in the 28 days to
+// 16 Dec) with the session limit this site already prints, then says what Tangle does instead.
+const tangleRun = facts.plans.payGo.run ? `for up to ${facts.plans.payGo.run} or until your dollar cap` : 'until your dollar cap';
+const opening = rival ? undefined
+  : `Daytona, Modal and E2B each run an agent's code in an isolated sandbox, and each sets its own session limit: Daytona allows ${DAYTONA_SESSION}. On Tangle, Claude Code, Codex and OpenCode come installed, need no model key and run ${tangleRun}.`;
 const daytona = rival?.slug === 'daytona';
 const e2b = rival?.slug === 'e2b';
 const calls = rival?.choice.calls;
@@ -65,7 +71,7 @@ if (calls && (!move || !calls.every(call => move.text.includes(call + '(')))) {
       {e2b ? (
         <E2BOpening rate={facts.rate} />
       ) : (
-        <CompareHero rival={rival} cta={page.cta} replay={replay} migration={page.alternativeSummary && move?.guide.href} />
+        <CompareHero rival={rival} cta={page.cta} replay={replay} migration={page.alternativeSummary && move?.guide.href} opening={opening} />
       )}
       {!rival && (
         <nav id="providers" aria-label="Compare Tangle with a provider">
