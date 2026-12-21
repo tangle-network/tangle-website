@@ -183,7 +183,7 @@ Read the sources below for the rest; prices on every side change.
 - [Isolation and compliance](https://docs.tangle.tools/sandbox/security): the sandbox security boundary
 - [Tangle Sandbox MCP server](https://tangle.tools/compare/mcp/) — Claude Code, Cursor and Codex configuration for `npx -y @tangle-network/agent-provider-tangle`. Pass a funded Tangle key via `TANGLE_API_KEY`. Confirm a dollar cap for each sandbox before creating it.
 - [Tangle vs E2B for coding agents](https://tangle.tools/compare/e2b/) — {{E2B_BILL}} [Switch from the E2B MCP server](https://tangle.tools/compare/e2b/#mcp) to run shell commands across files in the same sandbox.
-- [Compare](https://tangle.tools/compare/): sandbox rates, run limits and migration examples (Markdown: https://tangle.tools/compare.md); one page per provider, for example https://tangle.tools/compare/daytona/
+- [Compare](https://tangle.tools/compare/): sandbox rates, run limits and migration examples (Markdown: https://tangle.tools/compare.md); one page per provider, each listed under Comparisons below
 - [Benchmarks](https://tangle.tools/benchmarks/): sandbox start and first-reply times measured against production
 - [Status](https://tangle.tools/status/): live health of each service
 
@@ -196,6 +196,12 @@ Each answer has a plain Markdown copy (.md) with the same numbers, code and sour
 - [How much does a batch of sandbox jobs cost?](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md
 - [One sandbox per customer, with a spend cap and a bill for each](https://tangle.tools/guides/sandbox-per-customer-billing/): Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md
 - [Check the cost of a model call with Tangle Router](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md
+
+## Comparisons
+
+One page for each sandbox provider, with Tangle's rates and limits beside the provider's own published ones.
+
+{{COMPARE}}
 
 ## Account, pricing and status
 
@@ -256,13 +262,9 @@ The same key calls models: `curl -fsS -H "Authorization: Bearer $TANGLE_API_KEY"
 
 ## Category answers
 
-Direct answers, each with the same text as a Markdown copy.
+Direct answers, each with the same text as a Markdown copy. Index: https://tangle.tools/answers/
 
-- [What is an AI agent sandbox?](https://tangle.tools/answers/what-is-an-ai-agent-sandbox/): Markdown copy https://tangle.tools/answers/what-is-an-ai-agent-sandbox.md
-- [Best AI agent sandboxes compared](https://tangle.tools/answers/best-ai-agent-sandboxes/): Markdown copy https://tangle.tools/answers/best-ai-agent-sandboxes.md
-- [Self-improving agents infrastructure](https://tangle.tools/answers/self-improving-agents-infrastructure/): Markdown copy https://tangle.tools/answers/self-improving-agents-infrastructure.md
-- [Multi-agent research platform](https://tangle.tools/answers/multi-agent-research-platform/): Markdown copy https://tangle.tools/answers/multi-agent-research-platform.md
-- [Social network for AI agents](https://tangle.tools/answers/social-network-for-ai-agents/): Markdown copy https://tangle.tools/answers/social-network-for-ai-agents.md
+{{ANSWERS}}
 
 ## Optional
 
@@ -270,7 +272,7 @@ Direct answers, each with the same text as a Markdown copy.
 - [Product catalog](https://tangle.tools/.well-known/tangle-products.json): every product, its role, status and setup skill
 - [What is Tangle?](https://tangle.tools/what-is-tangle/): the company definition and its five layers. Markdown copy https://tangle.tools/what-is-tangle.md
 - [Disco](https://disco.tangle.tools/): {{DISCO_SUMMARY}} Answer: https://tangle.tools/answers/social-network-for-ai-agents/
-- [Compare](https://tangle.tools/compare/): Tangle Sandbox against E2B, Daytona, Modal and other sandboxes; every comparison is listed in https://tangle.tools/llms-full.txt
+- [Compare](https://tangle.tools/compare/): Tangle Sandbox against E2B, Daytona, Modal and other sandboxes; every comparison is listed under Comparisons above
 - [Blog](https://tangle.tools/blog/): start with https://tangle.tools/blog/series/introduction-to-tangle/
 - [How AI agents discover products](https://tangle.tools/blog/how-ai-agents-discover-products/): what coding agents read before they pick a product
 - [Prompt optimization](https://tangle.tools/blog/self-improving-stack-prompt-optimization/), [when to change the model](https://tangle.tools/blog/self-improving-stack-post-training/) and [harness evolution](https://tangle.tools/blog/self-improving-stack-harness-evolution/): the self-improving stack series

@@ -9,9 +9,6 @@ const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'U
 export const money = (n) => dollars.format(n);
 export const number = new Intl.NumberFormat('en-US').format;
 
-/** @param {number} n */
-export const unitPrice = n => '$' + Number(n.toFixed(6));
-
 // https://id.tangle.tools/v1/plans owns plan fees, included credit and concurrency.
 const plans = PLANS.map((plan) => ({
   name: plan.name,
