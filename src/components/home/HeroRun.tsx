@@ -25,7 +25,7 @@ const lanes: Record<string, Lane> = {
     { at: 5600, line: 'npm test · 6 of 9 pass, as before' },
     { at: 8400, line: 'Edit bench/parse.js · +79 −8' },
     { at: 11800, line: 'node bench/parse.js · 224 ms' },
-  ], end: { at: 14200, outcome: 'passed', result: '5.9× faster' } },
+  ], end: { at: 14200, outcome: 'passed', result: '5.9× faster: 1,330 ms to 224 ms' } },
   codex: { start: 350, steps: [
     { at: 350, line: "rg -n 'split|JSON.parse' bench src" },
     { at: 3300, line: 'node --cpu-prof bench/parse.js' },
@@ -38,7 +38,7 @@ const lanes: Record<string, Lane> = {
     { at: 3600, line: 'npm run bench' },
     { at: 7400, line: 'npm run bench' },
     { at: 11200, line: 'npm run bench' },
-  ], end: { at: 15200, outcome: 'stopped', result: 'No change' } },
+  ], end: { at: 15200, outcome: 'stopped', result: 'Ran the benchmark 3 times, no change' } },
   pi: { start: 1050, steps: [
     { at: 1050, line: 'ls bench src test' },
     { at: 4300, line: 'npm test' },
@@ -61,6 +61,7 @@ const maker = (model: string) => /^(opus|sonnet|claude)/i.test(model) ? 'anthrop
 const modelName = (model: string) => model.replace(/^glm-/i, 'GLM ');
 
 function lastLine(lane: Lane, clock: number) {
+  if (lane.end && clock >= lane.end.at) return lane.end.result;
   return lane.steps.filter(step => step.at <= clock).at(-1)?.line ?? 'Starting a sandbox';
 }
 
@@ -145,7 +146,7 @@ export default function HeroRun({ agents, children }: { agents: HeroAgent[]; chi
     return {
       id: item.id, sandboxId: 'example',
       agent: { id: item.id, name: item.name, model: { name: modelName(item.model) } },
-      startMs: lane.start, endMs: lane.end?.at, outcome: lane.end?.outcome, result: lane.end?.result,
+      startMs: lane.start, endMs: lane.end?.at, outcome: lane.end?.outcome,
       lastLine: clock < 0 ? 'Waiting for the task' : lastLine(lane, clock),
       ...(clock < 0 ? { status: 'starting' as const } : {}),
     };

@@ -75,7 +75,7 @@ export default function Studio({ agents, revision, posters }: { agents: Harness[
       <div className="studio-choices">{agents.map(a =>
         <ChatSidebarRow key={a.id} className="studio-choice" label={a.name}
           selected={a.id === active.id} data-subject={subjects[a.id]} aria-label={a.name + ', ' + subjects[a.id]}
-          icon={<span className="studio-mark"><ProductMark name={a.name} seed={a.id} size={30} decorative /></span>}
+          icon={<span className="studio-mark"><ProductMark name={a.name} seed={a.id} src={a.logo} size={30} decorative /></span>}
           onClick={() => choose(a.id)} />)}</div>
     </aside>
     <div className="studio-inspector">

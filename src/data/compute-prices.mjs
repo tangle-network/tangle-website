@@ -130,7 +130,8 @@ export function comparisonPrices(bill) {
   const aws = instances.find(row => row.cpu === cpu && row.memory === memory);
   const size = `${cpu}/${memory}`;
   const nfSize = northflank.hourly.has(size) || northflank.otherSizes.has(size);
-  const higherQuota = cpu > northflank.defaultCpu || memory > northflank.defaultMemory || diskGB > northflank.defaultDisk;
+  const overLimit = [cpu > northflank.defaultCpu && `${cpu} vCPU`, memory > northflank.defaultMemory && `${memory} GiB memory`,
+    diskGB > northflank.defaultDisk && `${diskGB} GiB disk`].filter(Boolean).join(' and ');
   const e2bSize = e2b.cpus.includes(cpu) && e2b.memory.includes(memory);
   const vercelSize = (cpu === 1 || cpu % 2 === 0) && memory === vercel.ramPerCpu * cpu;
   // Normalize GB-month prices to the same month as Tangle's public meter.
@@ -145,9 +146,8 @@ export function comparisonPrices(bill) {
     quote(ec2, aws ? computeCost(aws, machineHours) : null, gp3 * diskGB * sandboxes * months,
       gp3 * Math.ceil(volumeGiB) * months, `${aws?.instance ?? 'Linux, us-east-1'} · EBS disk at the size you set`),
     quote(north, nfSize ? computeCost(north, machineHours) : null, 0, northflank.volume * Math.ceil(volumeGiB) * months,
-      `Starts with ${northflank.defaultDisk} GiB of disk, cleared on restart` + (nfSize && higherQuota
-        ? `. This size is over its default limit of ${northflank.defaultCpu} vCPU, ${northflank.defaultMemory} GiB memory and ${northflank.defaultDisk} GiB disk: ask Northflank support to raise it`
-        : '')),
+      `Starts with ${northflank.defaultDisk} GiB of disk, cleared on restart` + (nfSize && overLimit
+        ? `. ${overLimit} needs a limit raise from Northflank support` : '')),
     quote(e, e2bSize ? computeCost(e, machineHours) : null, diskGB <= e2b.disk ? 0 : null, volumeGB ? null : 0,
       `Starts with ${e2b.disk} GiB of disk on Pro, 10 GiB on Hobby`),
     quote(d, computeCost(d, machineHours), Math.max(0, diskGB - daytona.freeDisk) * daytona.disk * diskHours, 0,
