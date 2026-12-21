@@ -8,6 +8,7 @@ import cap from '../components/home/runs/cap-receipt.json';
 import fleet from '../components/home/runs/fleet-12.json';
 import { sandboxRates, standardHour } from '../components/home/price';
 import { PLANS, planPrice } from './plans.mjs';
+import { rateLabel } from './sandbox-hour.mjs';
 import { fetchPlanLimits, payGoLimits } from './plan-limits.mjs';
 
 // The same explanation accompanies the cap on pricing and in every sandbox comparison.
@@ -17,8 +18,6 @@ export const SANDBOX_SPEND_CAP = `${SANDBOX_CAP_BEHAVIOR} Reaching a key’s bud
 export const PRICE_LIST = 'https://sandbox.tangle.tools/v1/pricing/sandboxes';
 
 export const usd = (n: number, digits = 4) => `$${n.toFixed(digits)}`;
-/** A sub-cent hourly rate in dollars to three significant digits, with no padded zeros: 0.0104454 is "$0.0104", 0.00070 is "$0.0007". */
-const rateUsd = (n: number) => `$${Number(n.toPrecision(3))}`;
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 const plan = (id: string) => {
@@ -52,9 +51,9 @@ export async function tangleFacts() {
   return {
     rate,
     limits,
-    cpu: rateUsd(rate.cpuCoreHourUsd),
-    memory: rateUsd(rate.memoryGBHourUsd),
-    disk: rateUsd(rate.diskGBHourUsd),
+    cpu: rateLabel(rate.cpuCoreHourUsd),
+    memory: rateLabel(rate.memoryGBHourUsd),
+    disk: rateLabel(rate.diskGBHourUsd),
     minimum: usd(rate.minChargeHourUsd, 2),
     standardHour: standardHour(rate),
     plans: {

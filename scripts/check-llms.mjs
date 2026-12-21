@@ -4,8 +4,9 @@
 //   node scripts/check-llms.mjs        after `astro build`: fails on a broken link, a wrong content type, an
 //                                      llms.txt that breaks the llmstxt.org shape, a stale llms-full.txt, an
 //                                      llms.txt whose four setup sections or Open source list disagree with the
-//                                      product catalog (catalogProblems), or a copy of the agent prompt that
-//                                      differs from src/data/agent-prompt.mjs
+//                                      product catalog (catalogProblems), an llms.txt that leaves out a /compare/
+//                                      or /answers/ page the sitemap lists (sitemapProblems), or a copy of the
+//                                      agent prompt that differs from src/data/agent-prompt.mjs
 //   node scripts/check-llms.mjs live   after a deploy: the served files answer 200 with the right content type
 //                                      and match this checkout's build
 //
@@ -145,6 +146,18 @@ export function catalogProblems(catalog, llms, setup) {
     if (!known.has(url)) problems.push(`agent-setup.md names ${url}, which the product catalog does not list`);
   }
   return problems;
+}
+
+/** Sitemap sections whose every page llms.txt must name, so an engine reading llms.txt finds each one. */
+export const LISTED_IN_LLMS = ['/compare/', '/answers/'];
+
+/** Each sitemap page under LISTED_IN_LLMS that llms.txt does not name as a URL. */
+export function sitemapProblems(sitemaps, llms) {
+  const named = new Set(extractUrls(llms));
+  const pages = sitemaps.flatMap((xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]));
+  const listed = pages.filter((url) => LISTED_IN_LLMS.some((prefix) => new URL(url).pathname.startsWith(prefix)));
+  if (!listed.length) return [`the sitemap has no page under ${LISTED_IN_LLMS.join(' or ')}`];
+  return listed.filter((url) => !named.has(url)).map((url) => `llms.txt does not name ${url}, which the sitemap lists`);
 }
 
 /** The setup guide and manifest must recommend the same narrow request as the copy button. */
@@ -321,7 +334,8 @@ async function distMode() {
   }
   problems.push(...llmsFormatProblems(llms).map((p) => `llms.txt: ${p}`));
   problems.push(...catalogProblems(catalog, llms, setup));
-  const { signup, cli } = JSON.parse(source('.well-known/tangle-agent.json'));
+  problems.push(...sitemapProblems(readdirSync(DIST).filter((name) => /^sitemap-\d+\.xml$/.test(name)).map((name) => built(name)), llms));
+  const { signup, cli }= JSON.parse(source('.well-known/tangle-agent.json'));
   problems.push(...signupProblems(signup, setup));
   for (const command of [cli.install, cli.discover, cli.public_research, cli.sandbox_access, cli.sandbox_estimate, cli.personal_credit, cli.sandbox_paid_test?.command]) {
     if (!setup.includes(command) || !llms.includes(command)) problems.push('The manifest and both agent guides must agree on ' + command);

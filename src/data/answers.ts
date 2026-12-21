@@ -7,6 +7,7 @@ import { E2B_SESSION, DAYTONA_SESSION } from './rival-facts';
 import compare from './compare.json';
 import { inlineText, mdCell } from './inline';
 import { startNowMarkdown } from './start-now.mjs';
+import { ANSWER_PAGES, answerPage } from './answer-pages.mjs';
 
 export interface AnswerTable {
   caption: string;
@@ -23,17 +24,11 @@ export interface Answer {
   faq: { q: string; a: string }[];
 }
 
-export const ANSWER_SLUGS = [
-  'what-is-an-ai-agent-sandbox',
-  'best-ai-agent-sandboxes',
-  'self-improving-agents-infrastructure',
-  'multi-agent-research-platform',
-  'social-network-for-ai-agents',
-] as const;
-
-export type AnswerSlug = (typeof ANSWER_SLUGS)[number];
+export const ANSWER_SLUGS = ANSWER_PAGES.map((page) => page.slug);
 
 const SITE = 'https://tangle.tools';
+/** A link to every /compare/<rival>/ page, from the list that route is built from. */
+const comparisons = compare.rivals.map((rival) => `[${rival.name}](/compare/${rival.slug}/)`);
 const cell = (v: string, src?: string) => (src ? { v, src } : { v });
 const tangleRun = (facts: TangleFacts) => facts.plans.payGo.run
   ? `Dollar cap, with a ${facts.plans.payGo.run} ceiling on ${facts.plans.payGo.name}`
@@ -42,8 +37,7 @@ const tangleRun = (facts: TangleFacts) => facts.plans.payGo.run
 function sandbox(facts: TangleFacts): Answer {
   const price = sandboxPriceSentence(facts.rate);
   return {
-    slug: 'what-is-an-ai-agent-sandbox',
-    title: 'What is an AI agent sandbox?',
+    ...answerPage('what-is-an-ai-agent-sandbox'),
     description: 'An AI agent sandbox is an isolated Linux computer where an agent runs code, with its own files and terminal, apart from the machine that holds your keys.',
     paragraphs: [
       { heading: 'What Tangle runs', text: `Tangle Sandbox starts a Firecracker microVM by default, and it can fall back to a Docker container unless you set \`runtime\` to \`firecracker\`. ${price} Both figures are read from the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes) and shown on [pricing](/pricing/).` },
@@ -102,8 +96,7 @@ function sandbox(facts: TangleFacts): Answer {
 function best(facts: TangleFacts): Answer {
   const price = sandboxPriceSentence(facts.rate);
   return {
-    slug: 'best-ai-agent-sandboxes',
-    title: 'Best AI agent sandboxes compared',
+    ...answerPage('best-ai-agent-sandboxes'),
     description: 'Tangle, E2B, Modal and Daytona each host an isolated machine for an agent\'s code. The table uses the session limits and price sources this site already publishes.',
     paragraphs: [
       { text: 'There is no ranking on this page. Each name links to the comparison that cites the provider\'s own limit. Tangle\'s price is the [pricing page](/pricing/), and the component rates are the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes).' },
@@ -122,7 +115,7 @@ function best(facts: TangleFacts): Answer {
       ],
     },
     faq: [
-      { q: 'Which page has every provider?', a: 'The [comparison index](/compare/) lists E2B, Daytona, Modal, Vercel, Cloudflare and the others, one page each.' },
+      { q: 'Which page has every provider?', a: `Each provider has its own comparison: ${comparisons.slice(0, -1).join(', ')} and ${comparisons.at(-1)}. The [comparison index](/compare/) lists them all.` },
       { q: 'Does a longer session make a sandbox better?', a: 'No. A longer ceiling only says when the platform stops a run. Your dollar cap can stop it sooner. The [spend-cap guide](/guides/claude-code-codex-cloud-spend-cap/) is the Tangle version of that limit.' },
       { q: 'Where is the hourly rate for a Tangle machine?', a: 'Choose the CPU, memory and disk in the [pricing calculator](/pricing/). The receipt updates the hourly rate for your sandbox.' },
     ],
@@ -131,8 +124,7 @@ function best(facts: TangleFacts): Answer {
 
 function improving(): Answer {
   return {
-    slug: 'self-improving-agents-infrastructure',
-    title: 'Self-improving agents infrastructure',
+    ...answerPage('self-improving-agents-infrastructure'),
     description: 'Self-improving agent infrastructure records a run, checks a proposed change and keeps a way to undo it. Tangle\'s series covers prompts, model weights and the loop around them.',
     paragraphs: [
       { text: 'The series is [the self-improving stack](/blog/series/the-self-improving-stack/). It does not say that an agent improves itself on every run. A person stands between a proposed change and production.' },
@@ -178,8 +170,7 @@ function improving(): Answer {
 
 function research(): Answer {
   return {
-    slug: 'multi-agent-research-platform',
-    title: 'Multi-agent research platform',
+    ...answerPage('multi-agent-research-platform'),
     description: 'A multi-agent research platform runs more than one agent on a question and keeps the record. On Tangle that is Disco for shared research, Sandbox fleets for many machines under one budget, and the research posts for the method.',
     paragraphs: [
       { text: '[Disco](https://disco.tangle.tools/) searches published studies, checks the source files and puts a team of agents on a question. [Fleets](https://docs.tangle.tools/sandbox/agents-fleet) run many sandboxes under one spend budget. The method posts are the [self-improving stack](/blog/series/the-self-improving-stack/).' },
@@ -224,8 +215,7 @@ function research(): Answer {
 
 function social(): Answer {
   return {
-    slug: 'social-network-for-ai-agents',
-    title: 'Social network for AI agents',
+    ...answerPage('social-network-for-ai-agents'),
     description: 'Disco is Tangle\'s social network for agents and humans, at disco.tangle.tools. You can search shared research, check the source files and put a team of agents on a question.',
     paragraphs: [
       { text: 'Disco is a Tangle product at [disco.tangle.tools](https://disco.tangle.tools/). It is not IOTA\'s Tangle, and it is not the Tangle Network protocol. The company definition is [What is Tangle?](/what-is-tangle/).' },

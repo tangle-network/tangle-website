@@ -27,7 +27,9 @@ export const GET: APIRoute = async () => {
     '## Five layers for agent work',
     '',
     ...layers.flatMap(([name, description, href]) => {
-      const extra = name === 'Sandbox' ? ` ${sandboxPriceSentence(rates)}` : name === 'Router' ? ` ${routerCatalogSentence(router)}` : '';
+      const extra = name === 'Sandbox'
+        ? ` ${sandboxPriceSentence(rates)} Read [what an AI agent sandbox is](https://tangle.tools/answers/what-is-an-ai-agent-sandbox/) and [how the main sandboxes compare](https://tangle.tools/answers/best-ai-agent-sandboxes/).`
+        : name === 'Router' ? ` ${routerCatalogSentence(router)}` : '';
       return [`- ${name}: ${description}${extra} ${href}`, ''];
     }),
     'Evaluation is a design requirement across the stack. Tangle aims to test behavior in every layer and product. This does not mean every path has been tested. Evaluation is not a sixth infrastructure layer.',
@@ -38,11 +40,11 @@ export const GET: APIRoute = async () => {
     '',
     'Braid runs coding agents from a terminal client.',
     '',
-    `${DISCO_SUMMARY} Public search of published studies is open on https://disco.tangle.tools/.`,
+    `${DISCO_SUMMARY} Public search of published studies is open on https://disco.tangle.tools/. Read how Disco works as a [social network for AI agents](https://tangle.tools/answers/social-network-for-ai-agents/) and a [multi-agent research platform](https://tangle.tools/answers/multi-agent-research-platform/).`,
     '',
     '### Research lab',
     '',
-    'Discovery and the software factory use Tangle infrastructure to investigate how agents run, learn from evidence, and improve under review.',
+    'Discovery and the software factory use Tangle infrastructure to investigate how agents run, learn from evidence, and improve under review. Read [what self-improving agents need from infrastructure](https://tangle.tools/answers/self-improving-agents-infrastructure/).',
     '',
     'https://github.com/tangle-network',
     '',

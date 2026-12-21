@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems, signupProblems, typedSizeProblems } from './check-llms.mjs';
+import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems, signupProblems, sitemapProblems, typedSizeProblems } from './check-llms.mjs';
+import { ANSWER_PAGES } from '../src/data/answer-pages.mjs';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { demote, factLines, renderLlms } from '../src/data/llms-full.mjs';
 import { DISAMBIGUATION, DISCO_SUMMARY } from '../src/data/organization.mjs';
@@ -51,7 +52,7 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
   assert.match(llms, /On Pay as you go, you can run 100 sandboxes at once\. A coding-agent run stops when it finishes or at your dollar cap, with a platform ceiling of 48 hours on every plan\. One API key pays for the sandbox and its model calls\./);
   const unlimited = limitsLine(limits.map((l) => ({ ...l, maxAgentRunSeconds: null })));
   assert.match(unlimited, /A coding-agent run has no time limit: it stops when it finishes, at your dollar cap or when your balance runs out\./);
-  assert.match(llms, /\$0\.0100 per vCPU-hour/);
+  assert.match(llms, /\$0\.01 per vCPU-hour/);
   assert.match(llms, /never below \$0\.04 an hour/);
   assert.match(llms, /A 2 vCPU, 4 GiB memory, 50 GiB disk machine is \$0\.0830 an hour on shared cores\. The minimum charge is \$0\.04 an hour\./);
   assert.ok(llms.includes(DISAMBIGUATION));
@@ -63,6 +64,26 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
   const disco = JSON.parse(readFileSync('public/.well-known/tangle-products.json', 'utf8')).products.find((product) => product.id === 'disco-agent');
   assert.ok(disco.does.startsWith(DISCO_SUMMARY));
   assert.ok(readFileSync('public/ai.txt', 'utf8').includes(DISAMBIGUATION));
+});
+
+test('the printed component rates multiply out to the printed machine price', () => {
+  // The rate card on 20 Dec 2026. At four decimal places these printed $0.0104, $0.0071 and $0.0007, which make $0.0842.
+  const card = { cpuCoreHourUsd: 0.010445613415710504, memoryGBHourUsd: 0.007050789055604591, diskGBHourUsd: 0.0007344571932921447, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
+  const text = renderLlms({ root: '.', rates: card, limits, router });
+  const [, cpu, memory, disk] = /Sandbox rates: \$([\d.]+) per vCPU-hour, \$([\d.]+) per GB-hour of memory and \$([\d.]+) per GB-hour of disk/.exec(text).map(Number);
+  const [, machine] = /2 vCPU, 4 GiB memory, 50 GiB disk machine is \$([\d.]+) an hour/.exec(text);
+  assert.equal(machine, '0.0858');
+  assert.equal((2 * cpu + 4 * memory + 50 * disk).toFixed(4), machine);
+});
+
+test('llms.txt names every comparison and answer page, and a sitemap page it leaves out fails', () => {
+  const compare = JSON.parse(readFileSync('src/data/compare.json', 'utf8'));
+  const page = (path) => `<url><loc>https://tangle.tools${path}</loc></url>`;
+  const paths = ['/compare/', '/compare/mcp/', '/answers/', ...compare.rivals.map((r) => `/compare/${r.slug}/`), ...ANSWER_PAGES.map((p) => `/answers/${p.slug}/`)];
+  const sitemap = `<urlset>${[...paths, '/pricing/'].map(page).join('')}</urlset>`;
+  assert.deepEqual(sitemapProblems([sitemap], llms), []);
+  assert.deepEqual(sitemapProblems([sitemap.replace('</urlset>', `${page('/compare/newco/')}</urlset>`)], llms), ['llms.txt does not name https://tangle.tools/compare/newco/, which the sitemap lists']);
+  assert.equal(sitemapProblems(['<urlset></urlset>'], llms).length, 1);
 });
 
 test('a summary that is not a blockquote, or a missing Optional section, fails', () => {
@@ -179,6 +200,8 @@ test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and 
   const bill = e2bBill(rates, rates.firstTopupMinUsd);
   assert.equal(bill.price, '$8.30');
   assert.equal(bill.hobby, '$16.56');
+  // E2B's own rate is per vCPU and per GiB; the machine's totals must not read as E2B's rate.
+  assert.equal(bill.e2bMath, "E2B's published rates (e2b.dev/pricing) are $0.000014 per vCPU and $0.0000045 per GiB of memory each second. For 2 vCPU and 4 GiB, that is $0.000028 for CPU and $0.000018 for memory each second, or $16.56 for 100 hours.");
   for (const text of [llms, e2bMarkdown(bill).join('\n')]) {
     assert.ok(text.includes(bill.lead));
     assert.ok(text.includes(bill.credits));
