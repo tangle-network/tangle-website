@@ -336,7 +336,9 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await agents.getByRole('region', { name: 'Hermes terminal output' }).waitFor();
     check((await agents.locator('.hs-prompt').innerText()).includes('last digit of pi'), 'The selected agent owns the prompt', item);
     check((await agents.getByRole('link', { name: /^Set up/ }).innerText()).includes('Hermes'), 'Set up follows the selected agent', item);
-    check(await page.locator('#use-cases .uc').count() === 3, 'Three things to build', item);
+    const wall = page.locator('#fleet .fw-wall');
+    await wall.scrollIntoViewIfNeeded();
+    check(await wall.locator('i').count() > 100 && /requests per second/.test(await wall.getAttribute('aria-label')), 'The wall draws one lamp per sandbox and says what they found', item);
     check(!await page.getByText(/(copy replay link|share replay)/i).count(), 'No replay-sharing controls', item);
     const homeEstimate = page.locator('#price-day .est');
     await homeEstimate.scrollIntoViewIfNeeded();
