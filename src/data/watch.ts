@@ -83,7 +83,7 @@ function readPrettierJob() {
   const all = printed(65, `${after.passed} passed`), again = printed(90, `${after.passed} passed`);
   const closing = run.events.at(-1)?.text?.split('\n')[0] ?? '';
   const steps: WatchStep[] = [
-    { atMs: run.events[0].atMs, title: 'It gets the job', detail: 'One message, sent once.', log: { command: run.task.text } },
+    { atMs: run.events[0].atMs, title: 'It gets the job', detail: 'One message, sent once.', log: { command: 'No command yet, only our message.' } },
     { atMs: started(2), title: 'It asks to use a folder', detail: `It waits ${Math.round(run.times.waitedForPermissionMs / 60_000)} minutes for us to press Allow.`, log: asks },
     { atMs: sees.doneMs, title: 'It sees the bug', detail: 'Prettier moves half of the rule into a comment.', log: sees },
     { atMs: longest.atMs, title: 'It plans the fix', detail: `${Math.round((longest.durationMs ?? 0) / 60_000)} minutes of thinking, after reading how Prettier prints these rules.`, log: { command: 'No command here, only thinking.' } },
