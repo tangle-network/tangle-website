@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
+import { SegmentedControl } from '@tangle-network/ui/primitives';
 import { hourlyPrice } from '../../data/sandbox-hour.mjs';
 import type { Rates } from './price';
 import './sandbox-options.css';
@@ -59,12 +60,12 @@ export default function SandboxOptions({ sizes, rates, agents }: { sizes: Size[]
   const [net, setNet] = useState('strict');
   const agent = agents.find((a) => a.id === who)!, size = sizes.find((s) => s.name === shape)!, rule = rules.find((n) => n.id === net)!;
   const hour = hourlyPrice(rates, size.cpu, size.memory, DISK).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-  const pick = (name: string, value: string, set: (value: string) => void, options: { value: string; label: ReactNode; title?: string }[]) => (
-    <div className="im-pick" role="group" aria-label={name}>{options.map((o) => <button key={o.value} type="button" aria-pressed={o.value === value} aria-label={o.title} title={o.title} onClick={() => set(o.value)}>{o.label}</button>)}</div>
+  const pick = (name: string, value: string, set: (value: string) => void, options: { value: string; label: ReactNode }[]) => (
+    <SegmentedControl className="im-pick" aria-label={name} value={value} onValueChange={set} options={options} />
   );
   const plates: { name: string; text: string; code: string; set?: ReactNode; draw: ReactNode }[] = [
     { name: 'Agent', text: 'Claude Code, Codex, OpenCode or Pi.', code: `backend: { type: "${agent.id}" }`,
-      set: pick('Agent', who, setWho, agents.map((a) => ({ value: a.id, title: a.name, label: <img src={a.logo} width="26" height="26" alt="" /> }))),
+      set: pick('Agent', who, setWho, agents.map((a) => ({ value: a.id, label: <img src={a.logo} width="26" height="26" alt={a.name} title={a.name} /> }))),
       draw: <><Block x={90} y={50} w={120} d={120} h={20} /><image key={agent.id} href={agent.logo} width="96" height="96" transform={`matrix(.866 .5 -.866 .5 ${at(102, 62, 20)})`} /></> },
     { name: 'Terminal', text: 'Open it in your browser while the agent works.', code: 'webTerminalEnabled: true',
       draw: ['$ docker ps', '$ npm test'].map((word, i) => <text key={word} className="im-word" transform={`matrix(.866 .5 -.866 .5 ${at(26, 140 + i * 44)})`}>{word}{i === 1 && <tspan className="im-caret">▌</tspan>}</text>) },
