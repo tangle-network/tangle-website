@@ -45,8 +45,8 @@ export const PLANS = [
  * plan table serves (board #11753).
  */
 export const FEATURE_WORDING = new Map([
-  ['100 concurrent sandboxes, up to 1,000 GiB of disk across running sandboxes', '100 sandboxes at a time, up to 1,000 GiB of disk across them'],
-  ['Unlimited sandboxes, up to 1,000 GiB of disk across running sandboxes', 'Any number of sandboxes at a time, up to 1,000 GiB of disk across them'],
+  ['100 concurrent sandboxes, up to 1,000 GiB of disk across running sandboxes', '100 sandboxes at a time, within 1,000 GiB of disk across them'],
+  ['Unlimited sandboxes, up to 1,000 GiB of disk across running sandboxes', 'Any number of sandboxes at a time, within 1,000 GiB of disk across them'],
   ['Unlimited sandboxes', 'No plan limit on sandboxes at a time'],
 ]);
 

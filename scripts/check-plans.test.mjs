@@ -69,7 +69,7 @@ test('a page that leaves a plan out fails', () => {
 
 test('a concurrency line is worded "at a time", and the served words or "unlimited" on the page fail', () => {
   assert.equal(FEATURE_WORDING.get('Unlimited sandboxes'), 'No plan limit on sandboxes at a time');
-  assert.equal(FEATURE_WORDING.get('100 concurrent sandboxes, up to 1,000 GiB of disk across running sandboxes'), '100 sandboxes at a time, up to 1,000 GiB of disk across them');
+  assert.equal(FEATURE_WORDING.get('100 concurrent sandboxes, up to 1,000 GiB of disk across running sandboxes'), '100 sandboxes at a time, within 1,000 GiB of disk across them');
   assert.equal(PLANS.some((plan) => plan.features.includes('Unlimited sandboxes')), true);
   assert.deepEqual(renderedPlanProblems(page()), []);
   assert.equal(renderedPlanProblems(page((text) => (text === 'No plan limit on sandboxes at a time' ? 'Unlimited sandboxes' : text))).length > 0, true);
