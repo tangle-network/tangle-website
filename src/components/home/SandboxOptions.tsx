@@ -26,7 +26,7 @@ const parts: { id: MachinePart; name: string }[] = [
  * One sandbox as an open computer that replays a recording, with what you choose for it and the SDK option that sets each.
  * Until the machine can be drawn, and wherever it cannot, a picture of its finished moment stands in the same place.
  */
-export default function SandboxOptions({ sizes, rates, agents, stills }: { sizes: Size[]; rates: Rates; /** An agent with no logo is shown by its name alone. */ agents: (Omit<Agent, 'logo'> & { logo?: string })[]; stills: Record<string, { wide: string; middle: string; tall: string }> }) {
+export default function SandboxOptions({ sizes, rates, agents }: { sizes: Size[]; rates: Rates; /** An agent with no logo is shown by its name alone. */ agents: (Omit<Agent, 'logo'> & { logo?: string })[] }) {
   const [who, setWho] = useState(agents[0].id), [shape, setShape] = useState('Large'), [net, setNet] = useState<Rule>('strict'), [changed, setChanged] = useState('');
   const [timeline, setTimeline] = useState<Timeline>(), [part, setPart] = useState<MachinePart | null>(null), [stopped, setStopped] = useState(false), [over, setOver] = useState<MachinePart | null>(null);
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), tags = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
@@ -101,12 +101,12 @@ export default function SandboxOptions({ sizes, rates, agents, stills }: { sizes
     gate: { name: 'Network', body: <><p>{rule.text}</p><SegmentedControl aria-label="Network" size="lg" value={net} onValueChange={chooseNet} options={network.map(({ value, label }) => ({ value, label }))} />{line('gate', rule.code)}</> },
   };
   const log = useMemo(() => (part === 'terminal' && timeline ? timeline.terminal(net === 'strict' ? 200 : 99, true).lines.map((l) => l.map((x) => x[1]).join('')).join('\n').replace(/[\u2714\u2139]/g, '$&\uFE0E') : ''), [part, net, timeline]);
-  const opened = part && timeline ? parts.find((p) => p.id === part)! : undefined, still = stills[agent.id] ?? stills[agents[0].id];
+  const opened = part && timeline ? parts.find((p) => p.id === part)! : undefined, still = (shape = '') => `/images/home/computer/${agent.id}${shape}.avif`;
 
   return (
     <div className="machine" ref={root} data-live={live || undefined} data-part={part || undefined} data-panel={opened && !options[opened.id] ? '' : undefined} data-off={stopped || undefined}>
       <div className="machine-stage" ref={stage} onPointerDown={down} onPointerMove={turn} onPointerUp={up} onPointerCancel={up}>
-        <picture><source media="(max-width: 719px)" srcSet={still.tall} width="780" height="1200" /><source media="(max-width: 1180px)" srcSet={still.middle} width="2000" height="1360" /><img src={still.wide} width="2880" height="1360" loading="lazy" decoding="async" alt={`An open computer. ${agent.name} is a block inside it, beside a built image, three running containers joined by cables, and a network gate that refused pastebin.com. Its screen shows three passing tests.`} /></picture>
+        <picture><source media="(max-width: 719px)" srcSet={still('-tall')} width="780" height="1200" /><source media="(max-width: 1180px)" srcSet={still('-middle')} width="2000" height="1360" /><img src={still()} width="2880" height="1360" loading="lazy" decoding="async" alt={`An open computer. ${agent.name} is a block inside it, beside a built image, three running containers joined by cables, and a network gate that refused pastebin.com. Its screen shows three passing tests.`} /></picture>
         <canvas ref={canvas} aria-hidden="true" />
         <div className="machine-tags" ref={tags} aria-hidden="true" />
         {live && parts.map((p) => <button key={p.id} type="button" className="machine-spot" data-part={p.id} hidden ref={(node) => { spots.current[p.id] = node; }} aria-label={`Open ${p.name}`} onClick={() => show(p.id)} onPointerEnter={() => setOver(p.id)} onPointerLeave={() => setOver(null)}><span>{p.name}</span></button>)}
