@@ -1,12 +1,11 @@
-// The website's plan catalog must match the identity service. Validate the homepage cards and /pricing's columns,
+// The website's plan catalog must match the identity service. Validate /pricing's columns,
 // including each feature's wording, its plan and the limits the services enforce.
 // It also fails when a built compare page, guide, llms.txt or llms-full.txt states a first top-up other than the one
 // the Sandbox rate card serves.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  PLANS, PLANS_URL, RATE_CARD_URL, comparisonRows, fetchFirstTopupMinUsd,
-  formatUsdCents, planPrice, sandboxesAtOnce, shownFeatures,
+  PLANS, PLANS_URL, RATE_CARD_URL, comparisonRows, fetchFirstTopupMinUsd, formatUsdCents, sandboxesAtOnce,
 } from '../src/data/plans.mjs';
 import { LIMITS_URL, SHARED_LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
@@ -36,7 +35,7 @@ const decode = (value) => value.replace(/&#39;/g, "'").replace(/&quot;/g, '"').r
 const visibleText = (html) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
 /** Every element carrying data-plan-feature, as { feature, text } with the element's visible text. */
-export function featureCells(html) {
+function featureCells(html) {
   const cells = [];
   const open = /<(\w+)\b[^>]*\sdata-plan-feature="([^"]*)"[^>]*>/g;
   for (let match; (match = open.exec(html));) {
@@ -89,39 +88,6 @@ export function comparisonProblems(html) {
   const expected = expectedRows.flatMap((r) => r.cells).filter((cell) => cell.feature).length;
   if (featureCells(html).length !== expected) problems.push('the comparison has a missing or extra feature');
   if (/\bunlimited\b/i.test(visibleText(html))) problems.push('the page says "unlimited"');
-  return problems;
-}
-
-/**
- * A page that draws the plans: each plan has its card and price, and each feature the site prints appears in an element
- * whose data-plan-feature is that feature word for word and whose text is the wording FEATURE_WORDING gives it (the feature
- * itself when it has none). An element naming a feature no plan states, or printing anything else, fails, and so does a
- * feature the page does not say. The word "unlimited" on the page fails.
- */
-export function renderedPlanProblems(html) {
-  const text = visibleText(html);
-  const problems = [];
-  const cells = featureCells(html);
-  const expected = new Map();
-  for (const plan of PLANS) {
-    if (!html.includes(`data-plan="${plan.id}"`)) problems.push(`the page has no plan card for ${plan.id}`);
-    if (!text.includes(planPrice(plan))) problems.push(`the page does not print ${plan.name}'s price ${planPrice(plan)}`);
-    for (const { feature, text: wording } of shownFeatures(plan)) {
-      const seen = expected.get(feature);
-      expected.set(feature, { text: wording, count: (seen?.count ?? 0) + 1 });
-      if (!text.includes(wording)) problems.push(`the page does not say: ${wording}`);
-    }
-  }
-  if (/\bunlimited\b/i.test(text)) problems.push('the page says "unlimited"');
-  for (const [feature, { text: wording, count }] of expected) {
-    const found = cells.filter((cell) => cell.feature === feature).length;
-    if (found !== count) problems.push(`the page has ${found} element(s) for "${feature}", the plans state it ${count} time(s)`);
-  }
-  for (const cell of cells) {
-    const want = expected.get(cell.feature);
-    if (!want) { problems.push(`an element names "${cell.feature}", which no plan states`); continue; }
-    if (cell.text !== want.text) problems.push(`the element for "${cell.feature}" prints "${cell.text}", not "${want.text}"`);
-  }
   return problems;
 }
 
@@ -196,7 +162,6 @@ async function main() {
   const limits = await fetchPlanLimits();
   const [topup, files] = await Promise.all([fetchFirstTopupMinUsd(), topupFiles()]);
   const pages = [
-    ['homepage', await readFile('dist/client/index.html', 'utf8'), renderedPlanProblems],
     ['/pricing', await readFile('dist/client/pricing/index.html', 'utf8'), comparisonProblems],
   ];
   const problems = [
@@ -212,7 +177,7 @@ async function main() {
   }
   const want = `prepaid credit, from ${formatUsdCents(Math.round(topup * 100))}`;
   const stating = files.filter(([path, raw]) => (path.endsWith('.html') ? visibleText(raw) : raw).includes(want)).length;
-  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage and /pricing, with the limits ${LIMITS_URL} serves; ${stating} of ${files.length} compare, guide and llms files say "${want}", as ${RATE_CARD_URL} serves`);
+  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on /pricing, with the limits ${LIMITS_URL} serves; ${stating} of ${files.length} compare, guide and llms files say "${want}", as ${RATE_CARD_URL} serves`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) await main();

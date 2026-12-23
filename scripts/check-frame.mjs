@@ -1,5 +1,5 @@
 // The site frame check: every route in the sitemap keeps home's header, starts its first heading on the logo's
-// left edge, never scrolls sideways, and sits on home's dark ground. Moving between two tangle.tools pages should
+// left edge, never scrolls sideways, and sits on the ground it declares (BaseLayout: white or #06070d). Moving between two tangle.tools pages should
 // change only the content (Drew, 16 Dec: "when you click on benchmarks or some others it moves entirely to left").
 //
 //   node scripts/check-frame.mjs [base-url]          default http://127.0.0.1:4321 (astro preview)
@@ -18,6 +18,7 @@ const { chromium } = process.env.PLAYWRIGHT_MODULE
   : createRequire(new URL('./examples-typecheck/package.json', import.meta.url))('playwright');
 const base = new URL(process.argv[2] ?? 'http://127.0.0.1:4321').origin;
 const widths = (process.env.FRAME_WIDTHS ?? '1440,1280,1024,768,390').split(',').map(Number);
+const GROUNDS = { light: 'rgb(255, 255, 255)', dark: 'rgb(6, 7, 13)' };
 const HEADING_TOLERANCE = 2;
 const HEADER_TOLERANCE = 1;
 
@@ -73,6 +74,7 @@ function measure() {
     heading: heading ? { tag: heading.tagName.toLowerCase(), text: heading.textContent.trim().replace(/\s+/g, ' ').slice(0, 60), left: headingLeft,
       size: getComputedStyle(heading).fontSize, weight: getComputedStyle(heading).fontWeight } : null,
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    declared: document.documentElement.dataset.ground ?? null,
     body: getComputedStyle(document.body).backgroundColor,
     ground: ground ?? getComputedStyle(document.body).backgroundColor,
   };
@@ -125,8 +127,9 @@ for (const width of widths) {
     }
     if (page.overflow > 1) fail(`scrolls sideways by ${page.overflow} px`);
     for (const message of chartFailures(page.charts)) fail(message);
-    if (page.body !== home.body) fail(`body background ${page.body}, home's dark ground is ${home.body}`);
-    else if (page.ground !== home.body) fail(`the first heading sits on ${page.ground}, home's dark ground is ${home.body}`);
+    const ground = GROUNDS[page.declared];
+    if (page.body !== ground) fail(`body background ${page.body}, its ${page.declared} ground is ${ground}`);
+    else if (page.ground !== ground) fail(`the first heading sits on ${page.ground}, its ${page.declared} ground is ${ground}`);
   }
 }
 await browser.close();

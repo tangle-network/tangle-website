@@ -1,81 +1,108 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import { SIGN_UP, sandboxRates, standardHour } from '../components/home/price';
-import CommandRow from '../components/code/CommandRow.astro';
-import Harnesses from '../components/harnesses/Harnesses.astro';
-import Fleet from '../components/home/Fleet.astro';
+import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
+import SitePage from '../layouts/SitePage.astro';
+import ProductScreen from '../components/site/ProductScreen.astro';
+import Questions from '../components/site/Questions.astro';
+import Hero from '../components/home/hero/Hero';
+import SandboxOptions from '../components/home/SandboxOptions';
+import Programs from '../components/home/Programs';
 import HubMap from '../components/home/HubMap.astro';
-import SandboxEstimate from '../components/pricing/SandboxEstimate.astro';
-import PlanSection from '../components/home/PlanSection.astro';
-import Closer from '../components/home/Closer.astro';
-import '../components/world/world.css';
-import '../components/shell/page.css';
+import CostReceipt from '../components/home/CostReceipt';
+import StartBox from '../components/home/StartBox';
+import { SIGN_UP, sandboxRates } from '../components/home/price';
+import { SOC2, TRUST_CENTER_URL } from '../data/compliance';
+import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
+import { loadHarnesses } from '../data/harnesses';
+import { PLANS, formatUsdCents, sandboxesAtOnce } from '../data/plans.mjs';
+import { hourlyPrice } from '../data/sandbox-hour.mjs';
+import { RUNNING_DISK_GB, shapes } from '../data/sandbox-sizes.mjs';
+import { faqNode } from '../data/schema.mjs';
 
-const pageTitle = 'Cloud sandboxes for AI agents';
-const pageDescription = 'Run Claude Code, Codex or your own agent in an isolated Linux sandbox. Start a fresh machine for each task or keep a workspace for each customer.';
-const CLI = 'npx tangle-sandbox auth login';
-const hourly = `$${standardHour(await sandboxRates()).toFixed(4)}`;
+const DOCS = 'https://docs.tangle.tools/sandbox';
+const rates = await sandboxRates();
+const agents = (await loadHarnesses()).filter(({ id }) => id !== 'acp').map(({ id, name, logo }) => ({ id, name, logo })); // ACP connects agents; it is not one
+const main = ['claude-code', 'codex', 'opencode', 'pi'].map((id) => agents.find((agent) => agent.id === id)!);
+const sizes = shapes.map(({ name, cpu, memory }) => ({ name, cpu, memory }));
+const atOnce = sandboxesAtOnce(PLANS.find((plan) => plan.id === 'free')!.features[0])!;
+
+const screens = [
+  { name: 'Console', text: 'This sandbox fetched 31,544 Chicago building permits, passed six tests and wrote a report.', src: '/images/home/console.webp', width: 2000, height: 1250, crop: { ratio: '1240/1100', width: '161.3%' }, phoneCrop: { ratio: '860/900', width: '232.6%' }, alt: 'A sandbox console after the permit analysis finished' },
+  { name: 'Files', text: 'Read and edit what is on the disk while the sandbox runs.', src: '/images/home/files.webp', width: 1095, height: 1128, crop: { ratio: '940/1112', width: '116.5%' }, alt: 'The job’s seven files, with analyse.py open' },
+  { name: 'Preview link', text: 'The report it wrote, served from the sandbox on a public link.', src: '/images/home/preview.webp', width: 2000, height: 1250, crop: { ratio: '1680/1130', width: '119%', margin: '0 0 0 -9.5%' }, alt: 'A report on how long Chicago takes to issue a building permit' },
+  { name: 'Network rules', text: 'It could reach the city’s data site, its model and nothing else.', src: '/images/home/network.webp', width: 2000, height: 1250, crop: { ratio: '1070/960', width: '187%', margin: '-15% 0 0 -59.8%' }, alt: 'Network settings with one allowed domain, data.cityofchicago.org' },
+];
+
+const small = hourlyPrice(rates, 2, 4, 50).toFixed(3);
+const questions = [
+  { q: 'What does it cost?', a: `A computer with 2 vCPU, 4 GiB of memory and 50 GB of disk is $${small} an hour, billed by the second. You add ${formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100))} or more to start, and there is no monthly fee.`, href: '/pricing/', link: 'Pricing' },
+  { q: 'And when it is stopped?', a: 'Nothing. Its files stay until you delete it, or for 7 days after your balance runs out.', href: `${DOCS}/cost`, link: 'What is billed' },
+  { q: 'Can I use my Claude or ChatGPT plan?', a: 'Yes. The agent’s model use counts against that plan, and you pay Tangle only for the computer.', href: `${DOCS}/cloud-agents-claude-code`, link: 'Use your plan' },
+  { q: 'How long can an agent run?', a: 'As long as the job takes. You set the time limit and the most it may spend.', href: `${DOCS}/limits`, link: 'Limits' },
+  { q: 'How many can run at once?', a: `On pay as you go, ${atOnce} at once, sharing ${RUNNING_DISK_GB.toLocaleString('en-US')} GB of disk: ${RUNNING_DISK_GB / 10} with 10 GB each, or ${RUNNING_DISK_GB / 50} with 50 GB.`, href: '/pricing/', link: 'Plans' },
+  { q: 'What can it reach online?', a: 'You choose: every site, a short list, or nothing at all.', href: `${DOCS}/egress`, link: 'Network rules' },
+];
 ---
-
-<BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
-  <script is:inline slot="head">
-  {
-    // Preserve bookmarks and campaign parameters on links to the old embedded demos.
-    const deepLink = new URL(location.href);
-    const params = deepLink.searchParams;
-    if (params.has('example')) {
-      deepLink.pathname = '/examples/';
-      deepLink.hash = 'quickstart-title';
-      location.replace(deepLink.href);
-    } else if (deepLink.hash === '#fleet-code' || ['studio', 'shop', 'review'].includes(params.get('app'))) {
-      deepLink.pathname = '/examples/apps/';
-      deepLink.hash = 'build';
-      location.replace(deepLink.href);
+<SitePage
+  title="Cloud sandboxes for AI agents"
+  description="Run a fleet of coding agents on any problem. Claude Code, Codex or your own agent, each in its own cloud sandbox, billed by the second."
+  image="/images/og-home.png"
+  imageAlt="Run a fleet of agents on any problem, beside a gold rocket engine cut open"
+  jsonLd={[faqNode(questions.map(({ q, a }) => [q, a]))]}
+>
+  <Fragment slot="head">
+    <link rel="preload" as="font" type="font/woff2" href={inter} crossorigin />
+    <script is:inline>
+    {
+      // Links to demos that moved off this page keep working, with their campaign parameters.
+      const link = new URL(location.href), app = link.searchParams.get('app');
+      if (link.searchParams.has('example')) { link.pathname = '/examples/'; link.hash = 'quickstart-title'; location.replace(link.href); }
+      else if (link.hash === '#fleet-code' || ['studio', 'shop', 'review'].includes(app)) { link.pathname = '/examples/apps/'; link.hash = 'build'; location.replace(link.href); }
     }
-  }
-  </script>
-  <div class="world shell-home">
-    <section class="hero" aria-labelledby="hero-title" data-cta-placement="hero">
-      <div class="copyblock">
-        <h1 id="hero-title" class="display">A computer for every agent.</h1>
-        <p class="lead">Run Claude Code, Codex or your own agent on its own cloud computer, for <a href="/pricing/" data-cta="hero-price-basis" data-track="hero-price-basis">{hourly} an hour</a>.</p>
-        <div class="cta">
-          <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">
-            Create account <span aria-hidden="true">→</span>
-          </a>
-          <CommandRow command={CLI} label="the Tangle login command" track="hero-cli" cta="hero-cli" />
-          <a class="mk-btn mk-ghost" href="/agent/" data-open-start data-cta="hero-prompt" data-track="hero-prompt">Get a setup prompt</a>
+    </script>
+  </Fragment>
+
+  <section class="home-top" aria-labelledby="home-title" data-cta-placement="hero">
+    <Hero client:load>
+      <h1 id="home-title"><span>Run a fleet </span><span>of agents on </span><span>any problem.</span></h1>
+      <div class="hero-intro">
+        <p>Claude Code, Codex or your own agent, each on its own cloud computer.</p>
+        <div class="site-actions">
+          <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">Create account <span aria-hidden="true">→</span></a>
+          <a class="site-link" href={DOCS} data-cta="hero-docs" data-track="hero-docs">Read the docs</a>
         </div>
       </div>
-      <div class="painting">
-      <picture>
-        <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
-        <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
-      </picture>
-      <!-- Light running along the painted cables; the paths trace the two paintings. -->
-      <svg class="cable-light wide" viewBox="0 0 1654 923" aria-hidden="true">
-        <path d="M-14 750 C324 628 645 666 822 523 S937 351 1037 350" />
-        <path d="M126 930 C356 674 593 679 766 598 S919 413 1036 413" />
-        <path d="M1334 438 C1467 438 1416 532 1274 590 S1026 688 1180 719" />
-      </svg>
-      <svg class="cable-light narrow" viewBox="0 0 760 597" aria-hidden="true">
-        <path d="M-5 418 C297 369 223 337 310 249 Q332 222 362 225" />
-        <path d="M-20 478 C298 347 254 387 316 289 Q338 260 362 264" />
-      </svg>
-      </div>
-    </section>
-    <Harnesses />
-    <Fleet />
-    <div class="shell-lower daylight" data-theme="website">
-      <HubMap />
-      <section class="shell-estimate wrap" id="price-day" aria-labelledby="estimate-title" data-cta-placement="pricing">
-        <SandboxEstimate initialExample="workday" />
-        <details class="shell-drawer" id="pricing">
-          <summary>Compare subscriptions <span class="disclose" aria-hidden="true">⌄</span></summary>
-          <PlanSection id="subscriptions" />
-        </details>
-      </section>
-    </div>
-    <Closer />
-  </div>
-</BaseLayout>
+    </Hero>
+  </section>
+
+  <section id="sandbox" aria-labelledby="sandbox-title">
+    <div class="site-wrap site-grid site-head"><h2 id="sandbox-title">Give every agent its own computer.</h2><p>Choose the agent, the size and what it can reach.</p></div>
+    <div class="site-wrap"><SandboxOptions client:visible sizes={sizes} rates={rates} agents={main} /></div>
+  </section>
+
+  <section id="screens" aria-labelledby="screens-title">
+    <div class="site-wrap site-grid site-head"><h2 id="screens-title">Open any sandbox and see the work.</h2></div>
+    <div class="site-wrap site-screens">{screens.map((screen) => <ProductScreen {...screen} />)}</div>
+  </section>
+
+  <section id="code" aria-labelledby="code-title">
+    <div class="site-wrap site-grid site-head"><h2 id="code-title">Start them all from your code.</h2></div>
+    <div class="site-wrap"><Programs client:visible agents={agents} /></div>
+  </section>
+
+  <HubMap />
+
+  <section id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
+    <div class="site-wrap site-grid site-head"><h2 id="pricing-title">Pay by the second, up to a limit you set.</h2></div>
+    <div class="site-wrap"><CostReceipt client:visible rates={rates} sizes={sizes} atOnce={atOnce} diskGB={RUNNING_DISK_GB} /></div>
+  </section>
+
+  <section id="start" aria-labelledby="start-title" data-cta-placement="start">
+    <div class="site-wrap site-grid site-close"><h2 id="start-title">Give your agent a computer.</h2><div><StartBox client:visible agents={main} /></div></div>
+  </section>
+
+  <section id="questions" aria-labelledby="questions-title">
+    <div class="site-wrap site-grid site-head"><h2 id="questions-title">Questions.</h2></div>
+    <Questions items={questions} />
+    <p class="site-wrap site-statement" id="security">{SOC2} <a class="site-link" href={TRUST_CENTER_URL}>Trust Center <span aria-hidden="true">→</span></a></p>
+  </section>
+</SitePage>
