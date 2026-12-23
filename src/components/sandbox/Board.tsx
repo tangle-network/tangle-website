@@ -4,9 +4,9 @@ import '@tangle-network/ui/styles/story-run.css';
 import { endOf, specRun } from '../../data/benchmark';
 import './board.css';
 
-// Three recorded agents on one clock (src/data/benchmark.ts), each terminal under its own card. It opens at 20 s, when all
-// three are at work.
-const FROM = 20_000, END = endOf(specRun);
+// Three recorded agents on one clock (src/data/benchmark.ts), each terminal under its own card. It opens at 39 s, with
+// Claude Code done and the other two at work.
+const FROM = 39_000, END = endOf(specRun);
 
 // The terminals repaint four times a second; the clock ticks every frame.
 const Terminals = memo(function Terminals({ at, active }: { at: number; active: string }) {
@@ -17,7 +17,7 @@ const Terminals = memo(function Terminals({ at, active }: { at: number; active: 
 
 export default function Board() {
   const { ref, clockMs, still } = useRunClock<HTMLDivElement>({ endMs: END - FROM, holdMs: 4000 });
-  const [active, setActive] = useState(specRun.runs[0].id);
+  const [active, setActive] = useState(specRun.runs[1].id);
   const at = still ? END : Math.min(END, FROM + clockMs);
   return (
     <div className="board" ref={ref}>
