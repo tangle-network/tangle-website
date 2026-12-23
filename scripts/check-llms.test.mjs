@@ -67,12 +67,12 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
 });
 
 test('the printed component rates multiply out to the printed machine price', () => {
-  // The rate card on 20 Dec 2026. At four decimal places these printed $0.0104, $0.0071 and $0.0007, which make $0.0842.
-  const card = { cpuCoreHourUsd: 0.010445613415710504, memoryGBHourUsd: 0.007050789055604591, diskGBHourUsd: 0.0007344571932921447, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
+  // Disk at $0.08 per GiB for a 730-hour month. At four decimal places these print $0.0104, $0.0071 and $0.0001, which make $0.0542.
+  const card = { cpuCoreHourUsd: 0.010445613415710504, memoryGBHourUsd: 0.007050789055604591, diskGBHourUsd: 0.08 / 730, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
   const text = renderLlms({ root: '.', rates: card, limits, router });
   const [, cpu, memory, disk] = /Sandbox rates: \$([\d.]+) per vCPU-hour, \$([\d.]+) per GB-hour of memory and \$([\d.]+) per GB-hour of disk/.exec(text).map(Number);
   const [, machine] = /2 vCPU, 4 GiB memory, 50 GiB disk machine is \$([\d.]+) an hour/.exec(text);
-  assert.equal(machine, '0.0858');
+  assert.equal(machine, '0.0546');
   assert.equal((2 * cpu + 4 * memory + 50 * disk).toFixed(4), machine);
 });
 
