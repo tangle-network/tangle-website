@@ -24,7 +24,7 @@ export default function SandboxOptions({ sizes, rates, agents }: { sizes: Size[]
   const options: { name: string; text: string; code: string; control?: ReactNode }[] = [
     { name: 'Agent', text: `${agent.name}, or one you wrote.`, code: `backend: { type: "${agent.id}" }`,
       control: <SegmentedControl aria-label="Agent" size="lg" value={who} onValueChange={setWho} options={agents.map((a) => ({ value: a.id, label: <img src={a.logo} width="26" height="26" alt={a.name} title={a.name} /> }))} /> },
-    { name: 'Processors and memory', text: `${size.cpu} vCPU, ${size.memory} GiB and ${DISK} GB of disk for ${hour} an hour.`, code: `resources: { cpuCores: ${size.cpu}, memoryMB: ${size.memory * 1024} }`,
+    { name: 'Processors and memory', text: `${size.cpu} vCPU, ${size.memory} GiB and ${DISK} GB of disk for ${hour} an hour.`, code: `resources: { cpuCores: ${size.cpu}, memoryMB: ${size.memory * 1024}, diskGB: ${DISK} }`,
       control: <SegmentedControl aria-label="Size" size="lg" value={shape} onValueChange={setShape} options={sizes.map((s) => ({ value: s.name, label: s.name }))} /> },
     { name: 'Network', text: rule.text, code: rule.code,
       control: <SegmentedControl aria-label="Network" size="lg" value={net} onValueChange={setNet} options={network.map(({ value, label }) => ({ value, label }))} /> },

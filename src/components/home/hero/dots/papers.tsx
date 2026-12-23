@@ -144,7 +144,7 @@ const run: Run = {
   gain: (v, was) => `${say(share[v] - share[was])} more checked.`,
   facts: (v) => [{ name: empty(v).length === 1 ? 'Gap nobody has tried' : 'Gaps nobody has tried', value: v < 2 ? '?' : String(empty(v).length) }, { name: 'Papers checked', value: checked(v), note: `of ${say(N)} invented` }],
   read(i, v) {
-    if (i === GAP) return { label: 'Nobody has tried this.', text: 'Teach robots easy grasps first, then hard ones.', tone: v === V ? 'best' : undefined };
+    if (i === GAP) return { label: 'No paper here tries this.', text: 'Teach robots easy grasps first, then hard ones.', tone: v === V ? 'best' : undefined };
     const p = papers[i]; if (!p) return null; const m = mark(i, v);
     const why = p.key === 'lost' && v >= 36 ? p.say : m === 0 ? 'Not rerun yet.' : m === 1 ? p.say : p.fell < 99 ? (v < 9 ? 'Runs as published.' : 'Holds so far.') : p.say;
     return { label: m === 2 ? 'Holds up.' : m === 1 ? 'Does not hold.' : v === V ? 'Cannot be rerun.' : 'Unchecked.', text: `“${p.line}” ${why}`, facts: [{ name: 'Published', value: String(p.year) }, { name: 'Citations', value: p.cites ? String(p.cites) : '0' }], tone: m === 2 ? 'good' : m === 1 ? 'bad' : undefined };
