@@ -1,14 +1,10 @@
 ---
 import '../styles/global.css';
 import Header from '../components/Header.astro';
-import { PRODUCT_LINKS } from '../data/nav.mjs';
 import Footer from '../components/Footer.astro';
-import { SiteFooter } from '@tangle-network/ui/marketing';
-import { COMPLIANCE_BADGES } from '../data/compliance';
 import { sandboxRates } from '../components/home/price';
 import { fetchRouterCatalog } from '../data/router-catalog.mjs';
 import { entityGraph } from '../data/schema.mjs';
-import statusHistory from '../../public/status/history.json';
 import { socialMetadata, type SocialVideo } from '@tangle-network/brand/social';
 
 interface Props {
@@ -21,7 +17,8 @@ interface Props {
   ogType?: 'website' | 'article';
   contentType?: 'page' | 'blog';
   bodyClass?: string;
-  footerTagline?: string;
+  /** The page's ground, which its header and footer share. New marketing pages are light: use layouts/SitePage.astro. */
+  ground?: 'dark' | 'light';
   /** Extra schema.org nodes (FAQPage, Article, BreadcrumbList) merged into the page graph. */
   jsonLd?: object[];
 }
@@ -36,44 +33,15 @@ const {
   ogType = 'website',
   contentType = 'page',
   bodyClass = '',
+  ground = 'dark',
   jsonLd = [],
 } = Astro.props;
 
-const companyHome = Astro.url.pathname === '/';
-// A page that fills the title slot reads as paper: its title stays on home's dark band (scripts/check-frame.mjs), and
+// A page that fills the title slot reads as paper: its title stays on the dark band (scripts/check-frame.mjs), and
 // everything below it sits on a full-width light band (global.css .site-paper). Pages without the slot are unchanged.
 const titled = Astro.slots.has('title');
-// The home page, /pricing and the run page they link to are one marketing site, so they share one footer (components/Footer.astro).
-const ownFooter = companyHome || /^\/(pricing|runs\/five-agents)\/?$/.test(Astro.url.pathname);
 const buildRevision = import.meta.env.TANGLE_BUILD_REVISION?.trim().toLowerCase() || undefined;
 const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
-const footerColumns = [
-  { heading: 'Products', links: PRODUCT_LINKS },
-  { heading: 'Developers', links: [
-    { label: 'Docs', href: 'https://docs.tangle.tools' },
-    { label: 'SDK reference', href: 'https://docs.tangle.tools/sandbox/sdk-typescript' },
-    { label: 'Benchmarks', href: '/benchmarks/' },
-    { label: 'GitHub', href: 'https://github.com/tangle-network' },
-    { label: 'llms.txt', href: '/llms.txt' },
-  ] },
-  { heading: 'Company', links: [
-    { label: 'Blog', href: '/blog/' }, { label: 'Compare', href: '/compare/' }, { label: 'Guides', href: '/guides/' },
-    { label: 'Answers', href: '/answers/' },
-    { label: 'Security', href: '/security/' }, { label: 'Status', href: '/status/' },
-    { label: 'Release notes', href: '/releases/' }, { label: 'Brand kit', href: '/brand-kit' },
-  ] },
-];
-const legal = [
-  { label: 'Privacy', href: '/privacy-policy' },
-  { label: 'Terms', href: '/terms-of-service' },
-  { label: 'Sub-processors', href: '/sub-processors' },
-  // Gate 5 preserves the current public claim. The compliance owner must
-  // reconcile the record before this is rendered through the shared badge.
-  ...COMPLIANCE_BADGES.filter(badge => badge.product === 'soc2').map(badge => ({
-    label: 'SOC 2 Type II · Trust Center', href: badge.href,
-  })),
-];
-const badges = COMPLIANCE_BADGES.filter(badge => badge.product !== 'soc2');
 const rates = await sandboxRates();
 const router = await fetchRouterCatalog();
 const graph = entityGraph({
@@ -95,7 +63,7 @@ const social = socialMetadata({
 ---
 
 <!doctype html>
-<html lang="en" class="dark" data-theme="website" data-build-revision={buildRevision}>
+<html lang="en" class={ground === 'dark' ? 'dark' : undefined} data-theme="website" data-ground={ground} data-build-revision={buildRevision}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -107,7 +75,7 @@ const social = socialMetadata({
     <meta name="author" content="Drew Stone" />
     <meta name="application-name" content="Tangle" />
     <meta name="facebook-domain-verification" content="ez837aoe1ezrmngr1xr34ojadpzbvs" />
-    <meta name="theme-color" content="#06070D" />
+    <meta name="theme-color" content={ground === 'dark' ? '#06070D' : '#FFFFFF'} />
     <link rel="canonical" href={social.canonicalUrl} />
     <link rel="alternate" type="text/markdown" href="/agent-setup.md" title="Agent setup skill" />
     <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLMs.txt" />
@@ -148,12 +116,7 @@ const social = socialMetadata({
         </Fragment>
       ) : <slot />}
     </main>
-    {ownFooter ? (
-      <Footer statusUp={statusHistory.services.every(service => service.current.status === 'operational')} tagline={Astro.props.footerTagline} />
-    ) : (
-      <SiteFooter status={{ up: statusHistory.services.every(service => service.current.status === 'operational'), href: '/status/' }}
-        email="hello@tangle.tools" columns={footerColumns} legal={legal} badges={badges} github="https://github.com/tangle-network" />
-    )}
+    <Footer />
     <script>
       import '../scripts/cta-observability.mjs'
       import { bindCopyButton, highlightCode } from '@tangle-network/ui/code-presentation';

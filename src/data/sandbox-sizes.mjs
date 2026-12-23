@@ -7,6 +7,9 @@ export const shapes = [
   { name: 'Large', cpu: 8, memory: 16, diskGB: 100 },
 ];
 
+/** Disk that one account's running sandboxes may hold between them on pay as you go. */
+export const RUNNING_DISK_GB = 1000;
+
 // Workloads from the pricing brief. A small sandbox with more working space.
 // The smaller example buys as many full workdays as fit in this budget.
 export const HOURS_PER_DAY = 24;
