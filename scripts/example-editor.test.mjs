@@ -366,6 +366,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const settings = await island('#sandbox');
     await settings.getByRole('radio', { name: 'Nothing' }).click();
     check((await settings.innerText()).includes('mode: "blocked"'), 'A setting prints the option that sets it', item);
+    await settings.getByRole('radio', { name: 'Codex' }).click();
+    check((await settings.locator('picture img').getAttribute('src')).includes('/codex.avif'), 'The computer shows the chosen agent', item);
     const code = await island('#code');
     await code.getByRole('button', { name: 'OpenCode', exact: true }).click();
     check((await code.locator('.sc-code').innerText()).includes('type: "opencode"'), 'The chosen agent is written into the program', item);

@@ -1,8 +1,115 @@
-.sandbox-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(36px, 4vw, 60px) 32px; }
-.sandbox-options > div { display: grid; align-content: start; gap: 10px; padding-top: 18px; border-top: 2px solid var(--black); }
-.sandbox-options dt { font-size: 22px; font-weight: 640; letter-spacing: -.03em; line-height: 1.2; }
-.sandbox-options dd { color: var(--grey); font-size: 17px; line-height: 1.45; text-wrap: pretty; }
-.sandbox-options > div:has(:nth-child(4)) > dd:first-of-type { min-height: 2.9em; }
-.sandbox-options .sandbox-options-code { color: var(--violet); font: 500 14px/1.5 var(--mono); overflow-wrap: anywhere; }
-@media (max-width: 960px) { .sandbox-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .sandbox-options { grid-template-columns: minmax(0, 1fr); gap: 32px; } .sandbox-options > div > dd:first-of-type { min-height: 0 !important; } }
+/* The open computer (SandboxOptions.tsx). The stage has one height at every width, so nothing below it moves when the drawing
+   arrives, when a part opens or when an option changes. */
+#sandbox { padding-top: clamp(56px, 6vw, 88px); }
+#sandbox:has(.machine[data-part]) .site-head p { visibility: hidden; }
+#sandbox .site-head { position: relative; z-index: 1; row-gap: 14px; margin-bottom: 12px; }
+#sandbox .site-head :is(h2, p) { grid-column: 1 / -1; }
+.machine { --edge: max(var(--site-gutter), (100% - var(--site-max)) / 2); --beside: calc(var(--edge) + 350px); position: relative; max-width: 1440px; margin-inline: auto; }
+.machine :is(button, input) { cursor: pointer; }
+
+.machine-stage { position: relative; height: 680px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.machine-stage:active { cursor: grabbing; }
+.machine:not([data-live]) .machine-stage { cursor: auto; }
+.machine-stage :is(canvas, picture, picture img) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.machine-stage picture img { object-fit: contain; object-position: 0 50%; }
+.machine-stage canvas { opacity: 0; transition: opacity .25s; }
+.machine[data-live] .machine-stage canvas { opacity: 1; }
+.machine-stage::after { content: ''; position: absolute; inset: auto 0 0; height: 24px; background: linear-gradient(transparent, var(--field)); pointer-events: none; }
+/* An opened part fades out before the words beside it. */
+.machine[data-part] .machine-stage canvas { mask-image: linear-gradient(transparent, #000 64px), linear-gradient(90deg, #000 calc(100% - var(--beside) - 80px), transparent calc(100% - var(--beside) - 8px)); mask-composite: intersect; }
+.machine[data-live] .machine-stage picture { visibility: hidden; transition: visibility 0s .25s; }
+
+/* Names in the picture. */
+.machine-tags { z-index: 1; position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.machine-tag { position: absolute; left: 0; top: 0; white-space: nowrap; font: 560 14px/1 var(--mono); letter-spacing: -.02em; }
+.machine-tag :is(b, i) { font: inherit; font-style: normal; }
+.machine-tag b { display: inline-block; padding: 6px 8px; }
+.machine-tag i:not(:empty) { display: block; padding: 0 8px 0 0; font-weight: 700; }
+.machine-c { display: grid; justify-items: center; }
+.machine-c b { translate: -50% -100%; }
+.machine-r { display: flex; align-items: center; translate: 0 -50%; font-size: 16px; }
+.machine-l { display: flex; align-items: center; translate: calc(-100% - 12px) -50%; }
+.machine-packet b { background: var(--gold); color: var(--black); }
+.machine-packet { font-size: 14px; }
+.machine-host { background: var(--field); }
+.machine-shut { background: var(--black); color: #fff; }
+
+/* Parts you can open. */
+.machine-spot { z-index: 1; position: absolute; left: 0; top: 0; border-radius: 10px; }
+/* The network's box reaches behind its neighbours; they win where they meet. */
+.machine-spot[data-part='gate'] { z-index: 0; }
+.machine-spot[hidden] { display: none; }
+.machine-spot span { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; padding: 6px 10px; background: var(--black); color: #fff; white-space: nowrap; font: 600 15px/1.2 var(--sans); opacity: 0; pointer-events: none; }
+.machine-spot:is(:hover, :focus-visible) span { opacity: 1; }
+.machine-spot:first-of-type span { bottom: auto; top: 12px; }
+.machine-power { border-radius: 50%; }
+.machine-back { position: absolute !important; left: var(--edge); top: 0; z-index: 2; }
+.machine-off { position: absolute; inset: 26% 0 auto; display: grid; justify-items: center; gap: 16px; font: 640 24px/1.3 var(--sans); letter-spacing: -.03em; text-align: center; }
+
+/* What an opened part says. */
+.machine-panel { position: absolute; z-index: 3; right: var(--edge); top: 0; width: 350px; height: 680px; overflow: auto; scrollbar-width: thin; display: grid; align-content: start; gap: 14px; background: var(--field); outline: none; }
+.machine-panel h3 { font-size: 28px; }
+.machine-panel p { color: var(--grey); font-size: 17px; line-height: 1.45; }
+.machine-panel p b, .machine-options p b { color: var(--black); font-weight: 640; }
+.machine-log { max-height: 440px; overflow: auto; padding: 14px; background: var(--black); color: #f4f3f9; font: 450 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.machine-panel li { display: grid; grid-template-columns: 78px 1fr; gap: 12px; padding: 7px 0; border-top: 1px solid var(--rule); align-items: baseline; font-size: 16px; }
+.machine-made { font: 450 14px/1.4 var(--mono); color: var(--grey); overflow-wrap: anywhere; }
+.machine-panel [data-yours] > * { color: var(--violet); }
+.machine-requests { display: grid; }
+.machine-requests button { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 14px 0; border-top: 1px solid var(--rule); text-align: left; font-size: 17px; }
+.machine-requests button:hover b { color: var(--violet); }
+.machine-requests .machine-made { grid-column: 1 / -1; }
+.machine-code { display: block; width: fit-content; max-width: 100%; color: var(--violet); font: 500 14px/1.5 var(--mono); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.machine-code[data-new] { background: var(--gold); color: var(--black); box-shadow: 0 0 0 4px var(--gold); }
+
+/* The recording, in four steps. */
+.machine-bar { position: relative; display: grid; gap: 12px; align-content: start; margin-inline: var(--edge); }
+.machine:not([data-live]) .machine-bar { visibility: hidden; }
+.machine-steps { position: relative; height: 48px; }
+.machine-steps > div { display: flex; height: 30px; }
+.machine-steps button { flex: var(--w) 1 0; min-width: 0; text-align: left; color: var(--grey); font-weight: 560; font-size: 17px; line-height: 24px; white-space: nowrap; }
+.machine-steps button[aria-current='true'] { color: var(--black); font-weight: 680; }
+.machine-steps button:hover { color: var(--violet); }
+.machine-steps input { position: absolute; inset: auto 0 0; width: 100%; height: 18px; margin: 0; appearance: none; -webkit-appearance: none; background: linear-gradient(var(--violet) 0 0) 0 50% / calc(var(--at) * 100%) 4px no-repeat, linear-gradient(var(--rule) 0 0) 0 50% / 100% 4px no-repeat; }
+.machine-steps input:focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; }
+.machine-steps input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--violet); border: 0; }
+.machine-steps input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--violet); border: 0; }
+.machine[data-off] .machine-steps { opacity: .4; }
+.machine-bar p { color: var(--grey); font-size: 15px; line-height: 1.45; }
+.machine-bar p b { color: var(--black); font-weight: 640; }
+.machine-said { display: none; }
+
+/* What you choose. */
+.machine-options { position: absolute; z-index: 2; right: var(--edge); top: 0; width: 350px; display: grid; gap: 22px; }
+.machine-options > div { display: grid; justify-items: start; gap: 10px; transition: opacity .15s; }
+.machine-options p { color: var(--grey); font-size: 16px; line-height: 1.4; }
+.machine-options h3 { font-size: 20px; }
+.machine-agent { display: inline-flex; align-items: center; gap: 8px; }
+.machine-agent img { width: 22px; height: 22px; border-radius: 5px; }
+
+/* The sentence beside the options sits over the empty corner above the lid. */
+@media (min-width: 1181px) {
+  #sandbox .site-head p { width: 50%; margin-bottom: -44px; }
+  .machine-panel[data-option] { display: none; }
+  .machine[data-panel] .machine-options { visibility: hidden; }
+  .machine[data-part]:not([data-panel]) .machine-options > div:not([data-over]) { opacity: .35; }
+}
+@media (max-width: 1180px) {
+  .machine-stage picture img { object-position: 50% 50%; }
+  .machine-r { font-size: 14px; }
+  .machine-options { position: static; width: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 32px var(--edge) 0; }
+}
+@media (max-width: 1000px) and (min-width: 720px) { .machine-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } .machine { --beside: calc(var(--edge) + 300px); } .machine-panel { width: 300px; } }
+@media (max-width: 719px) {
+  .machine-stage { height: 600px; }
+  .machine-tag { font-size: 12.5px; }
+  .machine { --beside: -80px; }
+  .machine-panel { inset: 300px 0 auto; width: auto; height: 300px; padding: 14px var(--edge) 0; border-top: 2px solid var(--black); }
+  .machine-log { max-height: none; }
+  .machine-steps button { font-size: 15px; }
+  .machine-said { display: block; position: absolute; right: 0; top: -30px; padding: 6px 8px; background: var(--gold); color: var(--black); font: 600 13px/1 var(--mono); letter-spacing: -.02em; }
+  .machine-said:empty { display: none; }
+  .machine-options { grid-template-columns: minmax(0, 1fr); }
+}
+@media (scripting: none) { .machine-bar { display: none; } .machine-options [role='radiogroup'] { pointer-events: none; } }
+@media (prefers-reduced-motion: reduce) { .machine-stage canvas, .machine-options > div { transition: none; } }
