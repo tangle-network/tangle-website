@@ -63,7 +63,7 @@ The [first command](https://tangle.tools/agent-setup.md) creates one sandbox, ru
 
 **Run your coding agent here on your own plan.** Claude Code, Codex, Cursor, Grok Build, Kimi Code, Amp, Factory Droid, OpenCode and more are already installed in a sandbox. Sign yours in with the plan or key you already pay for to get more computers running it. The model counts against that plan or key, and Tangle bills each sandbox by the second.
 
-Create a computer with `tangle sandbox create --name agent-1 --bare --ssh --size medium --max-spend-usd 5`, switch it to your own accounts, sign the agent in and open it with `tangle ssh agent-1`. The person who owns the plan approves the sign-in in their browser. [Copy-paste commands for every agent](https://docs.tangle.tools/sandbox/own-plan).
+Start at step 1 of the [guide with copy-paste commands for every agent](https://docs.tangle.tools/sandbox/own-plan). Step 1 creates the computer and switches it from Tangle Router to your own accounts. The switch is required: without it your sign-in fails with `401 Invalid API key`. The person who owns the plan approves the sign-in in their browser.
 
 - [Tangle Sandbox](https://sandbox.tangle.tools/): the service and its dashboard. Setup: https://sandbox.tangle.tools/agent-setup.md. llms.txt: https://sandbox.tangle.tools/llms.txt. OpenAPI: https://sandbox.tangle.tools/openapi.json
 - [Sandbox quickstart](https://docs.tangle.tools/sandbox/quickstart): first sandbox and coding-agent prompt in TypeScript, Python or the CLI
