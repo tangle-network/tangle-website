@@ -113,10 +113,10 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
       <div className="wr-body">
         <ol className="wr-steps" aria-label="Steps">
           {steps.map((step, index) => <li key={step.atMs}>
-            <button type="button" aria-current={index === current ? 'step' : undefined} data-past={index < current || undefined}
+            <Button variant="ghost" size="sm" aria-pressed={index === current} data-past={index < current || undefined}
               onClick={() => hold(Math.min(step.atMs + 1500, (steps[index + 1]?.atMs ?? endMs + 1) - 1))}>
               <time>{at(step.atMs)}</time><b>{step.title}</b><span className="sr-only">{step.detail}</span>
-            </button>
+            </Button>
           </li>)}
         </ol>
         <div className="wr-stage">
