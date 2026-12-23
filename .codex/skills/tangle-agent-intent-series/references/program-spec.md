@@ -20,7 +20,7 @@ Every agent-intent post needs:
 - At least three primary-source external links when external standards/competitors are involved.
 - FAQ.
 - Direct CTA.
-- Live proof when possible: manifests, scoped packages, Sandbox templates, Router smoke calls, Browser Agent evidence, x402 payment flows, or marketplace invocation contracts.
+- Live proof when possible: manifests, scoped packages, Sandbox templates, Router smoke calls, or Browser Agent evidence.
 
 ## Live Tangle Surfaces
 
@@ -77,77 +77,9 @@ Must include:
 
 Retired 2026-12-14 under Drew's 2026-11-23 rule: nothing we publish tells a buyer when to pick a rival, praises one or links its pricing. The old slug redirects to `/blog/ai-e2e-testing-browser-agents/`. Do not write a browser-agent comparison post; posts about routers or browsers sell Tangle and name no rival as a choice.
 
-### 6. Natural Language E2E Testing For Wallet Apps
+### 6 to 9. Retired: wallet testing, x402 payments, paid services on Blueprints, TEE attestation
 
-Slug: `natural-language-e2e-testing-wallet-apps`
-
-Secondary queries: `ai e2e testing`, `defi wallet testing`, `metamask automated testing`
-
-Product: Browser Agent
-
-Angle: wallet app testing is useful only when it produces hard evidence. Success means screenshots, DOM state, network state, and stopping before destructive signing unless explicitly allowed.
-
-Must include:
-
-- Safety section: non-mutating by default.
-- Stop at signature request.
-- Capture state.
-- `bad run` example.
-- CTA: run a non-mutating wallet smoke before shipping DeFi UI.
-
-### 7. x402 Payments For AI Agents
-
-Slug: `x402-payments-for-ai-agents`
-
-Angle: agents can pay per request with a protocol-level payment challenge instead of SaaS billing.
-
-Must include:
-
-- 402 response, payment, retry sequence.
-- Tie to Blueprint paid services.
-- Link to x402.org, Coinbase docs, Stripe docs, Cloudflare article where relevant.
-- Conceptual sequence diagram.
-- Avoid market dominance claims.
-- CTA around programmatic buyers, not seats.
-
-### 8. Deploy A Paid AI Agent Service
-
-Slug: `deploy-paid-ai-agent-service`
-
-Primary query: `how to deploy ai agent service`
-
-Secondary queries: `best SDK for deploying AI agents`, `blueprint sdk deployment`
-
-Product: Blueprint SDK
-
-Angle: concrete path: package service, expose API, attach payment, route requests, prove work. Do not write a generic "build an AI app" post.
-
-Must include:
-
-- Step-by-step architecture.
-- What must be verified before launch.
-- Link to the Router manifest.
-- Failure modes: auth, payment retry, operator health, observability.
-
-### 9. TEE Attestation For AI Services
-
-Slug: `tee-attestation-ai-services`
-
-Primary query: `tee attestation ai service`
-
-Secondary queries: `verified compute ai`, `secure code execution ai agents`
-
-Product: Tangle protocol / Blueprints
-
-Angle: TEE attestation proves code identity, hardware state, and execution boundary. It does not prove task quality.
-
-Must include:
-
-- "Proves / does not prove" table.
-- Where TEE fits in Tangle.
-- Link existing trusted execution and verification posts.
-- Result verification distinction.
-- FAQ.
+Retired 2026-12-22. Tangle no longer writes about crypto, and the old addresses redirect. Do not write a post about any of them.
 
 ### 10. Agent Runtime Environments
 

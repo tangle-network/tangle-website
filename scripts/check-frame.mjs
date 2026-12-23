@@ -21,7 +21,7 @@ const widths = (process.env.FRAME_WIDTHS ?? '1440,1280,1024,768,390').split(',')
 const HEADING_TOLERANCE = 2;
 const HEADER_TOLERANCE = 1;
 
-// The sitemap lists every indexable route (noindex pages are left out by astro.config.mjs). A local preview can
+// The sitemap lists every indexable route. A local preview can
 // still be starting, so the first read retries for 30 s.
 async function sitemapRoutes() {
   const read = async (url, deadline = 0) => {

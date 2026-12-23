@@ -68,11 +68,9 @@ export default defineConfig({
       if (announce) changedUrls.push(item.url);
       return entry.date ? { ...item, lastmod: entry.date } : item;
     },
-    // Runs after the pages are written, so a page whose robots meta says noindex (a Tangle Network protocol post) is left out.
     filter: (page) => {
       const pathname = new URL(page).pathname.replace(/\/$/, '') || '/';
-      return !pathname.includes('/preview/') && pathname !== '/research' && !/\.(json|md)$/.test(pathname)
-        && !readFileSync(`./dist/client${pathname}/index.html`, 'utf8').includes('content="noindex');
+      return !pathname.includes('/preview/') && pathname !== '/research' && !/\.(json|md)$/.test(pathname);
     },
   }), {
     // After the sitemap: serve this deploy's record for the next build, and leave the changed pages, outside the served

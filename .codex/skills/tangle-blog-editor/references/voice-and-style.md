@@ -26,7 +26,7 @@ Follow the [writing standard](https://github.com/drewstone/dotfiles/blob/main/do
 Score drafts with the [judge rubric](https://github.com/tangle-network/gtm/blob/master/research/technical-blogs/rubric.json) and compare them blind against its [exemplars](https://github.com/tangle-network/gtm/tree/master/research/technical-blogs).
 Do not restate those rules here; change them in their owner.
 
-What stays here is Tangle-specific: the products to make concrete (Sandbox, Router, Browser Agent, Blueprint SDK, x402, TEE, manifests, operators, proofs, health endpoints), and the series rule below.
+What stays here is Tangle-specific: the products to make concrete (Sandbox, Router, Browser Agent, manifests, proofs, health endpoints), and the series rule below.
 
 ## Self-Improving Stack Rewrite Rule
 
