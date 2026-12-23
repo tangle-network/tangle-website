@@ -1,11 +1,11 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
+import SitePage from '../layouts/SitePage.astro';
 import Money from '../components/home/Money';
 import cap from '../components/home/runs/cap-run.json';
 import receipt from '../components/home/runs/cap-receipt.json';
 import SandboxEstimate from '../components/pricing/SandboxEstimate.astro';
 import PlanCompare from '../components/pricing/PlanCompare';
-import { planHref, sandboxRates } from '../components/home/price';
+import { SIGN_UP, planHref, sandboxRates } from '../components/home/price';
 import { money } from '../components/pricing/estimate.mjs';
 import { rateLabel } from '../data/sandbox-hour.mjs';
 import { PLANS, comparisonRows, formatUsdCents } from '../data/plans.mjs';
@@ -13,7 +13,6 @@ import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
 import { egressFeature, loadBilling } from '../data/billing';
 import { fetchPlanLimits, sharedAgentRun } from '../data/plan-limits.mjs';
 import { breadcrumbNode } from '../data/schema.mjs';
-import '../components/world/world.css';
 import '../components/pricing/pricing.css';
 
 const [rates, limits, billing] = await Promise.all([sandboxRates(), fetchPlanLimits(), loadBilling()]);
@@ -41,11 +40,11 @@ if (cap.firedAt !== receipt.firedAt || cap.capUsd !== receipt.capUsd || cap.bill
 // dedicated hosts reserve both hardware threads of whole cores, subject to capacity.
 const cores = [
   {
-    title: 'Shared', rate: rates.cpuCoreHourUsd,
+    title: 'Shared cores', rate: rates.cpuCoreHourUsd,
     body: 'Your sandbox shares processor time with other sandboxes. Choose shared cores for jobs that often wait on network requests.',
   },
   {
-    title: 'Dedicated', rate: rates.dedicatedCpuCoreHourUsd,
+    title: 'Dedicated cores', rate: rates.dedicatedCpuCoreHourUsd,
     body: 'Your sandbox gets both threads of each physical core to itself. It needs an even number of vCPUs and enough free cores on one host.',
   },
 ];
@@ -57,68 +56,65 @@ const pricingJsonLd = [
   ]),
 ];
 ---
-<BaseLayout
+<SitePage
   title="Sandbox pricing"
   description="Compare Tangle plans and estimate what your sandboxes, disk and durable volumes will cost each month."
   jsonLd={pricingJsonLd}
 >
-  <div class="world pricing">
-    <section class="pr-top" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
-      <div class="wrap">
-        <div class="pr-heading">
-          <div>
-            <h1 id="pricing-title" class="display">Sandbox pricing</h1>
-            <p class="lead">Buy prepaid credit from {first}. Pay by the second while your sandboxes run.</p>
-          </div>
-          <a class="mk-btn mk-ghost" href="#estimate" data-cta="pricing-estimate" data-track="pricing-estimate">
-            Estimate your month <span aria-hidden="true">↓</span>
-          </a>
-        </div>
-        <div class="pr-sheet" data-theme="website" data-slot="card">
-          <PlanCompare plans={plans} rows={comparisonRows()} />
-          <div class="pr-terms">
-            <span>Time per run <strong data-limit={run.id}>{run.text}</strong></span>
-            <span>Minimum per sandbox <strong>{money(rates.minChargeHourUsd)}/hour</strong></span>
-          </div>
+  <section class="site-hero" id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
+    <div class="site-wrap site-grid">
+      <h1 id="pricing-title">Sandbox pricing.</h1>
+      <div>
+        <p>Buy prepaid credit from {first}. Pay by the second while your sandboxes run.</p>
+        <div class="site-actions">
+          <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="pricing-create-account" data-track="pricing-create-account">Create account <span aria-hidden="true">→</span></a>
+          <a class="site-link" href="#estimate" data-cta="pricing-estimate" data-track="pricing-estimate">Estimate costs</a>
         </div>
       </div>
-    </section>
-
-    <div class="daylight">
-      <section id="estimate" class="wrap" aria-labelledby="estimate-title" data-cta-placement="estimate">
-        <SandboxEstimate limits={limits} />
-      </section>
-
-      <section class="wrap pr-cores" aria-labelledby="cores-title">
-        <h2 id="cores-title" class="display">Shared or dedicated?</h2>
-        <div class="pr-core-options">
-          {cores.map(core => (
-            <div>
-              <div class="pr-core-rate">
-                <h3>{core.title}</h3>
-                <span><strong>{rateLabel(core.rate)}</strong> per vCPU-hour</span>
-              </div>
-              <p>{core.body}</p>
-            </div>
-          ))}
-        </div>
-        <p class="pr-common">
-          Both options charge {rateLabel(rates.memoryGBHourUsd)} per GiB-hour for memory
-          and {rateLabel(rates.diskGBHourUsd)} per GiB-hour for sandbox disk.
-        </p>
-      </section>
-
-      <section class="wrap pr-cap" id="cap" aria-labelledby="cap-title" data-cta-placement="cap">
-        <div class="sect-head">
-          <h2 id="cap-title" class="display">Set a spending cap.</h2>
-          <p class="lead">
-            Limit what <a href="https://docs.tangle.tools/sandbox/cost#cap-what-can-be-spent">one sandbox</a> or{' '}
-            <a href="https://docs.tangle.tools/sandbox/authentication#limit-what-a-key-can-do">one API key</a> can spend on compute and Router calls.
-            Tangle refuses calls that could exceed the cap and stops your sandboxes with their files intact.
-          </p>
-        </div>
-        <Money client:visible part="cap" />
-      </section>
     </div>
-  </div>
-</BaseLayout>
+    <div class="site-wrap">
+      <div class="pricing-table"><PlanCompare plans={plans} rows={comparisonRows()} /></div>
+      <p class="pricing-terms">
+        <span>Time per run <strong data-limit={run.id}>{run.text}</strong></span>
+        <span>Minimum per sandbox <strong>{money(rates.minChargeHourUsd)}/hour</strong></span>
+      </p>
+    </div>
+  </section>
+
+  <section id="estimate" data-tint aria-labelledby="estimate-title" data-cta-placement="estimate">
+    <div class="site-wrap"><SandboxEstimate limits={limits} /></div>
+  </section>
+
+  <section id="cores" aria-labelledby="cores-title">
+    <div class="site-wrap site-grid site-head">
+      <h2 id="cores-title">What you pay for.</h2>
+      <p>Memory is {rateLabel(rates.memoryGBHourUsd)} and disk is {rateLabel(rates.diskGBHourUsd)} per GiB-hour.</p>
+    </div>
+    <ul class="site-wrap site-points">
+      {cores.map((core) => (
+        <li>
+          <div class="pricing-rate"><h3>{core.title}</h3><span><b>{rateLabel(core.rate)}</b> per vCPU-hour</span></div>
+          <p>{core.body}</p>
+        </li>
+      ))}
+      <li>
+        <div class="pricing-rate"><h3>Models</h3><span>per token</span></div>
+        <p>Pay for models from the same balance, or connect a plan or key you already have. <a class="site-link" href="/router/#models">Model prices <span aria-hidden="true">→</span></a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section id="cap" data-tint aria-labelledby="cap-title" data-cta-placement="cap">
+    <div class="site-wrap site-grid site-head">
+      <h2 id="cap-title">Set a spending cap.</h2>
+      <p>Limit what one sandbox or one API key can spend on compute and Router calls. Tangle refuses calls that could exceed the cap and stops your sandboxes with their files intact.</p>
+    </div>
+    <div class="site-wrap">
+      <Money client:visible part="cap" />
+      <p class="pricing-links">
+        <a class="site-link" href="https://docs.tangle.tools/sandbox/cost#cap-what-can-be-spent">Cap a sandbox <span aria-hidden="true">→</span></a>
+        <a class="site-link" href="https://docs.tangle.tools/sandbox/authentication#limit-what-a-key-can-do">Cap a key <span aria-hidden="true">→</span></a>
+      </p>
+    </div>
+  </section>
+</SitePage>

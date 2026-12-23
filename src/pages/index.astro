@@ -13,9 +13,9 @@ import { SIGN_UP, hourText, sandboxRates } from '../components/home/price';
 import { SOC2, TRUST_CENTER_URL } from '../data/compliance';
 import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
 import { loadHarnesses } from '../data/harnesses';
-import { PLANS, formatUsdCents, sandboxesAtOnce } from '../data/plans.mjs';
+import { PLANS, formatUsdCents, runningDiskGiB, sandboxesAtOnce } from '../data/plans.mjs';
 import { hourlyPrice } from '../data/sandbox-hour.mjs';
-import { RUNNING_DISK_GB, shapes } from '../data/sandbox-sizes.mjs';
+import { shapes } from '../data/sandbox-sizes.mjs';
 import { faqNode } from '../data/schema.mjs';
 
 const DOCS = 'https://docs.tangle.tools/sandbox';
@@ -23,7 +23,8 @@ const rates = await sandboxRates();
 const agents = (await loadHarnesses()).filter(({ id }) => id !== 'acp').map(({ id, name, logo }) => ({ id, name, logo })); // ACP connects agents; it is not one
 const main = ['claude-code', 'codex', 'opencode', 'pi'].map((id) => agents.find((agent) => agent.id === id)!);
 const sizes = shapes.map(({ name, cpu, memory }) => ({ name, cpu, memory }));
-const atOnce = sandboxesAtOnce(PLANS.find((plan) => plan.id === 'free')!.features[0])!;
+const payAsYouGo = PLANS.find((plan) => plan.id === 'free')!.features[0];
+const atOnce = sandboxesAtOnce(payAsYouGo)!, sharedDisk = runningDiskGiB(payAsYouGo)!;
 
 const screens = [
   { name: 'Console', text: 'This sandbox fetched 31,544 Chicago building permits, passed six tests and wrote a report.', src: '/images/home/console.webp', width: 2000, height: 1250, crop: { ratio: '1240/1100', width: '161.3%' }, phoneCrop: { ratio: '860/900', width: '232.6%' }, alt: 'A sandbox console after the permit analysis finished' },
@@ -39,7 +40,7 @@ const questions = [
   { q: 'And when it is stopped?', a: 'Nothing. Its files stay until you delete it, or for 7 days after your balance runs out.', href: `${DOCS}/cost`, link: 'What is billed' },
   { q: 'Can I use my Claude or ChatGPT plan?', a: 'Yes. The agent’s model use counts against that plan, and you pay Tangle only for the computer.', href: `${DOCS}/cloud-agents`, link: 'Use your plan' },
   { q: 'How long can an agent run?', a: 'As long as the job takes. You set the time limit and the most it may spend.', href: `${DOCS}/limits`, link: 'Limits' },
-  { q: 'How many can run at once?', a: `On pay as you go, ${atOnce} at once, sharing ${RUNNING_DISK_GB.toLocaleString('en-US')} GB of disk: ${RUNNING_DISK_GB / 10} with 10 GB each, or ${RUNNING_DISK_GB / 50} with 50 GB.`, href: '/pricing/', link: 'Plans' },
+  { q: 'How many can run at once?', a: `On pay as you go, ${atOnce} at once, sharing ${sharedDisk.toLocaleString('en-US')} GB of disk: ${sharedDisk / 10} with 10 GB each, or ${sharedDisk / 50} with 50 GB.`, href: '/pricing/', link: 'Plans' },
   { q: 'What can it reach online?', a: 'You choose: every site, a short list, or nothing at all.', href: `${DOCS}/egress`, link: 'Network rules' },
 ];
 ---
@@ -104,7 +105,7 @@ const questions = [
 
   <section id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
     <div class="site-wrap site-grid site-head"><h2 id="pricing-title">Pay by the second, up to a limit you set.</h2></div>
-    <div class="site-wrap"><CostReceipt client:visible={early} rates={rates} sizes={sizes} atOnce={atOnce} diskGB={RUNNING_DISK_GB} /></div>
+    <div class="site-wrap"><CostReceipt client:visible={early} rates={rates} sizes={sizes} atOnce={atOnce} diskGB={sharedDisk} /></div>
   </section>
 
   <section id="start" aria-labelledby="start-title" data-tint data-cta-placement="start">
