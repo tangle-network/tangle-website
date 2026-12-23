@@ -33,6 +33,7 @@ export const FOOTER = [
     { label: 'Docs', href: 'https://docs.tangle.tools' },
     { label: 'SDK reference', href: 'https://docs.tangle.tools/sandbox/sdk-typescript' },
     { label: 'Install the CLI', href: '/cli/' },
+    { label: 'Set up your agent', href: '/agent/' },
     { label: 'Guides', href: '/guides/' },
     { label: 'Benchmarks', href: '/benchmarks/' },
     { label: 'Status', href: '/status/' },

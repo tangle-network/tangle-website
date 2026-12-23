@@ -81,7 +81,7 @@ function sandboxOffers(rates) {
 }
 
 export function productNodes({ rates, router, catalog = readCatalog() }) {
-  return catalog.products.map((product) => {
+  return catalog.products.filter(({ id }) => id !== 'intelligence').map((product) => {
     const node = {
       '@type': 'SoftwareApplication',
       '@id': `https://tangle.tools/#${product.id}`,

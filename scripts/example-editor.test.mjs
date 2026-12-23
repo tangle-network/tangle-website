@@ -348,7 +348,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     // The hero: one illustration per problem, under the reader's hand.
     const hero = page.locator('.hero');
     await page.waitForFunction(() => !!document.querySelector('.home-top astro-island:not([ssr])'));
-    check(await hero.locator('.hero-note').innerText().then(text => text.startsWith('Illustration')), 'The example is labelled an illustration', item);
+    check(await hero.locator('.hero-goal').innerText().then(text => text.startsWith('Illustration')), 'The example is labelled an illustration', item);
     const goal = await hero.locator('.hero-goal').innerText();
     await hero.getByRole('button', { name: 'Underwrite legal claims' }).click();
     await page.waitForFunction(before => document.querySelector('.hero-goal').innerText !== before, goal);
