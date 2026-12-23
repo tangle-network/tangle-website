@@ -16,6 +16,7 @@ test('the comparison splits allowances and overage terms without losing a plan c
   assert.deepEqual(comparisonProblems(table()), []);
   const row = (id) => comparisonRows().find((r) => r.id === id).cells.map((c) => c.text);
   assert.deepEqual(row('concurrent'), ['100', 'No plan limit', 'No plan limit']);
+  assert.deepEqual(row('runningDisk'), ['1,000 GiB', '1,000 GiB', 'No plan limit']);
   assert.deepEqual(row('egress'), ['100 GiB', '2 TB', '2 TB']);
   assert.deepEqual(row('overage'), ['Blocked', '$0.05/GB', '$0.04/GB']);
   assert.throws(() => comparisonRows([{ ...PLANS[0], features: [...PLANS[0].features, 'Priority support'] }]), /comparison rows/);
@@ -36,7 +37,7 @@ test('wrong columns fail even when every price and feature is on the page', () =
 
 test('a concurrency line is worded "at a time"', () => {
   assert.equal(FEATURE_WORDING.get('Unlimited sandboxes'), 'No plan limit on sandboxes at a time');
-  assert.equal(FEATURE_WORDING.get('100 concurrent sandboxes'), '100 sandboxes at a time');
+  assert.equal(FEATURE_WORDING.get('100 concurrent sandboxes, up to 1,000 GiB of disk across running sandboxes'), '100 sandboxes at a time, within 1,000 GiB of disk across them');
   assert.equal(PLANS.some((plan) => plan.features.includes('Unlimited sandboxes')), true);
 });
 
