@@ -6,11 +6,13 @@
 // (agent-container tests/harness/src/record.ts reads the successful `create_sandbox` entry). `any` covers a journey's
 // other fields: the stages inside a create.
 // checks: the names a failure of this step carries. A stop is two of them, the stop and the settled state after it.
-// after: the steps before this one. The run ends at the step that threw, so a failure there never reached this one. A
-// failed fork's row still carries a time, from the sandbox it was copying, so a time alone does not prove the fork.
+// after: the steps before this one. The run ends at the step that threw, so a failure there never reached this one.
+// totalWith: a run that returns its measurements files `total_ms` as this field plus the fork. A fork that throws returns
+// none, and record.ts then fills `provision_ms` with the time to create the sandbox it was copying and `total_ms` with
+// the whole run. So a failed run's fork time counts only when the three add up.
 const fork = (kind) => ({
   [`${kind}_create_ms`]: { checks: [`${kind}_create`], after: ['create_sandbox'] },
-  provision_ms: { checks: [`${kind}_fork`], after: ['create_sandbox', `${kind}_create`] },
+  provision_ms: { checks: [`${kind}_fork`], after: ['create_sandbox', `${kind}_create`], totalWith: `${kind}_create_ms` },
 });
 const STEPS = {
   sandbox_create: { any: { first: 'provision_ms' } },
@@ -42,6 +44,14 @@ export function stepResult(r, field) {
   if (!step || !names.length) return 'unnamed';
   if (names.some((name) => step.checks.includes(name))) return 'here';
   return r[field] > 0 && !step.after?.includes(threw) ? 'after' : 'before';
+}
+
+/** A step's time, or null when the record's field does not hold one. Every published time is read through here. */
+export function timeOf(r, field) {
+  const other = STEPS[r.journey]?.[field]?.totalWith;
+  if (r.pass || !other) return r[field];
+  const parts = [r.total_ms, r[other], r[field]];
+  return parts.every((ms) => ms > 0) && Math.abs(parts[0] - parts[1] - parts[2]) < 1 ? r[field] : null;
 }
 
 /** A step's own failures. One whose record names no step counts here, so no failure drops out of the page. */
