@@ -86,7 +86,7 @@ const response = await fetch('https://router.tangle.tools/v1/chat/completions', 
   method: 'POST', redirect: 'error',
   headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
   body: JSON.stringify({
-    model: 'openai/gpt-4o-mini', max_tokens: 10,
+    model: 'google/gemini-3.8-flash', max_tokens: 10,
     messages: [{ role: 'user', content: 'Reply with exactly: hello from tangle' }]
   })
 })
