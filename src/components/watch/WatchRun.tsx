@@ -113,7 +113,7 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
       <div className="wr-body">
         <ol className="wr-steps" aria-label="Steps">
           {steps.map((step, index) => <li key={step.atMs}>
-            <Button variant="ghost" size="sm" aria-pressed={index === current} data-past={index < current || undefined}
+            <Button variant="ghost" size="md" aria-pressed={index === current} data-past={index < current || undefined}
               onClick={() => hold(Math.min(step.atMs + 1500, (steps[index + 1]?.atMs ?? endMs + 1) - 1))}>
               <time>{at(step.atMs)}</time><b>{step.title}</b><span className="sr-only">{step.detail}</span>
             </Button>
@@ -122,7 +122,7 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
         <div className="wr-stage">
           <div className="wr-view" data-shown={view === 'terminal' || undefined} inert={view !== 'terminal'}>
             <TerminalStage runs={[run]} clockMs={ms} clock={false} sandbox={false} />
-            {dark && <p className="wr-gap">Our connection to the terminal dropped from {at(gap.from)} to {at(gap.to)}. The agent kept working. The steps and files here come from its own log.</p>}
+            {dark && <p className="wr-gap">Our connection to the terminal dropped from {at(gap.from)} to {at(gap.to)}. The agent kept working. The steps and files come from its log.</p>}
           </div>
           {view !== 'terminal' && <div className="wr-view wr-code" data-shown>
             <Files record={record} ms={view === 'diff' ? endMs : ms} diff={view === 'diff'} failed={failed} />
