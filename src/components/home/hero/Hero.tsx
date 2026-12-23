@@ -38,7 +38,7 @@ export default function Hero({ children }: { children?: ReactNode }) {
     if (!playing || !live || busy) return;
     let frame = 0, last = performance.now(); const f = film.current;
     const step = (now: number) => {
-      const dt = clock.wait ? 0 : Math.min(.1, (now - last) / 1000); last = now; f.s += dt;
+      const dt = clock.wait ? 0 : Math.max(0, Math.min(.1, (now - last) / 1000)); last = now; f.s += dt;
       if (f.mode === 'hold' && f.s > HOLD) { f.mode = run.rewinds ? 'back' : 'climb'; f.s = 0; setEnded(false); if (!run.rewinds) put(1); }
       else if (f.mode === 'back') { const u = Math.min(1, f.s / BACK); put(V - (V - 1) * u * u * (3 - 2 * u)); if (u === 1) f.mode = 'climb'; }
       else if (f.mode === 'climb') { const t = Math.min(V, clock.t + dt / pace[Math.floor(clock.t)]); put(t); if (t === V) { f.mode = 'hold'; f.s = 0; setEnded(true); } }
