@@ -1,0 +1,35 @@
+---
+// A page an agent made, run in place. The reader sees a still and presses the button; the page then loads in a frame that
+// cannot reach this site (public/_headers sandboxes its path). It reports its own height for the column it is given.
+interface Props { src: string; name: string; button: string; still: string; width: number; height: number; alt: string; eager?: boolean }
+const { src, name, button, still, width, height, alt, eager = false } = Astro.props;
+---
+<div class="live-page" data-src={src} data-name={name}>
+  <img src={still} width={width} height={height} alt={alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'} decoding="async" />
+  <button type="button" class="mk-btn mk-ghost live-page-run">{button}</button>
+  <noscript><a class="site-link" href={src}>Open {name}</a></noscript>
+</div>
+
+<style is:global>
+  .live-page { position: relative; border: 1px solid #cbc9dc; background: white; }
+  .live-page > img { display: block; width: 100%; height: auto; }
+  .live-page-run { position: absolute; inset: auto auto clamp(12px, 2vw, 28px) clamp(12px, 2vw, 28px); background: white; }
+  .live-page > iframe { display: block; width: 100%; border: 0; }
+  @media (max-width: 560px) { .live-page:has(> iframe) { margin-inline: calc(-1 * var(--site-gutter)); border-inline: 0; } }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('.live-page').forEach((box) => {
+    box.querySelector('button')!.addEventListener('click', () => {
+      const frame = document.createElement('iframe'); let asked = 0;
+      frame.title = box.dataset.name!; frame.sandbox.add('allow-scripts');
+      const size = () => { frame.style.height = `${innerWidth < 860 ? asked || 760 : Math.max(asked, Math.min(780, innerHeight * .84))}px`; };
+      addEventListener('message', ({ source, data }) => {
+        if (source !== frame.contentWindow || data?.type !== 'disco-resize' || !Number.isFinite(data.height)) return;
+        asked = Math.min(900, Math.max(200, data.height)); size();
+      });
+      addEventListener('resize', size); size();
+      frame.src = box.dataset.src!; box.replaceChildren(frame); frame.focus();
+    }, { once: true });
+  });
+</script>
