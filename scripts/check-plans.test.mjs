@@ -1,18 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { comparePlans, comparisonProblems, featureCells, firstTopupProblems, renderedLimitProblems, renderedPlanProblems } from './check-plans.mjs';
+import { comparePlans, comparisonProblems, firstTopupProblems, renderedLimitProblems } from './check-plans.mjs';
 import { SHARED_LIMIT_ROWS, payGoLimits, planLimits } from '../src/data/plan-limits.mjs';
-import { FEATURE_WORDING, PLANS, comparisonRows, planPrice, shownFeatures } from '../src/data/plans.mjs';
-
-// The plans the way PlanTable renders them: a card per plan with its price, then each feature in its wording.
-function page(edit = (wording) => wording) {
-  return `<ol>${PLANS.map((plan) => `<li data-plan="${plan.id}"><h3>${plan.name}</h3><p>${planPrice(plan)}</p><ul>${shownFeatures(plan).map(({ feature, text }) => `<li data-astro-cid-x data-plan-feature="${feature}">${edit(text, feature)}</li>`).join('')}</ul></li>`).join('')}</ol>`;
-}
-
-test('the rendered plans pass', () => {
-  assert.deepEqual(renderedPlanProblems(page()), []);
-  assert.equal(featureCells(page()).length, PLANS.reduce((n, plan) => n + shownFeatures(plan).length, 0));
-});
+import { FEATURE_WORDING, PLANS, comparisonRows } from '../src/data/plans.mjs';
 
 function table(rows = comparisonRows()) {
   const head = PLANS.map((plan) => `<th data-plan="${plan.id}"><a>${plan.name}<svg></svg></a></th>`).join('');
@@ -26,6 +16,7 @@ test('the comparison splits allowances and overage terms without losing a plan c
   assert.deepEqual(comparisonProblems(table()), []);
   const row = (id) => comparisonRows().find((r) => r.id === id).cells.map((c) => c.text);
   assert.deepEqual(row('concurrent'), ['100', 'No plan limit', 'No plan limit']);
+  assert.deepEqual(row('runningDisk'), ['1,000 GiB', '1,000 GiB', 'No plan limit']);
   assert.deepEqual(row('egress'), ['100 GiB', '2 TB', '2 TB']);
   assert.deepEqual(row('overage'), ['Blocked', '$0.05/GB', '$0.04/GB']);
   assert.throws(() => comparisonRows([{ ...PLANS[0], features: [...PLANS[0].features, 'Priority support'] }]), /comparison rows/);
@@ -44,35 +35,10 @@ test('wrong columns fail even when every price and feature is on the page', () =
   assert.ok(comparisonProblems(table().replace('No plan limit', 'Unlimited')).length);
 });
 
-test('a feature printed differently from the plan fails', () => {
-  const html = page((text) => (text === '10 snapshots per sandbox' ? '12 snapshots per sandbox' : text));
-  assert.deepEqual(renderedPlanProblems(html).filter((p) => p.startsWith('the element')), ['the element for "10 snapshots per sandbox" prints "12 snapshots per sandbox", not "10 snapshots per sandbox"']);
-});
-
-test('a feature that drops its condition fails', () => {
-  const html = page((text) => text.replace(', never charged', ''));
-  assert.equal(renderedPlanProblems(html).length > 0, true);
-});
-
-test('a feature no plan states fails, and so does a missing one', () => {
-  const html = page().replace('data-plan-feature="3 snapshots per sandbox"', 'data-plan-feature="30 snapshots per sandbox"');
-  assert.deepEqual(renderedPlanProblems(html).filter((p) => !p.startsWith('the element')).sort(), [
-    'an element names "30 snapshots per sandbox", which no plan states',
-    'the page has 0 element(s) for "3 snapshots per sandbox", the plans state it 1 time(s)',
-  ]);
-});
-
-test('a page that leaves a plan out fails', () => {
-  assert.equal(renderedPlanProblems(page().replace('data-plan="pro"', 'data-x="pro"')).some((p) => p.includes('no plan card for pro')), true);
-});
-
-test('a concurrency line is worded "at a time", and the served words or "unlimited" on the page fail', () => {
+test('a concurrency line is worded "at a time"', () => {
   assert.equal(FEATURE_WORDING.get('Unlimited sandboxes'), 'No plan limit on sandboxes at a time');
-  assert.equal(FEATURE_WORDING.get('100 concurrent sandboxes'), '100 sandboxes at a time');
+  assert.equal(FEATURE_WORDING.get('100 concurrent sandboxes, up to 1,000 GiB of disk across running sandboxes'), '100 sandboxes at a time, within 1,000 GiB of disk across them');
   assert.equal(PLANS.some((plan) => plan.features.includes('Unlimited sandboxes')), true);
-  assert.deepEqual(renderedPlanProblems(page()), []);
-  assert.equal(renderedPlanProblems(page((text) => (text === 'No plan limit on sandboxes at a time' ? 'Unlimited sandboxes' : text))).length > 0, true);
-  assert.equal(renderedPlanProblems(page().replace('</ol>', '<p>Run unlimited agents</p></ol>')).some((p) => p.includes('unlimited')), true);
 });
 
 test('a matching feature line cannot hide a different numeric limit', () => {

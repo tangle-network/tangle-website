@@ -16,7 +16,7 @@ export const PLANS = [
     monthlyPriceCents: 0,
     creditsPerMonth: 0,
     popular: false,
-    features: ['100 concurrent sandboxes', '3 snapshots per sandbox', '100 GiB egress per account each month, refused beyond it, never charged'],
+    features: ['100 concurrent sandboxes, up to 1,000 GiB of disk across running sandboxes', '3 snapshots per sandbox', '100 GiB egress per account each month, refused beyond it, never charged'],
   },
   {
     id: 'pro',
@@ -24,7 +24,7 @@ export const PLANS = [
     monthlyPriceCents: 2999,
     creditsPerMonth: 2999,
     popular: true,
-    features: ['Unlimited sandboxes', '10 snapshots per sandbox', '2 TB egress per account each month, then $0.05/GB'],
+    features: ['Unlimited sandboxes, up to 1,000 GiB of disk across running sandboxes', '10 snapshots per sandbox', '2 TB egress per account each month, then $0.05/GB'],
   },
   {
     id: 'enterprise',
@@ -40,13 +40,13 @@ export const PLANS = [
  * How the website words the features the identity service serves. `pnpm check:plans` checks the served feature itself
  * against the catalog, so the list cannot drift; the page prints the wording here and the check fails when it prints
  * anything else.
- * - "100 concurrent sandboxes" is printed "100 sandboxes at a time", and "Unlimited sandboxes" is printed "No plan limit on
- *   sandboxes at a time": the website states no concurrency number for Pro and Team and never prints "unlimited".
+ * - The website says "at a time" for concurrency, states no sandbox count for Pro and Team, and never prints "unlimited".
  * Sandbox hardware per plan (vCPU, memory, disk) is not printed anywhere, until a production create shows the machine the
  * plan table serves (board #11753).
  */
 export const FEATURE_WORDING = new Map([
-  ['100 concurrent sandboxes', '100 sandboxes at a time'],
+  ['100 concurrent sandboxes, up to 1,000 GiB of disk across running sandboxes', '100 sandboxes at a time, within 1,000 GiB of disk across them'],
+  ['Unlimited sandboxes, up to 1,000 GiB of disk across running sandboxes', 'Any number of sandboxes at a time, within 1,000 GiB of disk across them'],
   ['Unlimited sandboxes', 'No plan limit on sandboxes at a time'],
 ]);
 
@@ -70,6 +70,7 @@ const GPUS_PER_SANDBOX = { free: 0, pro: 2, enterprise: 16 };
 function comparisonValues(plan) {
   const [concurrency, snapshots, dataOut] = plan.features;
   const atOnce = sandboxesAtOnce(concurrency);
+  const runningDisk = runningDiskGiB(concurrency);
   const count = /^(\d+) snapshots per sandbox$/.exec(snapshots)?.[1];
   const transfer = /^(\d+ (?:GiB|TB)) egress per account each month, (?:refused beyond it, never charged|then (\$\d+\.\d{2}\/GB))$/.exec(dataOut);
   const gpus = GPUS_PER_SANDBOX[plan.id];
@@ -80,6 +81,7 @@ function comparisonValues(plan) {
     price: planPrice(plan),
     credit: plan.creditsPerMonth ? formatUsdCents(plan.creditsPerMonth) : 'None',
     concurrent: atOnce === null ? 'No plan limit' : String(atOnce),
+    runningDisk: runningDisk === null ? 'No plan limit' : `${runningDisk.toLocaleString('en-US')} GiB`,
     snapshots: count,
     gpus: String(gpus),
     egress: transfer[1],
@@ -95,6 +97,7 @@ export function comparisonRows(plans = PLANS) {
     ['price', 'Monthly fee'],
     ['credit', 'Monthly usage credit'],
     ['concurrent', 'Sandboxes at once', 0],
+    ['runningDisk', 'Disk across running sandboxes', 0],
     ['snapshots', 'Snapshots per sandbox', 1],
     ['gpus', 'GPUs per sandbox'],
     ['egress', 'Data out per account each month', 2],
@@ -156,6 +159,13 @@ export function planPrice(plan) {
   return formatUsdCents(plan.monthlyPriceCents);
 }
 
+/** @param {string} feature */
+function concurrencyTerms(feature) {
+  const match = /^(?:(\d+) concurrent sandboxes?|Unlimited sandboxes)(?:, up to ([\d,]+) GiB of disk across running sandboxes)?$/.exec(feature);
+  if (!match) throw new Error(`plans: "${feature}" is not a concurrency feature this site reads`);
+  return { count: match[1], disk: match[2]?.replaceAll(',', '') };
+}
+
 /**
  * How many sandboxes a plan's served concurrency feature allows at once ("100 concurrent sandboxes" is 100), or null for
  * a plan with no plan limit ("Unlimited sandboxes"). Any other wording is a catalog change this site has not followed.
@@ -163,8 +173,16 @@ export function planPrice(plan) {
  * @returns {number | null}
  */
 export function sandboxesAtOnce(feature) {
-  if (feature === 'Unlimited sandboxes') return null;
-  const match = /^(\d+) concurrent sandboxes?$/.exec(feature);
-  if (!match) throw new Error(`plans: "${feature}" is not a concurrency feature this site reads`);
-  return Number(match[1]);
+  const { count } = concurrencyTerms(feature);
+  return count === undefined ? null : Number(count);
+}
+
+/**
+ * The GiB of disk the same feature allows across an account's running sandboxes, or null for no plan limit.
+ * @param {string} feature
+ * @returns {number | null}
+ */
+export function runningDiskGiB(feature) {
+  const { disk } = concurrencyTerms(feature);
+  return disk === undefined ? null : Number(disk);
 }
