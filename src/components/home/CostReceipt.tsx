@@ -3,6 +3,7 @@ import { SegmentedControl, Slider } from '@tangle-network/ui/primitives';
 import { hourlyBreakdown } from '../../data/sandbox-hour.mjs';
 import type { Rates } from './price';
 import type { Size } from './SandboxOptions';
+import ReceiptPaper, { type ReceiptLine } from '../site/ReceiptPaper';
 import './cost-receipt.css';
 
 const DISKS = [10, 20, 50, 100], LIMITS = [5, 25, 100, 500];
@@ -20,12 +21,13 @@ export default function CostReceipt({ rates, sizes, atOnce, diskGB }: { rates: R
   const size = sizes.find((s) => s.name === shape)!, most = Math.min(atOnce, Math.floor(diskGB / disk)), agents = Math.min(asked, most);
   const parts = hourlyBreakdown(rates, size.cpu, size.memory, disk), full = parts.hourly * agents * hours;
   const stopped = full > limit, ran = stopped ? limit / (parts.hourly * agents) : hours, all = agents * ran;
-  const lines: [string, string, number][] = [
-    ['Processors', `${size.cpu} each`, parts.processor * all],
-    ['Memory', `${size.memory} GiB each`, parts.memory * all],
-    ['Disk', `${disk} GB each`, parts.disk * all],
+  const lines: ReceiptLine[] = [
+    { name: 'Processors', note: `${size.cpu} each`, amount: usd(parts.processor * all) },
+    { name: 'Memory', note: `${size.memory} GiB each`, amount: usd(parts.memory * all) },
+    { name: 'Disk', note: `${disk} GB each`, amount: usd(parts.disk * all) },
   ];
-  if (parts.minimum > 0) lines.push(['Minimum charge', '', parts.minimum * all]);
+  if (parts.minimum > 0) lines.push({ name: 'Minimum charge', amount: usd(parts.minimum * all) });
+  lines.push({ name: 'Models', note: 'On your own plan', amount: usd(0) });
   const slide = (name: string, value: number, max: number, set: (n: number) => void, note?: string) => (
     <div className="receipt-slide"><p>{name}<b>{value}</b></p><Slider size="lg" aria-label={name} min={1} max={max} value={[value]} onValueChange={([n]) => set(n)} />{note && <small>{note}</small>}</div>
   );
@@ -41,15 +43,9 @@ export default function CostReceipt({ rates, sizes, atOnce, diskGB }: { rates: R
         {pick('Disk', String(disk), (v) => setDisk(+v), DISKS.map((n) => ({ value: String(n), label: `${n} GB` })))}
         {pick('Stop at', String(limit), (v) => setLimit(+v), LIMITS.map((n) => ({ value: String(n), label: `$${n}` })))}
       </div>
-      <div className="receipt-paper" aria-live="polite">
-        <p className="receipt-top"><b>Tangle Sandbox</b><span>{agents} {agents === 1 ? 'agent' : 'agents'}, {time(ran)}</span></p>
-        <dl>{lines.map(([name, each, n]) => <div key={name}><dt>{name}<small>{each}</small></dt><dd>{usd(n)}</dd></div>)}
-          <div><dt>Models<small>On your own plan</small></dt><dd>{usd(0)}</dd></div>
-        </dl>
-        <p className="receipt-sum"><span>Total</span><output>{usd(Math.min(full, limit))}</output></p>
-        <p className="receipt-stop" data-on={stopped || undefined}>{stopped ? `Stopped at your $${limit} limit` : `Under your $${limit} limit`}</p>
-        <p className="receipt-foot">${parts.hourly.toFixed(4)} an hour for each computer, billed by the second.</p>
-      </div>
+      <ReceiptPaper live meta={`${agents} ${agents === 1 ? 'agent' : 'agents'}, ${time(ran)}`} lines={lines} total={usd(Math.min(full, limit))}
+        stamp={{ text: stopped ? `Stopped at your $${limit} limit` : `Under your $${limit} limit`, on: stopped }}
+        foot={`$${parts.hourly.toFixed(4)} an hour for each computer, billed by the second.`} />
     </div>
   );
 }
