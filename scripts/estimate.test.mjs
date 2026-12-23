@@ -5,41 +5,42 @@ import { PLANS, sandboxesAtOnce } from '../src/data/plans.mjs';
 import { estimate, examples, money, receipt } from '../src/components/pricing/estimate.mjs';
 import { comparisonPrices, computeCost, diskCrossover, machines } from '../src/data/compute-prices.mjs';
 
-const [paygo, pro] = PLANS;
+const [paygo, pro, team] = PLANS;
 const limit = sandboxesAtOnce(paygo.features[0]);
 
-// https://sandbox.tangle.tools/v1/pricing/sandboxes, general pool on 2026-12-20.
+// https://sandbox.tangle.tools/v1/pricing/sandboxes, general pool, with disk at $0.08 per GiB for a 730-hour month.
 const rates = {
   cpuCoreHourUsd: 0.010445613415710504, dedicatedCpuCoreHourUsd: 0.0313,
-  memoryGBHourUsd: 0.007050789055604591, diskGBHourUsd: 0.0007344571932921447, minChargeHourUsd: 0.04,
+  memoryGBHourUsd: 0.007050789055604591, diskGBHourUsd: 0.08 / 730, minChargeHourUsd: 0.04,
   volumeStorage: { usdPerGbMonth: 0.05, bytesPerGb: 1e9, hoursPerMonth: 730 },
 };
 
 test('the worked months price the same small sandbox with 50 GiB of disk', () => {
   const [workday, bill] = examples(rates);
-  assert.equal(workday.sandboxes, 48);
-  assert.equal(money(workday.month), '$988.61');
+  assert.equal(workday.sandboxes, 76);
+  assert.equal(money(workday.month), '$995.43');
   assert.ok(workday.month <= workload.budget);
   assert.equal(bill.machineHours, 144000);
-  assert.equal(money(bill.day), '$411.92');
-  assert.equal(money(bill.month), '$12,357.68');
+  assert.equal(money(bill.day), '$261.95');
+  assert.equal(money(bill.month), '$7,858.63');
   const [ours, ec2, north, e2b, daytona] = comparisonPrices(bill);
   assert.equal(money(ours.total), money(bill.month));
   assert.equal(money(ec2.compute), '$14,780.16');
   assert.equal(money(ec2.total), '$15,569.20');
-  assert.ok(north.total < ours.total);
+  assert.ok(ours.total < north.total);
   assert.equal(e2b.total, null);
   assert.equal(e2b.reason, 'No disk rate');
   assert.equal(money(daytona.disk), money(45 * 0.000108 * 144000));
   assert.equal(bill.plan.fee, bill.credit);
-  assert.equal(diskCrossover(bill, ec2), 86);
+  // Disk costs what EC2's gp3 costs, so no disk size makes EC2 the lower bill.
+  assert.equal(diskCrossover(bill, ec2), null);
   for (const diskGB of [2, 20, 85, 86, 100]) {
     const adjusted = receipt(rates, { ...bill.machine, diskGB }, false, 200, 24);
     const [here, aws, , other, , , vercel] = comparisonPrices(adjusted);
-    assert.equal(here.total > aws.total, diskGB >= 86);
+    assert.ok(here.total < aws.total);
     assert.equal(other.total == null, diskGB > 20);
     assert.equal(vercel.reason, diskGB > 64 ? 'Disk too large' : null);
-    if (diskGB === 2) assert.equal(money(adjusted.month), '$7,281.11');
+    if (diskGB === 2) assert.equal(money(adjusted.month), '$7,101.15');
     if (diskGB === 100) assert.equal(money(aws.total), '$16,358.24');
   }
 });
@@ -136,5 +137,7 @@ test('the lowest eligible plan applies its credit once, up to actual usage', () 
   assert.equal(paid.month, paid.usage + (pro.monthlyPriceCents - pro.creditsPerMonth) / 100);
   const small = quote(limit + 1, 0.001);
   assert.equal(small.credit, small.usage);
+  const planAt = (sandboxes, diskGB) => receipt(rates, { ...workload.machine, diskGB }, false, sandboxes, 1).plan.name;
+  assert.deepEqual([planAt(20, 50), planAt(21, 50), planAt(100, 10), planAt(500, 2)], [paygo.name, team.name, paygo.name, pro.name]);
   assert.equal(money(small.month), money(pro.monthlyPriceCents / 100));
 });
