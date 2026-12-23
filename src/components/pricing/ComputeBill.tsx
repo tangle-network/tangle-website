@@ -54,6 +54,44 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
   );
 }
 
+/** One finished run on the same paper: the billed seconds at the public rate, and the model on its own line. */
+export function RunBill({ minutes, job, hourly, lines, total, model }: {
+  minutes: number; job: number; hourly: number; lines: { label: string; usd: number }[]; total: number;
+  model: { name: string; paidBy: string; usd: number };
+}) {
+  const exact = (value: number) => `$${value.toFixed(4)}`;
+  return (
+    <div className="est-printer">
+      <section className="est-bill" aria-label="Receipt for this job" data-theme="website">
+        <div className="est-merchant">
+          <img src="/images/providers/price/tangle-knot.svg" alt="" width="32" height="32" />
+          Tangle
+          <span>1 sandbox</span>
+        </div>
+        <div className="est-time">
+          <strong>{minutes} minutes</strong>
+          <span>{job} on the job, {minutes - job} to start up and save the recording</span>
+        </div>
+        <p className="est-rate"><b>{exact(hourly)}</b> an hour, billed by the second</p>
+        <DataTable label="Computer charges" className="est-charges" surface="none" layout="scroll" density="compact"
+          rows={lines} rowKey={line => line.label}
+          columns={[
+            { key: 'item', header: 'Item', primary: true, cell: line => line.label },
+            { key: 'charge', header: 'Charge', align: 'end', cell: line => exact(line.usd) },
+          ]}
+        />
+        <dl className="est-extras">
+          <div><dt>Computer</dt><dd>{exact(total)}</dd></div>
+          <div><dt>Model: {model.name}, {model.paidBy}</dt><dd>{exact(model.usd)}</dd></div>
+        </dl>
+        <div className="est-totals">
+          <p className="est-total"><span>You would pay</span><b>{exact(total + model.usd)}</b></p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 type Comparison = { bill: Bill | null; volumeRate: number; maxDisk: number };
 const columns = [
   { value: 'month', label: 'Total' },

@@ -56,3 +56,9 @@ export const SIGN_UP = 'https://sandbox.tangle.tools/login?mode=signup&returnTo=
 /** The plan columns and homepage cards open the same account and plan pages. */
 export const planHref = (plan: { monthlyPriceCents: number }) =>
   plan.monthlyPriceCents > 0 ? 'https://id.tangle.tools/app/plans' : SIGN_UP;
+
+/** Sign Up that lands on New sandbox with the agent chosen and this prompt waiting in its message box. */
+export const signUpWith = ({ harness, prompt }: { harness: string; prompt: string }) =>
+  `https://sandbox.tangle.tools/login?${new URLSearchParams({
+    mode: 'signup', returnTo: `/dashboard/new?${new URLSearchParams({ harness, prompt })}`, utm_source: 'tangle-website',
+  })}`;

@@ -1,0 +1,148 @@
+---
+// Watch one real job from the first message to the bill: the recorded run, its terminal, files, tests and receipt on one
+// clock (components/watch/WatchRun.tsx), then what was checked and what it costs to start (data/watch.ts).
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import CodeFence from '../../components/code/CodeFence.astro';
+import WatchRun from '../../components/watch/WatchRun';
+import { RunBill } from '../../components/pricing/ComputeBill';
+import { MODEL_BILLING, sandboxRates, signUpWith } from '../../components/home/price';
+import { CopyButton } from '@tangle-network/ui/markdown';
+import { DataTable } from '@tangle-network/ui/primitives';
+import { RunOutcomes } from '@tangle-network/ui/story';
+import { FIRST_TOPUP_MIN_USD } from '../../data/first-topup.mjs';
+import { formatUsdCents } from '../../data/plans.mjs';
+import { hourlyPrice } from '../../data/sandbox-hour.mjs';
+import { at, lapse } from '../../components/watch/run-time';
+import { prettierJob as watch } from '../../data/watch';
+import '../../components/world/world.css';
+import '../../components/watch/watch.css';
+import '@tangle-network/ui/styles/story-run.css';
+
+const { run, outcome, before, after, gap } = watch;
+const { computer, model } = run.bill;
+const billedMinutes = Math.round(computer.billedSeconds / 60);
+const first = formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100));
+const today = hourlyPrice(await sandboxRates(), run.sandbox.cpuCores, run.sandbox.memoryGB, run.sandbox.diskGB);
+const href = signUpWith(watch.start);
+const n = (value: number) => value.toLocaleString('en-US');
+const played = Math.round(lapse(watch.steps, run.ms).totalMs / 1000);
+const results = [
+  { what: 'Bootstrap’s file, once formatted', was: 'Does not compile', is: 'Compiles to the same CSS' },
+  { what: 'The new test', was: 'Fails', is: 'Passes' },
+  { what: 'All of Prettier’s tests', was: `${n(before.passed)} pass, ${before.failed} fails`, is: `${n(after.passed)} pass, ${after.failed} fails` },
+];
+const evidence = [
+  { file: 'run.json', name: 'The whole run', what: 'Every command, message, file change and charge, with times' },
+  { file: 'terminal.cast', name: 'The terminal', what: 'One screen for each second, in asciinema’s format' },
+  { file: 'fix.patch', name: 'The fix', what: 'Apply it to Prettier with git apply' },
+  { file: 'check.log', name: 'Our check of the fix', what: 'The bug before, the result after and 12 more cases' },
+  { file: 'tests-before.log', name: 'Tests before the fix', what: `${n(before.total)} tests on the untouched code` },
+  { file: 'tests-after.log', name: 'Tests after the fix', what: `${n(after.total)} tests with only the fix added` },
+  { file: 'rejected-run-1.json', name: 'The run we rejected', what: 'The first try, in full' },
+];
+---
+<BaseLayout title={watch.title} description={watch.description}>
+  <link slot="head" rel="alternate" type="text/markdown" href={`/watch/${watch.job}.md`} title="This run as plain text" />
+  <div class="world">
+    <section class="watch-open" aria-labelledby="title" data-cta-placement="watch-hero">
+      <WatchRun client:load agent={outcome.agent} sandboxId={run.sandbox.id} endMs={run.ms} files={watch.files} steps={watch.steps} tests={watch.tests}
+        gap={gap} patch={run.patch} hourly={computer.publicUsdPerHour} onBeforeMs={Date.parse(run.recordedAt) - Date.parse(run.sandbox.readyAt)}>
+        <h1 id="title" class="display">{watch.title}.</h1>
+        <p class="lead">Prettier tidies code. Give it one of Bootstrap’s own files and the file stops working. {run.agent.name}, a coding agent, found out why, wrote a test and fixed it on its own Tangle sandbox: a cloud computer for one agent.</p>
+        <div class="cta">
+          <a class="mk-btn mk-primary" href={href}>Start your own job</a>
+          <p>You need {first} to start.</p>
+        </div>
+        <RunBill slot="receipt" minutes={billedMinutes} job={watch.minutes} hourly={computer.publicUsdPerHour} lines={computer.lines} total={computer.publicUsd}
+          model={{ name: run.agent.model.name, paidBy: `on our ${run.agent.plan}`, usd: model.chargedByTangleUsd }} />
+      </WatchRun>
+    </section>
+
+    <div class="daylight" data-theme="website">
+      <section class="sect" aria-labelledby="bug-title">
+        <div class="wrap">
+          <div class="sect-head">
+            <h2 id="bug-title" class="display">Half of the rule became a comment.</h2>
+            <p class="lead">Everything after // on a line is ignored. Prettier pulled the second half of this rule onto the comment’s line, so it was ignored too.</p>
+          </div>
+          <dl class="wr-rules">
+            {watch.snippets.map((snippet) => <div><dt>{snippet.name}</dt><dd><CodeFence source={snippet.source} language="scss" /></dd></div>)}
+          </dl>
+        </div>
+      </section>
+
+      <section class="sect" aria-labelledby="result-title">
+        <div class="wrap wr-check">
+          <div class="sect-head">
+            <h2 id="result-title" class="display">The file works again.</h2>
+            <p class="lead">We did not take the agent’s word for it. A second agent put the fix on a clean computer and ran these checks. No person has reviewed the code.</p>
+          </div>
+          <DataTable label="Before and after the fix" rows={results} rowKey={(row: typeof results[number]) => row.what}
+            columns={[
+              { key: 'what', header: 'Check', primary: true, cell: (row: typeof results[number]) => row.what },
+              { key: 'was', header: 'Before', cell: (row: typeof results[number]) => row.was },
+              { key: 'is', header: 'After', cell: (row: typeof results[number]) => row.is },
+            ]} />
+          <RunOutcomes rows={[outcome]} />
+          <div class="wr-notes">
+            <div>
+              <h3>What is still wrong</h3>
+              <ul>
+                {watch.stillWrong.map((line) => <li>{line}</li>)}
+              </ul>
+            </div>
+            <div>
+              <h3>This was the second try</h3>
+              <p>The first run took 18 minutes. The file compiled, but the agent had moved every comment to a new line, which we had asked it not to do. We made one sentence of the message clearer and started again.</p>
+              <p>The bug was <a href="https://github.com/prettier/prettier/issues/8915">reported in 2020</a> and is still open, as is <a href="https://github.com/prettier/prettier/pull/9144">another person’s fix</a>. We have not sent this one to Prettier.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sect" aria-labelledby="why-title">
+        <div class="wrap">
+          <div class="sect-head"><h2 id="why-title" class="display">None of this ran on our laptop.</h2></div>
+          <div class="wr-why">
+            <div><h3>It kept going without us</h3><p>Our connection to its terminal dropped {at(gap.from)} into the job. The agent carried on and finished.</p></div>
+            <div><h3>It ran other people’s code away from our files</h3><p>Prettier’s packages and {n(after.total)} tests ran on a computer with none of our projects on it.</p></div>
+            <div><h3>It could not run up a bill</h3><p>Before it started we set the most it could spend, ${run.sandbox.spendingLimitUsd.toFixed(2)}, and how long it could stay on, {run.sandbox.lifetimeLimit}.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sect" id="start" aria-labelledby="start-title" data-cta-placement="watch-start">
+        <div class="wrap wr-start">
+          <div>
+            <h2 id="start-title" class="display">Start your own for {first}.</h2>
+            <dl class="wr-pay">
+              <div><dt>{first}</dt><dd>The smallest first payment. It becomes your balance. There is no monthly fee and no free credit.</dd></div>
+              <div><dt>${today.toFixed(2)}</dt><dd>An hour for a computer like this one: {run.sandbox.cpuCores} processors, {run.sandbox.memoryGB} GB of memory and {run.sandbox.diskGB} GB of disk. You pay by the second.</dd></div>
+              <div><dt>Models</dt><dd>{MODEL_BILLING}</dd></div>
+            </dl>
+            <a class="mk-btn mk-primary" href={href}>Start your own job</a>
+          </div>
+          <div class="wr-prompt">
+            <h3>This message goes with you. Send it, or write your own.</h3>
+            <p>{watch.start.prompt}</p>
+            <CopyButton client:visible text={watch.start.prompt} label="Copy message" />
+          </div>
+        </div>
+      </section>
+
+      <section class="sect" aria-labelledby="files-title">
+        <div class="wrap">
+          <div class="sect-head"><h2 id="files-title" class="display">Check it yourself.</h2></div>
+          <ul class="wr-files">
+            {evidence.map((item) => <li><a href={`${watch.files}${item.file}`}><b>{item.name}</b><span>{item.what}</span></a></li>)}
+            <li><a href={`/watch/${watch.job}.md`}><b>This page as text</b><span>For your own agent to read</span></a></li>
+          </ul>
+          <p class="wr-from">
+            The page plays {watch.minutes} minutes in {played} seconds. The bill is the {computer.billedSeconds.toFixed(0)} seconds Tangle charged for, at the <a href="https://sandbox.tangle.tools/v1/pricing/sandboxes">public price</a> on the day. The model ran on a {run.agent.plan} we already pay for, so Tangle charged nothing for it. That plan is not free, and Tangle has no public price for {run.agent.model.name}, so we cannot say what it would have cost through us.
+            {' '}<a href={run.task.repo.url}>Prettier</a> and <a href="https://github.com/twbs/bootstrap">Bootstrap</a> are open source under the MIT licence: <a href={`${run.task.repo.url}/blob/${run.task.repo.ref}/LICENSE`}>© James Long and contributors</a>, <a href="https://github.com/twbs/bootstrap/blob/v4.6.2/LICENSE">© the Bootstrap authors and Twitter</a>.
+          </p>
+        </div>
+      </section>
+    </div>
+  </div>
+</BaseLayout>

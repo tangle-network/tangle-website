@@ -1,0 +1,216 @@
+diff --git a/src/language-css/print/media-query/index.js b/src/language-css/print/media-query/index.js
+index 184104c9..ed8b0d0d 100644
+--- a/src/language-css/print/media-query/index.js
++++ b/src/language-css/print/media-query/index.js
+@@ -1,9 +1,9 @@
+-import { join } from "../../../document/index.js";
++import { hardline, lineSuffix } from "../../../document/index.js";
+ import UnexpectedNodeError from "../../../utilities/unexpected-node-error.js";
+ import { maybeToLowerCase } from "../../utilities/index.js";
+ import { adjustNumbers, adjustStrings } from "../misc.js";
+ import { printFeatureExpression } from "./feature-expression.js";
+-import { printMediaList } from "./query-list.js";
++import { getInlineCommentNodes, printMediaList } from "./query-list.js";
+ 
+ function printMediaQueryNode(path, options, print) {
+   const { node } = path;
+@@ -12,8 +12,49 @@ function printMediaQueryNode(path, options, print) {
+     case "media-query-list":
+       return printMediaList(path, options, print);
+ 
+-    case "media-query":
+-      return [join(" ", path.map(print, "nodes")), path.isLast ? "" : ","];
++    case "media-query": {
++      const printedNodes = path.map(print, "nodes");
++      // An inline comment at the start of the query is printed
++      // by `printMediaList`, see `getInlineCommentNodes`
++      const inlineCommentNodeCount = getInlineCommentNodes(node.nodes).length;
++      const parts = [];
++      /** @type {string[]} */
++      let inlineCommentWords = [];
++      let needsSpace = false;
++      const flushInlineComment = () => {
++        if (inlineCommentWords.length === 0) {
++          return;
++        }
++        // An inline comment (`// comment`) comments out everything
++        // after it on the same line, the rest of the query
++        // has to be printed on a new line
++        if (needsSpace) {
++          parts.push(" ");
++        }
++        parts.push(lineSuffix(inlineCommentWords.join(" ")), hardline);
++        inlineCommentWords = [];
++        needsSpace = false;
++      };
++      for (let i = inlineCommentNodeCount; i < node.nodes.length; i++) {
++        const childNode = node.nodes[i];
++        if (
++          (inlineCommentWords.length > 0 && !childNode.before.includes("\n")) ||
++          childNode.value.startsWith("//")
++        ) {
++          inlineCommentWords.push(childNode.value);
++          continue;
++        }
++        flushInlineComment();
++        if (needsSpace) {
++          parts.push(" ");
++        }
++        parts.push(printedNodes[i]);
++        needsSpace = true;
++      }
++      flushInlineComment();
++
++      return [parts, path.isLast ? "" : ","];
++    }
+ 
+     case "media-type":
+       return adjustNumbers(adjustStrings(node.value, options));
+diff --git a/src/language-css/print/media-query/query-list.js b/src/language-css/print/media-query/query-list.js
+index 153ed4d4..286c4edd 100644
+--- a/src/language-css/print/media-query/query-list.js
++++ b/src/language-css/print/media-query/query-list.js
+@@ -1,15 +1,63 @@
+-import { group, indent, join, line } from "../../../document/index.js";
++import {
++  group,
++  hardline,
++  indent,
++  join,
++  line,
++  lineSuffix,
++} from "../../../document/index.js";
++
++// An inline comment (`// comment`) in a media query is parsed as plain
++// nodes, the first of which has a value starting with `//`. Such a comment
++// extends to the end of the line, so it can only be printed at the end of
++// a line, otherwise it would comment out the rest of the query.
++function getInlineCommentNodes(nodes) {
++  const commentNodes = [];
++  for (const node of nodes) {
++    if (
++      (commentNodes.length === 0 && !node.value.startsWith("//")) ||
++      (commentNodes.length > 0 && node.before.includes("\n"))
++    ) {
++      break;
++    }
++    commentNodes.push(node);
++    if (node.after.includes("\n")) {
++      break;
++    }
++  }
++  return commentNodes;
++}
+ 
+ function printMediaList(path, options, print) {
+   const parts = [];
++  let hasInlineComment = false;
+   path.each(({ node }) => {
+     if (node.type === "media-query" && node.value === "") {
+       return;
+     }
++    if (node.type === "media-query") {
++      const inlineCommentNodes = getInlineCommentNodes(node.nodes);
++      if (inlineCommentNodes.length > 0) {
++        hasInlineComment = true;
++        const comment = inlineCommentNodes
++          .map((commentNode) => commentNode.value)
++          .join(" ");
++        if (parts.length > 0) {
++          // Keep the comment at the end of the line it was on,
++          // the rest of the query is printed on a new line
++          parts.push([parts.pop(), lineSuffix([" ", comment])], print());
++        } else {
++          parts.push([[comment, hardline], print()]);
++        }
++        return;
++      }
++    }
+     parts.push(print());
+   }, "nodes");
+ 
+-  return group(indent(join(line, parts)));
++  // A line break is mandatory after an inline comment,
++  // the group has to be broken
++  return group(indent(join(line, parts)), { shouldBreak: hasInlineComment });
+ }
+ 
+-export { printMediaList };
++export { getInlineCommentNodes, printMediaList };
+diff --git a/tests/format/scss/media-query-inline-comment/__snapshots__/format.test.js.snap b/tests/format/scss/media-query-inline-comment/__snapshots__/format.test.js.snap
+new file mode 100644
+index 00000000..8237dca5
+--- /dev/null
++++ b/tests/format/scss/media-query-inline-comment/__snapshots__/format.test.js.snap
+@@ -0,0 +1,43 @@
++// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
++
++exports[`media-query-inline-comment.scss format 1`] = `
++====================================options=====================================
++parsers: ["scss"]
++                                                      printWidth: 80 (default) |
++=====================================input======================================
++// From https://github.com/twbs/bootstrap/blob/v4.6.2/scss/mixins/_image.scss
++@mixin img-retina($file-1x, $file-2x, $width-1x, $height-1x) {
++  background-image: url($file-1x);
++
++  // Autoprefixer takes care of adding -webkit-min-device-pixel-ratio and -o-min-device-pixel-ratio,
++  // but doesn't convert dppx=>dpi.
++  // There's no such thing as unprefixed min-device-pixel-ratio since it's nonstandard.
++  // Compatibility info: https://caniuse.com/css-media-resolution
++  @media only screen and (min-resolution: 192dpi), // IE9-11 don't support dppx
++    only screen and (min-resolution: 2dppx) { // Standardized
++    background-image: url($file-2x);
++    background-size: $width-1x $height-1x;
++  }
++  @include deprecate("\`img-retina()\`", "v4.3.0", "v5");
++}
++
++=====================================output=====================================
++// From https://github.com/twbs/bootstrap/blob/v4.6.2/scss/mixins/_image.scss
++@mixin img-retina($file-1x, $file-2x, $width-1x, $height-1x) {
++  background-image: url($file-1x);
++
++  // Autoprefixer takes care of adding -webkit-min-device-pixel-ratio and -o-min-device-pixel-ratio,
++  // but doesn't convert dppx=>dpi.
++  // There's no such thing as unprefixed min-device-pixel-ratio since it's nonstandard.
++  // Compatibility info: https://caniuse.com/css-media-resolution
++  @media only screen and (min-resolution: 192dpi), // IE9-11 don't support dppx
++    only screen and (min-resolution: 2dppx) {
++    // Standardized
++    background-image: url($file-2x);
++    background-size: $width-1x $height-1x;
++  }
++  @include deprecate("\`img-retina()\`", "v4.3.0", "v5");
++}
++
++================================================================================
++`;
+diff --git a/tests/format/scss/media-query-inline-comment/format.test.js b/tests/format/scss/media-query-inline-comment/format.test.js
+new file mode 100644
+index 00000000..88aa93e6
+--- /dev/null
++++ b/tests/format/scss/media-query-inline-comment/format.test.js
+@@ -0,0 +1 @@
++runFormatTest(import.meta, ["scss"]);
+diff --git a/tests/format/scss/media-query-inline-comment/media-query-inline-comment.scss b/tests/format/scss/media-query-inline-comment/media-query-inline-comment.scss
+new file mode 100644
+index 00000000..d70b4669
+--- /dev/null
++++ b/tests/format/scss/media-query-inline-comment/media-query-inline-comment.scss
+@@ -0,0 +1,15 @@
++// From https://github.com/twbs/bootstrap/blob/v4.6.2/scss/mixins/_image.scss
++@mixin img-retina($file-1x, $file-2x, $width-1x, $height-1x) {
++  background-image: url($file-1x);
++
++  // Autoprefixer takes care of adding -webkit-min-device-pixel-ratio and -o-min-device-pixel-ratio,
++  // but doesn't convert dppx=>dpi.
++  // There's no such thing as unprefixed min-device-pixel-ratio since it's nonstandard.
++  // Compatibility info: https://caniuse.com/css-media-resolution
++  @media only screen and (min-resolution: 192dpi), // IE9-11 don't support dppx
++    only screen and (min-resolution: 2dppx) { // Standardized
++    background-image: url($file-2x);
++    background-size: $width-1x $height-1x;
++  }
++  @include deprecate("`img-retina()`", "v4.3.0", "v5");
++}
