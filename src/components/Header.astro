@@ -1,94 +1,83 @@
 ---
-import { knotSvg } from '@tangle-network/brand/knot';
-import { buttonVariants, ixSelected } from '@tangle-network/ui/presentation';
-import { currentSection, NAV_LINKS, SIGN_IN } from '../data/nav.mjs';
+// The site's one header. It takes its colours from the page's ground (BaseLayout), so it is the same bar on light and dark pages.
+// Menus are native <details>: they work before any script runs, and the script below only closes them.
+import { buttonVariants } from '@tangle-network/ui/presentation';
+import { currentSection, MENUS, NAV_LINKS, SIGN_IN } from '../data/nav.mjs';
 import { SIGN_UP } from './home/price';
-import { ProductsMenu } from './SiteMenus';
+import Logo from './Logo.astro';
 
 const path = Astro.url.pathname;
-const mark = knotSvg({ id: 'site-header-knot', size: 28 });
-const link = buttonVariants({ variant: 'ghost' });
+const current = (href: string) => (currentSection(path, href) ? 'page' : undefined);
+const track = (label: string) => label.toLowerCase().replaceAll(' ', '-');
 ---
-
 <div class="site-header-shell">
-  <header class="site-header">
+  <header class="site-header" data-cta-placement="header">
     <div class="site-wrap site-header-inner">
-      <a href="/" class="site-header-brand" aria-label="Tangle home" aria-current={path === '/' ? 'page' : undefined}>
-        <Fragment set:html={mark} />
-        <span>Tangle</span>
-      </a>
+      <Logo />
       <nav class="site-header-links" aria-label="Main">
-        <ProductsMenu client:media="(width >= 62.5rem)" />
-        {NAV_LINKS.map(({ label, href }) => (
-          <a class:list={[link, ixSelected]} href={href} aria-current={currentSection(path, href) ? 'page' : undefined}>{label}</a>
+        {MENUS.map((menu) => (
+          <details name="site-menu">
+            <summary>{menu.label}</summary>
+            <ul>{menu.links.map(({ label, href, line }) => <li><a href={href} aria-current={current(href)} data-track={`header-${track(menu.label).replace(/s$/, '')}-${track(label)}`}><strong>{label}</strong><span>{line}</span></a></li>)}</ul>
+          </details>
         ))}
+        {NAV_LINKS.map(({ label, href }) => <a href={href} aria-current={current(href)}>{label}</a>)}
       </nav>
       <div class="site-header-actions">
-        <a href={SIGN_IN} class:list={[link, 'site-header-sign-in']} data-cta="header-sign-in" data-track="header-sign-in">Sign in</a>
-        <a href={SIGN_UP} class:list={[buttonVariants(), 'site-header-cta']} data-cta="header-create-account" data-track="header-create-account">
-          Create account
-        </a>
-        <ProductsMenu client:media="(width < 62.5rem)" mobilePath={path} />
+        <a class="site-header-sign-in" href={SIGN_IN} data-cta="header-sign-in" data-track="header-sign-in">Sign in</a>
+        <a class:list={buttonVariants()} href={SIGN_UP} data-cta="header-create-account" data-track="header-create-account">Create account</a>
+        <details class="site-header-menu">
+          <summary>Menu</summary>
+          <nav aria-label="Menu">
+            {MENUS.map((menu) => <><h2>{menu.label}</h2>{menu.links.map(({ label, href }) => <a href={href} data-track={`mobile-menu-${track(label)}`}>{label}</a>)}</>)}
+            <h2>More</h2>
+            {NAV_LINKS.map(({ label, href }) => <a href={href} aria-current={current(href)}>{label}</a>)}
+            <a href={SIGN_IN} data-cta="mobile-menu-sign-in" data-track="mobile-menu-sign-in">Sign in</a>
+          </nav>
+        </details>
       </div>
     </div>
   </header>
 </div>
 
+<script>
+  // A menu closes on Escape, on a click elsewhere and when focus leaves it.
+  const menus = [...document.querySelectorAll<HTMLDetailsElement>('.site-header details')];
+  const open = () => menus.filter((menu) => menu.open);
+  addEventListener('click', (event) => open().forEach((menu) => { if (!menu.contains(event.target as Node)) menu.open = false; }));
+  addEventListener('keydown', (event) => { if (event.key === 'Escape') open().forEach((menu) => { menu.open = false; menu.querySelector('summary')!.focus(); }); });
+  menus.forEach((menu) => menu.addEventListener('focusout', (event) => { const to = event.relatedTarget as Node | null; if (to && !menu.contains(to)) menu.open = false; }));
+</script>
+
 <style is:global>
 /* An opaque fixed bar avoids a backdrop repaint on every scroll frame. Its shell reserves the same space on every page. */
 .site-header-shell { height: var(--site-header-height); flex-shrink: 0; }
 html { scroll-padding-top: var(--site-header-height); }
-.site-header {
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 50;
-  height: var(--site-header-height);
-  background-color: var(--depth-1);
-  border-bottom: 1px solid var(--state-hover);
-}
-.site-header-inner, .site-header-brand, .site-header-links, .site-header-actions { display: flex; align-items: center; }
-.site-header-inner { gap: 1.5rem; height: 100%; }
-.site-header-brand { gap: 0.55rem; color: var(--text-primary); font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.015em; }
-.site-header-brand svg { flex: none; }
-.site-header-actions { margin-left: auto; gap: 0.5rem; }
-.site-header-cta { font-weight: 600; }
-.site-header-products svg { transition: transform var(--motion-control); }
-.site-header-products[data-state='open'] svg { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { .site-header-products svg { transition: none; } }
-
-/* The shared menu is portalled to the body. On short screens the rows scroll within its available space. */
-.site-products {
-  width: min(27rem, 100vw - 2 * var(--site-gutter));
-  max-height: var(--radix-dropdown-menu-content-available-height);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.site-header-links :is(a, .site-header-products), .site-header-actions > a { font-size: var(--font-size-base); }
-.site-header-brand { font-size: var(--font-size-xl); }
-.site-products {
-  border-radius: var(--radius-xl); background: var(--iris-2); box-shadow: var(--shadow-overlay);
-  background-image: linear-gradient(105deg, var(--iris-3), transparent);
-}
-.site-product-sprite { display: block; width: 60px; aspect-ratio: 1; flex: none; background: url('/images/spring/stamps.webp') 0 0 / 300% 200% no-repeat; }
-.site-product-sprite[data-product=terminal] { background-position: 50% 100%; }
-.site-product-sprite[data-product=telescope] { background-position: 100% 100%; }
-.site-product[data-highlighted] .site-product-sprite { transform: rotate(-5deg); }
-@media (prefers-reduced-motion: no-preference) { .site-product-sprite { transition: transform var(--motion-control); } }
-@media (width < 25rem) {
-  .site-product-sprite { width: 46px; }
-  .site-products .site-product { gap: .6rem; }
-}
-.site-products .site-product { gap: .95rem; border-radius: var(--radius-lg); }
-.site-product + .site-product { border-top: 1px solid var(--border-subtle); }
-.site-product .site-product-arrow { margin-left: auto; color: var(--text-muted); }
-.site-product[data-highlighted] .site-product-arrow { color: var(--amber-9); }
-.site-product-text { display: grid; gap: 0.125rem; min-width: 0; margin-block: 0.85rem; }
-.site-product-text strong { font-size: var(--font-size-xl); font-weight: 640; line-height: 1.3; }
-.site-product-text > span { color: var(--text-secondary); font-size: var(--font-size-sm); line-height: 1.4; }
-@media (width >= 62.5rem) { .site-header-menu { display: none; } }
-@media (width < 62.5rem) {
-  .site-header-inner { gap: 0.5rem; }
+.site-header { position: fixed; inset: 0 0 auto; z-index: 50; height: var(--site-header-height); background: var(--bg-root); color: var(--text-primary); }
+.site-header-inner { display: flex; align-items: center; gap: 36px; height: 100%; }
+.site-header-links { display: flex; align-items: center; gap: 28px; }
+.site-header :is(.site-header-links > a, .site-header-links summary, .site-header-sign-in) { padding-block: 12px; color: inherit; font: 550 16px/1 'Inter', var(--font-sans); letter-spacing: -.01em; text-decoration: none; cursor: pointer; }
+.site-header :is(.site-header-links > a, summary, .site-header-sign-in):is(:hover, [aria-current]) { color: var(--site-violet); }
+.site-header summary { list-style: none; }
+.site-header summary::-webkit-details-marker { display: none; }
+.site-header-links summary::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 8px; border: solid currentColor; border-width: 0 1.75px 1.75px 0; rotate: 45deg; }
+.site-header-links details { position: relative; }
+.site-header-links ul { position: absolute; top: calc(100% + 6px); left: -20px; width: 340px; margin: 0; padding: 0; list-style: none; background: var(--bg-root); border: 2px solid var(--text-primary); }
+.site-header-links li + li { border-top: 1px solid var(--border-default); }
+.site-header-links li a { display: grid; gap: 4px; padding: 16px 18px; color: inherit; font-size: 15px; text-decoration: none; }
+.site-header-links li a:is(:hover, [aria-current]) { background: color-mix(in srgb, var(--site-violet) 12%, transparent); }
+.site-header-links li strong { font-size: 18px; font-weight: 640; letter-spacing: -.03em; }
+.site-header-links li span { color: var(--text-secondary); }
+.site-header-actions { display: flex; align-items: center; gap: 24px; margin-left: auto; }
+.site-header-menu { display: none; }
+.site-header :is(a, summary):focus-visible { outline: 3px solid var(--site-violet); outline-offset: 3px; }
+@media (max-width: 1000px) {
+  .site-header-inner, .site-header-actions { gap: 16px; }
   .site-header-links, .site-header-sign-in { display: none; }
+  .site-header-menu { display: block; }
+  .site-header-menu summary { padding-block: 12px; font: 600 16px/1 'Inter', var(--font-sans); cursor: pointer; }
+  .site-header-menu nav { position: absolute; inset: var(--site-header-height) 0 auto; max-height: calc(100dvh - var(--site-header-height)); overflow: auto; padding: 8px var(--site-gutter) 28px; background: var(--bg-root); border-block: 2px solid var(--text-primary); }
+  .site-header-menu h2 { margin: 22px 0 0; color: var(--text-secondary); font: 600 14px/1.4 'Inter', var(--font-sans); letter-spacing: 0; }
+  .site-header-menu nav a { display: block; padding-block: 11px; border-bottom: 1px solid var(--border-default); color: inherit; font-size: 19px; font-weight: 600; letter-spacing: -.02em; text-decoration: none; }
 }
-@media (width < 22rem) { .site-header-brand span { display: none; } }
 </style>
