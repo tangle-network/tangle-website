@@ -14,11 +14,15 @@ export const PRODUCTS = [
  * @type {MenuLink[]} */
 export const INDUSTRIES = [];
 
-export const MENUS = [{ label: 'Products', links: PRODUCTS }, { label: 'Industries', links: INDUSTRIES }].filter((menu) => menu.links.length);
+/** @type {MenuLink[]} */
+export const CASE_STUDIES = [
+  { label: 'Rocket engines', href: '/rocket-engines/', line: 'Designed overnight by a fleet of agents' },
+];
+
+export const MENUS = [{ label: 'Products', links: PRODUCTS }, { label: 'Case studies', links: CASE_STUDIES }, { label: 'Industries', links: INDUSTRIES }].filter((menu) => menu.links.length);
 
 export const NAV_LINKS = [
   { label: 'Benchmarks', href: '/benchmarks/' },
-  { label: 'Rocket engines', href: '/rocket-engines/' },
   { label: 'Pricing', href: '/pricing/' },
   { label: 'Docs', href: 'https://docs.tangle.tools' },
   { label: 'Blog', href: '/blog/' },
@@ -29,6 +33,7 @@ export const SIGN_IN = 'https://sandbox.tangle.tools/login?mode=login&returnTo=%
 const plain = (/** @type {MenuLink[]} */ links) => links.map(({ label, href }) => ({ label, href }));
 export const FOOTER = [
   { heading: 'Products', links: [...plain(PRODUCTS), { label: 'App connections', href: 'https://docs.tangle.tools/sandbox/connections' }, { label: 'Pricing', href: '/pricing/' }] },
+  { heading: 'Case studies', links: plain(CASE_STUDIES) },
   { heading: 'Industries', links: plain(INDUSTRIES) },
   { heading: 'Developers', links: [
     { label: 'Docs', href: 'https://docs.tangle.tools' },
@@ -43,7 +48,6 @@ export const FOOTER = [
   { heading: 'Company', links: [
     { label: 'About', href: '/what-is-tangle/' },
     { label: 'Blog', href: '/blog/' },
-    { label: 'Rocket engines', href: '/rocket-engines/' },
     { label: 'Compare', href: '/compare/' },
     { label: 'Answers', href: '/answers/' },
     { label: 'Release notes', href: '/releases/' },
