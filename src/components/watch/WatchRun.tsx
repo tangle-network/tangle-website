@@ -40,7 +40,7 @@ function Files({ record, ms, diff, failed }: { record?: RunFiles; ms: number; di
   return <>
     <FileTabs label="Changed files" tabs={paths.map(id => ({ id, path: id, name: id.split('/').at(-1)! }))} activeId={path} onSelect={setPicked} />
     {diff ? <Suspense fallback={<p className="wr-empty" role="status">Loading the diff</p>}>
-      <DiffView filename={path} baseline={record.base[path] ?? ''} current={state.contents[path]} defaultWrap={false} />
+      <DiffView filename={path} baseline={record.base[path] ?? ''} current={state.contents[path]} defaultWrap={false} themeType="light" />
     </Suspense> : <CodeBlock code={state.contents[path]} language={path.endsWith('.scss') ? 'scss' : 'javascript'} filename={path} showLineNumbers tabIndex={0} />}
   </>;
 }
@@ -87,11 +87,11 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
   const dark = ms > gap.from && ms < gap.to;
 
   return <>
-    <div className="wr-top wrap">
+    <div className="wr-top site-wrap">
       <div className="wr-words">{children}</div>
       <div className="wr-receipt">{receipt}</div>
     </div>
-    <div className="wr wrap" ref={ref} role="group" aria-label="The recorded run">
+    <div className="wr site-wrap" ref={ref} role="group" aria-label="The recorded run">
       <div className="wr-now">
         <p className="wr-clock"><b>{at(ms)}</b> of {at(endMs)}</p>
         <p className="wr-said"><b>{steps[current].title}.</b> {steps[current].detail}</p>
@@ -124,7 +124,7 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
             <TerminalStage runs={[run]} clockMs={ms} clock={false} sandbox={false} />
             {dark && <p className="wr-gap">Our connection to the terminal dropped from {at(gap.from)} to {at(gap.to)}. The agent kept working. The steps and files here come from its own log.</p>}
           </div>
-          {view !== 'terminal' && <div className="wr-view wr-code" data-shown data-code-scheme="dark">
+          {view !== 'terminal' && <div className="wr-view wr-code" data-shown>
             <Files record={record} ms={view === 'diff' ? endMs : ms} diff={view === 'diff'} failed={failed} />
           </div>}
         </div>

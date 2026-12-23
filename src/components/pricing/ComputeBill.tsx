@@ -3,7 +3,6 @@ import { DataTable, SegmentedControl } from '@tangle-network/ui/primitives';
 import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
 import { hundredths } from '../../data/price-lines.mjs';
 import { DAYS, money, number, type receipt } from './estimate.mjs';
-import '@tangle-network/ui/styles/presentation.css';
 import './receipt.css';
 
 type Bill = ReturnType<typeof receipt>;
@@ -49,44 +48,6 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
         <div className="est-totals" data-long={month.length > 10 || undefined} aria-live="polite" aria-atomic="true">
           <p className="est-daily"><span>Per day</span><b>{usd(bill?.day)}</b></p>
           <p className="est-total"><span>Per month</span><b>{month}</b></p>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-/** One finished run on the same paper: the billed seconds at the public rate, and the model on its own line. */
-export function RunBill({ date, minutes, job, hourly, lines, total, model }: {
-  date: string; minutes: number; job: number; hourly: number; lines: { label: string; usd: number }[]; total: number;
-  model: { name: string; paidBy: string; usd: number };
-}) {
-  const exact = (value: number) => `$${value.toFixed(4)}`;
-  return (
-    <div className="est-printer">
-      <section className="est-bill est-run" aria-label="Receipt for this job" data-theme="website">
-        <div className="est-merchant">
-          <img src="/images/providers/price/tangle-knot.svg" alt="" width="32" height="32" />
-          Tangle
-          <span>{date}</span>
-        </div>
-        <div className="est-time">
-          <strong>{minutes} minutes</strong>
-          <span>{job} on the job, {minutes - job} to start up and save the recording</span>
-        </div>
-        <p className="est-rate"><b>{exact(hourly)}</b> an hour, billed by the second</p>
-        <DataTable label="Computer charges" className="est-charges" surface="none" layout="scroll" density="compact"
-          rows={lines} rowKey={line => line.label}
-          columns={[
-            { key: 'item', header: 'Item', primary: true, cell: line => line.label },
-            { key: 'charge', header: 'Charge', align: 'end', cell: line => exact(line.usd) },
-          ]}
-        />
-        <dl className="est-extras">
-          <div><dt>Computer</dt><dd>{exact(total)}</dd></div>
-          <div><dt>Model: {model.name}, {model.paidBy}</dt><dd>{exact(model.usd)}</dd></div>
-        </dl>
-        <div className="est-totals">
-          <p className="est-total"><span>Price of this job</span><b>{exact(total + model.usd)}</b></p>
         </div>
       </section>
     </div>
