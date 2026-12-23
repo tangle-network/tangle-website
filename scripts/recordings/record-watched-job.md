@@ -19,6 +19,8 @@ A rejected attempt stays published beside the accepted one.
 
 OpenCode 1.19.6 with Kimi K2.8 Preview on our Kimi Code plan, in a medium sandbox with a $0.60 limit and a one hour lifetime.
 The computer's price is the billed seconds at the public rate card of that day. The first attempt was rejected because it moved every comment.
-From 23:54 the recorded screen fell up to 3 minutes behind the agent: the command that finished at 25:33 shows at 28:30, and the
-new test's pass at 30:14 never reached the screen. The page prints each step's command and result from the agent's log, on time.
+Before both, Claude Code rehearsed the job once with an earlier message; that rehearsal is not published.
+The recorded screen runs 5 to 20 seconds behind the agent, up to a minute from 10:40 to 12:25, and up to 3 min 47 s from 23:46:
+the message written at 28:24 shows at 32:11, and the new test's pass at 30:14 never reached the screen. The page shows the
+agent's own log there, and offers the late screen as the second choice.
 The connection to the terminal dropped 32:19 into the run. From 47:40 the screen was saved inside the sandbox, once a second.
