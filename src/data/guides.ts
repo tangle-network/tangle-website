@@ -350,7 +350,7 @@ type Charged = OpenAI.ChatCompletion & {
 };
 
 const response = (await client.chat.completions.create({
-  model: "openai/gpt-4o-mini",
+  model: "google/gemini-3.8-flash",
   messages: [{ role: "user", content: "One sentence on sandboxes." }],
 })) as Charged;
 
