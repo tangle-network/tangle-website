@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shapes, volumeLimit, workload } from '../src/data/sandbox-sizes.mjs';
 import { PLANS, sandboxesAtOnce } from '../src/data/plans.mjs';
-import { estimate, examples, money, receipt } from '../src/components/pricing/estimate.mjs';
+import { DAYS, estimate, examples, money, receipt } from '../src/components/pricing/estimate.mjs';
 import { comparisonPrices, computeCost, diskCrossover, machines } from '../src/data/compute-prices.mjs';
 
 const [paygo, pro, team] = PLANS;
@@ -62,7 +62,7 @@ test('the receipt adds up at the hourly floor, partial hours and thousands of sa
       }
       for (const [sandboxes, hours] of [[1, 0.25], [101, 0.25], [200, 24], [7423, 8.75], [10000, 24]]) {
         const bill = receipt(rates, machine, dedicated, sandboxes, hours);
-        assert.equal(money(bill.lines.reduce((sum, line) => sum + line.day, 0)), money(bill.day));
+        assert.equal(money(bill.lines.reduce((sum, line) => sum + line.day, 0)), money(bill.usage / DAYS));
         assert.equal(money(bill.lines.reduce((sum, line) => sum + line.month, 0)), money(bill.usage));
         const rows = comparisonPrices(bill);
         assert.equal(rows.length, 7);
