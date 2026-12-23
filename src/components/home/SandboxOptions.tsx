@@ -76,7 +76,7 @@ export default function SandboxOptions({ sizes, rates, agents }: { sizes: Size[]
       set: pick('Size', shape, setShape, sizes.map((s) => ({ value: s.name, label: s.name }))), draw: <Parts {...size} /> },
     { name: 'Network', text: rule.text, code: rule.code,
       set: <>{pick('Network', net, setNet, rules.map((r) => ({ value: r.id, label: r.name })))}
-        <ul className="im-hosts">{hosts.map((h, i) => <li key={h} data-refused={i >= rule.passes || undefined}><code>{h}</code>{i < rule.passes ? 'allowed' : 'refused'}</li>)}</ul></>,
+        <ul className="im-hosts">{hosts.map((h, i) => <li key={h} data-refused={i >= rule.passes || undefined}><span>{h}</span>{i < rule.passes ? 'allowed' : 'refused'}</li>)}</ul></>,
       draw: <Gate passes={rule.passes} open={rule.id === 'open'} /> },
   ];
   return (
@@ -90,7 +90,7 @@ export default function SandboxOptions({ sizes, rates, agents }: { sizes: Size[]
           return <g key={p.name} className="im-lead" data-plate={i}><path d={`M${x} ${mid(i)}H${i % 2 ? 884 : 316}`} /><circle cx={x} cy={mid(i)} r="4" /></g>; })}
       </svg>
       <dl>
-        {plates.map((p, i) => <div key={p.name} className={i % 2 ? 'im-right' : 'im-left'} data-plate={i} style={{ '--y': `${(mid(i) / HEIGHT * 100).toFixed(2)}%` } as CSSProperties}><dt>{p.name}</dt><dd>{p.text}</dd>{p.set && <dd>{p.set}</dd>}<dd className="im-code"><code>{p.code}</code></dd></div>)}
+        {plates.map((p, i) => <div key={p.name} className={i % 2 ? 'im-right' : 'im-left'} data-plate={i} style={{ '--y': `${(mid(i) / HEIGHT * 100).toFixed(2)}%` } as CSSProperties}><dt>{p.name}</dt><dd>{p.text}</dd>{p.set && <dd>{p.set}</dd>}<dd className="im-code">{p.code}</dd></div>)}
       </dl>
     </div>
   );
