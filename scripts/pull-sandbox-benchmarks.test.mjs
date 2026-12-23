@@ -157,7 +157,7 @@ test('daily history advances through partial releases, preserves failures and po
   assert.equal(out.history_window.through, '2026-12-21T02:00:00.000Z');
   assert.deepEqual(line.days.map((d) => d.day), ['2026-12-16', '2026-12-19']);
   assert.deepEqual(line.days[1], {
-    day: '2026-12-19', n: 5, p50: 120, p95: null, max: 45000, measured: 1, failed: 1, untimed: 2, untimedFailed: 1,
+    day: '2026-12-19', n: 5, p50: 120, p95: null, max: 45000, measured: 1, failed: 1, runsFailed: 2, untimed: 2,
   });
   assert.deepEqual(line.gaps.map((d) => d.day), line.breaks);
   assert.deepEqual(line.gaps.map((d) => d.ms), [[10, 20], [], [], []]);
@@ -168,8 +168,28 @@ test('daily history advances through partial releases, preserves failures and po
   assert.equal(line.weeks[0].day, '2026-12-14');
   assert.equal(line.weeks[0].measured, 3);
   assert.equal(line.weeks[0].n, 12);
-  assert.equal(line.weeks[0].failed, 1);
+  // Two creates never finished; the 45-second one did, and its run failed later.
+  assert.equal(line.weeks[0].failed, 2);
+  assert.equal(line.weeks[0].runsFailed, 3);
+  assert.deepEqual(line.runs, { attempts: 15, failed: 3, here: 2, unnamed: 0, before: 0, after: 1 });
   assert.equal(line.weeks[0].untimed, 3);
-  assert.equal(line.weeks[0].untimedFailed, 2);
   assert.equal(line.weeks[0].max, 45000);
+});
+
+test('a failed run counts on the row of the step that failed, and once for the chart', () => {
+  const chain = (fields) => record('lifecycle_waterfall', { benchmark_preset: 'lifecycle-waterfall', sandbox_profile: 'desktop', create_ms: 400, stop_ms: 200, resume_ms: 300, delete_ms: 100, ...fields });
+  const check = (name, actual) => ({ pass: false, assertions: [{ name, status: 'fail', actual }] });
+  const samples = [...records, chain(), chain(), chain(),
+    chain(check('stop_settled_before_resume', 'the stopped box reads failed, lifecycleState unreported')),
+    chain({ stop_ms: null, resume_ms: null, ...check('stop_completed', 'database is locked') }),
+    // A failed fork's row carries the time of the sandbox it was copying.
+    record('snapshot_fork', { provision_ms: 600, pass: false, error: 'snapshot_fork failed: no room' }),
+    record('snapshot_fork', { provision_ms: null, pass: false, error: 'create_sandbox failed: no room' })];
+  const { status, stderr, out } = pull(lane(2), samples);
+  assert.equal(status, 0, stderr);
+  const chart = panel(out, 'Lifecycle, desktop image');
+  assert.deepEqual(chart.rows.map((r) => [r.label, r.failed, r.not_reached ?? 0]), [['Create', 0, 0], ['Stop', 2, 0], ['Resume', 0, 1], ['Delete', 0, 0]]);
+  assert.deepEqual([chart.runs, chart.stop_fault, chart.other_failures], [{ attempts: 5, failed: 2, shown: 2 }, { n: 1, resumed: 1 }, [{ step: 'Stop', n: 1 }]]);
+  const fork = rowOf(out, 'Snapshots and checkpoints', 'Fork a snapshot');
+  assert.deepEqual([fork.attempts, fork.failed, fork.not_reached], [5, 1, 1]);
 });

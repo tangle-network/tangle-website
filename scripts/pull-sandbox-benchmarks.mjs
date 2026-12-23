@@ -19,6 +19,7 @@
 // SANDBOX_OUT=<path> writes the snapshot there instead of over the committed one, which stays the previous pull.
 import { createHash } from 'node:crypto';
 import { history } from './benchmark-history.mjs';
+import { failedHere, stepResult, stopFault } from './benchmark-steps.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const FACTS_URL = 'https://facts.tangle.tools/sandbox.json';
@@ -187,12 +188,25 @@ const withLabels = (records) => { const labels = labelsOf(records); return label
 // The records behind each drawn row or trend line, so a chart counts its labelled samples once across its rows.
 const drawn = new WeakMap();
 const chartLabels = (parts) => withLabels([...new Set(parts.flatMap((p) => drawn.get(p) ?? []))]);
+// A row's `failed` counts its own step; `not_reached` counts runs that failed at an earlier one. A chart's `runs` counts
+// the whole test runs behind it once: how many failed any check, and how many of those failed at a step it draws.
+const attempted = new WeakMap();
+const chartRuns = (rows) => {
+  const all = new Map();
+  for (const { records, field } of rows.map((r) => attempted.get(r)).filter(Boolean)) {
+    for (const r of records) all.set(r, all.get(r) || failedHere(r, field));
+  }
+  const failed = [...all].filter(([r]) => !r.pass);
+  return failed.length ? { runs: { attempts: all.size, failed: failed.length, shown: failed.filter(([, here]) => here).length } } : {};
+};
 const row = (label, records, field, extra = {}) => {
   const s = stats(records.map((r) => r[field]));
   if (!s) return null;
   const sampled = records.filter((r) => r[field] > 0);
-  const out = { label, ...s, attempts: records.length, failed: records.filter((r) => !r.pass).length, cells: cellsOf(records, field), ...extra, ...withLabels(sampled) };
+  const before = records.filter((r) => stepResult(r, field) === 'before').length;
+  const out = { label, ...s, attempts: records.length, failed: records.filter((r) => failedHere(r, field)).length, ...(before ? { not_reached: before } : {}), cells: cellsOf(records, field), ...extra, ...withLabels(sampled) };
   drawn.set(out, sampled);
+  attempted.set(out, { records, field });
   return out;
 };
 const present = (rows) => rows.filter(Boolean);
@@ -209,6 +223,16 @@ const byAgent = (records, field) => present(Object.entries(AGENTS).map(([id, [la
 
 const LIFECYCLE = [['Create', 'create_ms'], ['Snapshot', 'snapshot_create_ms'], ['Stop', 'stop_ms'], ['Resume', 'resume_ms'], ['Restore', 'restore_ms'], ['Branch', 'branch_ms'], ['Delete child', 'delete_child_ms'], ['Delete snapshot', 'snapshot_delete_ms'], ['Delete', 'delete_ms']];
 const lifecycle = (profile) => journey('lifecycle_waterfall', (r) => r.sandbox_profile === profile);
+// Why a lifecycle chart's runs failed: how many hit the stop fault, how many of those then resumed, and the first step
+// that failed in each of the others.
+const lifecycleFailures = (profile) => {
+  const failed = lifecycle(profile).filter((r) => !r.pass);
+  if (!failed.length) return {};
+  const fault = failed.filter(stopFault);
+  const others = Object.groupBy(failed.filter((r) => !stopFault(r)), (r) => LIFECYCLE.find(([, field]) => failedHere(r, field))?.[0] ?? 'Another check');
+  return { stop_fault: { n: fault.length, resumed: fault.filter((r) => r.resume_ms > 0).length },
+    other_failures: Object.entries(others).map(([step, rows]) => ({ step, n: rows.length })).sort((a, b) => b.n - a.n) };
+};
 const replies = journey('sandbox_run_stream');
 const firstText = replies.filter((r) => r.benchmark_preset === 'first-text');
 const firstCommand = journey('create_first_command');
@@ -289,8 +313,8 @@ const unsplit = CREATE_STAGES.filter(([label, field]) => !row(label, created, fi
 
 const firstReplies = byAgent(firstText, 'create_to_first_text_ms');
 const panels = [
-  { title: 'Lifecycle, base image', rows: steps(lifecycle('plain'), LIFECYCLE) },
-  { title: 'Lifecycle, desktop image', rows: steps(lifecycle('desktop'), LIFECYCLE) },
+  { title: 'Lifecycle, base image', rows: steps(lifecycle('plain'), LIFECYCLE), ...lifecycleFailures('plain') },
+  { title: 'Lifecycle, desktop image', rows: steps(lifecycle('desktop'), LIFECYCLE), ...lifecycleFailures('desktop') },
   { title: 'By region', rows: regionRows.filter((r) => r.n >= REGION_MIN), thin: regionRows.filter((r) => r.n < REGION_MIN).map(({ label, n, p50 }) => ({ label, n, p50 })) },
   { title: 'First reply, from create', rows: firstReplies },
   // first_token_ms is the client's first text, counted from the prompt: the sandbox's own first-text stamp plus the
@@ -318,7 +342,7 @@ const panels = [
   { title: 'Create by size', rows: present(['nano', 'small', 'medium', 'large'].map(size)) },
   { title: 'Branching', rows: present([1, 4, 16].flatMap((k) => row(`${k} ${k === 1 ? 'child' : 'children'}`, fanout, `branch_n${k}_first_command_ms`))) },
   { title: 'Many at once', rows: [...bursts, ...(hundred ? [{ label: '100 at once', ...hundred, attempts: hundred.n, failed: 0 }] : [])] },
-].filter((p) => p.rows.length).map((p) => ({ ...p, ...chartLabels(p.rows) }));
+].filter((p) => p.rows.length).map((p) => ({ ...p, ...chartRuns(p.rows), ...chartLabels(p.rows) }));
 
 // The client's network distance to each cell, from the same PING, so the method note can name it.
 const rtt = cells.flatMap((cell) => {
