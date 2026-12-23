@@ -106,6 +106,14 @@ function readPrettierJob() {
   const minutes = Math.floor(run.ms / 60_000), usd = `$${run.bill.computer.publicUsd.toFixed(2)}`;
   return {
     job, run, steps, tests, agent, before, after, minutes, usd,
+    date: new Date(run.recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+    /** The price list moves after a run: what the same billed time costs at today's hourly price, when that differs. */
+    sameToday: (hourly: number) => {
+      const { billedSeconds, publicUsd } = run.bill.computer;
+      const cost = billedSeconds / 3600 * hourly;
+      if (Math.abs(cost - publicUsd) < 0.0005) return '';
+      return `Our prices changed after this run. The same ${Math.round(billedSeconds / 60)} minutes costs $${cost.toFixed(4)} today.`;
+    },
     gap: { from: lost, to: back },
     stillWrong: [
       'A comment with a comma in it still breaks the file, as it did before.',

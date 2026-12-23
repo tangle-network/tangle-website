@@ -56,8 +56,8 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
 }
 
 /** One finished run on the same paper: the billed seconds at the public rate, and the model on its own line. */
-export function RunBill({ minutes, job, hourly, lines, total, model }: {
-  minutes: number; job: number; hourly: number; lines: { label: string; usd: number }[]; total: number;
+export function RunBill({ date, minutes, job, hourly, lines, total, model }: {
+  date: string; minutes: number; job: number; hourly: number; lines: { label: string; usd: number }[]; total: number;
   model: { name: string; paidBy: string; usd: number };
 }) {
   const exact = (value: number) => `$${value.toFixed(4)}`;
@@ -67,7 +67,7 @@ export function RunBill({ minutes, job, hourly, lines, total, model }: {
         <div className="est-merchant">
           <img src="/images/providers/price/tangle-knot.svg" alt="" width="32" height="32" />
           Tangle
-          <span>1 sandbox</span>
+          <span>{date}</span>
         </div>
         <div className="est-time">
           <strong>{minutes} minutes</strong>
@@ -86,7 +86,7 @@ export function RunBill({ minutes, job, hourly, lines, total, model }: {
           <div><dt>Model: {model.name}, {model.paidBy}</dt><dd>{exact(model.usd)}</dd></div>
         </dl>
         <div className="est-totals">
-          <p className="est-total"><span>You would pay</span><b>{exact(total + model.usd)}</b></p>
+          <p className="est-total"><span>Price of this job</span><b>{exact(total + model.usd)}</b></p>
         </div>
       </section>
     </div>
