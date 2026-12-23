@@ -18,7 +18,6 @@ export const MENUS = [{ label: 'Products', links: PRODUCTS }, { label: 'Industri
 
 export const NAV_LINKS = [
   { label: 'Benchmarks', href: '/benchmarks/' },
-  { label: 'Rocket engines', href: '/rocket-engines/' },
   { label: 'Pricing', href: '/pricing/' },
   { label: 'Docs', href: 'https://docs.tangle.tools' },
   { label: 'Blog', href: '/blog/' },
@@ -43,7 +42,6 @@ export const FOOTER = [
   { heading: 'Company', links: [
     { label: 'About', href: '/what-is-tangle/' },
     { label: 'Blog', href: '/blog/' },
-    { label: 'Rocket engines', href: '/rocket-engines/' },
     { label: 'Compare', href: '/compare/' },
     { label: 'Answers', href: '/answers/' },
     { label: 'Release notes', href: '/releases/' },
