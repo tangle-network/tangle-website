@@ -11,7 +11,7 @@ export default function Sizes({ sizes }: { sizes: PricedSize[] }) {
       { key: 'size', header: 'Size', primary: true, cell: (s) => s.name },
       { key: 'cpu', header: 'vCPU', align: 'end', cell: (s) => s.cpu },
       { key: 'memory', header: 'Memory', align: 'end', cell: (s) => `${s.memory} GiB` },
-      { key: 'disk', header: 'Disk', align: 'end', cell: (s) => `${s.disk} GB` },
+      { key: 'disk', header: 'Disk', align: 'end', cell: (s) => `${s.disk} GiB` },
       { key: 'hour', header: 'An hour', align: 'end', cell: (s) => s.hour },
       { key: 'day', header: 'Eight hours', align: 'end', cell: (s) => s.day },
     ]} />

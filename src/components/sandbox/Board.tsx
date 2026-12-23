@@ -10,7 +10,7 @@ const FROM = 20_000, END = endOf(specRun);
 
 // The terminals repaint four times a second; the clock ticks every frame.
 const Terminals = memo(function Terminals({ at, active }: { at: number; active: string }) {
-  return <div className="board-terminals">{specRun.runs.map((r) => (
+  return <div className="board-terminals" inert>{specRun.runs.map((r) => (
     <div key={r.id} data-active={r.id === active}><TerminalStage runs={[r]} activeId={r.id} clockMs={at} clock={false} sandbox={false} /></div>
   ))}</div>;
 });

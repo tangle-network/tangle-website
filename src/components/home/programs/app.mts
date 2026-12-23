@@ -6,7 +6,8 @@ const box = await client.create({ backend: { type: "claude-code" } });
 
 await box.prompt(
   "Build a small to-do list app in plain Node, with no dependencies. " +
-    "Start it on port 3000 with setsid and nohup, so it keeps running after you finish.",
+    "Start it on port 3000 with setsid and nohup, " +
+    "so it keeps running after you finish.",
 );
 
 // Anyone with this link can open the app.

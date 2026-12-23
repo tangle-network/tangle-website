@@ -44,6 +44,7 @@ function View({ v, peek, clock, show, look, active, done, hold }: ViewProps) {
   }, [clock, s]);
   useEffect(() => { s.to = stage; s.open = open; s.other = seen?.picture ?? null; s.active = active; if (s.other) s.eye?.want(s.other); s.wake(); }, [s, stage, open, seen, active]);
   useEffect(() => { if (!done) setKnife(null); }, [done]);
+  useEffect(() => { if (stuck) hold(); }, [stuck, hold]);
 
   // Turning: the surface follows the finger, then coasts to the nearest rendered angle.
   const down = (e: Point) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); grip.current = { x: e.clientX, t: e.timeStamp }; s.held = true; s.speed = 0; hold(); look.pin(null); s.wake(); };
