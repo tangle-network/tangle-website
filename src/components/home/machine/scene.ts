@@ -102,7 +102,7 @@ export class MachineScene {
     const space = line.map((q) => q[1]).join('').lastIndexOf(' ', cols - 1) + 1, room = space > cols / 3 ? space : cols;
     const a: Seg[] = [], b: Seg[] = []; let c = 0;
     for (const [k, v] of line) { const r = Math.max(0, room - c); if (v.slice(0, r)) a.push([k, v.slice(0, r)]); if (v.slice(r)) b.push([k, v.slice(r)]); c += v.length; }
-    return [a, b];
+    return [a, ...this.wrap(b, cols)];
   }
   /** What fits of a line; a table column that would be cut in half is left off whole. */
   private whole(v: string, room: number) { if (room < 4 && v.length > room) return ''; if (v.startsWith('NAME ') && v.length > room) { const h = v.slice(0, room > 60 ? v.indexOf('STATUS') : room); return room > 60 ? h.trimEnd() : h.slice(0, h.lastIndexOf('   ')).trimEnd(); } if (v.length <= room) return v; const w = v.slice(0, room), at = w.lastIndexOf('   '); return at > room * 0.75 ? w.slice(0, at) : w; }
@@ -155,7 +155,7 @@ export class MachineScene {
     const P = this.plan, { W, D } = P, it: Item[] = [], T = recordedAt(look.play), op = look.open;
     const add = (mesh: string, i: Omit<Item, 'mesh'>) => it.push({ mesh: this.m[mesh], ...i });
     const lift = ease(step(0.25, 0.95, op)), dead = look.stopped ? 1 - op : 0, live = 1 - ease(dead * 1.6);
-    this.aim(look, dt);
+    this.busy = false; this.aim(look, dt);
     this.tags = []; this.say = ''; this.s.boxes = [];
     this.s.room = { x: 0, z: 0, hw: W / 2 - WALL, hd: D / 2 - WALL, y0: F, y1: H };
     const block = (x: number, z: number, w: number, d: number, y1: number) => { if (lift > 0.4) this.s.boxes.push({ x, z, hw: w / 2, hd: d / 2, y0: F, y1: mix(F + 0.05, y1, lift) }); };
@@ -312,7 +312,7 @@ export class MachineScene {
 
     this.s.draw(it, this.vp, this.eye, [-0.55, 1.5, 0.8], Math.max(W, D) * 0.86);
     this.measure(op);
-    return this.moving;
+    return this.moving || this.busy;
   }
   /** A product's own mark in its own colours, scaled so its artwork fills the square. Only a mark that is a solid tile gets round corners. */
   private badge(c: CanvasRenderingContext2D, logo: HTMLImageElement, x: number, y: number, side: number) {
@@ -390,7 +390,7 @@ export class MachineScene {
     const k = this.cam.ready ? 1 - Math.exp(-dt * 5.5) : 1, q = this.cam; q.ready = true;
     const gapd = Math.abs(q.d - c.d) + Math.abs(q.yaw - c.yaw) + Math.abs(q.pitch - c.pitch) + Math.hypot(q.to[0] - c.to[0], q.to[1] - c.to[1], q.to[2] - c.to[2]);
     q.to = q.to.map((v, i) => mix(v, c.to[i], k)) as V3; q.d = mix(q.d, c.d, k); q.yaw = mix(q.yaw, c.yaw, k); q.pitch = mix(q.pitch, c.pitch, k);
-    this.moving = gapd > 0.004 || this.busy; this.busy = false;
+    this.moving = gapd > 0.004;
     [this.vp, this.eye] = this.view(q);
   }
   project(p: V3): [number, number] { const q = at(this.vp, p); return [(q[0] * 0.5 + 0.5) * this.w, (0.5 - q[1] * 0.5) * this.h]; }

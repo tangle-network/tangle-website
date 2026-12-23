@@ -134,7 +134,7 @@ export default function SandboxOptions({ sizes, rates, agents, stills }: { sizes
           </>}
         </div>
         <b className="machine-said" ref={said} aria-hidden="true" />
-        <p><b>Open any part.</b> Recorded from a shell in a Tangle sandbox, with the build sped up and the requests slowed down.</p>
+        <p>Recorded from a shell in a Tangle sandbox, with the build sped up and the requests slowed down. <b>Open any part.</b></p>
       </div>
       <div className="machine-options">
         {Object.entries(options).map(([id, { name, body }]) => <div key={id} data-for={id} data-over={over === id || part === id || undefined} onPointerEnter={() => setOver(id as MachinePart)} onPointerLeave={() => setOver(null)}><h3>{name}</h3>{body}</div>)}
