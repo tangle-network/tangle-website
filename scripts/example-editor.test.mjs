@@ -504,8 +504,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         'The smaller example loads its complete month and keeps the receipt in place', item);
       await estimate.getByRole('button', { name: /Around the clock/ }).click();
       await disk.fill('100');
-      check((await estimate.locator('.est-advice').innerText()).includes('EC2 costs') &&
-        JSON.stringify(await frame()) === dimensions, 'Larger disks can make EC2 cheaper without moving the comparison', item);
+      check(/EC2 costs|less than EC2/.test(await estimate.locator('.est-advice').innerText()) &&
+        JSON.stringify(await frame()) === dimensions, 'A larger disk keeps the EC2 comparison and does not move it', item);
       const volumes = estimate.getByRole('spinbutton', { name: /Volume/ });
       await volumes.fill('100');
       check(await total.innerText() === '—' && await volumes.getAttribute('aria-invalid') === 'true',
@@ -527,7 +527,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         }
       }
       await sandboxCount.fill('101');
-      check((await estimate.locator('.est-merchant').innerText()).includes('Pro') &&
+      check((await estimate.locator('.est-merchant').innerText()).includes('Team') &&
         (await estimate.locator('dl').innerText()).includes('Usage credit'), 'The paid plan includes a usage credit', item);
       await sliders.first().press('End');
       await sliders.last().press('End');

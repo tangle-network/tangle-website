@@ -16,10 +16,10 @@ test('the standard machine and the minimum charge stay different numbers', () =>
   const sentence = sandboxPriceSentence({
     cpuCoreHourUsd: 0.010445613415710504,
     memoryGBHourUsd: 0.007050789055604591,
-    diskGBHourUsd: 0.0007344571932921447,
+    diskGBHourUsd: 0.08 / 730,
     minChargeHourUsd: 0.04,
   });
-  assert.match(sentence, /is \$0\.0858 an hour on shared cores/);
+  assert.match(sentence, /is \$0\.0546 an hour on shared cores/);
   assert.match(sentence, /The minimum charge is \$0\.04 an hour/);
 });
 
