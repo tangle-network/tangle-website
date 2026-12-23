@@ -1,4 +1,8 @@
-export type WatchStep = { atMs: number; title: string; detail: string };
+export type WatchStep = {
+  atMs: number; title: string; detail: string;
+  /** What the agent's own log has for this step: the command, and the line it printed once it was done. */
+  log: { command: string; result?: string; doneMs?: number };
+};
 /** What the new test did from each moment on. */
 export type TestState = 'none' | 'failing' | 'passing';
 export type TestSpan = { atMs: number; state: TestState };

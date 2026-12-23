@@ -47,11 +47,13 @@ function readPrettierJob() {
     return found;
   };
   const started = (id: number) => call(id).atMs;
-  /** When a command finished, after checking that its recorded output says what the page says it did. */
-  const finished = (id: number, says: string) => {
+  /** A command as the agent's log has it: when it finished and the line of its output the page quotes. The build stops
+   *  when that command did not print it. */
+  const printed = (id: number, says: string) => {
     const event = call(id);
-    if (!event.result?.output?.includes(says)) throw new Error(`watch: command ${id} of ${job} did not print "${says}"`);
-    return event.atMs + (event.durationMs ?? 0);
+    const line = event.result?.output?.split('\n').find((text) => text.includes(says));
+    if (!line) throw new Error(`watch: command ${id} of ${job} did not print "${says}"`);
+    return { command: event.label ?? '', result: line.trim(), doneMs: event.atMs + (event.durationMs ?? 0) };
   };
   const marker = (says: string) => {
     const found = run.events.find((event) => event.kind === 'marker' && event.text?.includes(says));
@@ -62,32 +64,40 @@ function readPrettierJob() {
   const before = counts(run.checks.before.tests), after = counts(run.checks.after.tests);
   const number = (n: number) => n.toLocaleString('en-US');
 
-  const fails = finished(32, 'Tests:       1 failed, 1 total');
-  const passes = finished(62, 'Tests:       1 passed, 1 total');
-  const breaks = finished(84, 'Tests:       1 failed, 614 passed, 615 total');
-  const mends = finished(88, 'Tests:       615 passed, 615 total');
+  const fails = printed(32, 'Tests:       1 failed, 1 total');
+  const passes = printed(62, 'Tests:       1 passed, 1 total');
+  const breaks = printed(84, 'Tests:       1 failed, 614 passed, 615 total');
+  const mends = printed(88, 'Tests:       615 passed, 615 total');
   const tests: TestSpan[] = [
-    { atMs: 0, state: 'none' }, { atMs: fails, state: 'failing' }, { atMs: passes, state: 'passing' },
-    { atMs: breaks, state: 'failing' }, { atMs: mends, state: 'passing' },
+    { atMs: 0, state: 'none' }, { atMs: fails.doneMs, state: 'failing' }, { atMs: passes.doneMs, state: 'passing' },
+    { atMs: breaks.doneMs, state: 'failing' }, { atMs: mends.doneMs, state: 'passing' },
   ];
   const lost = marker('connection lost'), back = marker('screen saved');
 
+  const asks = printed(2, '@media only screen and (min-resolution: 192dpi)');
+  const sees = printed(7, '// IE9-11 don\'t support dppx only screen');
+  const refuses = printed(38, 'Error: expected "{"');
+  const writes = printed(41, 'Wrote file successfully');
+  const compiles = printed(48, 'CSS IDENTICAL');
+  const twice = printed(57, 'exit=1');
+  const all = printed(65, `${after.passed} passed`), again = printed(90, `${after.passed} passed`);
+  const closing = run.events.at(-1)?.text?.split('\n')[0] ?? '';
   const steps: WatchStep[] = [
-    { atMs: run.events[0].atMs, title: 'It gets the job', detail: 'One message, sent once.' },
-    { atMs: started(2), title: 'It asks to use a folder', detail: `It waits ${Math.round(run.times.waitedForPermissionMs / 60_000)} minutes for us to press Allow.` },
-    { atMs: finished(7, '// IE9-11 don\'t support dppx only screen'), title: 'It sees the bug', detail: 'Prettier moves half of the rule into a comment.' },
-    { atMs: longest.atMs, title: 'It plans the fix', detail: `${Math.floor((longest.durationMs ?? 0) / 60_000)} minutes of thinking, after reading how Prettier prints these rules.` },
-    { atMs: fails, title: 'Its new test fails', detail: 'It should. The bug is still there.' },
-    { atMs: finished(38, 'Error: expected "{"'), title: 'Sass refuses the file', detail: 'The original compiles. The one Prettier formatted does not.' },
-    { atMs: started(41), title: 'It writes the fix', detail: 'Two files in Prettier’s media query code.' },
-    { atMs: finished(48, 'CSS IDENTICAL'), title: 'The file compiles', detail: 'The CSS is the same before and after formatting.' },
-    { atMs: finished(57, 'exit=1'), title: 'It finds its own mistake', detail: 'Formatting twice gives two answers. It fixes that too.' },
-    { atMs: passes, title: 'The new test passes', detail: 'It saves the correct output as the expected result.' },
-    { atMs: started(65), title: `It runs all ${number(after.total)} tests`, detail: 'One fails. It fails without the fix as well.' },
-    { atMs: breaks, title: 'It breaks the fix', detail: 'A change to please the linter does it. The new test catches it.' },
-    { atMs: mends, title: 'It repairs the fix', detail: 'The new test passes again.' },
-    { atMs: started(90), title: 'It runs every test again', detail: `${number(after.passed)} pass. The same one fails.` },
-    { atMs: run.ms, title: 'It explains what it did', detail: 'What was wrong, what it changed and what is left.' },
+    { atMs: run.events[0].atMs, title: 'It gets the job', detail: 'One message, sent once.', log: { command: run.task.text } },
+    { atMs: started(2), title: 'It asks to use a folder', detail: `It waits ${Math.round(run.times.waitedForPermissionMs / 60_000)} minutes for us to press Allow.`, log: asks },
+    { atMs: sees.doneMs, title: 'It sees the bug', detail: 'Prettier moves half of the rule into a comment.', log: sees },
+    { atMs: longest.atMs, title: 'It plans the fix', detail: `${Math.round((longest.durationMs ?? 0) / 60_000)} minutes of thinking, after reading how Prettier prints these rules.`, log: { command: 'No command here, only thinking.' } },
+    { atMs: fails.doneMs, title: 'Its new test fails', detail: 'It should. The bug is still there.', log: fails },
+    { atMs: refuses.doneMs, title: 'Sass refuses the file', detail: 'The original compiles. The one Prettier formatted does not.', log: refuses },
+    { atMs: started(41), title: 'It writes the fix', detail: 'Two files in Prettier’s media query code.', log: writes },
+    { atMs: compiles.doneMs, title: 'The file compiles', detail: 'The CSS is the same before and after formatting.', log: compiles },
+    { atMs: twice.doneMs, title: 'It finds its own mistake', detail: 'Formatting twice gives two answers. It fixes that too.', log: twice },
+    { atMs: passes.doneMs, title: 'The new test passes', detail: 'It saves the correct output as the expected result.', log: passes },
+    { atMs: started(65), title: `It runs all ${number(after.total)} tests`, detail: 'One fails. It fails without the fix as well.', log: all },
+    { atMs: breaks.doneMs, title: 'It breaks the fix', detail: 'A change to please the linter does it. The new test catches it.', log: breaks },
+    { atMs: mends.doneMs, title: 'It repairs the fix', detail: 'The new test passes again.', log: mends },
+    { atMs: started(90), title: 'It runs every test again', detail: `${number(after.passed)} pass. The same one fails.`, log: again },
+    { atMs: run.ms, title: 'It explains what it did', detail: 'What was wrong, what it changed and what is left.', log: { command: closing } },
   ];
 
   const agent: AgentRef = {
@@ -114,6 +124,9 @@ function readPrettierJob() {
       if (Math.abs(cost - publicUsd) < 0.0005) return '';
       return `Our prices changed after this run. The same ${Math.round(billedSeconds / 60)} minutes costs $${cost.toFixed(4)} today.`;
     },
+    /** The recorded screen fell up to 3 minutes behind the agent from its first edit of the fix (command 48 finished at 25:33
+     *  and shows at 28:30), and then the connection dropped. */
+    late: { from: started(40), to: lost },
     gap: { from: lost, to: back },
     stillWrong: [
       'A comment with a comma in it still breaks the file, as it did before.',

@@ -17,8 +17,8 @@ export interface WatchRunProps {
   /** Where the recording and its record are served from. */
   files: string;
   steps: WatchStep[]; tests: TestSpan[];
-  /** The stretch with no live terminal. */
-  gap: { from: number; to: number };
+  /** Where the recorded screen ran behind the agent, and where there is none. */
+  late: { from: number; to: number }; gap: { from: number; to: number };
   /** The computer's price for an hour, and how long it had been on when the recording starts. */
   hourly: number; onBeforeMs: number;
   /** The page's opening words. */
@@ -45,7 +45,7 @@ function Files({ record, ms, diff, failed }: { record?: RunFiles; ms: number; di
   </>;
 }
 
-export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests, gap, hourly, onBeforeMs, children, receipt }: WatchRunProps) {
+export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests, late, gap, hourly, onBeforeMs, children, receipt }: WatchRunProps) {
   const time = useMemo(() => lapse(steps, endMs), [steps, endMs]);
   const loop = time.totalMs + HOLD_MS;
   const [held, setHeld] = useState<number>();
@@ -84,7 +84,8 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
     id: 'run', agent, sandboxId, startMs: 0, endMs, outcome: 'passed' as const, result: 'Finished',
     terminal: { kind: 'cast' as const, src: `${files}terminal.cast` },
   }), [agent, sandboxId, endMs, files]);
-  const dark = ms > gap.from && ms < gap.to;
+  const { log } = steps[current];
+  const dark = ms > gap.from && ms < gap.to, behind = ms > late.from && ms <= late.to;
 
   return <>
     <div className="wr-top site-wrap">
@@ -120,9 +121,14 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
           </li>)}
         </ol>
         <div className="wr-stage">
+          <dl className="wr-log" aria-label="From the agent’s log">
+            <div><dt>Agent’s log</dt><dd>{log.command}</dd></div>
+            <div><dt>Printed</dt><dd>{!log.result ? 'Nothing' : ms < log.doneMs! ? 'Still running' : log.result}</dd></div>
+          </dl>
           <div className="wr-view" data-shown={view === 'terminal' || undefined} inert={view !== 'terminal'}>
             <TerminalStage runs={[run]} clockMs={ms} clock={false} sandbox={false} />
-            {dark && <p className="wr-gap">Our connection to the terminal dropped from {at(gap.from)} to {at(gap.to)}. The agent kept working. The steps and files come from its log.</p>}
+            {dark && <p className="wr-gap">Our connection to the terminal dropped from {at(gap.from)} to {at(gap.to)}. The agent kept working. The steps, the files and the lines above come from its log.</p>}
+            {behind && <p className="wr-gap">The screen we recorded runs up to 3 minutes late here. The lines above come from the agent’s log and are on time.</p>}
           </div>
           {view !== 'terminal' && <div className="wr-view wr-code" data-shown>
             <Files record={record} ms={view === 'diff' ? endMs : ms} diff={view === 'diff'} failed={failed} />
