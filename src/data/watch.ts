@@ -124,7 +124,7 @@ function readPrettierJob() {
     page: `${ORIGIN}/watch/${job}/`,
     files: base(job),
     title: `An agent fixed a Prettier bug in ${minutes} minutes for ${usd} of computer time`,
-    description: `Watch a coding agent find and fix a real bug in Prettier on its own cloud computer. See its terminal, its files, the tests and the ${usd} bill.`,
+    description: `Watch a coding agent find and fix a real bug in Prettier on its own cloud computer. See the terminal, the files, the tests and the ${usd} bill.`,
     snippets: [
       { name: 'Bootstrap wrote', source: rule(2) },
       { name: 'Prettier made it', source: rule(7) },
