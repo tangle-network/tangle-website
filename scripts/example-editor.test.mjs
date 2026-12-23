@@ -338,7 +338,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     else await summary.press('Enter');
     for (const label of ['Sandbox', 'Router', 'Disco']) {
       const link = links.getByRole('link', { name: new RegExp('^' + label) });
-      check(await link.isVisible() && await link.getAttribute('href') === `https://${label.toLowerCase()}.tangle.tools`, label + ' destination', item);
+      check(await link.isVisible() && await link.getAttribute('href') === `/${label.toLowerCase()}/`, label + ' destination', item);
     }
     check(!await page.locator('header').getByRole('link', { name: /^Intelligence/ }).count(), 'Public products only', item);
     check(await (phone ? links : page.locator('header .site-header-links')).getByRole('link', { name: 'Benchmarks' }).getAttribute('href') === '/benchmarks/', 'Benchmarks in the header', item);

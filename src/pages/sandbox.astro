@@ -1,0 +1,114 @@
+---
+import SitePage from '../layouts/SitePage.astro';
+import ProductScreen from '../components/site/ProductScreen.astro';
+import Questions from '../components/site/Questions.astro';
+import Board from '../components/sandbox/Board';
+import StartCode from '../components/sandbox/StartCode';
+import Sites from '../components/sandbox/Sites';
+import SavedWork, { type State } from '../components/sandbox/SavedWork';
+import Sizes from '../components/sandbox/Sizes';
+import StartBox from '../components/home/StartBox';
+import { SIGN_UP, hourText, sandboxRates } from '../components/home/price';
+import { loadHarnesses } from '../data/harnesses';
+import festival from '../data/recordings/festival-sites.json';
+import { fetchPlanLimits } from '../data/plan-limits.mjs';
+import { PLANS, runningDiskGiB } from '../data/plans.mjs';
+import { shapes } from '../data/sandbox-sizes.mjs';
+import { hourlyPrice } from '../data/sandbox-hour.mjs';
+import { breadcrumbNode, faqNode } from '../data/schema.mjs';
+import snapshot from '../examples/sandboxes/snapshot-and-revert.mts?raw';
+import branch from '../examples/sandboxes/branch-into-two.mts?raw';
+import stop from '../examples/sandboxes/stop-and-resume.mts?raw';
+import snapshotRun from '../data/runs/sandboxes/snapshot-and-revert.json';
+import branchRun from '../data/runs/sandboxes/branch-into-two.json';
+import stopRun from '../data/runs/sandboxes/stop-and-resume.json';
+
+const DOCS = 'https://docs.tangle.tools/sandbox';
+const [rates, harnesses, limits] = await Promise.all([sandboxRates(), loadHarnesses(), fetchPlanLimits()]);
+const agents = harnesses.filter(({ id }) => id !== 'acp').map(({ id, name, logo }) => ({ id, name, logo })); // ACP connects agents; it is not one
+const main = ['claude-code', 'codex', 'opencode', 'pi'].map((id) => agents.find((agent) => agent.id === id)!);
+const names = agents.map(({ name }) => name);
+const largest = limits[0], sharedDisk = runningDiskGiB(PLANS[0].features[0])!;
+
+const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
+const sites = festival.agents.map((a) => ({ id: a.agentId, style: upper(a.direction), seconds: Math.round(a.durationMs / 1000) }));
+
+// What each recorded run printed, and how long its named calls took.
+type Event = { kind: string; name?: string; text?: string; durationMs?: number };
+const took = (run: { events: unknown[] }, name: string) => (run.events as Event[]).find((e) => e.kind === 'call' && e.name === name)!.durationMs!;
+const printed = (run: { events: unknown[] }) => (run.events as Event[]).filter((e) => e.kind === 'stdout').map((e) => e.text!.trim());
+const states: State[] = [
+  { id: 'save', name: 'Save it and go back', source: snapshot, text: 'A snapshot is the whole disk. Go back to it when a change goes wrong.', printed: printed(snapshotRun).at(-1)!, times: [{ name: 'Save', ms: took(snapshotRun, 'snapshot') }, { name: 'Go back', ms: took(snapshotRun, 'revertToSnapshot') }] },
+  { id: 'copy', name: 'Copy it', source: branch, text: 'Each copy starts with the same files and goes its own way.', printed: printed(branchRun).map((line) => line.replace(/^\S+ /, '')).join('\n'), times: [{ name: 'Make two copies', ms: took(branchRun, 'branch') }] },
+  { id: 'stop', name: 'Stop it and carry on later', source: stop, text: 'The charge ends when it stops. The files are there when it resumes.', printed: printed(stopRun).join('\n'), times: [{ name: 'Stop', ms: took(stopRun, 'stop') }, { name: 'Resume', ms: took(stopRun, 'resume') }] },
+];
+
+const sizes = shapes.map(({ name, cpu, memory, diskGB: disk }) => {
+  const hour = hourlyPrice(rates, cpu, memory, disk);
+  return { name, cpu, memory, disk, hour: hourText(hour), day: `$${(hour * 8).toFixed(2)}` };
+});
+
+const questions = [
+  { q: 'Which agents can I run?', a: `${names.slice(0, -1).join(', ')} and ${names.at(-1)}. You can also run your own program with no agent at all.`, href: `${DOCS}/cloud-agents`, link: 'Run an agent' },
+  { q: 'How large can one be?', a: `The largest has ${largest.cpuCores} vCPU, ${largest.memoryGB} GiB of memory and ${largest.diskGB} GiB of disk. On pay as you go and Pro, sandboxes running at the same time share ${sharedDisk.toLocaleString('en-US')} GiB of disk.`, href: '/pricing/', link: 'Pricing' },
+  { q: 'Is it a container or a virtual machine?', a: 'Ask for Firecracker and it is a virtual machine with its own Linux kernel, which can run Docker inside. Otherwise it can also be a Docker container. Each sandbox tells you which one it is.', href: `${DOCS}/security`, link: 'Isolation' },
+  { q: 'Who can open a preview link?', a: 'Anyone who has it, while the sandbox runs. Nothing is public until you or your agent opens a port.', href: `${DOCS}/ports-previews`, link: 'Preview links' },
+  { q: 'Can I get into it myself?', a: 'Yes. Open the terminal, the files or a desktop in your browser, or connect over SSH.', href: `${DOCS}/terminals`, link: 'Terminals' },
+];
+---
+<SitePage
+  title="Cloud sandboxes for coding agents"
+  description="Start Claude Code, Codex or OpenCode on your repository in a cloud sandbox. Save it, copy it, open what it built and set the most it can spend."
+  image="/images/og-sandbox.png"
+  imageAlt="Cloud sandboxes for coding agents, beside a festival site an agent built"
+  jsonLd={[
+    breadcrumbNode([{ name: 'Home', url: 'https://tangle.tools/' }, { name: 'Sandbox', url: 'https://tangle.tools/sandbox/' }]),
+    faqNode(questions.map(({ q, a }) => [q, a])),
+  ]}
+>
+  <section class="site-hero" aria-labelledby="sandbox-title" data-cta-placement="hero">
+    <div class="site-wrap site-grid">
+      <h1 id="sandbox-title">Cloud sandboxes for coding agents.</h1>
+      <div>
+        <p>Start Claude Code, Codex or OpenCode on your repo. Close your laptop. It keeps working.</p>
+        <div class="site-actions">
+          <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="sandbox-create" data-track="sandbox-create">Create a sandbox <span aria-hidden="true">→</span></a>
+          <a class="site-link" href={DOCS} data-cta="sandbox-docs" data-track="sandbox-docs">Read the docs</a>
+        </div>
+      </div>
+    </div>
+    <div class="site-wrap"><Board client:load /></div>
+  </section>
+
+  <section id="create" data-tint aria-labelledby="create-title">
+    <div class="site-wrap site-grid site-head"><h2 id="create-title">Start one from the app or your code.</h2><p>Pick an agent and a size. TypeScript, Python and the command line start the same sandbox.</p></div>
+    <div class="site-wrap site-pair">
+      <StartCode client:visible />
+      <ProductScreen name="In the app" text="Name the agent, choose a size and add a desktop if it needs one." src="/images/sandbox/create.webp" width={1222} height={915} crop={{ ratio: '1222/915', width: '100%' }} alt="The New sandbox screen, with an agent, four sizes and a desktop switch" />
+    </div>
+  </section>
+
+  <section id="built" aria-labelledby="built-title">
+    <div class="site-wrap site-grid site-head"><h2 id="built-title">Give one brief to three agents.</h2><p>Each worked in its own sandbox. Open what they built and keep the one you like.</p></div>
+    <div class="site-wrap"><Sites client:visible sites={sites} brief={festival.brief} /></div>
+  </section>
+
+  <section id="saved" data-tint aria-labelledby="saved-title">
+    <div class="site-wrap site-grid site-head"><h2 id="saved-title">Save it, copy it, stop it.</h2></div>
+    <div class="site-wrap"><SavedWork client:visible states={states} /></div>
+  </section>
+
+  <section id="sizes" aria-labelledby="sizes-title">
+    <div class="site-wrap site-grid site-head"><h2 id="sizes-title">Four sizes to start from.</h2><p>Billed by the second, and you can set your own size. Model use is separate.</p></div>
+    <div class="site-wrap"><Sizes sizes={sizes} /></div>
+  </section>
+
+  <section id="start" data-tint aria-labelledby="start-title" data-cta-placement="start">
+    <div class="site-wrap site-grid site-close"><h2 id="start-title">Give your agent a computer.</h2><div><StartBox client:visible agents={main} /></div></div>
+  </section>
+
+  <section id="questions" aria-labelledby="questions-title">
+    <div class="site-wrap site-grid site-head"><h2 id="questions-title">Questions.</h2></div>
+    <Questions items={questions} />
+  </section>
+</SitePage>

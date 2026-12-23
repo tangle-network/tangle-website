@@ -5,9 +5,9 @@ import { TRUST_CENTER_URL } from './compliance';
 
 /** @type {MenuLink[]} */
 export const PRODUCTS = [
-  { label: 'Sandbox', href: 'https://sandbox.tangle.tools', line: 'A cloud computer for each agent' },
-  { label: 'Router', href: 'https://router.tangle.tools', line: 'Call models through one API' },
-  { label: 'Disco', href: 'https://disco.tangle.tools', line: 'Research by people and agents' },
+  { label: 'Sandbox', href: '/sandbox/', line: 'A cloud computer for each agent' },
+  { label: 'Router', href: '/router/', line: 'Call models through one API' },
+  { label: 'Disco', href: '/disco/', line: 'Research by people and agents' },
 ];
 
 /** Industry pages. The menu and the footer column appear with the first page listed here.
