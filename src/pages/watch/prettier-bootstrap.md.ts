@@ -7,13 +7,13 @@ import { prettierJob as watch } from '../../data/watch';
 
 // The same recorded job as plain text, for readers and agents that do not run the page.
 export const GET: APIRoute = async ({ site }) => {
-  const { run, steps, tests, snippets, start, outcome, gap, before, after } = watch;
+  const { run, steps, tests, snippets, start, agent, gap, before, after } = watch;
   const { computer, model } = run.bill;
   const url = (path: string) => new URL(path, site).href;
   const today = hourlyPrice(await sandboxRates(), run.sandbox.cpuCores, run.sandbox.memoryGB, run.sandbox.diskGB);
   return new Response([
     `# ${watch.title}`, '',
-    `${outcome.agent.name} ${run.agent.version} with ${run.agent.model.name}, on a Tangle sandbox with ${run.sandbox.cpuCores} processors, ${run.sandbox.memoryGB} GB of memory and ${run.sandbox.diskGB} GB of disk. Recorded ${run.recordedAt.slice(0, 10)}. The run lasted ${at(run.ms)}.`, '',
+    `${agent.name} ${run.agent.version} with ${run.agent.model.name}, on a Tangle sandbox with ${run.sandbox.cpuCores} processors, ${run.sandbox.memoryGB} GB of memory and ${run.sandbox.diskGB} GB of disk. Recorded ${run.recordedAt.slice(0, 10)}. The run lasted ${at(run.ms)}.`, '',
     '## The message', '', `> ${run.task.text}`, '',
     `The repository was ${run.task.repo.url} at commit ${run.task.repo.ref}.`, '',
     '## The bug', '', ...snippets.flatMap(({ name, source }) => [`${name}:`, '', '```scss', source, '```', '']),
@@ -24,6 +24,7 @@ export const GET: APIRoute = async ({ site }) => {
     `All of Prettier's tests: ${before.passed} passed and ${before.failed} failed before the fix, ${after.passed} passed and ${after.failed} failed after it.`, '',
     'Still wrong:', '', ...watch.stillWrong.map((line) => `- ${line}`), '',
     'A second agent checked the fix on a clean computer. No person has reviewed it, and it has not been sent to Prettier. This was the second run. We rejected the first one, and its record is below.', '',
+    '## The fix', '', '```diff', run.patch.trimEnd(), '```', '',
     '## The bill', '',
     ...computer.lines.map((line) => `- ${line.label}: $${line.usd.toFixed(4)}`),
     `- Computer, in all: $${computer.publicUsd.toFixed(4)} for ${computer.billedSeconds.toFixed(0)} billed seconds at the public price of $${computer.publicUsdPerHour.toFixed(4)} an hour`,

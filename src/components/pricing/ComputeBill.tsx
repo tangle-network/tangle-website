@@ -3,6 +3,7 @@ import { DataTable, SegmentedControl } from '@tangle-network/ui/primitives';
 import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
 import { hundredths } from '../../data/price-lines.mjs';
 import { DAYS, money, number, type receipt } from './estimate.mjs';
+import '@tangle-network/ui/styles/presentation.css';
 import './receipt.css';
 
 type Bill = ReturnType<typeof receipt>;
@@ -62,7 +63,7 @@ export function RunBill({ minutes, job, hourly, lines, total, model }: {
   const exact = (value: number) => `$${value.toFixed(4)}`;
   return (
     <div className="est-printer">
-      <section className="est-bill" aria-label="Receipt for this job" data-theme="website">
+      <section className="est-bill est-run" aria-label="Receipt for this job" data-theme="website">
         <div className="est-merchant">
           <img src="/images/providers/price/tangle-knot.svg" alt="" width="32" height="32" />
           Tangle

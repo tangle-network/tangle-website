@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { FileTabs } from '@tangle-network/ui/files';
 import { CodeBlock } from '@tangle-network/ui/markdown';
 import { Button, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
@@ -10,7 +10,8 @@ import './watch.css';
 // itself while it is on screen, as every recording on the site does. Picking a step or a moment holds the shared clock
 // there (`atMs`), and "Follow the run" lets it go on from that moment.
 
-type FileState = { atMs: number; contents: Record<string, string> };
+/** What the page reads from run.json: the changed files before the run, and whole at each recorded moment. */
+type RunFiles = { base: Record<string, string>; files: { atMs: number; contents: Record<string, string> }[] };
 export interface WatchRunProps {
   agent: AgentRef; sandboxId: string; endMs: number;
   /** Where the recording and its record are served from. */
@@ -18,7 +19,6 @@ export interface WatchRunProps {
   steps: WatchStep[]; tests: TestSpan[];
   /** The stretch with no live terminal. */
   gap: { from: number; to: number };
-  patch: string;
   /** The computer's price for an hour, and how long it had been on when the recording starts. */
   hourly: number; onBeforeMs: number;
   /** The page's opening words. */
@@ -26,23 +26,26 @@ export interface WatchRunProps {
   receipt?: ReactNode;
 }
 
+const DiffView = lazy(() => import('@tangle-network/sandbox-ui/workbench').then(workbench => ({ default: workbench.DiffView })));
 const HOLD_MS = 6000;
-const TEST: Record<TestState, string> = { none: 'not written yet', failing: 'failing', passing: 'passing' };
+const TEST: Record<TestState, string> = { none: 'not written', failing: 'failing', passing: 'passing' };
 const views = [{ value: 'terminal', label: 'Terminal' }, { value: 'files', label: 'Files' }, { value: 'diff', label: 'Final diff' }];
 
-function Files({ states, ms, failed }: { states?: FileState[]; ms: number; failed: boolean }) {
+function Files({ record, ms, diff, failed }: { record?: RunFiles; ms: number; diff: boolean; failed: boolean }) {
   const [picked, setPicked] = useState<string>();
-  const state = states?.findLast(entry => entry.atMs <= ms);
+  const state = record?.files.findLast(entry => entry.atMs <= ms);
   const paths = Object.keys(state?.contents ?? {});
   const path = picked && paths.includes(picked) ? picked : paths[0];
-  if (!state || !path) return <p className="wr-empty" role="status">{failed ? 'The files could not load.' : states ? 'No files changed yet.' : 'Loading the files'}</p>;
+  if (!record || !state || !path) return <p className="wr-empty" role="status">{failed ? 'The files could not load.' : record ? 'No files changed yet.' : 'Loading the files'}</p>;
   return <>
     <FileTabs label="Changed files" tabs={paths.map(id => ({ id, path: id, name: id.split('/').at(-1)! }))} activeId={path} onSelect={setPicked} />
-    <CodeBlock code={state.contents[path]} language={path.endsWith('.scss') ? 'scss' : 'javascript'} filename={path} showLineNumbers tabIndex={0} />
+    {diff ? <Suspense fallback={<p className="wr-empty" role="status">Loading the diff</p>}>
+      <DiffView filename={path} baseline={record.base[path] ?? ''} current={state.contents[path]} defaultWrap={false} />
+    </Suspense> : <CodeBlock code={state.contents[path]} language={path.endsWith('.scss') ? 'scss' : 'javascript'} filename={path} showLineNumbers tabIndex={0} />}
   </>;
 }
 
-export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests, gap, patch, hourly, onBeforeMs, children, receipt }: WatchRunProps) {
+export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests, gap, hourly, onBeforeMs, children, receipt }: WatchRunProps) {
   const time = useMemo(() => lapse(steps, endMs), [steps, endMs]);
   const loop = time.totalMs + HOLD_MS;
   const [held, setHeld] = useState<number>();
@@ -52,7 +55,7 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
   const { ref, clockMs, still } = useRunClock<HTMLDivElement>({ endMs: loop, holdMs: 0, atMs: held === undefined ? undefined : frozen });
   const ms = held ?? (still ? endMs : time.real(((clockMs + shift) % loop + loop) % loop));
   const [view, setView] = useState('terminal');
-  const [states, setStates] = useState<FileState[]>();
+  const [record, setRecord] = useState<RunFiles>();
   const [failed, setFailed] = useState(false);
 
   const hold = (to: number) => {
@@ -66,12 +69,12 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
   };
   const open = (next: string) => {
     setView(next);
-    if (next !== 'files' || states) return;
+    if (next === 'terminal' || record) return;
     setFailed(false);
     fetch(`${files}run.json`).then(response => {
       if (!response.ok) throw new Error('Run record unavailable');
       return response.json();
-    }).then(record => setStates(record.files)).catch(() => setFailed(true));
+    }).then(setRecord).catch(() => setFailed(true));
   };
 
   const current = Math.max(0, steps.findLastIndex(step => step.atMs <= ms));
@@ -82,7 +85,6 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
     terminal: { kind: 'cast' as const, src: `${files}terminal.cast` },
   }), [agent, sandboxId, endMs, files]);
   const dark = ms > gap.from && ms < gap.to;
-  const finalDiff = useMemo(() => <CodeBlock code={patch} language="diff" label="Final diff" tabIndex={0} />, [patch]);
 
   return <>
     <div className="wr-top wrap">
@@ -100,7 +102,7 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
         <div className="wr-tests" role="img" aria-label={`The new test: ${tests.map(span => `${TEST[span.state]} from ${at(span.atMs)}`).join(', ')}.`}>
           {tests.map((span, index) => <i key={span.atMs} data-state={span.state} style={{ flexGrow: (tests[index + 1]?.atMs ?? endMs) - span.atMs }} />)}
         </div>
-        <Slider aria-label="Moment of the run" min={0} max={endMs} step={10_000} value={[ms]} onValueChange={([next]) => hold(next)}
+        <Slider aria-label="Moment of the run" min={0} max={endMs} step={10_000} value={[ms]} onValueChange={([next]) => hold(next > endMs - 10_000 ? endMs : next)}
           marks={[0, 1, 2, 3, 4, 5].map(tens => ({ value: tens * 600_000, label: tens ? `${tens * 10} min` : '0' }))} formatValue={at} />
       </div>
       <div className="wr-bar">
@@ -113,7 +115,7 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
           {steps.map((step, index) => <li key={step.atMs}>
             <button type="button" aria-current={index === current ? 'step' : undefined} data-past={index < current || undefined}
               onClick={() => hold(Math.min(step.atMs + 1500, (steps[index + 1]?.atMs ?? endMs + 1) - 1))}>
-              <time>{at(step.atMs)}</time><b>{step.title}</b><span>{step.detail}</span>
+              <time>{at(step.atMs)}</time><b>{step.title}</b><span className="sr-only">{step.detail}</span>
             </button>
           </li>)}
         </ol>
@@ -123,7 +125,7 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
             {dark && <p className="wr-gap">Our connection to the terminal dropped from {at(gap.from)} to {at(gap.to)}. The agent kept working. The steps and files here come from its own log.</p>}
           </div>
           {view !== 'terminal' && <div className="wr-view wr-code" data-shown data-code-scheme="dark">
-            {view === 'files' ? <Files states={states} ms={ms} failed={failed} /> : finalDiff}
+            <Files record={record} ms={view === 'diff' ? endMs : ms} diff={view === 'diff'} failed={failed} />
           </div>}
         </div>
       </div>

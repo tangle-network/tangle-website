@@ -24,7 +24,8 @@ os.makedirs(out, exist_ok=True)
 record = json.load(open(os.path.join(run_dir, 'record.json'), encoding='utf-8'))
 accepted = f"attempt-{record['attempt']}"
 
-# Every changed file, whole, at each recorded state.
+# Every changed file, whole, at each recorded state, and as it was before the run.
+record['base'] = {}
 for state in record['files']:
     state['contents'] = {}
     paths = re.findall(r'^diff --git a/(\S+) b/', state['patch'], re.M)
@@ -35,6 +36,7 @@ for state in record['files']:
             if os.path.exists(os.path.join(checkout, path)):
                 os.makedirs(os.path.dirname(os.path.join(tmp, path)), exist_ok=True)
                 shutil.copy(os.path.join(checkout, path), os.path.join(tmp, path))
+                record['base'][path] = open(os.path.join(checkout, path), encoding='utf-8').read()
         subprocess.run(['git', 'init', '-q'], cwd=tmp, check=True)
         subprocess.run(['git', 'apply', '--whitespace=nowarn'], cwd=tmp, input=state['patch'].encode(), check=True)
         for path in paths:

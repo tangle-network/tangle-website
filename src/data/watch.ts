@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { RunOutcome } from '@tangle-network/ui/story';
+import type { AgentRef } from '@tangle-network/ui/story';
 import type { TestSpan, WatchStep } from '../components/watch/run-time';
 
 // One recorded job for each /watch/<job>/ page. Every time, cost, file and result comes from the run's own record
@@ -90,16 +90,8 @@ function readPrettierJob() {
     { atMs: run.ms, title: 'It explains what it did', detail: 'What was wrong, what it changed and what is left.' },
   ];
 
-  const last = run.events.at(-1)?.text ?? '';
-  const quote = (text: string) => {
-    if (!last.includes(text)) throw new Error(`watch: the agent of ${job} did not write "${text}"`);
-    return text;
-  };
-  const outcome: RunOutcome = {
-    agent: { id: run.agent.id, name: run.agent.name, logo: '/images/harness/opencode.svg', version: run.agent.version, model: { name: run.agent.model.name } },
-    sandboxId: run.sandbox.id, durationMs: run.ms, costUsd: run.bill.computer.publicUsd, outcome: 'passed',
-    tests: { before: before.passed, after: after.passed, total: after.total }, files: run.filesChanged, patch: run.patch,
-    summary: quote('Since a `//` comment runs to end of line, it swallowed the rest of the query — Sass then fails with `Error: expected "{"`, producing un-compilable output'),
+  const agent: AgentRef = {
+    id: run.agent.id, name: run.agent.name, logo: '/images/harness/opencode.svg', version: run.agent.version, model: { name: run.agent.model.name },
   };
 
   /** The three lines the bug is about, cut from the recorded output of a command. */
@@ -113,7 +105,7 @@ function readPrettierJob() {
 
   const minutes = Math.floor(run.ms / 60_000), usd = `$${run.bill.computer.publicUsd.toFixed(2)}`;
   return {
-    job, run, steps, tests, outcome, before, after, minutes, usd,
+    job, run, steps, tests, agent, before, after, minutes, usd,
     gap: { from: lost, to: back },
     stillWrong: [
       'A comment with a comma in it still breaks the file, as it did before.',
