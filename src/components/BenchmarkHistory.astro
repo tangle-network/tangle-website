@@ -4,12 +4,15 @@ import Figure from './Figure.astro';
 import { drawnWidth } from '../data/benchmarks/grid';
 
 type Labels = { of: number; contended?: number; fleet_unread?: number; client_hold?: number };
-type Period = {
-  day: string; n: number; p50: number; p95: number | null; max: number; measured: number;
-  failed: number; untimed?: number; untimedFailed?: number;
+// `failed` counts this chart's own step, timed or not; `notReached` counts runs that failed at an earlier step.
+type Failures = { failed: number; notReached?: number; runsFailed?: number };
+type Period = Failures & {
+  day: string; n: number; p50: number; p95: number | null; max: number; measured: number; untimed?: number;
 };
-type Gap = { day: string; ms: number[]; failed: number; untimed: number; disturbed: number; unverified: number };
-type Line = { label: string; days: Period[]; weeks: Period[]; gaps: Gap[]; breaks: string[]; weekBreaks: string[] };
+type Gap = Failures & { day: string; ms: number[]; untimed: number; disturbed: number; unverified: number };
+// Every whole test run behind a line: `here` and `unnamed` count at its step, `unnamed` when the record names no step.
+type Runs = { attempts: number; failed: number; here: number; unnamed: number; before: number; after: number };
+type Line = { label: string; runs: Runs; days: Period[]; weeks: Period[]; gaps: Gap[]; breaks: string[]; weekBreaks: string[] };
 export type Trend = {
   title: string; first: string; last: string; min: number; lines: Line[];
   labels?: Labels; weekly: { labels?: Labels };
@@ -49,7 +52,8 @@ function plot(trend: Trend, weekly: boolean) {
         annotation: [
           ...(tail ? [d.p95 === null ? 'max (under 20 timings)' : 'p95'] : []),
           ...(weekly ? [`${d.measured} ${d.measured === 1 ? 'day' : 'days'} sampled`] : []),
-          d.untimedFailed ? `${d.failed + d.untimedFailed} failed (${d.untimedFailed} untimed)` : `${d.failed} failed`,
+          `${d.failed} failed`,
+          ...(d.notReached ? [`${d.notReached} never reached this step`] : []),
         ].join(' · '),
       })),
       ...breaks.map((b) => ({ x: at(b), y: null })),
@@ -71,11 +75,17 @@ function plot(trend: Trend, weekly: boolean) {
 
 const reason = (gap: Gap) => [
   ...(gap.ms.length ? [`${gap.ms.length} of ${min} timings (${gap.ms.map((ms) => time(ms)).join(', ')})`] : []),
-  ...(gap.failed ? [`${gap.failed} failed`] : []),
   ...(gap.untimed ? [`${gap.untimed} without a duration`] : []),
+  ...(gap.failed ? [`${gap.failed} failed`] : []),
+  ...(gap.notReached ? [`${gap.notReached} never reached this step`] : []),
   ...(gap.disturbed ? [`${gap.disturbed} interrupted`] : []),
   ...(gap.unverified ? [`${gap.unverified} unverified`] : []),
 ].join(' · ');
+
+const whole = ({ attempts, failed, here, unnamed, before, after }: Runs) => {
+  const parts = [[here + unnamed, 'at this step'], [before, 'before it'], [after, 'after it']].filter(([n]) => n).map(([n, where]) => `${n} ${where}`);
+  return `${failed.toLocaleString('en-US')} of ${attempts.toLocaleString('en-US')} runs failed a check${parts.length ? `: ${parts.join(', ')}` : ''}.${unnamed ? ` ${unnamed} of them did not record which step failed, so they count at this step.` : ''}`;
+};
 
 // Keep long stretches without tests readable on a phone.
 function ranges(days: string[]) {
@@ -109,6 +119,8 @@ const views = [true, false].map((weekly) => ({
   <p>{runtime} · {date(first)} to <time datetime={through}>{updated} UTC</time> · <a href="/benchmarks/history.json">Download history (JSON)</a></p>
   <p>Each point needs {min} timings. We include slow runs and failures with a recorded time.
     The lines show the median (p50) and 95th percentile (p95). Below 20 timings we show the maximum in place of p95.</p>
+  <p>Each chart counts failures at its own step only. These are all the failed test runs behind them:</p>
+  <ul>{trends.flatMap(({ lines }) => lines).map(({ label, runs }) => <li><strong>{label}</strong> · {whole(runs)}</li>)}</ul>
   {views.map(({ weekly, charts }) => (
     <div class={weekly ? 'weekly' : 'daily'}>
       {weekly && <p>Weeks start on Monday UTC. Each week pools the individual timings we have. The first and last weeks may be partial.</p>}
@@ -202,8 +214,9 @@ const views = [true, false].map((weekly) => ({
   .history { grid-column: 1 / -1; min-width: 0; margin: 1rem 0 .5rem; scroll-margin-top: 5.25rem; }
   header { scroll-margin-top: 5.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
   h2 { margin: 0; font-size: var(--font-size-lg); }
-  p, details { color: var(--text-secondary); font-size: var(--font-size-sm); line-height: 1.5; margin: .35rem 0; }
+  p, details, ul { color: var(--text-secondary); font-size: var(--font-size-sm); line-height: 1.5; margin: .35rem 0; }
   header + p { color: var(--text-muted); }
+  ul { padding-left: 1.25rem; }
   nav {
     display: flex; gap: .25rem; padding: .1875rem; border: 1px solid var(--border-default);
     border-radius: .65rem; background: var(--bg-card); scroll-margin-top: 5.25rem;
