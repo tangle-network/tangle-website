@@ -9,13 +9,13 @@ import Programs from '../components/home/Programs';
 import HubMap from '../components/home/HubMap.astro';
 import CostReceipt from '../components/home/CostReceipt';
 import StartBox from '../components/home/StartBox';
-import { SIGN_UP, sandboxRates } from '../components/home/price';
+import { SIGN_UP, hourText, sandboxRates } from '../components/home/price';
 import { SOC2, TRUST_CENTER_URL } from '../data/compliance';
 import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
 import { loadHarnesses } from '../data/harnesses';
-import { PLANS, formatUsdCents, sandboxesAtOnce } from '../data/plans.mjs';
+import { PLANS, formatUsdCents, runningDiskGiB, sandboxesAtOnce } from '../data/plans.mjs';
 import { hourlyPrice } from '../data/sandbox-hour.mjs';
-import { RUNNING_DISK_GB, shapes } from '../data/sandbox-sizes.mjs';
+import { shapes } from '../data/sandbox-sizes.mjs';
 import { faqNode } from '../data/schema.mjs';
 
 const DOCS = 'https://docs.tangle.tools/sandbox';
@@ -23,22 +23,24 @@ const rates = await sandboxRates();
 const agents = (await loadHarnesses()).filter(({ id }) => id !== 'acp').map(({ id, name, logo }) => ({ id, name, logo })); // ACP connects agents; it is not one
 const main = ['claude-code', 'codex', 'opencode', 'pi'].map((id) => agents.find((agent) => agent.id === id)!);
 const sizes = shapes.map(({ name, cpu, memory }) => ({ name, cpu, memory }));
-const atOnce = sandboxesAtOnce(PLANS.find((plan) => plan.id === 'free')!.features[0])!;
+const payAsYouGo = PLANS.find((plan) => plan.id === 'free')!.features[0];
+const atOnce = sandboxesAtOnce(payAsYouGo)!, sharedDisk = runningDiskGiB(payAsYouGo)!;
 
 const screens = [
   { name: 'Console', text: 'This sandbox fetched 31,544 Chicago building permits, passed six tests and wrote a report.', src: '/images/home/console.webp', width: 2000, height: 1250, crop: { ratio: '1240/1100', width: '161.3%' }, phoneCrop: { ratio: '860/900', width: '232.6%' }, alt: 'A sandbox console after the permit analysis finished' },
   { name: 'Files', text: 'Read and edit what is on the disk while the sandbox runs.', src: '/images/home/files.webp', width: 1095, height: 1128, crop: { ratio: '940/1112', width: '116.5%' }, alt: 'The job’s seven files, with analyse.py open' },
   { name: 'Preview link', text: 'The report it wrote, served from the sandbox on a public link.', src: '/images/home/preview.webp', width: 2000, height: 1250, crop: { ratio: '1680/1130', width: '119%', margin: '0 0 0 -9.5%' }, alt: 'A report on how long Chicago takes to issue a building permit' },
-  { name: 'Network rules', text: 'It could reach the city’s data site, its model and Tangle, and nothing else.', src: '/images/home/network.webp', width: 2000, height: 1250, crop: { ratio: '1070/960', width: '187%', margin: '-15% 0 0 -59.8%' }, alt: 'Network settings with one allowed domain, data.cityofchicago.org' },
+  { name: 'Network rules', text: 'It could reach the city’s data site, its model and Tangle, and nothing else.', src: '/images/home/network-rules.webp', width: 1070, height: 960, crop: { ratio: '1070/960', width: '100%' }, alt: 'Network settings with one allowed domain, data.cityofchicago.org' },
 ];
 
-const small = hourlyPrice(rates, 2, 4, 50).toFixed(3);
+const early = { rootMargin: '600px' }; // ready before the reader's hand arrives
+const small = hourText(hourlyPrice(rates, 2, 4, 50));
 const questions = [
-  { q: 'What does it cost?', a: `A computer with 2 vCPU, 4 GiB of memory and 50 GB of disk is $${small} an hour, billed by the second. You add ${formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100))} or more to start, and there is no monthly fee.`, href: '/pricing/', link: 'Pricing' },
+  { q: 'What does it cost?', a: `A computer with 2 vCPU, 4 GiB of memory and 50 GB of disk is ${small} an hour, billed by the second. You add ${formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100))} or more to start, and there is no monthly fee.`, href: '/pricing/', link: 'Pricing' },
   { q: 'And when it is stopped?', a: 'Nothing. Its files stay until you delete it, or for 7 days after your balance runs out.', href: `${DOCS}/cost`, link: 'What is billed' },
-  { q: 'Can I use my Claude or ChatGPT plan?', a: 'Yes. The agent’s model use counts against that plan, and you pay Tangle only for the computer.', href: `${DOCS}/cloud-agents-claude-code`, link: 'Use your plan' },
+  { q: 'Can I use my Claude or ChatGPT plan?', a: 'Yes. The agent’s model use counts against that plan, and you pay Tangle only for the computer.', href: `${DOCS}/cloud-agents`, link: 'Use your plan' },
   { q: 'How long can an agent run?', a: 'As long as the job takes. You set the time limit and the most it may spend.', href: `${DOCS}/limits`, link: 'Limits' },
-  { q: 'How many can run at once?', a: `On pay as you go, ${atOnce} at once, sharing ${RUNNING_DISK_GB.toLocaleString('en-US')} GB of disk: ${RUNNING_DISK_GB / 10} with 10 GB each, or ${RUNNING_DISK_GB / 50} with 50 GB.`, href: '/pricing/', link: 'Plans' },
+  { q: 'How many can run at once?', a: `On pay as you go, ${atOnce} at once, sharing ${sharedDisk.toLocaleString('en-US')} GB of disk: ${sharedDisk / 10} with 10 GB each, or ${sharedDisk / 50} with 50 GB.`, href: '/pricing/', link: 'Plans' },
   { q: 'What can it reach online?', a: 'You choose: every site, a short list, or nothing at all.', href: `${DOCS}/egress`, link: 'Network rules' },
 ];
 ---
@@ -74,7 +76,7 @@ const questions = [
     </Hero>
   </section>
 
-  <section id="sandbox" aria-labelledby="sandbox-title">
+  <section id="sandbox" aria-labelledby="sandbox-title" data-tint>
     <div class="site-wrap site-grid site-head"><h2 id="sandbox-title">Give every agent its own computer.</h2><p>Choose the agent, the size and what it can reach.</p></div>
     <div class="site-wrap"><SandboxOptions client:visible sizes={sizes} rates={rates} agents={main} /></div>
   </section>
@@ -84,20 +86,30 @@ const questions = [
     <div class="site-wrap site-screens">{screens.map((screen) => <ProductScreen {...screen} />)}</div>
   </section>
 
-  <section id="code" aria-labelledby="code-title">
+  <section id="engines" aria-labelledby="engines-title">
+    <div class="site-wrap site-grid site-head"><h2 id="engines-title">Six teams of agents designed a rocket engine.</h2><p>These are calculated concepts. Nobody has built or tested one.</p></div>
+    <div class="site-wrap home-engines">
+      <a href="/rocket-engines/" data-track="home-rocket-engines">
+        <img src="/images/rocket-engines/engine.webp" width="1800" height="1129" alt="A wedge-shaped rocket engine pulled half apart. Its frame, wiring, pipes and pumps float above a row of chambers and a copper ramp." loading="lazy" decoding="async" />
+        <span class="mk-btn mk-primary">Take an engine apart <span aria-hidden="true">→</span></span>
+      </a>
+    </div>
+  </section>
+
+  <section id="code" aria-labelledby="code-title" data-tint>
     <div class="site-wrap site-grid site-head"><h2 id="code-title">Start them all from your code.</h2></div>
-    <div class="site-wrap"><Programs client:visible agents={agents} /></div>
+    <div class="site-wrap"><Programs client:visible={early} agents={agents} /></div>
   </section>
 
   <HubMap />
 
   <section id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
     <div class="site-wrap site-grid site-head"><h2 id="pricing-title">Pay by the second, up to a limit you set.</h2></div>
-    <div class="site-wrap"><CostReceipt client:visible rates={rates} sizes={sizes} atOnce={atOnce} diskGB={RUNNING_DISK_GB} /></div>
+    <div class="site-wrap"><CostReceipt client:visible={early} rates={rates} sizes={sizes} atOnce={atOnce} diskGB={sharedDisk} /></div>
   </section>
 
-  <section id="start" aria-labelledby="start-title" data-cta-placement="start">
-    <div class="site-wrap site-grid site-close"><h2 id="start-title">Give your agent a computer.</h2><div><StartBox client:visible agents={main} /></div></div>
+  <section id="start" aria-labelledby="start-title" data-tint data-cta-placement="start">
+    <div class="site-wrap site-grid site-close"><h2 id="start-title">Give your agent a computer.</h2><div><StartBox client:visible={early} agents={main} /></div></div>
   </section>
 
   <section id="questions" aria-labelledby="questions-title">
@@ -106,3 +118,10 @@ const questions = [
     <p class="site-wrap site-statement" id="security">{SOC2} <a class="site-link" href={TRUST_CENTER_URL}>Trust Center <span aria-hidden="true">→</span></a></p>
   </section>
 </SitePage>
+
+<style>
+  .home-engines a { position: relative; display: block; border: 1px solid #cbc9dc; background: white; text-decoration: none; }
+  .home-engines img { display: block; width: 100%; height: auto; }
+  .home-engines a > span { position: absolute; bottom: clamp(12px, 2vw, 28px); left: clamp(12px, 2vw, 28px); }
+  @media (max-width: 560px) { .home-engines a > span { position: static; display: flex; justify-content: center; margin: 0 12px 12px; } }
+</style>

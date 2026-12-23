@@ -5,7 +5,7 @@ const client = new Sandbox({
   baseUrl: "https://sandbox.tangle.tools",
 });
 
-// A snapshot is the whole disk. Revert to it and the damage is gone.
+// A snapshot is the whole workspace. Revert to it and the damage is gone.
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
 });

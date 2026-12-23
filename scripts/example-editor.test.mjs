@@ -150,9 +150,13 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       const options = menu.getByRole('menuitemradio');
       const sandboxExamples = (await fs.readdir(join(ROOT, 'src/examples/sandboxes'))).filter(name => name.endsWith('.mts')).length;
       check(await options.count() === sandboxExamples, 'All Sandbox examples are available from one picker', item);
-      await menu.getByRole('menuitemradio', { name: 'Run a command', exact: true }).focus();
-      await page.keyboard.press('ArrowDown');
-      await page.waitForFunction(() => document.activeElement?.textContent === 'Crunch a CSV in Python');
+      // An opening menu takes focus once itself, which can land after ours, so place it again until the arrow moves from there.
+      for (let attempt = 0; ; attempt += 1) {
+        await menu.getByRole('menuitemradio', { name: 'Run a command', exact: true }).focus();
+        await page.keyboard.press('ArrowDown');
+        try { await page.waitForFunction(() => document.activeElement?.textContent === 'Crunch a CSV in Python', null, { timeout: 5000 }); break; }
+        catch (error) { if (attempt === 3) throw error; }
+      }
       await page.keyboard.press('Enter');
       await selectedFile('python-csv').waitFor();
       await chooseExample('Fix a failing test');
@@ -338,7 +342,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     else await summary.press('Enter');
     for (const label of ['Sandbox', 'Router', 'Disco']) {
       const link = links.getByRole('link', { name: new RegExp('^' + label) });
-      check(await link.isVisible() && await link.getAttribute('href') === `https://${label.toLowerCase()}.tangle.tools`, label + ' destination', item);
+      check(await link.isVisible() && await link.getAttribute('href') === `/${label.toLowerCase()}/`, label + ' destination', item);
     }
     check(!await page.locator('header').getByRole('link', { name: /^Intelligence/ }).count(), 'Public products only', item);
     check(await (phone ? links : page.locator('header .site-header-links')).getByRole('link', { name: 'Benchmarks' }).getAttribute('href') === '/benchmarks/', 'Benchmarks in the header', item);
@@ -348,7 +352,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     // The hero: one illustration per problem, under the reader's hand.
     const hero = page.locator('.hero');
     await page.waitForFunction(() => !!document.querySelector('.home-top astro-island:not([ssr])'));
-    check(await hero.locator('.hero-note').innerText().then(text => text.startsWith('Illustration')), 'The example is labelled an illustration', item);
+    check(await hero.locator('.hero-goal').innerText().then(text => text.startsWith('Illustration')), 'The example is labelled an illustration', item);
     const goal = await hero.locator('.hero-goal').innerText();
     await hero.getByRole('button', { name: 'Underwrite legal claims' }).click();
     await page.waitForFunction(before => document.querySelector('.hero-goal').innerText !== before, goal);

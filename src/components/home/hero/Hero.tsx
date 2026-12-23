@@ -64,7 +64,7 @@ export default function Hero({ children }: { children?: ReactNode }) {
   return (
     <div className="hero" data-scene={scenes[at].id} data-live={live || undefined}>
       {children}
-      <p className="hero-goal">{run.goal}</p>
+      <p className="hero-goal"><span>Illustration</span>{run.goal}</p>
       <dl className="hero-facts" data-own={own ? seen!.tone ?? 'good' : undefined} data-long={facts.some((f) => f.value.length > 6) || undefined}>{facts.map((f) => <div key={f.name}><dt>{f.name}</dt><dd>{f.value}{f.unit && <small>{f.unit}</small>}</dd>{(f.note || own) && <dd className="hero-from" data-same={!f.note || (v === 1 && f.note.startsWith('from')) || undefined}>{f.note ?? '–'}</dd>}</div>)}</dl>
       <div className="hero-stage" ref={stage}>
         {scenes.map((s, i) => { const View = ready[i]?.View; return View && <div key={s.id} className="hero-pic" data-scene={s.id} hidden={i !== at}><View v={i === at ? v : V} peek={i === at ? peek : null} clock={clock} show={i === at ? item : null} look={look} active={i === at && live} done={i === at && done} still={still} hold={hold} /></div>; })}
@@ -77,7 +77,7 @@ export default function Hero({ children }: { children?: ReactNode }) {
           : <><b>Fleet’s tools, v{told}</b> <span>{step.text}</span>{' '}{told > 1 && (step.undone ? <em>Worse. Undone.</em> : best[told] === told && <em>{run.gain(told, best[told - 1])}</em>)}</>}
       </p>
       {run.link && <a className="site-link hero-link" href={run.link.href}>{run.link.text}</a>}
-      <p className="hero-note"><span>Illustration</span><button type="button" onClick={() => { free(); setPlaying(!playing); }}>{playing ? 'Pause' : 'Play'}</button></p>
+      <p className="hero-note"><button type="button" onClick={() => { free(); setPlaying(!playing); }}>{playing ? 'Pause' : 'Play'}</button></p>
       <Strip run={run} best={best} cross={cross} v={v} clock={clock} go={go} peek={peek} onPeek={setPeek} />
     </div>
   );

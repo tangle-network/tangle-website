@@ -5,9 +5,9 @@ import { TRUST_CENTER_URL } from './compliance';
 
 /** @type {MenuLink[]} */
 export const PRODUCTS = [
-  { label: 'Sandbox', href: 'https://sandbox.tangle.tools', line: 'A cloud computer for each agent' },
-  { label: 'Router', href: 'https://router.tangle.tools', line: 'Call models through one API' },
-  { label: 'Disco', href: 'https://disco.tangle.tools', line: 'Research by people and agents' },
+  { label: 'Sandbox', href: '/sandbox/', line: 'A cloud computer for each agent' },
+  { label: 'Router', href: '/router/', line: 'Call models through one API' },
+  { label: 'Disco', href: '/disco/', line: 'Research by people and agents' },
 ];
 
 /** Industry pages. The menu and the footer column appear with the first page listed here.
@@ -18,6 +18,7 @@ export const MENUS = [{ label: 'Products', links: PRODUCTS }, { label: 'Industri
 
 export const NAV_LINKS = [
   { label: 'Benchmarks', href: '/benchmarks/' },
+  { label: 'Rocket engines', href: '/rocket-engines/' },
   { label: 'Pricing', href: '/pricing/' },
   { label: 'Docs', href: 'https://docs.tangle.tools' },
   { label: 'Blog', href: '/blog/' },
@@ -33,6 +34,7 @@ export const FOOTER = [
     { label: 'Docs', href: 'https://docs.tangle.tools' },
     { label: 'SDK reference', href: 'https://docs.tangle.tools/sandbox/sdk-typescript' },
     { label: 'Install the CLI', href: '/cli/' },
+    { label: 'Set up your agent', href: '/agent/' },
     { label: 'Guides', href: '/guides/' },
     { label: 'Benchmarks', href: '/benchmarks/' },
     { label: 'Status', href: '/status/' },
@@ -41,6 +43,7 @@ export const FOOTER = [
   { heading: 'Company', links: [
     { label: 'About', href: '/what-is-tangle/' },
     { label: 'Blog', href: '/blog/' },
+    { label: 'Rocket engines', href: '/rocket-engines/' },
     { label: 'Compare', href: '/compare/' },
     { label: 'Answers', href: '/answers/' },
     { label: 'Release notes', href: '/releases/' },
