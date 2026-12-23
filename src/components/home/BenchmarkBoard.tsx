@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { PaintingStage, RunBoard, RunFanout, useRunClock } from '@tangle-network/ui/story';
 import { endOf, evolveRun, specRun } from '../../data/benchmark';
 
@@ -19,7 +19,9 @@ export default function BenchmarkBoard({ benchmark, board = false }: Props) {
   const [active, setActive] = useState<string>();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  if (board) return <div ref={ref}>{mounted && <RunBoard task={b.task} runs={b.runs} scoreLabel={b.scoreLabel} clockMs={at} clock={false} sandbox={false} />}</div>;
+  // Tab passes a recorded terminal instead of stopping in it.
+  const pass = (e: KeyboardEvent) => { if (e.key === 'Tab') e.stopPropagation(); };
+  if (board) return <div ref={ref} onKeyDownCapture={pass}>{mounted && <RunBoard task={b.task} runs={b.runs} scoreLabel={b.scoreLabel} clockMs={at} clock={false} sandbox={false} />}</div>;
   return (
     <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [60, 45], zoom: 1.4 }} tone="night">
       <div ref={ref}>
