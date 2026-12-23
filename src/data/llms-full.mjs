@@ -181,11 +181,6 @@ function productSection(catalog) {
     out.push(`- ${product.name} (${product.status}): ${product.does} ${product.url}${product.agent_setup ? ` Setup: ${product.agent_setup}` : ''}`);
   }
   out.push('');
-  for (const project of catalog.separate_projects ?? []) {
-    out.push(`### ${project.name} (separate project)`, '', project.does, '', `- Posts: ${project.url}`);
-    for (const app of project.apps ?? []) out.push(`- App: ${app}`);
-    out.push('');
-  }
   return out;
 }
 

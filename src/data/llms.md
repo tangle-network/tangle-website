@@ -31,10 +31,10 @@ Time my first Linux command on Tangle. Follow https://tangle.tools/agent-setup.m
 4. Run tangle sandbox try --run --json once with that key. Show me the output, elapsed time and cleanup result. Never repeat a paid run automatically.
 ```
 
+{{DISAMBIGUATION}}
 Tangle's five infrastructure layers are sandbox, runtime, router, integrations, and observability (Intelligence).
 Evaluation is a design requirement across the layers and products, not a claim that every path is tested.
 Tangle offers hosted infrastructure; on-premises hosting is planned and is not available today.
-{{DISAMBIGUATION}}
 Sandbox, Router, and Intelligence have live service entry points. Runtime is the `@tangle-network/agent-runtime` package, documented at https://docs.tangle.tools/sandbox/agent-runtime; Integrations is the Hub on Tangle Platform, documented at https://docs.tangle.tools/sandbox/connections.
 
 Choose the part that fits the task.
@@ -125,7 +125,7 @@ Then the owner connects an account once (`tangle hub connect github` opens the p
 
 ## Products
 
-Build and ship your own agent product on Tangle. `@tangle-network/agent-app` is the product shell: chat routes with streaming and replay, the tool side channel and approvals, sandboxes, integrations and per-workspace billing. `@tangle-network/agent-runtime` runs the agent work and records what it did and cost, `@tangle-network/sandbox-ui` draws the workspace in React, and `@tangle-network/agent-gateway` sells the product as a paid API (API keys, x402 or MPP). Give each of your customers its own sandbox and its own key with a dollar cap; every charge is a ledger line with its sandbox, so you can bill each customer.
+Build and ship your own agent product on Tangle. `@tangle-network/agent-app` is the product shell: chat routes with streaming and replay, the tool side channel and approvals, sandboxes, integrations and per-workspace billing. `@tangle-network/agent-runtime` runs the agent work and records what it did and cost, `@tangle-network/sandbox-ui` draws the workspace in React, and `@tangle-network/agent-gateway` sells the product as a paid API (API keys, rate limits and usage billing). Give each of your customers its own sandbox and its own key with a dollar cap; every charge is a ledger line with its sandbox, so you can bill each customer.
 
 ```bash
 npm install @tangle-network/agent-app @tangle-network/agent-runtime @tangle-network/sandbox
@@ -257,7 +257,6 @@ The same key calls models: `curl -fsS -H "Authorization: Bearer $TANGLE_API_KEY"
 - Evaluation is a capability inside layers and products, not a sixth infrastructure layer or a standalone hosted Evals canvas.
 - Do not treat that design requirement as proof that every layer or product path has been tested.
 - Do not present on-premises hosting as available today.
-- {{DISAMBIGUATION}} Its posts are in the series at https://tangle.tools/blog/series/tangle-network-basics/ and https://tangle.tools/blog/series/tangle-protocol/.
 - The product story starts with agent execution, evidence, evaluation, human-reviewed changes, and deployment.
 
 ## Category answers
