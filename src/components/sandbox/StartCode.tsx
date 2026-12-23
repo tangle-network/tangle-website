@@ -1,4 +1,5 @@
 import { ProgramEditor } from '@tangle-network/ui/story';
+import '../site/program-tabs.css';
 import ts from './start.mts?raw';
 import py from './start.py?raw';
 

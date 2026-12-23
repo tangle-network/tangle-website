@@ -69,7 +69,7 @@ export default function Chores() {
           <canvas ref={canvas} width={N} height={N} onPointerDown={choose} onPointerMove={choose} role="img" aria-label="Every way to split the nine chores, darker where more people object. None has nobody objecting." />
           <i style={{ left: `${(x + .5) / N * 100}%`, top: `${(y + .5) / N * 100}%` }} />
         </div>
-        <figcaption><p><b>{seen.toLocaleString('en-US')}</b> splits checked in your browser, <b>{fair}</b> fair</p><p>Each dot is one split. Darker means more people object.</p></figcaption>
+        <figcaption><p><b>{seen.toLocaleString('en-US')}</b> splits checked in your browser, <b>{fair}{'\u00a0'}fair</b></p><p>Each dot is one split. Darker means more people object.</p></figcaption>
       </figure>
     </div>
   );
