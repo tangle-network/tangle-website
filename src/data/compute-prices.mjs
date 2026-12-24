@@ -153,7 +153,7 @@ export function comparisonPrices(bill) {
     quote(d, computeCost(d, machineHours), Math.max(0, diskGB - daytona.freeDisk) * daytona.disk * diskHours, 0,
       `${daytona.freeDisk} GiB of disk included, more billed by the hour`),
     quote(m, computeCost(m, machineHours), diskGB <= modal.disk ? 0 : null, volumeGiB * modal.volume * months,
-      `Disk included up to ${modal.disk} GiB`),
+      `${modal.disk} GiB of disk included`),
     quote(v, vercelSize ? computeCost(v, machineHours) : null, diskGB <= vercel.disk ? 0 : null, volumeGB * vercel.volume * months,
       `${vercel.disk} GB of disk included`, 'Disk too large'),
   ];
