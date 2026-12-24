@@ -137,7 +137,7 @@ export default function Estimate({ rates, limits, comparison = true, initialExam
           })}
         </div>
       </div>
-      <PaintingStage className="est-stage" painting={{ src: '/images/company-switchyard.webp', focus: [68, 56], zoom: 1.2 }}>
+      <PaintingStage color className="est-stage" painting={{ src: '/images/company-switchyard.webp', focus: [68, 56], zoom: 1.2 }}>
         <div className="est-layout">
           <div className="tg-money est-inputs dark" data-theme="website" data-slot="card">
             <div className="est-quantities">

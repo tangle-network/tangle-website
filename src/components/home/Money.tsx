@@ -16,13 +16,13 @@ const model = { name: cap.model.replace(/^openai\//, ''), logo: '/images/models/
 export default function Money({ part, rows = [], machine = { cpu: 2, memoryGb: 4 } }: Props) {
   if (part === 'price') {
     return (
-      <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [4, 92], zoom: 1.5 }}>
+      <PaintingStage color painting={{ src: '/images/company-switchyard.webp', focus: [4, 92], zoom: 1.5 }}>
         <PriceDay machine={machine} rows={rows} />
       </PaintingStage>
     );
   }
   return (
-    <PaintingStage painting={{ src: '/images/company-switchyard.webp', focus: [64, 40], zoom: 1.9 }}>
+    <PaintingStage color painting={{ src: '/images/company-switchyard.webp', focus: [64, 40], zoom: 1.9 }}>
       <CapBill plain capUsd={cap.capUsd} charges={charges} calls={calls} machines={machines} model={model} />
     </PaintingStage>
   );
