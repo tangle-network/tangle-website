@@ -138,11 +138,11 @@ const empty = (v: number) => (v < 2 ? [] : [gap, ...Object.entries(hidden).filte
 const GAP = -2, all = share[39] / N * 100, checked = (v: number) => say(share[v]);
 
 const run: Run = {
-  goal: 'Which results on teaching AI from less data hold up?', link: { text: 'Real research on Disco', href: 'https://disco.tangle.tools' }, range: [0, 100],
+  goal: 'Which results on teaching AI\nfrom less data hold up?', link: { text: 'Real research on Disco', href: 'https://disco.tangle.tools' }, range: [0, 100],
   target: { at: all - .01, label: 'All that can be rerun', beaten: 'All that can be rerun' },
   steps: steps(lines, (v) => share[v] / N * 100),
   gain: (v, was) => `${say(share[v] - share[was])} more checked.`,
-  facts: (v) => [{ name: empty(v).length === 1 ? 'Gap nobody has tried' : 'Gaps nobody has tried', value: v < 2 ? '?' : String(empty(v).length) }, { name: 'Papers checked', value: checked(v), note: `of ${say(N)} invented` }],
+  facts: (v) => [{ name: empty(v).length === 1 ? 'Gap nobody\nhas tried' : 'Gaps nobody\nhas tried', value: v < 2 ? '?' : String(empty(v).length) }, { name: 'Papers\nchecked', value: checked(v), note: `of ${say(N)} invented` }],
   read(i, v) {
     if (i === GAP) return { label: 'No paper here tries this.', text: 'Teach robots easy grasps first, then hard ones.', tone: v === V ? 'best' : undefined };
     const p = papers[i]; if (!p) return null; const m = mark(i, v);

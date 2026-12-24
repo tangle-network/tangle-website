@@ -34,13 +34,15 @@ export const tries: Try[] = spots.map(([x, y], i) => {
   const mb = best ? was : lost ? Math.max(24, Math.round(was * (.7 + .2 * hash(i)))) : Math.round(was + 1 + hash(i * 3) * 14), cents = prices[Math.floor(hash(i * 5) * 5)], near = (cents - .01).toFixed(2);
   return { x, y, v, mb, best, exact: !lost, read: { label: lost ? 'Lost a digit.' : best ? 'Kept.' : 'Exact, but larger.', text: lost ? `${cents.toFixed(2)} came back as ${near}.` : best ? idea(v) : 'Every digit came back.', facts: [{ name: 'File size', value: String(mb), unit: 'MB' }], tone: lost ? 'bad' : best && mb < PAPER ? 'best' : 'good' } };
 });
-export const lost = (v: number) => tries.filter((t) => t.v <= v && !t.exact).length, tried = (v: number) => tries.filter((t) => t.v <= v).length;
+export const lost = (v: number) => tries.filter((t) => t.v <= v && !t.exact).length;
+/** The most programs tried under one version: one agent each. */
+const AT_ONCE = Math.max(...Array.from({ length: V }, (_, k) => tries.filter((t) => t.v === k + 1).length));
 
 export const programRun: Run = {
-  goal: 'Shrink this 100 MB file without losing a digit. The paper got it to 40.', low: true, range: [25, 102],
+  goal: 'Shrink this 100 MB file without losing\na digit. The paper got it to 40.', low: true, range: [25, 102],
   target: { at: PAPER, label: 'The paper, 40 MB', beaten: 'Beats the paper’s 40 MB' },
   steps: steps([
-    '[Scale] Packs the file and weighs it.', 'Reads the paper before it starts.', '[Exact check] Unpacks every file and compares each digit.', 'Changes one thing at a time.', 'Runs twenty agents side by side.',
+    '[Scale] Packs the file and weighs it.', 'Reads the paper before it starts.', '[Exact check] Unpacks every file and compares each digit.', 'Changes one thing at a time.', 'Gives each agent its own computer.',
     'Shows every agent the best program so far.', '-Checks only the first thousand prices.', 'Tests on a slice, then on the whole file.', 'Keeps the best three programs, not one.', '[Waste map] Shows where the file still wastes space.',
     'Writes down why each program failed.', 'Never tries the same failure twice.', 'Splits hard cases between two agents.', 'Finds the prices that break a program.', 'Lets two agents merge their programs.',
     '[Stopwatch] Rejects a program too slow to use.', 'Retires a test that never failed.', '-Lets agents pass their own programs.', 'Rewrites its own instructions.', 'Reads the code the paper’s authors wrote.',
@@ -50,7 +52,8 @@ export const programRun: Run = {
     'Throws out rules nobody uses.', 'Asks two reviewers to agree.', 'Runs the program on an old computer.', 'Reads every rejected program again.', 'Repacks the whole file from a clean start.',
   ], (v) => undone[v] ?? sizeAt(v)),
   gain: (v, was) => (v === 22 ? 'Matches the paper.' : v === 27 ? 'Beats the paper.' : `${sizeAt(was) - sizeAt(v)} MB smaller.`),
-  facts: (v) => [{ name: 'File size', value: String(sizeAt(v)), unit: 'MB', note: 'from 100 MB' }, { name: 'Programs tried', value: String(tried(v)), note: `${lost(v)} lost a digit` }],
+  facts: (v) => [{ name: 'Current\nfile size', value: String(sizeAt(v)), unit: 'MB', wide: '100', note: 'from 100 MB' }],
+  crew: (v) => [{ name: 'Agents\nat work', value: String(AT_ONCE) }, { name: 'Programs\nrejected', value: String(tries.filter((t) => t.v <= v && !t.best).length), wide: '251', note: `${lost(v)} lost a digit` }],
   read: (i) => tries[i]?.read ?? null,
 };
 export const crossed = climb(programRun).cross;
