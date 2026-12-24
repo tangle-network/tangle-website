@@ -108,10 +108,16 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await menu.getByRole('menuitemradio', { name: title, exact: true }).click();
       await menu.waitFor({ state: 'hidden' });
     };
-    const lastStepGap = await output.evaluate(pane => {
-      const last = [...pane.querySelectorAll('[data-timeline-step]')].at(-1);
-      return last ? pane.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom : Infinity;
-    });
+    // The pause can land while the step is still being laid out, so give the stream up to 3 s to settle.
+    let lastStepGap;
+    for (const end = Date.now() + 3000; ; await page.waitForTimeout(100)) {
+      lastStepGap = await output.evaluate(pane => {
+        const last = [...pane.querySelectorAll('[data-timeline-step]')].at(-1);
+        return last ? pane.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom : Infinity;
+      });
+      if ((lastStepGap >= 0 && lastStepGap < 24) || Date.now() > end) break;
+    }
+    item.lastStepGap = lastStepGap;
     check(lastStepGap >= 0 && lastStepGap < 24, 'The first activity sits at the bottom of the stream', item);
     await picker.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const pagePosition = () => page.evaluate(() => [Math.round(scrollY), document.documentElement.scrollHeight]);
