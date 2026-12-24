@@ -31,7 +31,7 @@ export const designs: Design[] = FOUND.flatMap(([v, kg, hot], k) => Array.from({
 /** Versions that found nothing better keep the last best; the three that were undone came out heavier. */
 const undone: Record<number, number> = { 8: 111, 18: 88, 29: 71 };
 export const engineRun: Run = {
-  goal: 'Make it as light as you can without melting the wall.', low: true, range: [40, 120], rewinds: true,
+  goal: 'Make it as light as you can without melting the wall.', link: { href: '/case-studies/rocket-engine/#over', text: 'See a real fleet do it' }, low: true, range: [40, 120], rewinds: true,
   target: { at: 60, label: 'Target, 60 kg', beaten: 'Under 60 kg' },
   steps: steps([
     '[CAD tool] Draws an engine and weighs it.', 'Weighs every bolt, not just the whole.', 'Marks the metal that does no work.', 'Reads each drawing back to check it.', 'Keeps the best three, not the best one.',

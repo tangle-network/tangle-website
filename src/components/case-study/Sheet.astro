@@ -1,0 +1,61 @@
+---
+// Lets a case study open over the homepage. The homepage links to it with #over; the page then rises over the homepage, swaps the
+// site header for a bar with Close, and goes back the way it came on Close or Escape, so the browser returns the reader to the
+// same spot. It is always the real page at its own address. A browser without page transitions simply goes there and back.
+// `under` is the homepage's half; without it this is the case study's half, for the page's head.
+interface Props { under?: boolean; name?: string }
+const { under = false, name } = Astro.props;
+---
+{under ? (
+  <script is:inline>
+  {
+    // Coming back from a sheet: the sheet falls away, and the reader's place on the page and in the tab order is where they left it.
+    // Browsers restore the scroll themselves; the saved one covers a page that was built again and came back at the top.
+    const closing = () => { try { const was = sessionStorage.getItem('sheet'); sessionStorage.removeItem('sheet'); return was === 'closing'; } catch { return false; } };
+    let falling = false;
+    addEventListener('pagereveal', (event) => { falling = closing(); document.documentElement.toggleAttribute('data-under', falling); if (event.viewTransition && !falling) event.viewTransition.skipTransition(); });
+    addEventListener('pageshow', (event) => { if (!falling && closing()) falling = true; if (falling && !event.persisted) setTimeout(() => { let y = scrollY; try { y = +(sessionStorage.getItem('sheet-from') ?? y); } catch { /* no storage */ } if (Math.abs(scrollY - y) > 30) scrollTo(0, y); document.querySelector('.hero-link')?.focus({ preventScroll: true }); }, 80); });
+    addEventListener('pagehide', () => { try { sessionStorage.setItem('sheet-from', String(Math.round(scrollY))); } catch { /* no storage */ } });
+  }
+  </script>
+) : (
+  <script is:inline define:vars={{ title: name }}>
+  {
+    const root = document.documentElement;
+    if (location.hash === '#over') { const alone = history.length < 2; history.replaceState(alone ? null : { sheet: true }, '', location.pathname + location.search); }
+    const sheet = history.state?.sheet === true;
+    root.toggleAttribute('data-sheet', sheet);
+    addEventListener('pagereveal', (event) => { if (event.viewTransition && !sheet) event.viewTransition.skipTransition(); });
+    if (sheet) {
+      let open = false; // whether something in the page was open when Escape went down; that closes first
+      const close = () => { try { sessionStorage.setItem('sheet', 'closing'); } catch { /* no storage: the page still goes back */ } history.back(); setTimeout(() => { if (document.visibilityState === 'visible') location.href = '/'; }, 900); };
+      addEventListener('keydown', (event) => { if (event.key === 'Escape') open = !!document.querySelector('[data-open-agent], .site-header details[open], dialog[open], [role="dialog"]'); }, true);
+      addEventListener('keydown', (event) => { if (event.key === 'Escape' && !open && !event.defaultPrevented) close(); });
+      addEventListener('DOMContentLoaded', () => {
+        const bar = document.createElement('div'); bar.className = 'sheet-bar';
+        const label = document.createElement('p'); label.textContent = title;
+        const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Close'; button.addEventListener('click', close);
+        bar.append(label, button); document.querySelector('.site-header-shell')?.before(bar);
+      });
+    }
+  }
+  </script>
+)}
+<style is:global>
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-group(root) { animation-duration: .5s; }
+  ::view-transition-image-pair(root) { isolation: auto; background: var(--text-primary); }
+  ::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; animation: none; }
+  html[data-sheet]::view-transition-old(root) { animation: sheet-dim .5s cubic-bezier(.22, .61, .18, 1) both; }
+  html[data-sheet]::view-transition-new(root) { animation: sheet-rise .5s cubic-bezier(.22, .61, .18, 1) both; }
+  html[data-under]::view-transition-old(root) { z-index: 1; animation: sheet-rise .4s cubic-bezier(.5, 0, .8, .4) reverse both; }
+  html[data-under]::view-transition-new(root) { animation: sheet-dim .4s cubic-bezier(.5, 0, .8, .4) reverse both; }
+}
+@keyframes sheet-rise { from { transform: translateY(100%); } }
+@keyframes sheet-dim { to { opacity: .55; transform: scale(.96); } }
+html[data-sheet] .site-header-shell { display: none; }
+.sheet-bar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; height: var(--site-header-height); padding-inline: max(var(--site-gutter), (100% - var(--site-max)) / 2); background: white; color: var(--text-secondary); font: 550 16px/1 'Inter', var(--font-sans); letter-spacing: -.01em; }
+.sheet-bar button { min-height: 44px; padding: 0 16px; margin-right: -16px; color: var(--site-violet); font: inherit; font-weight: 640; cursor: pointer; }
+.sheet-bar button:focus-visible { outline: 3px solid var(--site-violet); outline-offset: -3px; }
+</style>

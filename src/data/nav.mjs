@@ -16,7 +16,7 @@ export const INDUSTRIES = [];
 
 /** @type {MenuLink[]} */
 export const CASE_STUDIES = [
-  { label: 'Rocket engines', href: '/rocket-engines/', line: 'Designed overnight by a fleet of agents' },
+  { label: 'Rocket engine', href: '/case-studies/rocket-engine/', line: 'How a fleet of agents designed one overnight' },
 ];
 
 export const MENUS = [{ label: 'Products', links: PRODUCTS }, { label: 'Case studies', links: CASE_STUDIES }, { label: 'Industries', links: INDUSTRIES }].filter((menu) => menu.links.length);

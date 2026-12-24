@@ -1,0 +1,104 @@
+---
+// The first case study: how a fleet of agents worked together through one night. The engine is only the problem they were given.
+// The next one brings its own team data, record folder and findings to the same parts (components/case-study).
+import SitePage from '../../layouts/SitePage.astro';
+import Exchange from '../../components/case-study/Exchange.astro';
+import Model from '../../components/case-study/Model';
+import Record from '../../components/case-study/Record';
+import Sheet from '../../components/case-study/Sheet.astro';
+import Teams from '../../components/case-study/Teams';
+import type { Team } from '../../components/case-study/team';
+import { SIGN_UP } from '../../components/home/price';
+import { findings } from '../../data/case-studies/rocket-engine/findings';
+import saved from '../../data/case-studies/rocket-engine/teams.json';
+
+const teams = saved as unknown as Team[], home = '/case-studies/rocket-engine';
+const about = {
+  'straight-wedge': 'Everything went through the lead. Agents tried to write to each other by name, and those messages were turned away.',
+  'round-spike': 'Everything went through the lead, from the first builder to the last critic.',
+  'spinning-wave': 'Everything went through the lead. No agent tried to reach another.',
+  'grown-body': 'The lead entered every agent’s name where messages are delivered, and told them to talk. So they wrote to each other as well as to the lead.',
+  'air-breather': 'The lead started its agents later than the others did, and they answered to it alone.',
+  'full-flow': 'Everything went through the lead. The recording stops early, because the machine it was on was deleted.',
+};
+---
+<SitePage
+  title="How a fleet of agents designed a rocket engine"
+  description="A case study in how agents work together: who talked to whom, the record of the night, and what it taught us. The engines are calculated concepts."
+  image="/images/rocket-engines/og.jpg"
+  imageAlt="A wedge-shaped rocket engine pulled half apart"
+>
+  <Sheet slot="head" name="Case study" />
+  <section class="cs-top" aria-labelledby="cs-title">
+    <div class="site-wrap site-grid">
+      <div>
+        <p class="cs-label">Case study</p>
+        <h1 id="cs-title">A fleet of agents designed this rocket engine overnight.</h1>
+        <p class="cs-lead">We gave them a hard problem to see how they would work together. The engines on this page are calculated concepts, and nobody has built one.</p>
+      </div>
+      <Model client:load src={`${home}/engine.json`} poster={`${home}/engine.webp`} width={746} height={600} name="the engine" alt="A wedge-shaped rocket engine. A frame full of pipes, pumps and wiring sits above a row of small chambers and a long copper ramp." />
+    </div>
+  </section>
+
+  <section aria-labelledby="cs-team" data-tint>
+    <div class="site-wrap site-grid site-head"><h2 id="cs-team">Who talked to whom.</h2><p>Each team had the same brief and a different engine. A lead started the other agents and gave out the work. In one team, they also wrote to each other.</p></div>
+    <div class="site-wrap"><Teams client:visible={{ rootMargin: '400px' }} teams={teams} about={about} images={home} /></div>
+  </section>
+
+  <section id="record" aria-labelledby="cs-record">
+    <div class="site-wrap site-grid site-head"><h2 id="cs-record">The record of that night.</h2><p>Drag through the hours. Open any agent to read what it was asked, what it ran and what it said.</p></div>
+    <div class="site-wrap">
+      <Record client:visible={{ rootMargin: '300px' }} teams={teams} folder={`${home}/record`} pictures={`${home}/pictures`} thing="engine"
+        note="Most of the agents’ reasoning was never saved; those steps say how long an agent thought. Engineering detail, code and private notes are left out, and every gap is marked." />
+    </div>
+  </section>
+
+  <section aria-labelledby="cs-learned" data-tint>
+    <div class="site-wrap site-grid site-head"><h2 id="cs-learned">What we learned about how agents work together.</h2></div>
+    <div class="site-wrap cs-findings">
+      {findings.map(({ title, text, team, lines, open }) => (
+        <article class="site-grid">
+          <div><h3>{title}</h3>{text.map((p) => <p>{p}</p>)}</div>
+          <Exchange record={`${home}/record`} team={teams.find((t) => t.key === team)!} lines={lines} open={open} />
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section aria-labelledby="cs-close" data-cta-placement="close">
+    <div class="site-wrap site-grid site-close">
+      <h2 id="cs-close">Give your own team a hard problem.</h2>
+      <div class="site-actions"><a class="mk-btn mk-primary" href={SIGN_UP} data-cta="case-study-create-account" data-track="case-study-create-account">Create account <span aria-hidden="true">→</span></a></div>
+    </div>
+  </section>
+</SitePage>
+
+<script>
+  // A link into the record moves the page to it and tells it where to go. The address changes in place, so Back still leaves the page.
+  const visit = (hash: string, words?: string) => { history.replaceState({ ...history.state, words }, '', hash); document.querySelector('.cs-record')!.scrollIntoView(); dispatchEvent(new Event('case-study:record')); };
+  addEventListener('click', (event) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#record/"]');
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault(); visit(link.hash, link.dataset.words);
+  });
+  if (location.hash.startsWith('#record/')) visit(location.hash, history.state?.words);
+</script>
+
+<style>
+  .cs-top { padding-block: clamp(28px, 3vw, 44px) clamp(56px, 5vw, 80px); }
+  .cs-top .site-grid { align-items: start; }
+  .cs-top .site-grid > div { grid-area: 1 / 1 / 2 / 8; position: relative; z-index: 1; }
+  .cs-top :global(.cs-model) { grid-area: 1 / 7 / 2 / -1; margin-right: calc(-1 * clamp(0px, (100vw - var(--site-max)) / 2, 60px)); }
+  .cs-label { margin-bottom: 18px; color: var(--grey); font: 640 clamp(17px, 1.4vw, 20px)/1.2 var(--sans); letter-spacing: -.02em; }
+  .cs-top h1 { max-width: 8.2em; font-size: clamp(42px, 4.6vw, 66px); }
+  :global(html[data-sheet]) .cs-label { display: none; }
+  .cs-lead { max-width: 23em; margin: 24px 0; color: var(--grey); font-size: clamp(18px, 1.45vw, 21px); line-height: 1.45; text-wrap: pretty; }
+  .cs-findings { display: grid; gap: clamp(56px, 6.4vw, 100px); }
+  .cs-findings article { row-gap: 28px; padding-top: 24px; border-top: 2px solid var(--black); }
+  .cs-findings article > div { grid-column: 1 / 7; }
+  .cs-findings article > :global(figure) { grid-column: 8 / -1; padding-top: 4px; }
+  .cs-findings h3 { font-size: clamp(26px, 2.4vw, 34px); line-height: 1.12; letter-spacing: -.04em; text-wrap: balance; }
+  .cs-findings article p { max-width: 30em; margin-top: 16px; color: var(--grey); font-size: 18px; line-height: 1.5; text-wrap: pretty; }
+  .cs-findings article :global(.cs-exchange p) { margin-top: 0; font-size: 15px; }
+  @media (max-width: 860px) { .cs-top .site-grid > div, .cs-top :global(.cs-model) { grid-area: auto / 1 / auto / -1; margin-right: 0; } .cs-findings article > div, .cs-findings article > :global(figure) { grid-column: 1 / -1; } }
+</style>
