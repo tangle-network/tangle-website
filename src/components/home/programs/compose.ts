@@ -294,9 +294,9 @@ ${inside(rounds(c.loop, { run: again('Never remove or weaken a test.'), done: ST
 `;
 }
 
-/** The one program that leaves its sandbox on, because the link needs it. */
-const LEFT_ON = `  // The sandbox stays on for the link.
-  // Turn it off with \`await box.delete()\`.
+/** The one program that leaves its sandbox on, because the link needs it. By default five idle minutes would end both. */
+const LEFT_ON = `  // After an idle hour the sandbox stops, and so does
+  // the link. \`await box.delete()\` ends both now.
 } catch (error) {
   await box.delete();
   throw error;
@@ -312,7 +312,7 @@ console.log(ready.url);
 function app(c: Choices) {
   const start = `${head()}
 ${task(c)}
-${create(c)}`;
+${create(c, ['  idleTimeoutSeconds: 3_600, // keeps the link open'])}`;
   if (c.loop === 'once') return `${start}
 try {
   const run = await box.prompt(
