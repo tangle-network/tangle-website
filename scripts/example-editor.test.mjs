@@ -102,7 +102,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const providerRail = editor.getByRole('radiogroup', { name: 'Sandbox provider' });
     const transcript = () => output.textContent();
     const picker = controls.getByRole('button', { name: /^Example,/ });
-    const menu = page.getByRole('menu', { name: /^Example,/ });
+    const menu = page.getByRole('menu', { name: 'Examples', exact: true });
     // A click that lands while the last menu is still closing shuts the new one again, so ask once more.
     const openMenu = async () => {
       await picker.click();
