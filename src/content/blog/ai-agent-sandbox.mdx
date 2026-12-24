@@ -4,7 +4,7 @@ slug: ai-agent-sandbox
 summary: >-
   With one sandbox per customer, maxSpendUsd sets a dollar cap per sandbox and per customer, covering compute and model calls through Tangle Router.
 date: '2026-06-18'
-updated: '2026-12-17'
+updated: '2026-12-23'
 author: Drew Stone
 tags:
   - agents
@@ -19,9 +19,11 @@ import Figure from '../../components/Figure.astro'
 import FigureNotes from '../../components/FigureNotes.astro'
 import { failures, firstReply, lifecycle, sandboxFigures } from '../../data/blog/ai-agent-sandbox'
 
+**Correction, 23 December 2026.** This post counted some test runs from our benchmark week twice, which made the first-reply times look faster than they were. We have recalculated every benchmark figure, counting each run once, and removed the claims that no longer hold.
+
 We run Claude Code, Codex and OpenCode inside Tangle's hosted sandbox. If you give each customer one sandbox, you can set a dollar cap per sandbox and per customer, covering compute and model calls. Use a Tangle API key and set `maxSpendUsd` in `client.create()`. The cap covers the sandbox's compute and Tangle Router calls over its lifetime. Calls billed directly by a model provider fall outside it.
 
-A Tangle sandbox keeps an agent's files through stop and resume. It limits the network by policy. Since 16 Dec 2026 the default boundary is a Firecracker microVM, as on E2B (Modal uses gVisor), but Tangle can fall back to a container unless you name the runtime. In our benchmark week, a new sandbox was ready in 1.5 s at the median and 12.4 s at p95, eight times the median. And 13% of create attempts failed. So name Firecracker when the code is hostile, size timeouts to p95, and retry every create.
+A Tangle sandbox keeps an agent's files through stop and resume. It limits the network by policy. Since 16 Dec 2026 the default boundary is a Firecracker microVM, as on E2B (Modal uses gVisor), but Tangle can fall back to a container unless you name the runtime. In our benchmark week, a new sandbox was ready in 1.5 s at the median and 12.3 s at p95, eight times the median. And 8% of creates failed. So name Firecracker when the code is hostile, size timeouts to p95, and plan for a create that fails.
 
 ## A hosted sandbox moves the blast radius off your machine
 
@@ -72,23 +74,25 @@ fetch('https://example.com')         ->  status 403 from the egress proxy
 
 That one refused host is our only strict-mode refusal on record; we have not run a deliberate strict-mode test, so test your own list before you rely on it.
 
-## A new sandbox was ready in 1.5 s at the median and 12.4 s at p95
+<span id="a-new-sandbox-was-ready-in-15-s-at-the-median-and-124-s-at-p95"></span>
 
-The short version, from one benchmark week (2 to 9 November 2026, 11,066 samples across every measure):[^window]
+## A new sandbox was ready in 1.5 s at the median and 12.3 s at p95
 
-- A new sandbox was ready in 1.5 s at the median and 12.4 s at p95: the tail was 8 times the median, so plan for p95, not the median. A base-image create's p95 was 5.5 times its median.
-- Measured from the create call, Factory Droid, Codex and Claude Code first replied in 2.9 to 3.4 s at the median.
+The short version, from one benchmark week (2 to 9 November 2026, 9,440 samples across every measure):[^window]
+
+- A new sandbox was ready in 1.5 s at the median and 12.3 s at p95: the tail was 8 times the median, so plan for p95, not the median. A base-image create's p95 was 5.7 times its median.
+- Measured from the create call, Codex, Factory Droid and Claude Code first replied in 3.7 to 4.1 s at the median. With about 30 runs each, those medians are too close to rank.
 - A timeout set from the median cancels creates that were about to succeed, so we set ours from p95.
 
-These are live values, so read the [benchmarks page](https://tangle.tools/benchmarks/) for today's numbers.
+These runs used containers, the default then. Read the [benchmarks page](https://tangle.tools/benchmarks/) for today's numbers.
 
-<Figure n={1} kicker="Tangle sandbox benchmark, one week" headline="A new sandbox was ready in 1.5 s at the median and 12.4 s at p95; branching into 16 children took 12.7 s at the median." figure={lifecycle} />
+<Figure n={1} kicker="Tangle sandbox benchmark, one week" headline="A new sandbox was ready in 1.5 s at the median and 12.3 s at p95; branching into 16 children took 12.1 s at the median." figure={lifecycle} />
 
-For a coding agent, the number your user feels is the first reply.
+For a coding agent, the number your user feels is the first reply. A synthetic model supplied the replies in this test, so a real model adds its own time.
 
-<Figure n={2} kicker="Tangle sandbox benchmark, one week" headline="Claude Code and Codex first replied in 3.4 s and 3.3 s at the median; their p95 was 11.8 s and 18.1 s." figure={firstReply} />
+<Figure n={2} kicker="Tangle sandbox benchmark, one week" headline="Claude Code and Codex first replied in 4.1 s and 3.7 s at the median; their p95 was 17.8 s and 24.7 s." figure={firstReply} />
 
-The tail varies by agent here. Codex's p95 was 5.5 times its median and Claude Code's was 3.5 times. With the sandbox already running, Codex replied in 0.66 s at the median and Claude Code in 1.06 s. If the first reply sits on your product's critical path, keep a sandbox running per user.
+The tail varies by agent here. Codex's p95 was 6.7 times its median and Claude Code's was 4.3 times. With the sandbox already running, Codex replied in 1.9 s at the median and Claude Code in 2.1 s. If the first reply sits on your product's critical path, keep a sandbox running per user.
 
 ## Rivals' start numbers come from different tests
 
@@ -117,13 +121,13 @@ I got persistence wrong in the first version of this post, which implied that on
 
 Fan out from a snapshot or from a running box:
 
-- **Snapshot, then create.** `box.snapshot()` saves the filesystem, and `client.create({ fromSnapshot })` starts new sandboxes from it. The fork took 1.85 s at the median.
-- **Branch.** `parent.branch(n)` copies a running sandbox into n children. Sixteen children took 12.7 s at the median.
+- **Snapshot, then create.** `box.snapshot()` saves the filesystem, and `client.create({ fromSnapshot })` starts new sandboxes from it. The fork took 1.90 s at the median.
+- **Branch.** `parent.branch(n)` copies a running sandbox into n children. Sixteen children took 12.1 s at the median.
 - **Memory.** The example's comment says memory is copied too. Our run shows files only, and we have not tested process state.
 
 <Example path="sandboxes/branch-into-two" />
 
-Both children saw the shared setup plus their own line. Branching is also the least reliable call we measured: in the Branching panel, 87 of 226 attempts failed. Snapshot-and-fork attempts failed 16% of the time. If you fan out four approaches today, we would fork from a snapshot and retry the failures.
+Both children saw the shared setup plus their own line. In the benchmark week, 118 runs had a parent sandbox to branch from. Branching into four worked in 116 of them, and into 16 in 111. Every fork from a snapshot worked, 360 of 360. So check that every child came back before you hand out the work.
 
 ## Run Claude Code, Codex or OpenCode inside the box
 
@@ -159,7 +163,7 @@ This recorded example sets a $2 hard cap and cancels every agent once the fleet 
 
 <Example path="fleets/cancel-on-cap" />
 
-Expect parallel creates to slow down as the batch grows. In the benchmark, 25 creates at once were ready in 4.0 s at the median, and 100 at once took 14.4 s.[^many]
+Expect parallel creates to slow down as the batch grows. In the benchmark, 25 creates at once reached their first command in 6.8 s at the median, and 100 at once took 14.4 s.[^many]
 
 ## Where the sandbox runs
 
@@ -168,16 +172,16 @@ The [repository reader](/examples/?example=runtime%2Fany-cloud#quickstart-title)
 
 ## Expect failed creates, and retry with the same idempotency key
 
-In the benchmark week, 56 of 425 create attempts failed, and so did 31 of 209 base-image lifecycle runs. Your code needs a retry path on day one:
+In the benchmark week, 31 of 382 creates failed. In 21 of them the API refused the request: 12 as invalid, and 9 because the test account had no funds. A retry does not fix those. The other 10 recorded no reason. So read the error first, and have a retry path on day one:
 
 - Pass an idempotency key on create, and reuse it only when retrying the same logical request.
 - Let the SDK pace its own retries from the platform's retry-after value.
 - Set create timeouts from the p95, not the median.
 - For one sandbox per customer, call `client.instances.ensure()`. It creates, resumes or replaces a sandbox that was deleted or keeps failing to start. While it waits to replace a sandbox that keeps failing to start (60 s by default), it throws a restarting error with a retry delay.
 
-<Figure n={3} kicker="Tangle sandbox benchmark, one week" headline="Between 13% and 16% of create, lifecycle and snapshot attempts failed; branching failed 38%." figure={failures} />
+<Figure n={3} kicker="Tangle sandbox benchmark, one week" headline="Between 13% and 19% of create, lifecycle and snapshot runs failed a check, and 43% of branching runs did." figure={failures} />
 
-The benchmark does not say whether each failure came from the platform or from the benchmark's own client. Read these as failed attempts in our test, not a service level.
+A run fails when any of its checks fails. In 81 of the 82 failed snapshot runs and 69 of the 80 failed branching runs, the API refused the create request, so the test had no sandbox to copy. Read these as failed runs in our test, not a service level.
 
 ## Which sandbox should you pick?
 
@@ -185,13 +189,15 @@ Pick Tangle's sandbox when your agents need files across sessions, a fleet with 
 
 ## How we tested
 
-- **Benchmark window.** 2 November 2026 16:25 UTC to 9 November 2026 16:25 UTC, from the data behind https://tangle.tools/benchmarks/. The window's 11,066 samples count every measure together; no single row has that many. Each figure's note gives its rows' sample and attempt counts. Failures are counted per panel attempt; the percentiles cover the steps that returned a timing.
-- **Runtime.** The recorded examples set no runtime, so they ran on the platform default. The benchmark data does not record which runtime its runs used. Our one Firecracker box is the egress refusal run.
+- **Benchmark window.** 2 November 2026 16:25 UTC to 9 November 2026 16:25 UTC, from the data behind https://tangle.tools/benchmarks/. The window's 9,440 samples count every measure together; no single row has that many. Each figure's note gives its rows' sample and run counts. A failure counts at the step that failed, and a time counts when its own step finished.
+- **Correction.** The data listed 1,626 of the week's samples twice, identical in every field, and an earlier version of this post counted both. The figures now come from the script behind the benchmarks page, which counts each once.
+- **Runtime.** The recorded examples set no runtime, so they ran on the platform default. The benchmark times in this post are from container runs. The one exception is 24 of the 351 new-sandbox times, whose records do not name a runtime. Runs marked as Firecracker are left out. Our one Firecracker box is the egress refusal run.
+- **First reply, sandbox running.** Timed from the prompt to the first text at the test client, as on the benchmarks page. An earlier version of this post used the sandbox's own clock, which leaves out the trip there and back.
 - **Egress.** The browser run used strict mode with the default allowlist plus the Playwright hosts and news.ycombinator.com; it proves listed domains pass. On 18 November 2026 we created two boxes with `egressPolicy: { mode: "blocked" }`, one with `runtime: "firecracker"` (sandbox-96e412dc6d06) and one on the default docker runtime (sandbox-5ca151905f1b). In each, `curl -sS -m 5 https://example.com` exited 7 with "CONNECT tunnel failed, response 403", and Node's `fetch` got status 403 from the egress proxy. Both boxes were deleted and read back as deleted. Strict-mode refusal of an unlisted domain has not been deliberately tested; the browser run's receipt shows one incidental refusal of storage.googleapis.com.
 - **Recorded examples.** Each `<Example>` renders the example file with its production run receipt; the receipts' call lines and output match the files. All were recorded on 12 November 2026 with `@tangle-network/sandbox` 1.0.168, except `fleets/cancel-on-cap`, which was re-recorded on 18 November 2026 with 1.0.443 (tangle-website#547). The stop-and-resume run printed "first draft" after the resume. The branch run printed "shared setup" plus each child's line in both children. `fix-a-test` reported $0.0145 of model spend over 192,627 input tokens, 175,408 of them cache reads. `browser-task` reported $0.02.
 - **One cold-start run.** `runtime/time-a-cold-start` on 12 November 2026: create 1,842 ms, first command 567 ms, delete 872 ms. One run is a smoke test, not a distribution.
-- **Lifecycle extras.** Base-image stop took 1.2 s at the median. Resume took 4.7 s at the median and 10.7 s at p95. Fork a snapshot: 1.85 s at the median and 16.8 s at p95. The "Snapshots and checkpoints" panel, snapshot and fork together, failed 82 of 506 attempts.
-- **Tail ratios.** For a new sandbox (Ready), p95 was 8.0 times the median; for a base-image create, 5.5 times. Other create rows in the data fall outside that range, such as a desktop-image create at 3.0 times and a large-size create at 22 times.
+- **Lifecycle extras.** Base-image stop took 1.2 s at the median. Resume took 4.6 s at the median and 9.8 s at p95. Fork a snapshot: 1.90 s at the median and 16.8 s at p95. Of 442 snapshot-and-fork runs, 82 failed, all before the fork.
+- **Tail ratios.** For a new sandbox (Ready), p95 was 8.4 times the median; for a base-image create, 5.7 times; for a desktop-image create, 3.0 times.
 - **Stopped-sandbox billing.** From the `@tangle-network/sandbox` 1.0.447 README, read 18 November 2026: "A stopped sandbox accrues no compute charge". An earlier version of this post, through its example's comment, said a stopped sandbox bills for its disk; that was wrong. That comment, line 8 of the stop-and-resume example, was corrected on 17 November 2026 (tangle-website#545), after the example's 12 November run; the receipt's call lines and output still match the file; only that comment changed.
 - **Rivals.** Daytona, Modal, Northflank and Beam figures are their own published claims, as linked from https://tangle.tools/compare/. Modal's half-second median is from its post of 16 July 2026. E2B's Firecracker microVM is from the same compare data. We have not run any rival through our benchmark.
 - **SDK behaviour.** Runtime, credential, retention, retry, fleet-policy, batch and ensure behaviour is from the [`@tangle-network/sandbox` README](https://www.npmjs.com/package/@tangle-network/sandbox), version 1.0.440, read on 17 November 2026. The egress modes and `box.egress.update()` are from its typings.
@@ -201,7 +207,7 @@ Pick Tangle's sandbox when your agents need files across sessions, a fleet with 
 [^boxkey]: Our run receipt for six boxes on 18 Nov 2026: each box got its own router key named `auto:sandbox:router:<sandbox id>`, limited to the requested model, set to expire one hour after create, and revoked at box delete. We did not confirm which environment variable holds it; the recorded browser run's environment listed a `TANGLE_API_KEY` and a model auth token, values redacted.
 
 [^anthropic]: Anthropic, "Using LLMs to secure source code", 27 May 2026: "Containers are fine for the discovery agent reading code, but run the target and its PoCs in a microVM (like Firecracker) or a full VM with egress locked down."
-[^many]: "Many at once" panel: 10 at once had a median of 1.4 s (n=10); 25 at once 4.0 s (n=25); 100 at once 14.4 s at the median and 20.4 s at p95 (n=7). The 100-wide sample is small.
+[^many]: "Many at once" panel. Each burst counts once, by the median time from its creates to each sandbox's first command: 10 at once took 4.4 s (55 bursts), 25 at once 6.8 s (54 bursts), and 100 at once 14.4 s (7 bursts, the slowest 20.4 s). The 100-wide sample is small. An earlier version of this post used a single run for 10 and 25.
 [^llms]: From https://tangle.tools/llms.txt: "Tangle offers hosted infrastructure; on-premises hosting is planned and is not available today."
 
 <FigureNotes figures={sandboxFigures} />
