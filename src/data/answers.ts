@@ -128,7 +128,7 @@ function improving(): Answer {
     description: 'Self-improving agent infrastructure records a run, checks a proposed change and keeps a way to undo it. Tangle\'s series covers prompts, model weights and the loop around them.',
     paragraphs: [
       { text: 'The series is [the self-improving stack](/blog/series/the-self-improving-stack/). It does not say that an agent improves itself on every run. A person stands between a proposed change and production.' },
-      { text: 'The computer is [Sandbox](https://sandbox.tangle.tools/), the model call is [Router](https://router.tangle.tools/), and the trace store is [Intelligence](https://intelligence.tangle.tools/). [Agent Eval](https://github.com/tangle-network/agent-eval) scores traces and compares a candidate on the same cases.' },
+      { text: 'The computer is [Sandbox](https://tangle.tools/sandbox/), the model call is [Router](https://tangle.tools/router/), and the trace store is [Intelligence](https://intelligence.tangle.tools/). [Agent Eval](https://github.com/tangle-network/agent-eval) scores traces and compares a candidate on the same cases.' },
     ],
     table: {
       caption: 'What each post in the series requires',
