@@ -77,7 +77,7 @@ test('a profile is offered exactly to the agents the SDK accepts it for', () => 
     const verdict = validateProfileForCreate({
       ...(instructions && { prompt: { instructions: [instructions] } }),
       ...(docs && { mcp: { [docs.name]: { transport: 'http', url: docs.url } } }),
-      // The SDK reads a GitHub skill before this check, so it sees the skill's text.
+      // A program sends the skill's text.
       ...(skill && { resources: { skills: [{ kind: 'inline', name: 'skill', content: '# Skill' }] } }),
     }, agent);
     assert.equal(accepts(agent, profile), verdict.ok, `${agent} with ${id}`);
