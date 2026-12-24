@@ -5,8 +5,8 @@
 // by default, not skipped, and marked CLEAN. The feed marks a record DISTURBED when something other than the product could
 // have moved it (a release job or a version change in production, a lagging customer guard, the test client's own stall)
 // and UNVERIFIED when it could not verify the release state; both are left out, and the page prints how many of each and
-// why, from each record's own tags. Failed attempts that recorded a time stay in, but a failed
-// fork's record can hold another step's time (`timeOf` in benchmark-steps.mjs). A CLEAN record can carry labels that
+// why, from each record's own tags. Failed attempts that recorded a time stay in, but a failed fork, create by size or
+// first call can hold a time that is not the step's (`timeOf` in benchmark-steps.mjs). A CLEAN record can carry labels that
 // keep it in the numbers (`LABELS`): other creates shared the region; the region's load was not read; the test client
 // paused without taking a material share of the timed call. Each chart counts its labelled samples
 // and the page says how many. A new chart is one entry in `panels`; the page draws whatever is here. The headline's new
