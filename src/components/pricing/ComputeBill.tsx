@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { DataTable, SegmentedControl } from '@tangle-network/ui/primitives';
 import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
 import { hundredths } from '../../data/price-lines.mjs';
@@ -80,7 +80,10 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
   const [column, setColumn] = useState('month');
   const price = (amount: number | null) => !bill ? '—' : amount === 0 ? 'Included' : usd(amount);
   const machine = bill?.machine;
-  const rows = comparisonPrices(bill);
+  // Keep each provider's label while an input is being edited, so the columns do not move.
+  const quoted = useRef(bill);
+  if (bill) quoted.current = bill;
+  const rows = comparisonPrices(quoted.current);
   return (
     <section className="est-providers" id="compare" data-theme="website" aria-label="Provider prices" data-show={column}>
       <div className="est-compare-head">
