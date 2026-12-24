@@ -21,7 +21,7 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
       <section className="est-bill" aria-label="Sandbox receipt" data-theme="website">
         <div className="est-merchant">
           {/* The official logo without its empty border. */}
-          <img src="/brand/tangle-logo.svg#svgView(viewBox(26,50.5,509,127))" alt="Tangle" width="104" height="26" />
+          <img src="/brand/tangle-logo.svg#svgView(viewBox(26,50.5,509,127))" alt="Tangle" width="104" height="32" style={{ height: 32 }} />
           <span>{bill?.plan.name ?? '—'}</span>
         </div>
         <div className="est-time">
