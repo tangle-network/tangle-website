@@ -13,9 +13,6 @@ export type Harness = {
   launchHref?: string;
 };
 
-/** The page of the benchmark run (src/pages/runs/five-agents.astro). */
-export const GRID_RUN = '/runs/five-agents/';
-
 /** The pinned logo for each registry id. A registry id with no file here fails the build, so no tile is ever blank. */
 export const harnessLogoFiles: Record<string, string> = {
   opencode: 'opencode.svg', 'claude-code': 'claude-code.svg', codex: 'codex.png', 'kimi-code': 'kimi-code.png',
