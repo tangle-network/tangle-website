@@ -373,8 +373,24 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await settings.getByRole('radio', { name: 'Nothing' }).click();
     check((await settings.innerText()).includes('mode: "blocked"'), 'A setting prints the option that sets it', item);
     const code = await island('#code');
-    await code.getByRole('button', { name: 'OpenCode', exact: true }).click();
-    check((await code.locator('.sc-code').innerText()).includes('type: "opencode"'), 'The chosen agent is written into the program', item);
+    const program = () => code.locator('.sc-code').innerText();
+    const choose = async (label, option) => {
+      await code.getByRole('combobox', { name: label, exact: true }).click();
+      await page.getByRole('option', { name: option }).click();
+    };
+    await choose('Agent', 'OpenCode');
+    check((await program()).includes('type: "opencode"') && await code.locator('[data-changed]').count() === 1, 'The chosen agent is written into the program and its line lights', item);
+    await choose('Profile', 'Careful engineer');
+    check((await program()).includes('instructions: ['), 'The chosen profile is written into the program', item);
+    await choose('Loop', '3 times');
+    check((await program()).includes('round <= 3') && (await program()).includes('budgetUsd: 10'), 'A loop has a limit and a budget', item);
+    await code.getByRole('button', { name: /^Repository/ }).click();
+    await page.getByRole('combobox', { name: 'Search GitHub or paste a link' }).fill('https://github.com/vitejs/vite/tree/main');
+    await page.route('https://api.github.com/**', route => route.fulfill({ status: 403, body: '{}' }));
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('#code .sc-code').innerText.includes('https://github.com/vitejs/vite"'));
+    check((await program()).includes('// name your folders'), 'A pasted link works while GitHub refuses', item);
+    await page.unroute('https://api.github.com/**');
     const bill = await island('#pricing');
     check((await bill.innerText()).includes('At most 20 agents at once'), 'The bill stays inside what an account can run', item);
     await bill.getByRole('radio', { name: '10 GB', exact: true }).click();
@@ -399,6 +415,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     };
     if (name === 'desktop' || name === 'phone') {
       const hub = page.locator('#integrations');
+      check(await hub.locator('[data-provider][data-lit]').count() === 2 && await hub.locator('[data-ray].on').count() === 2, 'The map opens with one workflow lit', item);
       for (const [id, apps] of [['release-notes-to-x', 'github,twitter'], ['open-prs-slack-digest', 'github,slack']]) {
         const template = hub.locator(`[data-template="${id}"]`);
         await template.click();
@@ -461,8 +478,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       await page.keyboard.press('Escape');
       await hub.locator('#hub-clear').click();
       check(await hubSetup.isHidden() && await hubSetup.getAttribute('href') === null &&
-        await hub.locator('[data-panel]:visible').getAttribute('data-panel') === 'open-prs-slack-digest',
-        'Clearing removes the setup link and restores the last preview', item);
+        await hub.locator('[data-provider][data-lit]').count() === 0 && await wires.count() === 0 && await hub.locator('[data-panel]:visible').count() === 0,
+        'Clearing empties the map', item);
 
       // Follow the links a reader uses, then edit the estimate once the island hydrates.
       await page.locator('#questions').getByRole('link', { name: /^Pricing/ }).click();
