@@ -103,8 +103,13 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     const transcript = () => output.textContent();
     const picker = controls.getByRole('button', { name: /^Example,/ });
     const menu = page.getByRole('menu', { name: /^Example,/ });
-    const chooseExample = async title => {
+    // A click that lands while the last menu is still closing shuts the new one again, so ask once more.
+    const openMenu = async () => {
       await picker.click();
+      if (!await menu.waitFor({ timeout: 5000 }).then(() => true, () => false)) await picker.click();
+    };
+    const chooseExample = async title => {
+      await openMenu();
       await menu.getByRole('menuitemradio', { name: title, exact: true }).click();
       await menu.waitFor({ state: 'hidden' });
     };
@@ -152,7 +157,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       check(await providerRail.getByRole('radio', { name: 'E2B' }).evaluate(button => button === document.activeElement), 'Arrow keys keep focus on the chosen provider', item);
       check(Math.abs((await pagePosition())[0] - position[0]) <= 1, 'Keyboard provider selection keeps the page in place', item);
       await group.getByRole('button', { name: 'Sandboxes', exact: true }).click();
-      await picker.click();
+      await openMenu();
       const options = menu.getByRole('menuitemradio');
       const sandboxExamples = (await fs.readdir(join(ROOT, 'src/examples/sandboxes'))).filter(name => name.endsWith('.mts')).length;
       check(await options.count() === sandboxExamples, 'All Sandbox examples are available from one picker', item);
@@ -269,7 +274,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
           });
           check(marks.length === expected.length && marks.every(width => width > 0), 'Every provider mark loads', item);
         } else {
-          await picker.click();
+          await openMenu();
           const titles = await menu.getByRole('menuitemradio').allTextContents();
           check(titles.length === subject.ideas.length && subject.ideas.every(idea => titles.some(title => title.trim() === idea.title)), 'Every ' + subject.label + ' example has a choice', item);
           await page.keyboard.press('Escape');
