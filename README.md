@@ -24,9 +24,7 @@ Brand tokens and shared components come from `@tangle-network/brand` and `@tangl
 | --- | --- |
 | `pnpm check:drift` | styling drift against `drift-baseline.json` |
 | `pnpm check:blog` | blog frontmatter and editorial rules |
-| `pnpm check:copy` | model-scored copy audit of the built pages (needs `pnpm build` and a router key) |
-| `pnpm check:models` | references to deprecated model names |
-| `pnpm check:examples` | the home page's `src/examples/*/*.mts` against the published `@tangle-network/sandbox`, `@tangle-network/agent-eval`, `@tangle-network/agent-runtime`, `@tangle-network/agent-provider-*`, `computesdk` and `@computesdk/e2b` types |
+| `pnpm check:examples` | the home page's programs, `src/examples/*/*.mts` and every `ts` fence in a blog post against the published `@tangle-network/sandbox`, `@tangle-network/agent-eval`, `@tangle-network/agent-runtime`, `@tangle-network/agent-provider-*`, `computesdk` and `@computesdk/e2b` types |
 | `pnpm check:runs` | replay a synthetic team stream and validate each dated production recording against its source, SDK calls, exit status and nested agent outcomes. Every `NO_RUN` entry has a reason and must have no recording. |
 | `pnpm pull:benchmarks` | refreshes `src/data/benchmarks/sandbox.json` from the production facts feed and the public ComputeSDK board; `/benchmarks` prints that snapshot |
 
