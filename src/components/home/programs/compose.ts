@@ -46,11 +46,11 @@ export const accepts = (agent: string, profile?: Profile) => !(profile?.docs && 
 /** No line of a program is longer, so none leaves the editor; only a word or a link that cannot be broken may be. */
 export const WIDTH = 60;
 
-/** A string literal any text survives, broken between words, or between `words` if given. `first` is what its line already holds. */
-export function quote(text: string, indent = '  ', first = 0, words: string[] = text.match(/\s*\S+\s*$|\s*\S+/g) ?? [text]): string {
+/** A string literal any text survives, broken between words. `first` is what its line already holds. */
+export function quote(text: string, indent = '  ', first = 0): string {
   const whole = JSON.stringify(text);
   if (whole.length + first < WIDTH) return whole;
-  const most = WIDTH - indent.length - 2;
+  const words = text.match(/\s*\S+\s*$|\s*\S+/g) ?? [text], most = WIDTH - indent.length - 2;
   const wrap = (width: number) => words.reduce<string[]>((parts, word) => {
     const last = parts.at(-1);
     return last !== undefined && JSON.stringify(last + word).length <= width ? [...parts.slice(0, -1), last + word] : [...parts, word];
@@ -74,8 +74,8 @@ function backend({ agent, profile }: Choices, pad: string) {
     `${pad}backend: {`, `${pad}  ${type},`, `${pad}  profile: {`,
     ...(instructions ? [`${at}prompt: {`, group(`${at}  `, 'instructions: [', [quote(instructions, `${at}      `, at.length + 19).trimStart()], ']'), `${at}},`] : []),
     ...(docs ? [`${at}mcp: {`, group(`${at}  `, `${docs.name}: {`, ['transport: "http"', `url: ${JSON.stringify(docs.url)}`], '}'), `${at}},`] : []),
-    ...(skill ? [`${at}resources: {`, `${at}  skills: [{`, `${at}    kind: "inline",`, `${at}    name: ${JSON.stringify(skill.path.split('/').at(-1))},`, `${at}    content: await skill.text(),`,
-      `${at}  }],`, `${at}},`] : []),
+    ...(skill ? [`${at}resources: {`, `${at}  skills: [{`, `${at}    kind: "github",`, `${at}    repository: ${JSON.stringify(skill.repository)},`, `${at}    path: ${JSON.stringify(`${skill.path}/SKILL.md`)},`, `${at}    name: ${JSON.stringify(skill.path.split('/').at(-1))},`,
+      `${at}    ref: ${JSON.stringify(skill.ref ?? 'HEAD')},`, `${at}  }],`, `${at}},`] : []),
     `${pad}  },`, `${pad}},`,
   ].join('\n');
 }
@@ -87,16 +87,7 @@ const client = new Sandbox({
 });
 `;
 const git = ({ repo }: Choices, pad = '  ') => (repo ? [group(pad, 'git: {', [`url: ${JSON.stringify(`https://github.com/${repo.name}`)}`], '}')] : []);
-/** The program sends the skill's text, because a turn refuses a skill named by its place on GitHub. */
-const load = ({ repository, path, ref = 'main' }: NonNullable<Profile['skill']>) => {
-  const url = `https://raw.githubusercontent.com/${repository}/${ref}/${path}/SKILL.md`;
-  return `
-const skill = await fetch(${quote(url, '  ', 0, url.match(/[^/]+\/*/g)!)},
-);
-if (!skill.ok) throw new Error("No skill at that link.");
-`;
-};
-const task = ({ prompt, profile }: Choices) => `const task = ${quote(prompt, '  ', 14)};\n`.replace('= \n', '=\n') + (profile?.skill ? load(profile.skill) : '');
+const task = ({ prompt }: Choices) => `const task = ${quote(prompt, '  ', 14)};\n`.replace('= \n', '=\n');
 const LIMIT: Record<LoopId, number> = { once: 1, three: 3, pass: 10 };
 
 /** The totals of node:test, whose format the program chooses. */
