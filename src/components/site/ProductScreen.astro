@@ -2,14 +2,15 @@
 // One real capture, cropped to the part its caption names. `crop` and `phoneCrop` give the frame's shape and the image's
 // width and margin against that frame, so the source image stays whole. `clip` is a silent recording that starts on that
 // image: it loads and plays only while it is on screen, and is left out when they ask for less motion. `full` gives the
-// screen a row of its own.
+// screen a row of its own. `panel` names the working panel in home/screens that a click puts in its place.
+import { buttonVariants } from '@tangle-network/ui/presentation';
 interface Crop { ratio: string; width: string; margin?: string }
-interface Props { name: string; text: string; src: string; clip?: string; width: number; height: number; alt: string; crop: Crop; phoneCrop?: Crop; full?: boolean }
-const { name, text, src, clip, width, height, alt, crop, phoneCrop, full } = Astro.props;
+interface Props { name: string; text: string; src: string; clip?: string; panel?: string; width: number; height: number; alt: string; crop: Crop; phoneCrop?: Crop; full?: boolean }
+const { name, text, src, clip, panel, width, height, alt, crop, phoneCrop, full } = Astro.props;
 const vars = (c: Crop | undefined, end = '') => c && { [`--ratio${end}`]: c.ratio, [`--w${end}`]: c.width, [`--m${end}`]: c.margin };
 ---
 <figure class="site-screen" data-full={full}>
-  <figcaption><h3>{name}</h3>{text}</figcaption>
+  <figcaption><h3>{name}</h3>{panel && <button type="button" class={buttonVariants({ variant: 'outline', size: 'sm' })} aria-label={`Open ${name}`} data-panel={panel}>Open</button>}{text}</figcaption>
   <div class="site-screen-view" style={{ ...vars(crop), ...vars(phoneCrop, '-s') }}>
     <img src={src} width={width} height={height} alt={alt} loading="lazy" decoding="async" />
     {clip && <video src={clip} width={width} height={height} muted loop playsinline preload="none" aria-hidden="true" />}
@@ -18,6 +19,25 @@ const vars = (c: Crop | undefined, end = '') => c && { [`--ratio${end}`]: c.rati
     <script>
       const onScreen = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => { const clip = target as HTMLVideoElement; if (isIntersecting) clip.play().catch(() => {}); else clip.pause(); }), { threshold: 0.2 });
       document.querySelectorAll('.site-screen-view video').forEach((clip) => onScreen.observe(clip));
+    </script>
+  )}
+  {panel && (
+    <script>
+      document.querySelectorAll<HTMLButtonElement>('.site-screen [data-panel]').forEach((button) => {
+        const screen = button.closest('.site-screen')!, view = screen.querySelector<HTMLElement>('.site-screen-view')!;
+        const show = async () => {
+          if (button.disabled) return;
+          button.disabled = true;
+          try {
+            const { open } = await import('../home/screens/open');
+            await open(view, button.dataset.panel!, screen.querySelector('h3')!.textContent!);
+            button.remove();
+            view.removeEventListener('click', show);
+          } catch { button.disabled = false; } // the recording is still there to click again
+        };
+        button.addEventListener('click', show);
+        view.addEventListener('click', show);
+      });
     </script>
   )}
 </figure>

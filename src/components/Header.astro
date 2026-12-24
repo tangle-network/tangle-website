@@ -1,83 +1,12 @@
 ---
-// The site's one header. It takes its colours from the page's ground (BaseLayout), so it is the same bar on light and dark pages.
-// Menus are native <details>: they work before any script runs, and the script below only closes them.
-import { buttonVariants } from '@tangle-network/ui/presentation';
-import { currentSection, MENUS, NAV_LINKS, SIGN_IN } from '../data/nav.mjs';
+// The header every Tangle site shares, with this site's own menus. Its links live in data/nav.mjs.
+import { SiteNav } from '@tangle-network/ui/site-frame';
+import { MENUS, NAV_LINKS, SIGN_IN } from '../data/nav.mjs';
 import { SIGN_UP } from './home/price';
-import Logo from './Logo.astro';
-
-const path = Astro.url.pathname;
-const current = (href: string) => (currentSection(path, href) ? 'page' : undefined);
-const track = (label: string) => label.toLowerCase().replaceAll(' ', '-');
 ---
-<div class="site-header-shell">
-  <header class="site-header" data-cta-placement="header">
-    <div class="site-wrap site-header-inner">
-      <Logo id="header" />
-      <nav class="site-header-links" aria-label="Main">
-        {MENUS.map((menu) => (
-          <details name="site-menu">
-            <summary>{menu.label}</summary>
-            <ul>{menu.links.map(({ label, href, line }) => <li><a href={href} aria-current={current(href)} data-track={`header-${track(menu.label).replace(/s$/, '')}-${track(label)}`}><strong>{label}</strong><span>{line}</span></a></li>)}</ul>
-          </details>
-        ))}
-        {NAV_LINKS.map(({ label, href }) => <a href={href} aria-current={current(href)}>{label}</a>)}
-      </nav>
-      <div class="site-header-actions">
-        <a class="site-header-sign-in" href={SIGN_IN} data-cta="header-sign-in" data-track="header-sign-in">Sign in</a>
-        <a class:list={buttonVariants()} href={SIGN_UP} data-cta="header-create-account" data-track="header-create-account">Create account</a>
-        <details class="site-header-menu">
-          <summary>Menu</summary>
-          <nav aria-label="Menu">
-            {MENUS.map((menu) => <><h2>{menu.label}</h2>{menu.links.map(({ label, href }) => <a href={href} data-track={`mobile-menu-${track(label)}`}>{label}</a>)}</>)}
-            <h2>More</h2>
-            {NAV_LINKS.map(({ label, href }) => <a href={href} aria-current={current(href)}>{label}</a>)}
-            <a href={SIGN_IN} data-cta="mobile-menu-sign-in" data-track="mobile-menu-sign-in">Sign in</a>
-          </nav>
-        </details>
-      </div>
-    </div>
-  </header>
-</div>
+<SiteNav menus={MENUS} links={NAV_LINKS} current={Astro.url.pathname} signIn={{ label: 'Sign in', href: SIGN_IN }} primary={{ label: 'Create account', href: SIGN_UP }} />
 
 <script>
-  // A menu closes on Escape, on a click elsewhere and when focus leaves it.
-  const menus = [...document.querySelectorAll<HTMLDetailsElement>('.site-header details')];
-  const open = () => menus.filter((menu) => menu.open);
-  addEventListener('click', (event) => open().forEach((menu) => { if (!menu.contains(event.target as Node)) menu.open = false; }));
-  addEventListener('keydown', (event) => { if (event.key === 'Escape') open().forEach((menu) => { menu.open = false; menu.querySelector('summary')!.focus(); }); });
-  menus.forEach((menu) => menu.addEventListener('focusout', (event) => { const to = event.relatedTarget as Node | null; if (to && !menu.contains(to)) menu.open = false; }));
+  import { bindSiteNav } from '@tangle-network/ui/site-frame';
+  bindSiteNav(document.querySelector<HTMLElement>('.site-header')!);
 </script>
-
-<style is:global>
-/* An opaque fixed bar avoids a backdrop repaint on every scroll frame. Its shell reserves the same space on every page. */
-.site-header-shell { height: var(--site-header-height); flex-shrink: 0; }
-html { scroll-padding-top: var(--site-header-height); }
-.site-header { position: fixed; inset: 0 0 auto; z-index: 50; height: var(--site-header-height); background: var(--bg-root); color: var(--text-primary); }
-.site-header-inner { display: flex; align-items: center; gap: 36px; height: 100%; }
-.site-header-links { display: flex; align-items: center; gap: 28px; }
-.site-header :is(.site-header-links > a, .site-header-links summary, .site-header-sign-in) { padding-block: 12px; color: inherit; font: 550 16px/1 'Inter', var(--font-sans); letter-spacing: -.01em; text-decoration: none; white-space: nowrap; cursor: pointer; }
-.site-header :is(.site-header-links > a, summary, .site-header-sign-in):is(:hover, [aria-current]) { color: var(--site-violet); }
-.site-header summary { list-style: none; }
-.site-header summary::-webkit-details-marker { display: none; }
-.site-header-links summary::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 8px; border: solid currentColor; border-width: 0 1.75px 1.75px 0; rotate: 45deg; }
-.site-header-links details { position: relative; }
-.site-header-links ul { position: absolute; top: calc(100% + 6px); left: -20px; width: 340px; margin: 0; padding: 0; list-style: none; background: var(--bg-root); border: 2px solid var(--text-primary); }
-.site-header-links li + li { border-top: 1px solid var(--border-default); }
-.site-header-links li a { display: grid; gap: 4px; padding: 16px 18px; color: inherit; font-size: 15px; text-decoration: none; }
-.site-header-links li a:is(:hover, [aria-current]) { background: color-mix(in srgb, var(--site-violet) 12%, transparent); }
-.site-header-links li strong { font-size: 18px; font-weight: 640; letter-spacing: -.03em; }
-.site-header-links li span { color: var(--text-secondary); }
-.site-header-actions { display: flex; align-items: center; gap: 24px; margin-left: auto; }
-.site-header-menu { display: none; }
-.site-header :is(a, summary):focus-visible { outline: 3px solid var(--site-violet); outline-offset: 3px; }
-@media (max-width: 1100px) {
-  .site-header-inner, .site-header-actions { gap: 16px; }
-  .site-header-links, .site-header-sign-in { display: none; }
-  .site-header-menu { display: block; }
-  .site-header-menu summary { padding-block: 12px; font: 600 16px/1 'Inter', var(--font-sans); cursor: pointer; }
-  .site-header-menu nav { position: absolute; inset: var(--site-header-height) 0 auto; max-height: calc(100dvh - var(--site-header-height)); overflow: auto; padding: 8px var(--site-gutter) 28px; background: var(--bg-root); border-block: 2px solid var(--text-primary); }
-  .site-header-menu h2 { margin: 22px 0 0; color: var(--text-secondary); font: 600 14px/1.4 'Inter', var(--font-sans); letter-spacing: 0; }
-  .site-header-menu nav a { display: block; padding-block: 11px; border-bottom: 1px solid var(--border-default); color: inherit; font-size: 19px; font-weight: 600; letter-spacing: -.02em; text-decoration: none; }
-}
-</style>
