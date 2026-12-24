@@ -57,7 +57,7 @@ function Log({ record, step, ms }: { record?: RunRecord; step: WatchStep; ms: nu
       const done = atMs + durationMs <= ms;
       if (kind === 'message') return <p key={`${atMs}${kind}`}>{text}</p>;
       if (kind === 'thinking') return <p key={`${atMs}${kind}`}><i>{done ? `Thought for ${Math.max(1, Math.round(durationMs / 1000))} s` : 'Thinking'}</i></p>;
-      return <pre key={`${atMs}${kind}${label}`}><b>$ {label}</b>{'\n'}{done ? result?.output?.trimEnd() : <i>Still running</i>}</pre>;
+      return <div key={`${atMs}${kind}${label}`}><b>$ {label}</b>{'\n'}{done ? result?.output?.trimEnd() : <i>Still running</i>}</div>;
     })}
   </div></div>;
 }
@@ -146,7 +146,7 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
               : behind ? <>
                 <p>{screen ? 'The screen we recorded runs up to 4 minutes late here.' : 'The screen we recorded runs up to 4 minutes late here, so this is the agent’s own log.'}</p>
                 <Button variant="outline" size="md" onClick={() => setScreen(!screen)}>{screen ? 'Show the log' : 'Show the screen'}</Button>
-              </> : <p><code>{log.command}</code>{log.result && <b>{ms < log.doneMs! ? 'Still running' : log.result}</b>}</p>}
+              </> : <p data-step><span>{log.command}</span>{log.result && <b>{ms < log.doneMs! ? 'Still running' : log.result}</b>}</p>}
           </div>
           <div className="wr-view" data-shown={(view === 'terminal' && !logged) || undefined} inert={view !== 'terminal' || logged}>
             <TerminalStage runs={[run]} clockMs={ms} clock={false} sandbox={false} />
