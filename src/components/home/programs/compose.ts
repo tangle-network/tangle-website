@@ -74,7 +74,7 @@ function backend({ agent, profile }: Choices, pad: string) {
     `${pad}backend: {`, `${pad}  ${type},`, `${pad}  profile: {`,
     ...(instructions ? [`${at}prompt: {`, group(`${at}  `, 'instructions: [', [quote(instructions, `${at}      `, at.length + 19).trimStart()], ']'), `${at}},`] : []),
     ...(docs ? [`${at}mcp: {`, group(`${at}  `, `${docs.name}: {`, ['transport: "http"', `url: ${JSON.stringify(docs.url)}`], '}'), `${at}},`] : []),
-    ...(skill ? [`${at}resources: {`, `${at}  skills: [{`, `${at}    kind: "github",`, `${at}    repository: ${JSON.stringify(skill.repository)},`, `${at}    path: ${JSON.stringify(skill.path)},`,
+    ...(skill ? [`${at}resources: {`, `${at}  skills: [{`, `${at}    kind: "github",`, `${at}    repository: ${JSON.stringify(skill.repository)},`, `${at}    path: ${JSON.stringify(`${skill.path}/SKILL.md`)},`, `${at}    name: ${JSON.stringify(skill.path.split('/').at(-1))},`,
       ...(skill.ref ? [`${at}    ref: ${JSON.stringify(skill.ref)},`] : []), `${at}  }],`, `${at}},`] : []),
     `${pad}  },`, `${pad}},`,
   ].join('\n');
@@ -147,7 +147,8 @@ function rounds(loop: LoopId, { run, done, reply, box = '', keep = [] }: { run: 
     `  const now = await score(${box});`,
     '  // Better: more pass and no more fail.', '  // Once all pass, they must stay so.',
     '  const better = now.failed <= best.failed &&', '    (best.failed === 0', '      ? now.passed >= best.passed', '      : now.passed > best.passed);',
-    '  if (better) {', '    best = now;', '    kept = await box.snapshot();', ...keep.map((line) => `    ${line}`), '  } else {', '    await box.revertToSnapshot(kept.snapshotId);', '  }',
+    '  if (better) {', '    best = now;', '    const old = kept.snapshotId;', '    kept = await box.snapshot();', ...keep.map((line) => `    ${line}`),
+    '    // A plan stores only so many snapshots.', '    await box.deleteSnapshot(old).catch(console.error);', '  } else {', '    await box.revertToSnapshot(kept.snapshotId);', '  }',
     ...(loop === 'pass' ? ['  if (best.failed === 0) break;'] : []),
     '  learned += `\\nRound ${round} was ` +', '    `${better ? "kept" : "undone"}. ` +', `    \`\${${reply} ?? ""}\\n\${now.output}\`;`, '}',
   ];
@@ -176,10 +177,14 @@ ${[...git({ ...c, repo }, '    '), backend(c, '    ')].join('\n')}
 });
 `;
   if (!looped) return `${start}
-for (const run of await fleet.runAll()) {
-  console.log(run.agentId, run.result?.response);
+try {
+  for (const run of await fleet.runAll()) {
+    const said = run.error ?? run.result?.response;
+    console.log(run.agentId, said);
+  }
+} finally {
+  await fleet.delete();
 }
-await fleet.delete();
 `;
   return `${start}${score('`node --test --test-reporter=tap ${file}`', NODE_TOTALS, ['box: SandboxInstance', 'file: string', 'tests: string'], '  // Nobody can weaken the tests.\n  await box.write(file, tests);\n')}
 // Every agent works on its own computer, at once.
@@ -203,7 +208,7 @@ ${inside(START, '  ')}
       \`\${file}, using node:test. Fix nothing yet.\`,
   );
   if (review.status !== "completed") {
-    throw new Error(\`\${name}: \${review.status}\`);
+    throw new Error(\`\${name}: \${review.error}\`);
   }
   console.log(name, review.result?.response);
   const wrote = await box.exec(\`test -f \${file}\`);
@@ -213,7 +218,7 @@ ${inside(START, '  ')}
   try {
 ${inside(rounds(c.loop, {
     run: ['const run = await ask(', '  `Fix the code until ${file} passes.\\n` +', '    learned,', ');'],
-    done: ['// Out of budget, or an error.', 'if (run.status !== "completed") break;'], reply: 'run.result?.response', box: 'box, file, tests', keep: PATCH,
+    done: ['if (run.status !== "completed") {', '  // Out of budget, or an error.', '  console.error(name, run.error);', '  break;', '}'], reply: 'run.result?.response', box: 'box, file, tests', keep: PATCH,
   }), '    ')}
     console.log(name, best.passed, "pass");
     console.log(name, best.failed, "fail");
@@ -238,6 +243,8 @@ const create = (c: Choices, extra: string[] = []) => `const box = await client.c
 ${[...extra.slice(0, 1), ...git(c), backend(c, '  '), ...extra.slice(1), ...(c.loop === 'once' ? [] : ['  maxSpendUsd: 5,'])].filter(Boolean).join('\n')}
 });
 `;
+/** A turn that failed says why, and the best version stays. */
+const STOP = ['if (!run.success) {', '  // Out of budget, or an error.', '  console.error(run.error);', '  break;', '}'];
 const again = (say: string) => ['const run = await box.prompt(', '  `${task}\\n` +', `    \`${say}\\n\${learned}\`,`, '  { sessionId: `round-${round}` },', ');'];
 
 function fix(c: Choices) {
@@ -245,18 +252,22 @@ function fix(c: Choices) {
 ${task(c)}
 ${create({ ...c, repo })}`;
   if (c.loop === 'once') return `${start}
-await box.prompt(task);
+try {
+  const run = await box.prompt(task);
+  if (!run.success) throw new Error(run.error);
 
-// Run the tests yourself, then keep the change.
-const tests = await box.exec("npm test", {
-  timeoutMs: 600_000,
-});
-const patch = await box.exec("git diff");
-console.log(
-  tests.exitCode === 0 ? patch.stdout : tests.stdout,
-);
-
-await box.delete();
+  // Run the tests yourself, then keep the change.
+  const tests = await box.exec("npm test", {
+    timeoutMs: 600_000,
+  });
+  // New files count too.
+  const patch = await box.exec("git add -N . && git diff");
+  console.log(
+    tests.exitCode === 0 ? patch.stdout : tests.stdout,
+  );
+} finally {
+  await box.delete();
+}
 `;
   return `${start}${START.join('\n')}
 ${score('"npm test 2>&1"', ANY_TOTALS)}
@@ -264,7 +275,7 @@ try {
   await box.exec("npm install --no-package-lock", {
     timeoutMs: 600_000,
   });
-${inside(rounds(c.loop, { run: again('Never remove or weaken a test.'), done: ['// Out of budget, or an error.', 'if (!run.success) break;'], reply: 'run.response', keep: PATCH }), '  ')}
+${inside(rounds(c.loop, { run: again('Never remove or weaken a test.'), done: STOP, reply: 'run.response', keep: PATCH }), '  ')}
   console.log(best.passed, "pass", best.failed, "fail");
 } finally {
   // Read what it did to the tests before you merge.
@@ -274,6 +285,14 @@ ${inside(rounds(c.loop, { run: again('Never remove or weaken a test.'), done: ['
 `;
 }
 
+/** The one program that leaves its sandbox on, because the link needs it. */
+const LEFT_ON = `  // The sandbox stays on for the link.
+  // Turn it off with \`await box.delete()\`.
+} catch (error) {
+  await box.delete();
+  throw error;
+}
+`;
 const SHARE = `// Anyone with this link can open the app.
 const link = await box.previewLinks.create(3000);
 const ready = await box.previewLinks.waitUntilReady(
@@ -286,12 +305,15 @@ function app(c: Choices) {
 ${task(c)}
 ${create(c)}`;
   if (c.loop === 'once') return `${start}
-await box.prompt(
-  \`\${task} Start it on port 3000 with setsid and nohup, \` +
-    "so it keeps running after you finish.",
-);
+try {
+  const run = await box.prompt(
+    \`\${task} Start it on port 3000 with setsid \` +
+      "and nohup, so it keeps running after you finish.",
+  );
+  if (!run.success) throw new Error(run.error);
 
-${SHARE}`;
+${inside(SHARE.trimEnd().split('\n'), '  ')}
+${LEFT_ON}`;
   return `${start}
 let tests = "";
 ${score('"node --test --test-reporter=tap app.test.mjs"', NODE_TOTALS, [], '  // The builder cannot change the tests.\n  await box.write("app.test.mjs", tests);\n')}
@@ -306,30 +328,30 @@ try {
   if (!writer.success) throw new Error(writer.error);
   tests = await box.read("app.test.mjs");
 
-${inside(rounds(c.loop, { run: again('Make app.test.mjs pass.'), done: ['if (!run.success) {', '  // Out of budget, or an error.', '  await box.revertToSnapshot(kept.snapshotId);', '  break;', '}'], reply: 'run.response' }), '  ')}
+${inside(rounds(c.loop, { run: again('Make app.test.mjs pass.'), done: [...STOP.slice(0, 3), '  await box.revertToSnapshot(kept.snapshotId);', ...STOP.slice(3)], reply: 'run.response' }), '  ')}
   console.log(best.passed, "pass", best.failed, "fail");
   await box.process.spawn("npm start", {
     env: { PORT: "3000" },
   });
 
 ${inside(SHARE.trimEnd().split('\n'), '  ')}
-} catch (error) {
-  await box.delete();
-  throw error;
-}
-`;
+${LEFT_ON}`;
 }
 
 function docker(c: Choices) {
   return `${head()}
 ${task(c)}
 ${create({ ...c, loop: 'once' }, ['  runtime: "firecracker",', '  resources: { cpuCores: 4, memoryMB: 8192, diskGB: 20 },'])}
-await box.prompt(task);
+try {
+  const run = await box.prompt(task);
+  if (!run.success) throw new Error(run.error);
+  console.log(run.response);
 
-const running = await box.exec("docker ps");
-console.log(running.stdout);
-
-await box.delete();
+  const running = await box.exec("docker ps");
+  console.log(running.stdout);
+} finally {
+  await box.delete();
+}
 `;
 }
 

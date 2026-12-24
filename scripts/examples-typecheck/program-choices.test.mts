@@ -19,10 +19,11 @@ async function run(source: string, client: Client, printed: unknown[][] = []) {
 }
 
 /** A sandbox whose files are one number: which entry of `results` its tests report. */
-function sandbox(results: Tests[], replies: { success?: boolean }[] = []) {
+function sandbox(results: Tests[], replies: { success?: boolean; error?: string }[] = []) {
   const prompts: string[] = [], created: Client[] = [];
   let deleted = 0;
   let files = 0, tried = 0, stopped = false;
+  const stored = new Set<string>();
   const box = {
     prompt: async (text: string, options?: object) => {
       prompts.push(text);
@@ -35,14 +36,16 @@ function sandbox(results: Tests[], replies: { success?: boolean }[] = []) {
       return /npm test|node --test/.test(command) ? results[Math.min(files, results.length - 1)] : { exitCode: 0, stdout: command.includes('git diff') ? `diff of ${files}` : 'abc123' };
     },
     read: async () => 'the tests', write: async (_: string, text: string) => { assert.equal(text, 'the tests'); },
-    snapshot: async () => ({ snapshotId: String(files) }),
-    revertToSnapshot: async (id: string) => { if (stopped) throw new Error('INVALID_STATE'); files = Number(id); },
+    // The Free plan stores three.
+    snapshot: async () => { if (stored.size === 3) throw new Error('SNAPSHOT_LIMIT_REACHED'); stored.add(String(files)); return { snapshotId: String(files) }; },
+    deleteSnapshot: async (id: string) => { assert.ok(stored.delete(id)); },
+    revertToSnapshot: async (id: string) => { if (stopped) throw new Error('INVALID_STATE'); assert.ok(stored.has(id)); files = Number(id); },
     process: { spawn: async () => {} }, delete: async () => { deleted++; },
     previewLinks: { create: async () => ({ previewId: 'p' }), waitUntilReady: async () => ({ url: 'link' }) },
   };
   const fleet = {
     agent: (id: string) => ({ machineId: id }), sandbox: async () => box, delete: async () => { deleted++; },
-    runAll: async (text: string) => { const result = await box.prompt(text, {}); return [{ status: result.success ? 'completed' : 'budget_exhausted', result }]; },
+    runAll: async (text: string) => { const result = await box.prompt(text, {}); return [{ status: result.success ? 'completed' : 'budget_exhausted', error: result.error, result }]; },
   };
   return { prompts, created, files: () => files, deleted: () => deleted, stop: () => { stopped = true; }, client: { create: async (o: Client) => { created.push(o); return box; }, fleets: { create: async (o: Client) => { created.push(o); return fleet; } } } };
 }
@@ -113,6 +116,11 @@ for (const id of ['review', 'fix', 'app'] as const) {
     await run(program(id, 'three'), box.client);
     assert.equal(box.files(), 3);
   });
+  test(`${id}: ten better rounds fit in the snapshots a plan stores`, async () => {
+    const box = sandbox(Array.from({ length: 11 }, (_, round) => node(round, 20)));
+    await run(program(id, 'pass'), box.client);
+    assert.equal(box.files(), 10);
+  });
   test(`${id}: stops when the tests pass, and after ten rounds when they never do`, async () => {
     const done = sandbox([node(5, 4), node(7, 2), node(9, 0)]), never = sandbox([node(5, 4)]);
     await run(program(id, 'pass'), done.client); await run(program(id, 'pass'), never.client);
@@ -120,8 +128,9 @@ for (const id of ['review', 'fix', 'app'] as const) {
     assert.equal(done.prompts.length, 2 + extra); assert.equal(never.prompts.length, 10 + extra);
   });
   test(`${id}: a spent budget ends the loop on the best version`, async () => {
-    const box = sandbox([node(5, 4), node(7, 2), node(9, 0)], [{}, { success: false }]);
+    const box = sandbox([node(5, 4), node(7, 2), node(9, 0)], [{}, { success: false, error: 'out of budget' }]);
     const printed = await run(program(id, 'pass'), box.client);
+    assert.match(text(printed), /out of budget/);
     if (id === 'app') assert.equal(box.files(), 1);
     else { assert.ok(text(printed).includes('diff of 1')); assert.equal(box.deleted(), 1); }
     assert.ok(box.created[0].maxSpendUsd > 0 || box.created[0].budgetUsd > 0);
@@ -142,8 +151,23 @@ for (const id of ['review', 'fix'] as const) test(`${id}: a sandbox that stops e
 test('a review that fails is an error, never a clean bill', async () => {
   const box = sandbox([node(5, 4)]);
   const create = box.client.fleets.create;
-  box.client.fleets.create = async (o: Client) => ({ ...await create(o), runAll: async () => [{ status: 'failed' }] });
-  assert.match(text(await run(program('review', 'three'), box.client)), /one: failed/);
+  box.client.fleets.create = async (o: Client) => ({ ...await create(o), runAll: async () => [{ status: 'failed', error: 'no room' }] });
+  assert.match(text(await run(program('review', 'three'), box.client)), /one: no room/);
+  assert.equal(box.deleted(), 1);
+});
+
+test('a single turn that fails says why and leaves no sandbox', async () => {
+  for (const id of ['fix', 'app', 'docker'] as const) {
+    const box = sandbox([node(1, 0)]);
+    const create = box.client.create;
+    box.client.create = async (o: Client) => ({ ...await create(o), prompt: async () => ({ success: false, error: 'no credit' }) });
+    await assert.rejects(run(program(id, 'once'), box.client), /no credit/, id);
+    assert.equal(box.deleted(), 1, id);
+  }
+  const box = sandbox([node(1, 0)]);
+  const create = box.client.fleets.create;
+  box.client.fleets.create = async (o: Client) => ({ ...await create(o), runAll: async () => [{ agentId: 'one', status: 'failed', error: 'no credit' }] });
+  assert.match(text(await run(program('review', 'once'), box.client)), /one no credit/);
   assert.equal(box.deleted(), 1);
 });
 
