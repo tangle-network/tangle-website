@@ -363,8 +363,15 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     // The hero: one illustration per problem, under the reader's hand.
     const hero = page.locator('.hero');
     await page.waitForFunction(() => !!document.querySelector('.home-top astro-island:not([ssr])'));
-    check(await hero.locator('.hero-goal').innerText().then(text => text.startsWith('Illustration')), 'The example is labelled an illustration', item);
     const goal = await hero.locator('.hero-goal').innerText();
+    check(goal.replace(/\s+/g, ' ').includes('Make it as light as you can without melting the metal.'), 'The prompt box shows the words the agents were given', item);
+    if (!await hero.locator('.engine[data-still]').count()) { // without WebGL2 the finished picture stands, with nothing to press
+      const time = hero.getByRole('slider', { name: 'Version of the fleet’s tools' });
+      await time.press('Home');
+      await hero.getByRole('button', { name: 'Cut it open' }).click();
+      await time.press('ArrowRight');
+      check(await time.inputValue() === '2' && await hero.getByRole('button', { name: 'Close it' }).isVisible(), 'An earlier version can be cut open and stays cut', item);
+    }
     await hero.getByRole('button', { name: 'Underwrite legal claims' }).click();
     await page.waitForFunction(before => document.querySelector('.hero-goal').innerText !== before, goal);
     check(await hero.locator('.hero-pic:visible').getAttribute('data-scene') === 'claims', 'A tab draws its own problem', item);

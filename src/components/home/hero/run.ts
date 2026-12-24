@@ -4,10 +4,11 @@ import type { ComponentType } from 'react';
 
 export const V = 40;
 export interface ClimbStep { text: string; score: number; /** a tool or check the fleet keeps from here on, named under the strip */ tool?: string; undone?: boolean }
-export interface Fact { name: string; value: string; unit?: string; note?: string }
+export interface Fact { name: string; value: string; unit?: string; note?: string; /** the widest it gets: its room is kept, so the figures beside it stand still */ wide?: string }
 /** One result somebody points at. Its own numbers take the place of the run's. */
 export interface Reading { label: string; text: string; facts?: Fact[]; tone?: 'good' | 'bad' | 'best' }
 export interface Run {
+  /** The prompt. A new line in it is a new line on the note, and so for a figure's name. */
   goal: string; link?: { text: string; href: string };
   low?: boolean; range: [number, number]; target: { at: number; label: string; beaten: string };
   /** Index 0 is unused: versions count from 1. */
@@ -15,6 +16,8 @@ export interface Run {
   /** What a version bought over the best before it, in words. */
   gain(v: number, was: number): string;
   facts(v: number): Fact[];
+  /** Who is at work and what they threw away, counted from what the scene draws. It stays up while one result is read. */
+  crew?(v: number): Fact[];
   read(i: number, v: number): Reading | null;
   /** The result shown when the climb is over and nobody points. */
   last?: number;

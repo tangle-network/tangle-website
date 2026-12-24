@@ -60,12 +60,12 @@ export default function Hero({ children }: { children?: ReactNode }) {
   // While it plays, the line keeps the last change worth reading; the versions in between go by too fast to read.
   const told = peek ?? (playing && !ended ? run.steps.reduce((a, s, k) => (k && k <= v && (s.tool || s.undone || k === cross) ? k : a), 1) : v), step = run.steps[told];
   const done = ended && v === V, item = show ?? (done && peek === null ? run.last ?? null : null), seen = item === null ? null : run.read(item, v);
-  const own = show !== null && seen?.facts, facts = own || run.facts(v), tone = seen ? seen.tone : step.undone ? 'bad' : told >= cross ? 'best' : undefined;
+  const own = show !== null && seen?.facts, facts = own || run.facts(v), room = run.facts(v), tone = seen ? seen.tone : step.undone ? 'bad' : told >= cross ? 'best' : undefined;
   return (
     <div className="hero" data-scene={scenes[at].id} data-live={live || undefined}>
       {children}
-      <p className="hero-goal"><span>Illustration</span>{run.goal}</p>
-      <dl className="hero-facts" data-own={own ? seen!.tone ?? 'good' : undefined} data-long={facts.some((f) => f.value.length > 6) || undefined}>{facts.map((f) => <div key={f.name}><dt>{f.name}</dt><dd>{f.value}{f.unit && <small>{f.unit}</small>}</dd>{(f.note || own) && <dd className="hero-from" data-same={!f.note || (v === 1 && f.note.startsWith('from')) || undefined}>{f.note ?? '–'}</dd>}</div>)}</dl>
+      <p className="hero-goal"><b>Prompt</b>{run.goal}</p>
+      <dl className="hero-facts" data-own={own ? seen!.tone ?? 'good' : undefined} data-long={facts.some((f) => f.value.length > 6) || undefined}>{[...facts, ...(run.crew?.(v) ?? [])].map((f, i) => <div key={i} data-crew={i >= facts.length || undefined}><dt>{f.name}</dt><dd>{f.value}{f.unit && <small>{f.unit}</small>}{(f.wide ?? room[i]?.wide) && <i aria-hidden="true">{f.wide ?? room[i].wide}{(f.unit ?? room[i]?.unit) && <small>{f.unit ?? room[i].unit}</small>}</i>}</dd>{(f.note || (own && i < facts.length)) && <dd className="hero-from" data-same={!f.note || (v === 1 && f.note.startsWith('from')) || undefined}>{f.note ?? '–'}</dd>}</div>)}</dl>
       <div className="hero-stage" ref={stage}>
         {scenes.map((s, i) => { const View = ready[i]?.View; return View && <div key={s.id} className="hero-pic" data-scene={s.id} hidden={i !== at}><View v={i === at ? v : V} peek={i === at ? peek : null} clock={clock} show={i === at ? item : null} look={look} active={i === at && live} done={i === at && done} still={still} hold={hold} /></div>; })}
       </div>
