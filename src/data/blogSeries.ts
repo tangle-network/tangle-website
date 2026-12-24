@@ -5,12 +5,9 @@ export interface BlogSeriesDetails {
   description: string
   premise: string
   decision?: string
-  path?: string
-  /** A Tangle Network protocol series: banner and noindex on its pages, and left off /blog and the sitemap. */
-  network?: boolean
 }
 
-export const blogSeriesDetails: Record<string, BlogSeriesDetails> = details
+const blogSeriesDetails: Record<string, BlogSeriesDetails> = details
 
 export function blogSeriesSlug(series: string) {
   return series

@@ -150,9 +150,13 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
       const options = menu.getByRole('menuitemradio');
       const sandboxExamples = (await fs.readdir(join(ROOT, 'src/examples/sandboxes'))).filter(name => name.endsWith('.mts')).length;
       check(await options.count() === sandboxExamples, 'All Sandbox examples are available from one picker', item);
-      await menu.getByRole('menuitemradio', { name: 'Run a command', exact: true }).focus();
-      await page.keyboard.press('ArrowDown');
-      await page.waitForFunction(() => document.activeElement?.textContent === 'Crunch a CSV in Python');
+      // An opening menu takes focus once itself, which can land after ours, so place it again until the arrow moves from there.
+      for (let attempt = 0; ; attempt += 1) {
+        await menu.getByRole('menuitemradio', { name: 'Run a command', exact: true }).focus();
+        await page.keyboard.press('ArrowDown');
+        try { await page.waitForFunction(() => document.activeElement?.textContent === 'Crunch a CSV in Python', null, { timeout: 5000 }); break; }
+        catch (error) { if (attempt === 3) throw error; }
+      }
       await page.keyboard.press('Enter');
       await selectedFile('python-csv').waitFor();
       await chooseExample('Fix a failing test');
@@ -300,70 +304,77 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         }
       }
     }
-    // Home shows a recorded terminal. The runnable editor lives at /examples/.
+    // The prompt dialog closes the run page. It is a client:load island; before it hydrates, its button is a plain link to /agent/.
+    await visit(page, base + '/runs/five-agents/');
+    const sheet = page.locator('#quick-start');
+    await page.waitForFunction(() => !document.querySelector('[data-quick-start-root] astro-island')?.hasAttribute('ssr'));
+    await page.locator('#start [data-open-start]').click();
+    await sheet.waitFor();
+    check(await sheet.locator('pre').innerText().then(text => text.includes('saved note')), 'Start with a sandbox the user can resume', item);
+    check(await sheet.getByRole('radio').count() === 5 && await sheet.locator('select, a:not([data-cta])').count() === 0,
+      'Five prompt rows and no dropdown or text links', item);
+    check(await sheet.locator('label', { hasText: 'Draft release notes' }).locator('img').count() === 2, 'A project row shows the logos of its apps', item);
+    await sheet.getByRole('radio', { name: /Try a model with Router/ }).click();
+    check((await sheet.locator('pre').innerText()).includes('Tangle Router'), 'A model request can replace the sandbox prompt', item);
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+    await sheet.waitFor({ state: 'hidden' });
+    if (name === 'desktop' || name === 'phone') {
+      await page.locator('#start [data-open-start]').click();
+      await sheet.getByRole('radio', { name: /Turn design feedback into tickets/ }).click();
+      const brief = await sheet.locator('pre').innerText();
+      check(brief.includes('Figma') && brief.includes('Linear') && !brief.includes('Tangle Router'), 'The project opens its own prompt', item);
+      if (engine === chromium) {
+        await sheet.locator('[data-start-now-copy]').click();
+        await page.waitForFunction(() => document.querySelector('#quick-start [data-start-now-copy] span').textContent === 'Copied');
+        const copy = await page.evaluate(() => navigator.clipboard.readText());
+        check(copy.includes('Figma') && copy.includes('Linear') && copy.includes('agent-setup.md?utm_source=assistant&utm_medium=runs-five-agents'), 'The copied project includes the setup link', item);
+      }
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'hidden' });
+    }
+
     await visit(page, home);
-    // The phone menu contains the header links as well as the products.
-    const phone = width <= 680;
-    const menuName = phone ? 'Main menu' : 'Products';
-    const trigger = page.locator('header astro-island:not([ssr])').getByRole('button', { name: menuName });
-    if (phone) await trigger.tap();
-    else await trigger.press('ArrowDown');
-    const products = page.getByRole('menu', { name: menuName });
-    await products.getByRole('menuitem', { name: /^Sandbox/ }).waitFor();
+    // The header's menus are native disclosures. The phone menu also holds the header links.
+    const phone = width <= 1000;
+    const links = page.locator('header details').filter({ has: page.locator('summary', { hasText: phone ? /^Menu$/ : /^Products$/ }) });
+    const summary = links.locator('summary');
+    if (phone) await summary.click();
+    else await summary.press('Enter');
     for (const label of ['Sandbox', 'Router', 'Disco']) {
-      const row = products.getByRole('menuitem', { name: new RegExp('^' + label) });
-      check(await row.getAttribute('href') === `https://${label.toLowerCase()}.tangle.tools`, label + ' destination', item);
+      const link = links.getByRole('link', { name: new RegExp('^' + label) });
+      check(await link.isVisible() && await link.getAttribute('href') === `/${label.toLowerCase()}/`, label + ' destination', item);
     }
-    check(!await products.getByRole('menuitem', { name: /^Intelligence/ }).count(), 'Public products only', item);
-    const benchmarks = phone
-      ? products.getByRole('menuitem', { name: 'Benchmarks' })
-      : page.locator('header').getByRole('link', { name: 'Benchmarks' });
-    check(await benchmarks.getAttribute('href') === '/benchmarks/', 'Benchmarks in the header', item);
-    if (!phone) {
-      await products.locator('[role=menuitem]:focus').filter({ hasText: 'Sandbox' }).waitFor();
-      await page.keyboard.press('ArrowDown');
-      await products.locator('[role=menuitem]:focus').filter({ hasText: 'Router' }).waitFor();
-    }
+    check(!await page.locator('header').getByRole('link', { name: /^Intelligence/ }).count(), 'Public products only', item);
+    check(await (phone ? links : page.locator('header .site-header-links')).getByRole('link', { name: 'Benchmarks' }).getAttribute('href') === '/benchmarks/', 'Benchmarks in the header', item);
     await page.keyboard.press('Escape');
-    await products.waitFor({ state: 'hidden' });
-    if (!phone) await trigger.and(page.locator(':focus')).waitFor();
-    const hero = page.locator('.hero-yard');
-    const task = hero.getByRole('textbox', { name: 'Your task' });
-    await task.waitFor();
-    await page.waitForFunction(() => !document.querySelector('.hero-yard astro-island')?.hasAttribute('ssr'));
-    check(await hero.locator('[data-run-slot]').count() >= 4 && await hero.locator('[data-run-wire]').count() === await hero.locator('[data-run-slot]').count(),
-      'At least four agents work on the hero task, each on its own wire', item);
-    check(await hero.locator('.tc-composer').count() === 1 && await hero.getByRole('button', { name: /^Agent Claude Code/ }).count() === 1,
-      'The hero composer is the shared composer with its agent and model control', item);
-    const customTask = 'Audit the parser daily totals';
-    await task.fill(customTask);
-    await hero.getByRole('button', { name: 'Run this task' }).click();
-    const command = hero.getByRole('dialog');
-    check((await command.locator('code').innerText()).includes(customTask), 'The typed task reaches the CLI command', item);
-    await command.getByRole('button', { name: 'Close' }).click();
-    const studio = page.locator('#agents');
-    await studio.scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => !document.querySelector('#agents astro-island')?.hasAttribute('ssr'));
-    await studio.getByRole('button', { name: /Hermes/ }).click();
-    check((await studio.locator('.studio-prompt').innerText()).includes('Hermes'), 'The selected agent owns the prompt', item);
-    check(await studio.locator('.studio-choice img').count() === await studio.locator('.studio-choice').count(),
-      'Every saved session shows its maker’s mark', item);
-    await studio.getByRole('radio', { name: 'Code' }).click();
-    await studio.getByRole('radio', { name: 'Python' }).click();
-    const program = studio.locator('#program');
-    check(await program.getAttribute('data-language') === 'python' && (await program.innerText()).length > 200, 'The code shows at once', item);
-    if (width > 640) check((await studio.getByRole('link', { name: 'Full file' }).getAttribute('href')).includes('hermes.py'), 'Python links its full file', item);
-    check(await studio.locator('.studio-bar').count() === 1 && await studio.locator('.studio-steps, .studio-grip, .source-heading').count() === 0,
-      'One row of controls above the code', item);
-    check(!await page.getByText(/(copy replay link|share replay)/i).count(), 'No replay-sharing controls', item);
-    const homeEstimate = page.locator('#price-day .est');
-    await homeEstimate.scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => !!document.querySelector('#price-day astro-island:not([ssr])'));
-    const homeDisk = homeEstimate.getByRole('spinbutton', { name: /Sandbox disk/ });
-    check(Number(await homeDisk.inputValue()) >= 50, 'The homepage quotes a realistic disk', item);
-    const before = await homeEstimate.locator('.est-total b').innerText();
-    await homeDisk.fill('100');
-    check((await homeEstimate.locator('.est-total b').innerText()) !== before, 'Disk storage changes the bill', item);
+    check(!await links.evaluate(node => node.open) && await summary.evaluate(node => node === document.activeElement), 'Escape closes the menu and returns to its button', item);
+
+    // The hero: one illustration per problem, under the reader's hand.
+    const hero = page.locator('.hero');
+    await page.waitForFunction(() => !!document.querySelector('.home-top astro-island:not([ssr])'));
+    check(await hero.locator('.hero-goal').innerText().then(text => text.startsWith('Illustration')), 'The example is labelled an illustration', item);
+    const goal = await hero.locator('.hero-goal').innerText();
+    await hero.getByRole('button', { name: 'Underwrite legal claims' }).click();
+    await page.waitForFunction(before => document.querySelector('.hero-goal').innerText !== before, goal);
+    check(await hero.locator('.hero-pic:visible').getAttribute('data-scene') === 'claims', 'A tab draws its own problem', item);
+
+    const island = async id => {
+      await page.locator(id).scrollIntoViewIfNeeded();
+      await page.waitForFunction(selector => !!document.querySelector(selector + ' astro-island:not([ssr])'), id);
+      return page.locator(id);
+    };
+    const settings = await island('#sandbox');
+    await settings.getByRole('radio', { name: 'Nothing' }).click();
+    check((await settings.innerText()).includes('mode: "blocked"'), 'A setting prints the option that sets it', item);
+    const code = await island('#code');
+    await code.getByRole('button', { name: 'OpenCode', exact: true }).click();
+    check((await code.locator('.sc-code').innerText()).includes('type: "opencode"'), 'The chosen agent is written into the program', item);
+    const bill = await island('#pricing');
+    check((await bill.innerText()).includes('50 GB each lets 20 run at once'), 'The bill stays inside what an account can run', item);
+    await bill.getByRole('radio', { name: '$5', exact: true }).click();
+    check(await bill.locator('output').innerText() === '$5.00' && (await bill.innerText()).includes('Stopped at your $5 limit'), 'A job stops at its limit', item);
+    const start = await island('#start');
+    check(await start.getByRole('radio').count() === 4 && await start.getByLabel('What should it do first?').isEditable(), 'The closing box takes a task and one of four agents', item);
 
     const travelling = async pulses => {
       const positions = pulses.map(() => new Set());
@@ -445,8 +456,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         'Clearing removes the setup link and restores the last preview', item);
 
       // Follow the links a reader uses, then edit the estimate once the island hydrates.
-      await page.locator('#pricing > summary').click();
-      await page.locator('#pricing [data-cta="plans-pricing"]').click();
+      await page.locator('#questions').getByRole('link', { name: /^Pricing/ }).click();
       await page.waitForURL(url => url.origin === base && url.pathname === '/pricing/');
       await page.locator('[data-cta="pricing-estimate"]').click();
       await page.waitForFunction(() => !document.querySelector('#estimate astro-island')?.hasAttribute('ssr'));
@@ -498,8 +508,8 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         'The smaller example loads its complete month and keeps the receipt in place', item);
       await estimate.getByRole('button', { name: /Around the clock/ }).click();
       await disk.fill('100');
-      check((await estimate.locator('.est-advice').innerText()).includes('EC2 costs') &&
-        JSON.stringify(await frame()) === dimensions, 'Larger disks can make EC2 cheaper without moving the comparison', item);
+      check(/EC2 costs|less than EC2/.test(await estimate.locator('.est-advice').innerText()) &&
+        JSON.stringify(await frame()) === dimensions, 'A larger disk keeps the EC2 comparison and does not move it', item);
       const volumes = estimate.getByRole('spinbutton', { name: /Volume/ });
       await volumes.fill('100');
       check(await total.innerText() === '—' && await volumes.getAttribute('aria-invalid') === 'true',
@@ -521,7 +531,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
         }
       }
       await sandboxCount.fill('101');
-      check((await estimate.locator('.est-merchant').innerText()).includes('Pro') &&
+      check((await estimate.locator('.est-merchant').innerText()).includes('Team') &&
         (await estimate.locator('dl').innerText()).includes('Usage credit'), 'The paid plan includes a usage credit', item);
       await sliders.first().press('End');
       await sliders.last().press('End');

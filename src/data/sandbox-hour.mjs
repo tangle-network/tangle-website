@@ -47,7 +47,7 @@ export const STANDARD_MACHINE = {
 /**
  * One component rate from the rate card (per vCPU-hour, per GiB-hour), to six decimal places with no padded zeros:
  * 0.0104456 is "$0.010446" and 0.0313 is "$0.0313". At this precision the printed rates multiply out to the machine
- * price hourLabel prints; at four places the standard machine came to $0.0842 against $0.0858.
+ * price hourLabel prints; at four places the standard machine comes to $0.0542 against $0.0546.
  * @param {number} rate
  */
 export const rateLabel = (rate) => `$${Number(rate.toFixed(6))}`;

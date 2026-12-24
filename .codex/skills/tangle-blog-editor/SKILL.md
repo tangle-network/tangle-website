@@ -5,7 +5,7 @@ description: "Audit, rewrite, or batch-rewrite Tangle website blog posts in src/
 
 # Tangle Blog Editor
 
-Use this skill when editing existing Tangle blog posts, especially the self-improving stack, x402 Production Runway, Tangle Re-Introduction, Sandbox, Router, Browser Agent, Blueprint SDK, and agent infrastructure posts.
+Use this skill when editing existing Tangle blog posts, especially the self-improving stack, Sandbox, Router, Browser Agent, and agent infrastructure posts.
 
 This skill turns technically correct drafts into website-grade posts. It does not replace research. It forces the post to begin from reader pressure, carry Tangle-specific proof, and end with a builder decision.
 
@@ -44,7 +44,7 @@ If the user asks for the self-improving stack specifically, also inspect the tar
    - Do not flatten precise terms into broad AI infrastructure fluff.
 
 5. Add the Tangle layer earlier.
-   - Show where Tangle provides the runtime, sandbox, router, Blueprint service, x402 payment path, TEE boundary, operator evidence, or manifest.
+   - Show where Tangle provides the runtime, sandbox, router, browser agent, or manifest.
    - Do not add generic claims that any infra project could say.
 
 6. Close with a decision.

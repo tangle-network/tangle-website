@@ -181,11 +181,6 @@ function productSection(catalog) {
     out.push(`- ${product.name} (${product.status}): ${product.does} ${product.url}${product.agent_setup ? ` Setup: ${product.agent_setup}` : ''}`);
   }
   out.push('');
-  for (const project of catalog.separate_projects ?? []) {
-    out.push(`### ${project.name} (separate project)`, '', project.does, '', `- Posts: ${project.url}`);
-    for (const app of project.apps ?? []) out.push(`- App: ${app}`);
-    out.push('');
-  }
   return out;
 }
 
@@ -249,7 +244,7 @@ function seriesWithPosts(root) {
 function seriesSection(series, published) {
   const out = ['## Blog series', '', `From src/data/blogSeries.json. All posts: ${SITE}/blog/`, ''];
   for (const [slug, details] of Object.entries(series)) {
-    if (details.network || !published.has(slug)) continue;
+    if (!published.has(slug)) continue;
     out.push(`- [${details.title}](${SITE}/blog/series/${slug}/): ${details.description}`);
   }
   out.push('');

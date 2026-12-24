@@ -48,10 +48,6 @@ const tangleMechanisms = [
   'sandbox',
   'browser agent',
   'router',
-  'blueprint',
-  'x402',
-  'tee',
-  'operator',
   'proof',
   'manifest',
   'trace',
@@ -133,7 +129,7 @@ function auditPost(file) {
   const headings = extractHeadings(body)
   const bodyWordCount = wordCount(body)
   const codeBlockCount = Math.floor(countMatches(body, /```/g) / 2) + countMatches(body, /<Example\b/g)
-  const internalLinks = countMatches(body, /\]\(\/(blog|research|status|security|blueprints|agent|sandbox|router|images)\//g)
+  const internalLinks = countMatches(body, /\]\(\/(blog|research|status|security|agent|sandbox|router|images)\//g)
   const externalLinks = countMatches(body, /\]\(https?:\/\//g)
   const hasFaq = /^## (?:FAQ|Questions readers usually ask)\s*$/m.test(body)
   const hasBodyImage = /!\[[^\]]*]\(\/images\//.test(body) || /<img\b|<figure\b|<picture\b/.test(body)
@@ -173,7 +169,7 @@ function auditPost(file) {
       'conversion',
       'warning',
       'Long post has fewer than two internal paths, so readers have weak next-step navigation.',
-      'Link the most relevant Tangle product page, related post, status page, or blueprint.',
+      'Link the most relevant Tangle product page, related post, or status page.',
     )
   }
 
@@ -250,7 +246,7 @@ function auditPost(file) {
       'reader-pressure',
       'notice',
       'Opening may define an obvious term before naming the live problem.',
-      'Move the definition below the specific Tangle or operator pressure.',
+      'Move the definition below the specific Tangle or reader pressure.',
     )
   }
 
@@ -260,7 +256,7 @@ function auditPost(file) {
       'tangle-proof',
       'warning',
       'Tangle-specific mechanism does not appear early enough for a long post.',
-      'Move the product surface, endpoint, proof, manifest, or operator role into the first half.',
+      'Move the product surface, endpoint, proof, or manifest into the first half.',
     )
   }
 

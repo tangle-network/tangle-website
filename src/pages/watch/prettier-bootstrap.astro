@@ -1,0 +1,160 @@
+---
+// Watch one real job from the first message to the bill: the recorded run, its terminal, files, tests and receipt on one
+// clock (components/watch/WatchRun.tsx), then what was checked and what it costs to start (data/watch.ts).
+import SitePage from '../../layouts/SitePage.astro';
+import CodeFence from '../../components/code/CodeFence.astro';
+import WatchRun from '../../components/watch/WatchRun';
+import ReceiptPaper from '../../components/site/ReceiptPaper';
+import StartBox from '../../components/home/StartBox';
+import Questions from '../../components/site/Questions.astro';
+import { MODEL_BILLING, sandboxRates } from '../../components/home/price';
+import { CopyButton } from '@tangle-network/ui/markdown';
+import { DataTable } from '@tangle-network/ui/primitives';
+import { loadHarnesses } from '../../data/harnesses';
+import { FIRST_TOPUP_MIN_USD } from '../../data/first-topup.mjs';
+import { formatUsdCents } from '../../data/plans.mjs';
+import { hourlyPrice } from '../../data/sandbox-hour.mjs';
+import { at, lapse } from '../../components/watch/run-time';
+import { prettierJob as watch } from '../../data/watch';
+import '@tangle-network/ui/styles/presentation.css';
+import '@tangle-network/ui/styles/story-run.css';
+import '../../components/watch/watch.css';
+
+const { run, agent, before, after, gap } = watch;
+const { computer, model } = run.bill;
+const onBeforeMs = Date.parse(run.recordedAt) - Date.parse(run.sandbox.readyAt);
+const billedMinutes = Math.round(computer.billedSeconds / 60);
+const first = formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100));
+const today = hourlyPrice(await sandboxRates(), run.sandbox.cpuCores, run.sandbox.memoryGB, run.sandbox.diskGB);
+// The agent they just watched comes first.
+const harnesses = await loadHarnesses();
+const agents = [run.agent.id, 'claude-code', 'codex', 'pi'].map((id) => harnesses.find((harness) => harness.id === id)!).map(({ id, name, logo }) => ({ id, name, logo }));
+const n = (value: number) => value.toLocaleString('en-US');
+const played = Math.round(lapse(watch.steps, run.ms).totalMs / 1000);
+const usd = (value: number) => `$${value.toFixed(4)}`;
+const bill = [
+  { name: 'Computer', note: `${billedMinutes} minutes`, amount: usd(computer.publicUsd) },
+  ...computer.lines.map(({ label, usd: charge }) => ({ name: label, amount: usd(charge), part: true })),
+  { name: 'Model', note: `on our own ${run.agent.plan}`, amount: 'Not charged' },
+];
+const results = [
+  { what: 'Bootstrap’s file, once formatted', was: 'Does not compile', is: 'Compiles to the same CSS' },
+  { what: 'The new test', was: 'Fails', is: 'Passes' },
+  { what: 'All of Prettier’s tests', was: `${n(before.passed)} pass, ${before.failed} fails`, is: `${n(after.passed)} pass, ${after.failed} fails` },
+];
+const evidence = [
+  { file: 'terminal.cast', name: 'The terminal', what: `One screen a second, for asciinema. After ${at(gap.to)} it was saved inside the sandbox` },
+  { file: 'fix.patch', name: 'The fix', what: 'Apply it to Prettier with git apply' },
+  { file: 'check.log', name: 'Our check of the fix', what: 'The bug before, the result after and 12 more cases' },
+  { file: 'tests-before.log', name: 'Tests before the fix', what: `${n(before.total)} tests on the untouched code` },
+  { file: 'tests-after.log', name: 'Tests after the fix', what: `${n(after.total)} tests with only the fix added` },
+  { file: 'run.json', name: 'The raw record', what: 'Every command, message, file and charge, as JSON for a program' },
+  { file: 'rejected-run-1.json', name: 'The run we rejected', what: 'The same raw record for the first run, as JSON' },
+];
+const DOCS = 'https://docs.tangle.tools/sandbox';
+const left = Math.round(60 - (run.ms + onBeforeMs) / 60_000);
+const questions = [
+  { q: 'Can it work on my private repository?', a: 'Yes. Connect your GitHub account or give the sandbox an access token.', href: `${DOCS}/git#clone-a-private-repository`, link: 'Private repositories' },
+  { q: 'How do I get the work back?', a: 'Give it a token that can write and it can push a branch. Or save its changes as a patch and apply them yourself.', href: `${DOCS}/git#work-with-the-repository`, link: 'Git in a sandbox' },
+  { q: 'What happens at the time limit?', a: `The computer stops and keeps its files. Start it again to carry on. This job finished ${left} minutes before its ${run.sandbox.lifetimeLimit} limit.`, href: `${DOCS}/lifecycle`, link: 'Stop and resume' },
+  { q: 'What will the model cost me?', a: `${MODEL_BILLING} For scale, this job read ${n(run.usage.input)} new tokens and ${n(run.usage.cacheRead)} repeated ones, and wrote ${n(run.usage.output + run.usage.reasoning)}.`, href: '/router/', link: 'Models and prices' },
+  { q: `Can I get the ${first} back?`, a: 'No, except where the law requires it.', href: '/terms-of-service', link: 'Terms' },
+];
+---
+<SitePage title={watch.title} description={watch.description}>
+  <link slot="head" rel="alternate" type="text/markdown" href={`/watch/${watch.job}.md`} title="This run as plain text" />
+  <section class="watch-open" aria-labelledby="title" data-cta-placement="watch-hero">
+    <WatchRun client:load agent={agent} sandboxId={run.sandbox.id} endMs={run.ms} files={watch.files} steps={watch.steps} tests={watch.tests}
+      late={watch.late} gap={gap} hourly={computer.publicUsdPerHour} onBeforeMs={onBeforeMs}>
+      <h1 id="title">{watch.title}.</h1>
+      <p>Prettier tidies code, but it broke one of Bootstrap’s own files. {run.agent.name}, a coding agent, found out why and fixed it on a Tangle sandbox: a cloud computer of its own. It keeps working if you disconnect, it never touches your laptop, and you set the most it can spend.</p>
+      <div class="site-actions">
+        <a class="mk-btn mk-primary" href="#start">Start your own job</a>
+        <span>You need {first} to start. The model is extra, unless you bring your own plan.</span>
+      </div>
+      <ReceiptPaper slot="receipt" meta={watch.date} lines={bill} sum="Price" total={`$${(computer.publicUsd + model.chargedByTangleUsd).toFixed(2)}`}
+        foot={`${watch.minutes} minutes on the job: ${watch.waited} waiting for us, ${watch.suiteMinutes} running all of Prettier’s tests three times. ${billedMinutes - watch.minutes} more to start up and save the recording. ${watch.sameToday(today)}`} />
+    </WatchRun>
+  </section>
+
+  <section data-tint aria-labelledby="bug-title">
+    <div class="site-wrap site-grid site-head">
+      <h2 id="bug-title">Half of the rule became a comment.</h2>
+      <p>Everything after // on a line is ignored. Prettier pulled the second half of this rule onto the comment’s line, so it was ignored too.</p>
+    </div>
+    <dl class="site-wrap wr-rules">
+      {watch.snippets.map((snippet) => <div><dt>{snippet.name}</dt><dd><CodeFence source={snippet.source} language="scss" /></dd></div>)}
+    </dl>
+  </section>
+
+  <section aria-labelledby="result-title">
+    <div class="site-wrap site-grid site-head">
+      <h2 id="result-title">The file works again.</h2>
+      <p>We did not take the agent’s word for it. A second agent put the fix on a clean computer and ran these checks. No person has reviewed the code.</p>
+    </div>
+    <div class="site-wrap">
+      <DataTable label="Before and after the fix" rows={results} rowKey={(row: typeof results[number]) => row.what}
+        columns={[
+          { key: 'what', header: 'Check', primary: true, cell: (row: typeof results[number]) => row.what },
+          { key: 'was', header: 'Before', cell: (row: typeof results[number]) => row.was },
+          { key: 'is', header: 'After', cell: (row: typeof results[number]) => row.is },
+        ]} />
+      <div class="wr-notes">
+        <div>
+          <h3>What is still wrong</h3>
+          <ul>{watch.stillWrong.map((line) => <li>{line}</li>)}</ul>
+        </div>
+        <div>
+          <h3>We recorded it twice</h3>
+          <p>The first recording took {watch.rejected.minutes} minutes and cost {usd(watch.rejected.usd)}. The file compiled, but the agent had moved every comment to a new line, which we had asked it not to do. We made one sentence of the message clearer and started again. The two cost {usd(watch.rejected.usd + computer.publicUsd)} together.</p>
+          <p>Before either, a different agent rehearsed the job with an earlier message.</p>
+          <p>The bug was <a href="https://github.com/prettier/prettier/issues/8915">reported in 2020</a> and is still open, as is <a href="https://github.com/prettier/prettier/pull/9144">another person’s fix</a>. We have not sent this one to Prettier.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-tint aria-labelledby="why-title">
+    <div class="site-wrap site-grid site-head"><h2 id="why-title">None of this ran on our laptop.</h2></div>
+    <div class="site-wrap wr-why">
+      <div><h3>It kept going when we lost the connection</h3><p>That was {at(gap.from)} into the job. The agent carried on and finished. It did stop for us once: it asked to use a folder outside the project, and waited {watch.waited} minutes until we pressed Allow.</p></div>
+      <div><h3>It ran other people’s code away from our files</h3><p>Prettier’s packages and {n(after.total)} tests ran on a computer with none of our projects on it.</p></div>
+      <div><h3>It could not run up a bill</h3><p>Before it started we set how long it could stay on, {run.sandbox.lifetimeLimit}, and the most it could spend, ${run.sandbox.spendingLimitUsd.toFixed(2)}. The spending limit covers the computer and any model Tangle charges for.</p></div>
+    </div>
+  </section>
+
+  <section id="start" aria-labelledby="start-title" data-cta-placement="watch-start">
+    <div class="site-wrap wr-start">
+      <div>
+        <h2 id="start-title">Start your own for {first}.</h2>
+        <dl class="wr-pay">
+          <div><dt>{first}</dt><dd>The smallest first payment. It becomes your balance. There is no monthly fee and no free credit.</dd></div>
+          <div><dt>${today.toFixed(2)}</dt><dd>An hour for a computer like this one: {run.sandbox.cpuCores} processors, {run.sandbox.memoryGB} GB of memory and {run.sandbox.diskGB} GB of disk. You pay by the second.</dd></div>
+        </dl>
+      </div>
+      <div>
+        <StartBox client:visible agents={agents} />
+        <div class="wr-same"><span>Or paste in the message we sent, and watch this job again.</span><CopyButton client:visible text={watch.message} label="Copy our message" /></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-tint aria-labelledby="questions-title">
+    <div class="site-wrap site-grid site-head"><h2 id="questions-title">Before you pay.</h2></div>
+    <Questions items={questions} />
+  </section>
+
+  <section aria-labelledby="files-title">
+    <div class="site-wrap site-grid site-head"><h2 id="files-title">Check it yourself.</h2></div>
+    <div class="site-wrap">
+      <ul class="wr-files">
+        <li><a href={`/watch/${watch.job}.md`}><b>The whole run as text</b><span>Each step, command, result and price, to read or give to your agent</span></a></li>
+        {evidence.map((item) => <li><a href={`${watch.files}${item.file}`}><b>{item.name}</b><span>{item.what}</span></a></li>)}
+      </ul>
+      <p class="wr-from">
+        The page plays {watch.minutes} minutes in {played} seconds. The bill is the {computer.billedSeconds.toFixed(0)} seconds Tangle charged for, at the public price when it ran. The <a href="/pricing/">prices today</a> may differ. The model was {run.agent.model.name}, on a {run.agent.plan} we already pay for, so Tangle charged nothing for it. That plan is not free, and Tangle has no public price for this model, so we cannot say what it would have cost through us.
+        {' '}<a href={run.task.repo.url}>Prettier</a> and <a href="https://github.com/twbs/bootstrap">Bootstrap</a> are open source under the MIT licence: <a href={`${run.task.repo.url}/blob/${run.task.repo.ref}/LICENSE`}>© James Long and contributors</a>, <a href="https://github.com/twbs/bootstrap/blob/v4.6.2/LICENSE">© the Bootstrap authors and Twitter</a>.
+      </p>
+    </div>
+  </section>
+</SitePage>

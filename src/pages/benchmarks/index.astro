@@ -19,7 +19,8 @@ type Cells = Record<string, number>;
 type Labels = { of: number; contended?: number; fleet_unread?: number; client_hold?: number };
 type Row = {
   label: string; n: number; p50: number; p50_band: number[] | null; p95: number | null; p95_band: number[] | null; p99?: number; max: number;
-  attempts: number; failed: number; cells?: Cells; logo?: string; labels?: Labels;
+  // `failed` is this step's own; `not_reached` counts runs that failed at an earlier step.
+  attempts: number; failed: number; not_reached?: number; cells?: Cells; logo?: string; labels?: Labels;
   // `busiest_run`: how many of the bursts the run that took the most took, from its first burst's start to its last one's end.
   // `client_held`: the bursts left out because the test client itself stalled, its longest hold, and the highest p90
   // within one burst with them counted.
@@ -29,7 +30,11 @@ type Row = {
   };
 };
 // `unplaced`: startup-script runs whose record does not say where their timer started (see the pull script), not drawn.
-type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[]; unplaced?: number; labels?: Labels };
+type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[]; unplaced?: number; labels?: Labels;
+  // The whole test runs behind the chart: `shown` of the `failed` failed at a step it draws. The lifecycle charts add how
+  // many hit the stop fault, and the first step that failed in each of the others.
+  runs?: { attempts: number; failed: number; shown: number }; stop_fault?: { n: number; resumed: number }; other_failures?: { step: string; n: number }[];
+};
 type Snapshot = {
   // `hosts`: which hosts the number counts. `customer-placement` is the hosts a customer's create is placed on, with every
   // host's number in `all`; `all` (or absent, pulled before the feed named host groups) counts every host.
@@ -128,7 +133,8 @@ const range = ({ title, rows, span = 6 }: Panel) => {
         ...(r.p99 ? [`p99: ${time(r.p99)}`] : []),
         ...(r.p95 !== null ? [`max: ${time(r.max)}`] : allMax ? [] : [`max of ${r.n}: ${time(r.max)}`]),
         ...(r.burst ? [`Highest p90 within one burst: ${time(r.burst.p90_max)}`, `Ran their command: ${r.burst.ok} of ${r.burst.asked}`] : []),
-        ...(r.failed ? [`Failed runs: ${r.failed} of ${r.attempts}`] : []),
+        ...(r.failed ? [`Failed: ${r.failed} of ${r.attempts}`] : []),
+        ...(r.not_reached ? [`Not reached: ${r.not_reached} of ${r.attempts}`] : []),
         ...(r.labels?.contended ? [`Other creates in the region: ${r.labels.contended} of ${r.labels.of}`] : []),
         ...(r.labels?.fleet_unread ? [`Region load not read: ${r.labels.fleet_unread} of ${r.labels.of}`] : []),
         ...(r.labels?.client_hold ? [`Test client paused, counted: ${r.labels.client_hold} of ${r.labels.of}`] : []),
@@ -142,6 +148,18 @@ const utc = (iso: string) => `${iso.slice(8, 10).replace(/^0/, '')} ${new Date(i
 // first_text_transit_ms: the client's wait no sandbox phase times (the pull script names the row).
 const OUTSIDE_SANDBOX = 'Outside the sandbox';
 const models = list(data.reply_models);
+// The whole-run failures, once above a lifecycle chart: each row below counts only its own step.
+const lead = ({ runs: r, stop_fault: fault, other_failures: others = [], rows }: Panel) => {
+  if (!r || !fault) return undefined;
+  const lines = [`${r.failed} of ${r.attempts} runs failed a check.`];
+  if (fault.n) lines.push(`${fault.n === r.failed ? `All ${fault.n}` : fault.n} had the same fault: after a stop, the sandbox reported “failed”${fault.resumed === fault.n ? ' until it was resumed' : ''}.`);
+  if (others.length) lines.push(`${others.map(({ step, n }, i) => `${i ? 'in' : 'In'} ${n}, the ${step.toLowerCase()} did not finish`).join(', and ')}.`);
+  const whole = (row: Row) => row.n === row.attempts && !row.failed;
+  const ends = rows.filter((row) => ['Create', 'Delete'].includes(row.label));
+  const rest = rows.filter((row) => !['Create', 'Delete', 'Stop'].includes(row.label));
+  if (ends.length === 2 && ends.every(whole)) lines.push(`Every sandbox create and delete finished, and every step other than the stop finished in at least ${Math.min(...rest.map((row) => row.n))} of ${r.attempts} runs.`);
+  return lines.join(' ');
+};
 // What a reader needs beside each chart to read it right, from the snapshot.
 const note = (p: Panel) => {
   const lines: string[] = [];
@@ -190,6 +208,7 @@ const note = (p: Panel) => {
       lines.push(`With ${held.n === 1 ? 'it' : 'them'}, the highest p90 within one burst would be ${list(bursts.map((b) => `${time(b.client_held?.p90_max ?? b.p90_max)} for ${b.size} at once`))}.`);
     }
   }
+  if (p.runs && !p.stop_fault) lines.push(`${p.runs.failed} of the ${p.runs.attempts} runs behind this chart failed a check: ${p.runs.shown || 'none'} at a step shown here and ${p.runs.failed - p.runs.shown || 'none'} at another step.`);
   lines.push(...labelLines(p.labels, bursts.length ? 'bursts' : 'samples'));
   return lines.join(' ');
 };
@@ -298,7 +317,7 @@ const method = [
   leftOutLine,
   ...(window.labels ? [...labelLines(window.labels, 'measurements kept'), 'Each chart’s note gives its own count.'] : []),
   'Bands are 95% confidence intervals. Under 20 samples a p95 would be the slowest sample, so the page shows the max of those samples instead; p99 is shown from 100 samples.',
-  'A run fails when any of its checks fails, and the times it recorded still count. First reply from create starts at the create call; with the sandbox running, it starts at the prompt.',
+  'A run fails when any of its checks fails, and the times of the steps that finished still count. A failure counts on the row of the step that failed. First reply from create starts at the create call; with the sandbox running, it starts at the prompt.',
 ].join(' ');
 ---
 
@@ -332,10 +351,10 @@ const method = [
     <p class="window">{runs}, {on}. <a href="/benchmarks/sandbox/">See the first-command times and reproduce the median →</a></p>
 
     <div class="bench-grid">
-      {panels.slice(0, 6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
+      {panels.slice(0, 6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} lead={lead(p)} note={note(p) || undefined} />)}
       <BenchmarkHistory trends={trends} runtime={RUNTIMES[data.history_window.runtime]}
         through={data.history_window.through} labelLines={labelLines} />
-      {panels.slice(6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
+      {panels.slice(6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} lead={lead(p)} note={note(p) || undefined} />)}
       <BenchmarkBars id="memory" title="Peak memory by coding agent" rows={memoryRows} total={memoryMax}>
         <p class="chart-note">
           From sandbox start to first reply, median of {memoryRuns} runs per agent, {period}.<br />

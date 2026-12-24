@@ -157,7 +157,7 @@ test('daily history advances through partial releases, preserves failures and po
   assert.equal(out.history_window.through, '2026-12-21T02:00:00.000Z');
   assert.deepEqual(line.days.map((d) => d.day), ['2026-12-16', '2026-12-19']);
   assert.deepEqual(line.days[1], {
-    day: '2026-12-19', n: 5, p50: 120, p95: null, max: 45000, measured: 1, failed: 1, untimed: 2, untimedFailed: 1,
+    day: '2026-12-19', n: 5, p50: 120, p95: null, max: 45000, measured: 1, failed: 1, runsFailed: 2, untimed: 2,
   });
   assert.deepEqual(line.gaps.map((d) => d.day), line.breaks);
   assert.deepEqual(line.gaps.map((d) => d.ms), [[10, 20], [], [], []]);
@@ -168,8 +168,55 @@ test('daily history advances through partial releases, preserves failures and po
   assert.equal(line.weeks[0].day, '2026-12-14');
   assert.equal(line.weeks[0].measured, 3);
   assert.equal(line.weeks[0].n, 12);
-  assert.equal(line.weeks[0].failed, 1);
+  // Two creates never finished; the 45-second one did, and its run failed later.
+  assert.equal(line.weeks[0].failed, 2);
+  assert.equal(line.weeks[0].runsFailed, 3);
+  assert.deepEqual(line.runs, { attempts: 15, failed: 3, here: 2, unnamed: 0, before: 0, after: 1 });
   assert.equal(line.weeks[0].untimed, 3);
-  assert.equal(line.weeks[0].untimedFailed, 2);
   assert.equal(line.weeks[0].max, 45000);
+});
+
+test('a failed run counts on the row of the step that failed, and once for the chart', () => {
+  const chain = (fields) => record('lifecycle_waterfall', { benchmark_preset: 'lifecycle-waterfall', sandbox_profile: 'desktop', create_ms: 400, stop_ms: 200, resume_ms: 300, delete_ms: 100, ...fields });
+  const check = (name, actual) => ({ pass: false, assertions: [{ name, status: 'fail', actual }] });
+  const samples = [...records, chain(), chain(), chain(),
+    chain(check('stop_settled_before_resume', 'the stopped box reads failed, lifecycleState unreported')),
+    chain({ stop_ms: null, resume_ms: null, ...check('stop_completed', 'database is locked') }),
+    // A fork that threw carries the time of the sandbox it was copying (7 ms here) and the whole run as its total. That time
+    // must reach no published number, and neither may one with a part missing or the wrong files in the fork. A fork that
+    // finished keeps its time when a later check fails: its total is the snapshot plus the fork.
+    ...['snapshot', 'checkpoint'].flatMap((kind) => [
+      record(`${kind}_fork`, { [`${kind}_create_ms`]: 900, provision_ms: 7, total_ms: 30000, pass: false, error: `${kind}_fork failed: no room` }),
+      record(`${kind}_fork`, { provision_ms: 7, total_ms: 7, pass: false, error: 'File not found' }),
+      record(`${kind}_fork`, { [`${kind}_create_ms`]: 900, provision_ms: 7, total_ms: 907, ...check('snapshot_contents_preserved', 'empty'), error: 'assertions failed: snapshot_contents_preserved' }),
+      record(`${kind}_fork`, { [`${kind}_create_ms`]: 900, provision_ms: 9000, total_ms: 9900, ...check('snapshot_deleted', 'pending'), error: 'assertions failed: snapshot_deleted' }),
+    ]),
+    ...[2300, 2400, 2500, 2600, 2700, 2800].map((ms) => record('snapshot_fork', { provision_ms: ms })),
+    ...[1100, 1200].map((ms) => record('checkpoint_fork', { provision_ms: ms })),
+    record('snapshot_fork', { provision_ms: null, pass: false, error: 'create_sandbox failed: no room' }),
+    // A create by size that threw and a first call with no good answer carry the time they took to fail (9,000 ms here),
+    // which must not be drawn. One that finished keeps its time when the clean-up fails.
+    ...[500, 510].map((ms) => record('compute.size.small', { create_ms: ms, operation_ms: ms })),
+    record('compute.size.small', { create_ms: 530, operation_ms: 530, ...check('tracked_resources_settled', 'pending'), error: 'assertions failed: tracked_resources_settled' }),
+    record('compute.size.small', { operation_ms: 9000, pass: false, error: 'compute_create failed: no room' }),
+    ...[{ first_call_ms: 100 }, { first_call_ms: 110 }, { first_call_ms: 130, ...check('tracked_resources_settled', 'pending') }, { first_call_ms: 9000, ...check('first_call_authenticated', 'direct path failed') }]
+      .map((fields) => record('first_call', { scenario_id: 'first-call.direct.host-agent-fc', ...fields }))];
+  const { status, stderr, out } = pull(lane(2), samples);
+  assert.equal(status, 0, stderr);
+  const chart = panel(out, 'Lifecycle, desktop image');
+  assert.deepEqual(chart.rows.map((r) => [r.label, r.failed, r.not_reached ?? 0]), [['Create', 0, 0], ['Stop', 2, 0], ['Resume', 0, 1], ['Delete', 0, 0]]);
+  assert.deepEqual([chart.runs, chart.stop_fault, chart.other_failures], [{ attempts: 5, failed: 2, shown: 2 }, { n: 1, resumed: 1 }, [{ step: 'Stop', n: 1 }]]);
+  const fork = rowOf(out, 'Snapshots and checkpoints', 'Fork a snapshot');
+  assert.deepEqual([fork.n, fork.p50, fork.attempts, fork.failed, fork.not_reached], [10, 2400, 14, 3, 1]);
+  const checkpoint = rowOf(out, 'Snapshots and checkpoints', 'Fork a checkpoint');
+  assert.deepEqual([checkpoint.n, checkpoint.p50, checkpoint.max, checkpoint.attempts, checkpoint.failed], [3, 1200, 9000, 6, 3]);
+  const region = rowOf(out, 'By region', 'Fork, us1'), headline = out.headline.find((h) => h.label === 'Fork a snapshot');
+  assert.deepEqual([region.n, region.p50, region.max, region.cells, headline.n, headline.p50], [10, 2400, 9000, { us1: 10 }, 10, 2400]);
+  const sized = rowOf(out, 'Create by size', 'Small'), call = rowOf(out, 'First authenticated Router call (GET /v1/key)', 'Direct');
+  assert.deepEqual([sized.n, sized.p50, sized.max, sized.attempts, sized.failed], [3, 510, 530, 4, 1]);
+  assert.deepEqual([call.n, call.p50, call.max, call.attempts, call.failed], [3, 110, 130, 4, 1]);
+  const line = out.trends.find((t) => t.title === 'Fork a snapshot, daily').lines[0];
+  for (const [point] of [line.days, line.weeks]) {
+    assert.deepEqual([point.n, point.p50, point.max, point.untimed, point.failed, point.notReached, point.runsFailed], [10, 2400, 9000, 4, 3, 1, 5]);
+  }
 });

@@ -1,6 +1,6 @@
 ---
 name: tangle-agent-intent-series
-description: "Create new Tangle agent-intent blog posts from query briefs, gists, outlines, or product specs. Use for posts targeting AI agents, AEO, SEO, Sandbox, Browser Agent, Router, x402, Blueprints, TEE attestation, manifests, OpenAPI, llms.txt, or package discovery."
+description: "Create new Tangle agent-intent blog posts from query briefs, gists, outlines, or product specs. Use for posts targeting AI agents, AEO, SEO, Sandbox, Browser Agent, Router, manifests, OpenAPI, llms.txt, or package discovery."
 ---
 
 # Tangle Agent-Intent Series
@@ -13,7 +13,7 @@ Agent-intent posts must answer a specific query, prove Tangle's live capability,
 
 Read these before acting:
 
-- `references/program-spec.md` for the current 12-post program from the gist.
+- `references/program-spec.md` for the current program from the gist.
 - `references/post-template.md` for the required post skeleton and graduation gates.
 
 When drafting a post that compares products, verify current competitor positioning from primary sources before naming feature claims, pricing, or current capabilities.
@@ -25,7 +25,7 @@ When drafting a post that compares products, verify current competitor positioni
    - If the topic is new, create a one-line brief with primary query, secondary queries, product surface, buyer stage, proof source, CTA, and image need.
 
 2. Collect proof before prose.
-   - Prefer live manifests, `.well-known/tangle-agent.json`, OpenAPI, npm package pages, health endpoints, CLI help, package install blocks, Router smoke calls, Sandbox templates, Browser Agent evidence, x402 payment flows, or Blueprint invocation paths.
+   - Prefer live manifests, `.well-known/tangle-agent.json`, OpenAPI, npm package pages, health endpoints, CLI help, package install blocks, Router smoke calls, Sandbox templates, or Browser Agent evidence.
    - Do not claim live capability until the proof exists or the post clearly marks the item as planned.
 
 3. Draft for answer retrieval.
@@ -39,8 +39,6 @@ When drafting a post that compares products, verify current competitor positioni
    - Sandbox: real machine boundary: filesystem, process, network, snapshots, templates, policy, credentials.
    - Browser Agent: DOM evidence, screenshots, goal verification, traces, non-mutating safety where relevant.
    - Router: OpenAI-compatible calls, model discovery, health checks, fallback policy, cost/runtime dependency.
-   - x402/Blueprints: payment challenge, retry, paid endpoint, operator work, verification, health, observability.
-   - TEE: code identity and execution boundary, not task quality.
    - Discovery: manifests, llms.txt, OpenAPI, package metadata, health URLs.
 
 5. Add visual requirements.

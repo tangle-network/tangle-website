@@ -274,7 +274,7 @@ RUBRIC:
 
 5. HUMAN PROSE: Penalize clipped tweet-thread cadence, canned transitions, ritual FAQs, fake quotations, throat-clearing, repeated heading templates, hollow adjectives, marketing clichés, and conclusions that merely restate the introduction. Do not penalize an occasional short sentence, numbered procedure, or descriptive heading that genuinely helps.
 
-6. PRODUCT BOUNDARIES: The article distinguishes protocol state, payment, execution, traces, evaluations, attestation, and result quality. It never implies that payment, a TEE, a model, an operator, or Tangle proves correctness beyond the evidence described.
+6. PRODUCT BOUNDARIES: The article distinguishes payment, execution, traces, evaluations, and result quality. It never implies that payment, a model, or Tangle proves correctness beyond the evidence described.
 
 7. SEARCH AND ANSWER QUALITY: The reader's likely query is answered naturally in the title, opening, and descriptive headings. Direct question headings are useful when they answer distinct intent. Penalize keyword stuffing and generic FAQ scaffolding.
 
