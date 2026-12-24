@@ -376,7 +376,10 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     await code.getByRole('button', { name: 'OpenCode', exact: true }).click();
     check((await code.locator('.sc-code').innerText()).includes('type: "opencode"'), 'The chosen agent is written into the program', item);
     const bill = await island('#pricing');
-    check((await bill.innerText()).includes('50 GB each lets 20 run at once'), 'The bill stays inside what an account can run', item);
+    check((await bill.innerText()).includes('At most 20 agents at once'), 'The bill stays inside what an account can run', item);
+    await bill.getByRole('radio', { name: '10 GB', exact: true }).click();
+    check(!(await bill.innerText()).includes('agents at once'), 'A disk that limits nothing says nothing', item);
+    await bill.getByRole('radio', { name: '50 GB', exact: true }).click();
     await bill.getByRole('radio', { name: '$5', exact: true }).click();
     check(await bill.locator('output').innerText() === '$5.00' && (await bill.innerText()).includes('Stopped at your $5 limit'), 'A job stops at its limit', item);
     const start = await island('#start');

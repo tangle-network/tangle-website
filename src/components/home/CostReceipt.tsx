@@ -28,19 +28,19 @@ export default function CostReceipt({ rates, sizes, atOnce, diskGB }: { rates: R
   ];
   if (parts.minimum > 0) lines.push({ name: 'Minimum charge', amount: usd(parts.minimum * all) });
   lines.push({ name: 'Models', note: 'On your own plan', amount: usd(0) });
-  const slide = (name: string, value: number, max: number, set: (n: number) => void, note?: string) => (
-    <div className="receipt-slide"><p>{name}<b>{value}</b></p><Slider size="lg" aria-label={name} min={1} max={max} value={[value]} onValueChange={([n]) => set(n)} />{note && <small>{note}</small>}</div>
+  const slide = (name: string, value: number, max: number, set: (n: number) => void) => (
+    <div className="receipt-slide"><p>{name}<b>{value}</b></p><Slider size="lg" aria-label={name} min={1} max={max} value={[value]} onValueChange={([n]) => set(n)} /></div>
   );
-  const pick = (name: string, value: string, set: (v: string) => void, options: { value: string; label: string }[]) => (
-    <div><p>{name}</p><SegmentedControl fill size="lg" aria-label={name} value={value} onValueChange={set} options={options} /></div>
+  const pick = (name: string, value: string, set: (v: string) => void, options: { value: string; label: string }[], note?: string) => (
+    <div><p>{name}</p><SegmentedControl fill size="lg" aria-label={name} value={value} onValueChange={set} options={options} />{note !== undefined && <small>{note}</small>}</div>
   );
   return (
     <div className="receipt">
       <div className="receipt-set">
-        {slide('Agents', agents, most, setAgents, `${disk} GB each lets ${most} run at once.`)}
+        {slide('Agents', agents, most, setAgents)}
         {slide('Hours', hours, 24, setHours)}
         {pick('Computer', shape, setShape, sizes.map((s) => ({ value: s.name, label: s.name })))}
-        {pick('Disk', String(disk), (v) => setDisk(+v), DISKS.map((n) => ({ value: String(n), label: `${n} GB` })))}
+        {pick('Disk', String(disk), (v) => setDisk(+v), DISKS.map((n) => ({ value: String(n), label: `${n} GB` })), most < atOnce ? `At most ${most} agents at once: they share ${diskGB.toLocaleString('en-US')} GB.` : '')}
         {pick('Stop at', String(limit), (v) => setLimit(+v), LIMITS.map((n) => ({ value: String(n), label: `$${n}` })))}
       </div>
       <ReceiptPaper live meta={`${agents} ${agents === 1 ? 'agent' : 'agents'}, ${time(ran)}`} lines={lines} total={usd(Math.min(full, limit))}

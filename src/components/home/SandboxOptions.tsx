@@ -1,14 +1,17 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { SegmentedControl } from '@tangle-network/ui/primitives';
+import { codePreStyle, codePresentation, codeSurfacePresentation, codeTextStyle } from '@tangle-network/ui/code-presentation';
+import '@tangle-network/ui/styles/code-surfaces.css';
 import { hourlyPrice } from '../../data/sandbox-hour.mjs';
+import { DISK, type OptionCode } from './option-code';
 import type { Rates } from './price';
 import './sandbox-options.css';
 
 // One sandbox, taken apart: six plates on one axis in isometric projection. The labels hold the settings, and each prints
-// the option that sets it. Everything drawn runs together in one Firecracker sandbox.
+// the option that sets it (option-code.ts).
 export type Size = { name: string; cpu: number; memory: number };
 export type Agent = { id: string; name: string; logo: string };
-const W = 300, D = 220, T = 10, GAP = 130, CX = 600, TOP = 24, HALF = (W + D) * .433, DISK = 50;
+const W = 300, D = 220, T = 10, GAP = 160, CX = 600, TOP = 24, HALF = (W + D) * .433;
 const HEIGHT = TOP + (W + D) / 2 + 5 * GAP + T + 16;
 const at = (x: number, y: number, z = 0) => [(CX + (x - y) * .866 + (D - W) * .433).toFixed(1), (TOP + (x + y) * .5 - z).toFixed(1)].join(' ');
 const face = (...points: [number, number, number][]) => `M${points.map((p) => at(...p)).join('L')}Z`;
@@ -23,11 +26,14 @@ function Block({ x, y, w, d, h, z = 0, label }: { x: number; y: number; w: numbe
   </>;
 }
 
-const hosts = ['github.com', 'registry.npmjs.org', 'pastebin.com'];
 const rules = [
-  { id: 'open', name: 'Every site', text: 'It can reach any public site.', passes: 3, code: 'egressPolicy: { mode: "open" }' },
-  { id: 'strict', name: 'A short list', text: 'It can reach the sites you list, its model and Tangle.', passes: 2, code: 'egressPolicy: { mode: "strict", allowDomains: ["github.com", "registry.npmjs.org"] }' },
-  { id: 'blocked', name: 'Nothing', text: 'No traffic leaves, not even to a model.', passes: 0, code: 'egressPolicy: { mode: "blocked" }' },
+  { id: 'open', name: 'Every site', text: 'It can reach any public site.', passes: 3 },
+  { id: 'strict', name: 'A short list', text: 'It can reach the sites you list, its model and Tangle.', passes: 2 },
+  { id: 'blocked', name: 'Nothing', text: 'No traffic leaves, not even to a model.', passes: 0 },
+];
+const runtimes = [
+  { id: 'firecracker', name: 'Firecracker', text: 'A microVM with its own Linux kernel. It can run Docker containers inside.' },
+  { id: 'docker', name: 'Docker', text: 'A container that shares its host’s Linux kernel.' },
 ];
 const ROWS = [48, 106, 164], WALL = 188;
 
@@ -44,6 +50,15 @@ function Gate({ passes, open }: { passes: number; open: boolean }) {
   </>;
 }
 
+/** The option as an editor sets it out, on the site's code surface. */
+function Code({ lines }: { lines: OptionCode[string] }) {
+  return (
+    <div className={`im-code ${codePresentation.root} ${codeSurfacePresentation.codeRoles}`} data-code-scheme="light">
+      <pre style={{ ...codePreStyle, padding: 'var(--im-pad)', lineHeight: 'var(--im-line)' }}><code style={codeTextStyle}>{lines.map((line, i) => <span key={i}>{i > 0 && '\n'}{line.map(([text, color], j) => <span key={j} style={{ color }}>{text}</span>)}</span>)}</code></pre>
+    </div>
+  );
+}
+
 /** Processors as chips and memory as sticks, two GiB each. */
 function Parts({ cpu, memory }: Size) {
   const across = cpu > 4 ? 4 : cpu > 1 ? 2 : 1, down = Math.ceil(cpu / across), w = Math.min(62, (138 - (across - 1) * 10) / across), d = Math.min(62, (106 - (down - 1) * 14) / down);
@@ -53,31 +68,41 @@ function Parts({ cpu, memory }: Size) {
   </>;
 }
 
+/** A microVM carries its own kernel, with containers on it. A container is one box. */
+function Runtime({ vm }: { vm: boolean }) {
+  if (!vm) return <Block x={62} y={62} w={176} d={128} h={56} label="container" />;
+  return <>
+    <Block x={10} y={120} w={278} d={88} h={30} label="Linux kernel" />
+    {['postgres', 'redis', 'your app'].map((name, i) => <Block key={name} x={i === 1 ? 154 : i ? 82 : 10} y={154} z={i === 2 ? 64 : 30} w={134} d={54} h={34} label={name} />)}
+  </>;
+}
+
 /** What you choose for one sandbox, drawn as the computer it makes. */
-export default function SandboxOptions({ sizes, rates, agents }: { sizes: Size[]; rates: Rates; agents: Agent[] }) {
+export default function SandboxOptions({ sizes, rates, agents, code }: { sizes: Size[]; rates: Rates; agents: Agent[]; code: OptionCode }) {
   const [who, setWho] = useState(agents[0].id);
+  const [kind, setKind] = useState('firecracker');
   const [shape, setShape] = useState('Medium');
   const [net, setNet] = useState('strict');
-  const agent = agents.find((a) => a.id === who)!, size = sizes.find((s) => s.name === shape)!, rule = rules.find((n) => n.id === net)!;
+  const agent = agents.find((a) => a.id === who)!, size = sizes.find((s) => s.name === shape)!, rule = rules.find((n) => n.id === net)!, runtime = runtimes.find((n) => n.id === kind)!;
+  const vm = kind === 'firecracker';
   const hour = hourlyPrice(rates, size.cpu, size.memory, DISK).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
   const pick = (name: string, value: string, set: (value: string) => void, options: { value: string; label: ReactNode }[]) => (
     <SegmentedControl className="im-pick" aria-label={name} value={value} onValueChange={set} options={options} />
   );
   const plates: { name: string; text: string; code: string; set?: ReactNode; draw: ReactNode }[] = [
-    { name: 'Agent', text: 'Claude Code, Codex, OpenCode or Pi.', code: `backend: { type: "${agent.id}" }`,
+    { name: 'Agent', text: 'Claude Code, Codex, OpenCode or Pi.', code: `agent-${agent.id}`,
       set: pick('Agent', who, setWho, agents.map((a) => ({ value: a.id, label: <img src={a.logo} width="26" height="26" alt={a.name} title={a.name} /> }))),
       draw: <><Block x={90} y={50} w={120} d={120} h={20} /><image key={agent.id} href={agent.logo} width="96" height="96" transform={`matrix(.866 .5 -.866 .5 ${at(102, 62, 20)})`} /></> },
-    { name: 'Terminal', text: 'Open it in your browser while the agent works.', code: 'webTerminalEnabled: true',
-      draw: ['$ docker ps', '$ npm test'].map((word, i) => <text key={word} className="im-word" transform={`matrix(.866 .5 -.866 .5 ${at(26, 140 + i * 44)})`}>{word}{i === 1 && <tspan className="im-caret">▌</tspan>}</text>) },
-    { name: 'Docker', text: 'Run containers inside it, on a Firecracker microVM with its own Linux kernel.', code: 'runtime: "firecracker"',
-      draw: <><Block x={10} y={150} w={134} d={54} h={34} label="postgres" /><Block x={154} y={150} w={134} d={54} h={34} label="redis" /><Block x={82} y={150} z={34} w={134} d={54} h={34} label="your app" /></> },
-    { name: 'Files', text: 'They stay when you stop it. Save a copy and go back to it any time.', code: 'await box.snapshot()',
+    { name: 'Terminal', text: 'Open it in your browser while the agent works.', code: 'terminal',
+      draw: [vm ? '$ docker ps' : '$ git pull', '$ npm test'].map((word, i) => <text key={word} className="im-word" transform={`matrix(.866 .5 -.866 .5 ${at(26, 140 + i * 44)})`}>{word}{i === 1 && <tspan className="im-caret">▌</tspan>}</text>) },
+    { name: 'Runtime', text: runtime.text, code: `runtime-${kind}`,
+      set: pick('Runtime', kind, setKind, runtimes.map((r) => ({ value: r.id, label: r.name }))), draw: <Runtime vm={vm} /> },
+    { name: 'Files', text: 'They stay when you stop it. Save a copy and go back to it any time.', code: 'files',
       draw: Array.from({ length: 10 }, (_, i) => <Block key={i} x={14 + (i % 5) * 56} y={102 + Math.floor(i / 5) * 56} w={42} d={42} h={8 + ((i * 7) % 5) * 7} />) },
-    { name: 'Processors and memory', text: `${size.cpu} vCPU, ${size.memory} GiB and ${DISK} GB of disk for ${hour} an hour.`, code: `resources: { cpuCores: ${size.cpu}, memoryMB: ${size.memory * 1024}, diskGB: ${DISK} }`,
+    { name: 'Processors and memory', text: `${size.cpu} vCPU, ${size.memory} GiB and ${DISK} GB of disk for ${hour} an hour.`, code: `size-${shape}`,
       set: pick('Size', shape, setShape, sizes.map((s) => ({ value: s.name, label: s.name }))), draw: <Parts {...size} /> },
-    { name: 'Network', text: rule.text, code: rule.code,
-      set: <>{pick('Network', net, setNet, rules.map((r) => ({ value: r.id, label: r.name })))}
-        <ul className="im-hosts">{hosts.map((h, i) => <li key={h} data-refused={i >= rule.passes || undefined}><span>{h}</span>{i < rule.passes ? 'allowed' : 'refused'}</li>)}</ul></>,
+    { name: 'Network', text: rule.text, code: `net-${net}`,
+      set: pick('Network', net, setNet, rules.map((r) => ({ value: r.id, label: r.name }))),
       draw: <Gate passes={rule.passes} open={rule.id === 'open'} /> },
   ];
   return (
@@ -91,7 +116,7 @@ export default function SandboxOptions({ sizes, rates, agents }: { sizes: Size[]
           return <g key={p.name} className="im-lead" data-plate={i}><path d={`M${x} ${mid(i)}H${i % 2 ? 884 : 316}`} /><circle cx={x} cy={mid(i)} r="4" /></g>; })}
       </svg>
       <dl>
-        {plates.map((p, i) => <div key={p.name} className={i % 2 ? 'im-right' : 'im-left'} data-plate={i} style={{ '--y': `${(mid(i) / HEIGHT * 100).toFixed(2)}%` } as CSSProperties}><dt>{p.name}</dt><dd>{p.text}</dd>{p.set && <dd>{p.set}</dd>}<dd className="im-code">{p.code}</dd></div>)}
+        {plates.map((p, i) => <div key={p.name} className={i % 2 ? 'im-right' : 'im-left'} data-plate={i} style={{ '--y': `${(mid(i) / HEIGHT * 100).toFixed(2)}%` } as CSSProperties}><dt>{p.name}</dt><dd>{p.text}</dd>{p.set && <dd>{p.set}</dd>}<dd><Code lines={code[p.code]} /></dd></div>)}
       </dl>
     </div>
   );
