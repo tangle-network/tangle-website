@@ -6,12 +6,14 @@ export function wireHub(region: HTMLElement) {
   const preview = region.querySelector<HTMLElement>('[data-preview]')!;
   const go = region.querySelector<HTMLAnchorElement>('#tpl-go')!;
   const pins = [...region.querySelectorAll<HTMLButtonElement>('[data-provider]')];
-  let template = items[0];
+  let template: HTMLButtonElement | undefined = items[0];
+  const teams = region.querySelectorAll<HTMLElement>('[data-team]');
   const rays = region.querySelectorAll<SVGGElement>('[data-ray]');
   const browse = region.querySelector<HTMLButtonElement>('#browse-hub')!;
   const chosen = region.querySelector<HTMLElement>('#hub-chosen')!;
   const summary = region.querySelector<HTMLElement>('#hub-summary')!;
   const chips = region.querySelector<HTMLElement>('#hub-chips')!;
+  const clear = region.querySelector<HTMLButtonElement>('#hub-clear')!;
   const links = region.querySelectorAll<HTMLAnchorElement>('.setup');
   const dialog = region.querySelector<HTMLDialogElement>('#hub-picker')!;
   const query = dialog.querySelector<HTMLInputElement>('#hub-search')!;
@@ -54,18 +56,21 @@ export function wireHub(region: HTMLElement) {
     chosen.hidden = !n;
     summary.textContent = label + ' selected';
     filter.textContent = 'Selected (' + n + ')';
-    const workflow = n === 0;
-    const lit = workflow ? new Set(template.dataset.apps!.split(',')) : selected;
-    for (const item of items) item.setAttribute('aria-pressed', String(workflow && item === template));
-    for (const panel of panels) panel.hidden = !workflow || panel.dataset.panel !== template.dataset.template;
+    const workflow = n === 0 ? template : undefined;
+    const lit = workflow ? new Set(workflow.dataset.apps!.split(',')) : selected;
+    clear.hidden = !lit.size;
+    for (const item of items) item.setAttribute('aria-pressed', String(item === workflow));
+    for (const panel of panels) panel.hidden = panel.dataset.panel !== workflow?.dataset.template;
     preview.hidden = !workflow;
-    go.href = template.dataset.href!;
+    if (workflow) go.href = workflow.dataset.href!;
     for (const pin of pins) {
       const id = pin.dataset.provider!;
       pin.toggleAttribute('data-lit', lit.has(id));
       pin.setAttribute('aria-pressed', String(selected.has(id)));
     }
-    for (const ray of rays) ray.classList.toggle('on', lit.has(ray.dataset.ray!));
+    const team = workflow?.dataset.template;
+    for (const one of teams) one.hidden = one.dataset.team !== team;
+    for (const ray of rays) ray.classList.toggle('on', lit.has(ray.dataset.ray!) || (!!team && ray.dataset.ray!.startsWith(team + ':')));
     const url = new URL(hub);
     url.searchParams.set('connect', [...selected].join(','));
     for (const link of links) {
@@ -117,20 +122,23 @@ export function wireHub(region: HTMLElement) {
   function save() {
     render();
     // Browser Back from Hub should restore exactly what the visitor chose.
-    history.replaceState({ ...history.state, hubIds: [...selected], hubTemplate: template.dataset.template }, '');
+    history.replaceState({ ...history.state, hubIds: [...selected], hubTemplate: template?.dataset.template ?? '' }, '');
   }
   function restore() {
     selected.clear();
-    template = items.find(item => item.dataset.template === history.state?.hubTemplate) ?? items[0];
+    const was = history.state?.hubTemplate;
+    template = was === '' ? undefined : items.find(item => item.dataset.template === was) ?? items[0];
     const ids = history.state?.hubIds;
     if (Array.isArray(ids)) for (const id of ids) if (names.has(id)) selected.add(id);
     render();
     if (dialog.open) filterRows();
   }
   restore();
-  window.addEventListener('popstate', restore);
-  region.querySelector('#hub-clear')!.addEventListener('click', () => {
+  // A link to a place on this page carries no choice of its own.
+  window.addEventListener('popstate', () => { if (history.state?.hubTemplate !== undefined) restore(); });
+  clear.addEventListener('click', () => {
     selected.clear();
+    template = undefined;
     save();
     browse.focus({ preventScroll: true });
   });

@@ -2,15 +2,16 @@
 // Selecting a template previews its steps. Selecting logos starts a separate Hub setup.
 import { Button, Input, ProductMark } from '@tangle-network/ui/primitives';
 import { Wire } from '@tangle-network/ui/story';
+import { Check, FlaskConical, Palette, ShieldCheck } from 'lucide-react';
 import { appCount, catalog, hub } from '../../data/hub';
 import { editorHref, templates } from '../../data/templates';
 
 const marks = [
-  'figma', 'github', 'slack', 'google-drive', 'stripe',
-  'notion', 'linear', 'google-calendar', 'vercel', 'gmail',
-  'supabase', 'hubspot', 'google-sheets', 'jira', 'sentry',
+  'figma', 'google-calendar', 'gmail', 'google-drive', 'stripe',
+  'notion', 'linear', 'github', 'vercel', 'hubspot',
+  'supabase', 'x', 'google-sheets', 'jira', 'sentry',
   'cloudflare', 'airtable', 'zoom', 'youtube', 'trello',
-  'datadog', 'clickup', 'whatsapp', 'x', 'calendly',
+  'datadog', 'clickup', 'whatsapp', 'slack', 'calendly',
   'zapier', 'typeform', 'dropbox', 'asana', 'gitlab',
   'twilio', 'intercom', 'mailchimp', 'zendesk', 'telegram',
 ] as const;
@@ -63,6 +64,12 @@ const markFor = (id: string) => {
 const KIND = { trigger: 'Trigger', agent: 'Agent', script: 'Script', approval: 'Approval', delivery: 'Delivers' } as const;
 const picks = templates.map((template) => ({ ...template, tools: template.apps.map(markFor) }));
 const first = picks[0];
+const TEAM: Record<string, typeof Check> = { Correctness: Check, Security: ShieldCheck, Tests: FlaskConical, Design: Palette };
+// A team stands in the gaps between the logos of the inner ring, which a logo's own wire on that side leaves free.
+const teams = picks.flatMap(({ id, team = [] }) => team.map((name, i) => {
+  const angle = 30 + 60 * i, [x, y] = point(20.6, angle);
+  return { id, name, x, y, Mark: TEAM[name], path: `M${point(7.5, angle)} L${point(18.4, angle)}` };
+}));
 ---
 <section class="hub-map" id="integrations" aria-labelledby="hub-title" data-cta-placement="integrations" data-tint>
   <div class="hub-inner" data-templates>
@@ -80,11 +87,13 @@ const first = picks[0];
         </g>
         <g class="rays">
           {pins.map(({id, path}) => <Wire d={path} variant="orbit" data-ray={id} className={first.apps.includes(id) ? 'on' : undefined} />)}
+          {teams.map(({ id, name, path }) => <Wire d={path} variant="orbit" data-ray={`${id}:${name}`} />)}
         </g>
       </svg>
       <div class="sun">
         <img src="/images/brand/tangle-mark.png" loading="lazy" width="112" height="112" alt="" />
       </div>
+      {teams.map(({ id, x, y, Mark }) => <span class="teammate" data-team={id} style={{ left: x + '%', top: y + '%' }} aria-hidden="true" hidden><Mark /></span>)}
       {pins.map((pin, i) => (
         <Button type="button" variant="ghost" aria-label={pin.name} aria-pressed="false"
           tabIndex={i === 0 ? 0 : -1} className="hub-pin" data-provider={pin.id} data-lit={first.apps.includes(pin.id) ? '' : undefined}
@@ -101,19 +110,22 @@ const first = picks[0];
           <span class="logos" aria-hidden="true">
             {pick.tools.map((app) => <span><ProductMark name={app.mark} decorative size="var(--list-mark-size)" /></span>)}
           </span>
-          <span>{pick.name}</span>
+          <span>{pick.name}{pick.team && <span class="team">{pick.team.map((name) => { const Mark = TEAM[name]; return <span><Mark aria-hidden="true" />{name}</span>; })}</span>}</span>
         </Button>
       ))}
       <Button type="button" variant="ghost" aria-haspopup="dialog" aria-controls="hub-picker"
         id="browse-hub" data-cta="hub-directory" data-track="hub-directory">
         Browse all {appCount} apps
       </Button>
+      <Button type="button" variant="ghost" id="hub-clear" hidden>Clear</Button>
       <noscript><a href={hub}>Open Hub</a></noscript>
     </div>
     <div class="tpl-card" data-preview>
       {picks.map((pick, i) => (
-        <ol class="flow" data-panel={pick.id} aria-label={pick.name + ': its steps'} hidden={i !== 0}>
-          {pick.steps.map((step) => (
+        <ol class:list={['flow', pick.steps.some(Array.isArray) && 'wide']} data-panel={pick.id} aria-label={pick.name + ': its steps'} hidden={i !== 0}>
+          {pick.steps.map((step) => Array.isArray(step) ? (
+            <li class="lanes"><ul>{step.map((lane) => <li class={'node ' + lane.kind}><span class="kind">{KIND[lane.kind]}</span><span class="name">{lane.label}</span></li>)}</ul></li>
+          ) : (
             <li class={'node ' + step.kind}>
               <span class="kind">{KIND[step.kind]}</span>
               <span class="name">{step.label}</span>
@@ -128,7 +140,6 @@ const first = picks[0];
       <div class="choices">
         <div class="choices-top">
           <span id="hub-summary" role="status"></span>
-          <Button type="button" variant="ghost" id="hub-clear">Clear all</Button>
         </div>
         <div id="hub-chips" role="group" aria-label="Selected apps"></div>
       </div>
@@ -178,7 +189,8 @@ const first = picks[0];
   .hub-head .logins { margin-top: 1rem; color: var(--soft); font-size: 16px; line-height: 1.5; max-width: 38ch; }
 
   /* The template list: one row per template, the apps it uses beside its name. */
-  .tpl-list { grid-area: 2 / 1; display: grid; align-self: start; min-width: 0; }
+  .tpl-list { grid-area: 2 / 1; display: grid; grid-template-columns: 1fr auto; align-self: start; min-width: 0; }
+  .tpl-list :global(.tpl-item) { grid-column: 1 / -1; }
   .tpl-list :global(.tpl-item) {
     box-sizing: border-box; height: auto; width: 100%; white-space: normal; border-radius: 0;
     display: grid; grid-template-columns: auto minmax(0, 1fr) 1.5rem; align-items: center; gap: .875rem; min-height: 62px; padding: .6rem 0;
@@ -201,6 +213,11 @@ const first = picks[0];
   }
   .logos > span + span { margin-left: -.35rem; }
   .logos { --list-mark-size: 1.125rem; }
+  .team { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; color: var(--ink); font-size: 14px; }
+  .team > span { display: inline-flex; align-items: center; gap: 5px; }
+  .team :global(svg) { width: 14px; height: 14px; color: var(--violet); }
+  .teammate { position: absolute; z-index: 1; display: grid; place-items: center; width: 5.4%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: var(--violet); color: white; }
+  .teammate :global(svg) { width: 58%; height: 58%; }
 
   /* Preview rays and check marks have separate meanings. */
   .orbits {
@@ -259,13 +276,12 @@ const first = picks[0];
     .orbits :global(.hub-pin:hover::after) { display: block; }
   }
   .orbits :global(.hub-pin:active) { transform: translate(-50%, -47%); }
-  .orbits:has(:global([data-lit])) :global(.hub-pin:not([data-lit], :hover, :focus-visible)) { opacity: .64; }
-  .tpl-list :global(#browse-hub) {
+  .tpl-list :global(:is(#browse-hub, #hub-clear)) {
     justify-self: start; background: transparent; min-height: 44px; padding: 0; color: var(--lilac);
     cursor: pointer; font: 550 var(--font-size-sm)/1.25 var(--sans); text-decoration: underline; text-underline-offset: .22em;
   }
 
-  /* The picked template: its three steps with the apps' logos on them, and the one button. */
+  /* The picked template: its steps with the apps' logos on them, and the one button. */
   .tpl-card {
     grid-area: 3 / 1 / 4 / 3; display: grid; justify-items: start; gap: 32px; min-width: 0; padding: 32px;
     border: 1px solid var(--line); border-radius: 16px; background: white;
@@ -293,6 +309,24 @@ const first = picks[0];
   .node + .node::after {
     content: ''; position: absolute; left: -9px; top: calc(50% - 5px); border: 5px solid transparent; border-left: 8px solid color-mix(in srgb, var(--iris-9) 55%, white); border-right: 0;
   }
+  /* Reviewers side by side: each lane runs on its own between one start and one finish. */
+  .wide { align-items: center; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 48px; }
+  .lanes { position: relative; }
+  .lanes ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .lanes .node { min-height: 64px; padding: 10px 14px; }
+  .lanes .node::before, .lanes .node::after, .lanes::before, .lanes::after, .lanes ul::before, .wide > .lanes + .node::before, .wide > .lanes + .node::after { content: ''; position: absolute; }
+  .lanes .node::before { left: -24px; top: 50%; width: 24px; height: 0; border: 0; border-top: 2px solid var(--link); }
+  .lanes .node::after, .wide > .lanes + .node::after { left: -9px; top: calc(50% - 5px); border: 5px solid transparent; border-left: 8px solid var(--link); border-right: 0; }
+  .lanes::before { left: -48px; top: 50%; width: 24px; border-top: 2px solid var(--link); }
+  .lanes ul::before { left: -24px; top: 32px; bottom: 32px; border-left: 2px solid var(--link); }
+  .lanes::after { right: -24px; top: 32px; bottom: 32px; width: 24px; box-sizing: border-box; border: 2px solid var(--link); border-left: 0; }
+  .lanes .node + .node::after { left: -9px; }
+  .wide > .lanes + .node::before { left: -24px; top: 50%; width: 24px; border-top: 2px solid var(--link); }
+  @media (min-width: 881px) {
+    .lanes:has(+ .lanes)::after, .lanes + .lanes::before, .lanes + .lanes ul::before { display: none; }
+    .lanes + .lanes .node::before { left: -48px; width: 48px; }
+  }
+  .flow { --link: color-mix(in srgb, var(--iris-9) 55%, white); }
   @media (max-width: 880px) {
     .hub-inner { display: flex; flex-direction: column; row-gap: 0; }
     .hub-head { width: 100%; }
@@ -308,8 +342,17 @@ const first = picks[0];
     /* A vertical graph that fits the screen: the steps stack and the lines run down. */
     .flow { grid-template-columns: 1fr; gap: 40px; }
     .node { min-height: 80px; }
+    .wide { gap: 40px; }
+    .lanes { padding: 12px; border: 2px solid var(--link); border-radius: var(--radius-panel, 14px); }
+    .lanes ul { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+    .lanes .node { min-height: 72px; }
+    .lanes .node::before, .lanes .node::after, .lanes ul::before { display: none; }
+    .lanes::before { left: 22px; top: -42px; }
+    .lanes::before, .wide > .lanes + .node::before { left: 24px; top: -40px; bottom: auto; width: 0; height: 40px; border: 0; border-left: 2px solid var(--link); }
+    .lanes::after, .wide > .lanes + .node::after { left: 19px; right: auto; top: -9px; bottom: auto; width: 0; border: 5px solid transparent; border-top: 8px solid var(--link); border-bottom: 0; }
     .node + .node::before { left: 24px; top: -40px; width: 0; height: 40px; border-top: 0; border-left: 2px solid color-mix(in srgb, var(--iris-9) 55%, white); }
     .node + .node::after { left: 19px; top: -9px; border: 5px solid transparent; border-top: 8px solid color-mix(in srgb, var(--iris-9) 55%, white); border-bottom: 0; }
+    .lanes .node + .node::before, .lanes .node + .node::after { display: none; }
   }
   @media (max-width: 520px) {
     .orbits :global(.hub-pin [data-product-mark]) { --pin-mark-size: 63%; inset: 18.5%; }
@@ -321,12 +364,6 @@ const first = picks[0];
     display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap;
   }
   .choices-top { gap: .25rem .75rem; font-size: var(--font-size-sm); font-weight: 550; color: var(--soft); }
-  .selection :global(#hub-clear) {
-    display: inline-flex; align-items: center; gap: .375rem; min-height: 44px; padding: 0; cursor: pointer;
-    border: none; background: transparent; color: var(--soft); font-size: var(--font-size-sm);
-    text-decoration: underline; text-underline-offset: .25em; text-decoration-color: var(--iris-10);
-  }
-  .selection :global(#hub-clear:hover) { color: var(--lilac); text-decoration-color: currentColor; }
   #hub-chips {
     display: flex; flex-wrap: wrap; gap: .5rem; max-height: 9rem; padding: 5px; margin: -5px;
     overflow-y: auto; overscroll-behavior: contain;

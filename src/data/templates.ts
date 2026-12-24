@@ -1,20 +1,21 @@
-// The workflow templates the home page's integrations frame offers: three steps each, and the apps they use.
+// The workflow templates the home page's integrations frame offers: their steps, and the apps they use.
 //
 // A template's id is the one the platform opens in its editor (id.tangle.tools/app/workflows/new?template=<id>); the ids
 // and the recorded runs come from public/usecases.json. A step the page draws from a recorded run is checked against the
-// workflow definition of that run (public/runs/usecases/<run>.json), so it is a step the run really had.
+// workflow definition of that run (public/runs/usecases/<run>.json), so it is a step the run really had. A template with
+// no recorded run is drawn from its entry in the documentation (WORKFLOW_TEMPLATES).
 import { readFileSync } from 'node:fs';
 
 export const EDITOR = 'https://id.tangle.tools/app/workflows/new';
 export const editorHref = (id: string) => `${EDITOR}?template=${encodeURIComponent(id)}`;
 
 type Kind = 'trigger' | 'agent' | 'script' | 'approval';
-/** One of a template's three steps, as the integrations frame draws it: what it is, what it does, and the app it uses. */
+/** One of a template's steps, as the integrations frame draws it: what it is, what it does, and the app it uses. */
 export type Step = { kind: Kind | 'delivery'; label: string; app?: string };
-export type Template = { id: string; name: string; run: string; apps: string[]; steps: [Step, Step, Step] };
+export type Template = { id: string; name: string; run?: string; apps: string[]; steps: (Step | Step[])[]; /** Agents that work side by side, drawn on the map round the hub. */ team?: string[] };
 
 /**
- * What each template shows: the run record it is drawn from, and its three steps in plain words. A step that names a
+ * What each template shows: the run record it is drawn from, and its steps in plain words. A step that names a
  * recorded step (`recorded`) must exist in that run's workflow definition, with the kind written here; the delivery
  * step of the Slack digest is the one the recording says needs a Slack connection, so it has no record. `app` is a Hub
  * connector id, so the integrations map can light the apps a template uses.
@@ -30,10 +31,17 @@ const sources: { id: string; run: string; steps: [Step & { recorded?: string }, 
     { kind: 'agent', label: 'Draft the post for X', app: 'twitter', recorded: 'draft' },
     { kind: 'approval', label: 'Approve it or discard it', recorded: 'approve' },
   ] },
-  { id: 'engineering-audit', run: 'engineering-audit', steps: [
-    { kind: 'agent', label: 'Five auditors read the repository', app: 'github', recorded: 'audit-architecture' },
-    { kind: 'agent', label: 'Five verifiers check each finding', recorded: 'verify-architecture' },
-    { kind: 'agent', label: 'Write the ranked report', recorded: 'synthesize' },
+];
+
+/** Templates drawn from the documentation. Steps in one list run at the same time. */
+const WORKFLOW_TEMPLATES = 'https://docs.tangle.tools/sandbox/workflows-templates';
+const lenses = ['Correctness', 'Security', 'Tests', 'Design'];
+const documented: (Template & { source: string })[] = [
+  { id: 'pr-review', name: 'Review every pull request four ways', source: `${WORKFLOW_TEMPLATES}#pr-review-pr-review`, apps: ['github'], team: lenses, steps: [
+    { kind: 'trigger', label: 'A pull request opens', app: 'github' },
+    lenses.map((label) => ({ kind: 'agent', label })),
+    lenses.map((lens) => ({ kind: 'agent', label: `Recheck ${lens.toLowerCase()}` })),
+    { kind: 'delivery', label: 'Post one review', app: 'github' },
   ] },
 ];
 
@@ -75,7 +83,7 @@ function build({ id, run, steps }: (typeof sources)[number]): Template {
     if (found.kind !== step.kind) throw new Error(`templates: "${step.label}" is a ${step.kind} step, and the recorded run ${run} has it as ${found.kind}`);
   }
   const apps = [...new Set(steps.flatMap((step) => (step.app ? [step.app] : [])))];
-  return { id, name: record.title, run, apps, steps: steps.map(({ kind, label, app }) => ({ kind, label, app })) as Template['steps'] };
+  return { id, name: record.title, run, apps, steps: steps.map(({ kind, label, app }) => ({ kind, label, app })) };
 }
 
-export const templates: Template[] = sources.map(build);
+export const templates: Template[] = [...sources.map(build), ...documented];
