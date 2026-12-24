@@ -183,11 +183,12 @@ test('a failed run counts on the row of the step that failed, and once for the c
     chain(check('stop_settled_before_resume', 'the stopped box reads failed, lifecycleState unreported')),
     chain({ stop_ms: null, resume_ms: null, ...check('stop_completed', 'database is locked') }),
     // A fork that threw carries the time of the sandbox it was copying (7 ms here) and the whole run as its total. That time
-    // must reach no published number, and neither may one with a part missing. A fork that finished keeps its time when a
-    // later check fails: its total is the snapshot plus the fork.
+    // must reach no published number, and neither may one with a part missing or the wrong files in the fork. A fork that
+    // finished keeps its time when a later check fails: its total is the snapshot plus the fork.
     ...['snapshot', 'checkpoint'].flatMap((kind) => [
       record(`${kind}_fork`, { [`${kind}_create_ms`]: 900, provision_ms: 7, total_ms: 30000, pass: false, error: `${kind}_fork failed: no room` }),
       record(`${kind}_fork`, { provision_ms: 7, total_ms: 7, pass: false, error: 'File not found' }),
+      record(`${kind}_fork`, { [`${kind}_create_ms`]: 900, provision_ms: 7, total_ms: 907, ...check('snapshot_contents_preserved', 'empty'), error: 'assertions failed: snapshot_contents_preserved' }),
       record(`${kind}_fork`, { [`${kind}_create_ms`]: 900, provision_ms: 9000, total_ms: 9900, ...check('snapshot_deleted', 'pending'), error: 'assertions failed: snapshot_deleted' }),
     ]),
     ...[2300, 2400, 2500, 2600, 2700, 2800].map((ms) => record('snapshot_fork', { provision_ms: ms })),
@@ -199,13 +200,13 @@ test('a failed run counts on the row of the step that failed, and once for the c
   assert.deepEqual(chart.rows.map((r) => [r.label, r.failed, r.not_reached ?? 0]), [['Create', 0, 0], ['Stop', 2, 0], ['Resume', 0, 1], ['Delete', 0, 0]]);
   assert.deepEqual([chart.runs, chart.stop_fault, chart.other_failures], [{ attempts: 5, failed: 2, shown: 2 }, { n: 1, resumed: 1 }, [{ step: 'Stop', n: 1 }]]);
   const fork = rowOf(out, 'Snapshots and checkpoints', 'Fork a snapshot');
-  assert.deepEqual([fork.n, fork.p50, fork.attempts, fork.failed, fork.not_reached], [10, 2400, 13, 2, 1]);
+  assert.deepEqual([fork.n, fork.p50, fork.attempts, fork.failed, fork.not_reached], [10, 2400, 14, 3, 1]);
   const checkpoint = rowOf(out, 'Snapshots and checkpoints', 'Fork a checkpoint');
-  assert.deepEqual([checkpoint.n, checkpoint.p50, checkpoint.max, checkpoint.attempts, checkpoint.failed], [3, 1200, 9000, 5, 2]);
+  assert.deepEqual([checkpoint.n, checkpoint.p50, checkpoint.max, checkpoint.attempts, checkpoint.failed], [3, 1200, 9000, 6, 3]);
   const region = rowOf(out, 'By region', 'Fork, us1'), headline = out.headline.find((h) => h.label === 'Fork a snapshot');
   assert.deepEqual([region.n, region.p50, region.max, region.cells, headline.n, headline.p50], [10, 2400, 9000, { us1: 10 }, 10, 2400]);
   const line = out.trends.find((t) => t.title === 'Fork a snapshot, daily').lines[0];
   for (const [point] of [line.days, line.weeks]) {
-    assert.deepEqual([point.n, point.p50, point.max, point.untimed, point.failed, point.notReached, point.runsFailed], [10, 2400, 9000, 3, 2, 1, 4]);
+    assert.deepEqual([point.n, point.p50, point.max, point.untimed, point.failed, point.notReached, point.runsFailed], [10, 2400, 9000, 4, 3, 1, 5]);
   }
 });
