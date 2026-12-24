@@ -5,14 +5,15 @@
 // first: the measure starts with the run and this field is recorded only when it finishes, so no time means it failed
 // (agent-container tests/harness/src/record.ts reads the successful `create_sandbox` entry). `any` covers a journey's
 // other fields: the stages inside a create.
-// checks: the names a failure of this step carries. A stop is two of them, the stop and the settled state after it.
+// checks: the names a failure of this step carries. A stop is two of them, the stop and the settled state after it. So is
+// a fork: the fork, and the files it should hold.
 // after: the steps before this one. The run ends at the step that threw, so a failure there never reached this one.
 // totalWith: a run that returns its measurements files `total_ms` as this field plus the fork. A fork that throws returns
 // none, and record.ts then fills `provision_ms` with the time to create the sandbox it was copying and `total_ms` with
-// the whole run. So a failed run's fork time counts only when the three add up.
+// the whole run. So a failed run's fork time counts only when the fork did not fail and the three add up.
 const fork = (kind) => ({
   [`${kind}_create_ms`]: { checks: [`${kind}_create`], after: ['create_sandbox'] },
-  provision_ms: { checks: [`${kind}_fork`], after: ['create_sandbox', `${kind}_create`], totalWith: `${kind}_create_ms` },
+  provision_ms: { checks: [`${kind}_fork`, 'snapshot_contents_preserved'], after: ['create_sandbox', `${kind}_create`], totalWith: `${kind}_create_ms` },
 });
 const STEPS = {
   sandbox_create: { any: { first: 'provision_ms' } },
@@ -50,6 +51,7 @@ export function stepResult(r, field) {
 export function timeOf(r, field) {
   const other = STEPS[r.journey]?.[field]?.totalWith;
   if (r.pass || !other) return r[field];
+  if (stepResult(r, field) === 'here') return null;
   const parts = [r.total_ms, r[other], r[field]];
   return parts.every((ms) => ms > 0) && Math.abs(parts[0] - parts[1] - parts[2]) < 1 ? r[field] : null;
 }
