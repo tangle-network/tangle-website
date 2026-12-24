@@ -35,13 +35,16 @@ const sources: { id: string; run: string; steps: [Step & { recorded?: string }, 
 
 /** Templates drawn from the documentation. Steps in one list run at the same time. */
 const WORKFLOW_TEMPLATES = 'https://docs.tangle.tools/sandbox/workflows-templates';
-const lenses = ['Correctness', 'Security', 'Tests', 'Design'];
 const documented: (Template & { source: string })[] = [
-  { id: 'pr-review', name: 'Review every pull request four ways', source: `${WORKFLOW_TEMPLATES}#pr-review-pr-review`, apps: ['github'], team: lenses, steps: [
-    { kind: 'trigger', label: 'A pull request opens', app: 'github' },
-    lenses.map((label) => ({ kind: 'agent', label })),
-    lenses.map((lens) => ({ kind: 'agent', label: `Recheck ${lens.toLowerCase()}` })),
-    { kind: 'delivery', label: 'Post one review', app: 'github' },
+  { id: 'fix-after-merge', name: 'Fix what a merge broke', source: `${WORKFLOW_TEMPLATES}#fix-what-a-merge-broke-fix-after-merge`, apps: ['github', 'slack', 'linear'], team: ['Fixer', 'Reviewer'], steps: [
+    { kind: 'trigger', label: 'A pull request is merged', app: 'github' },
+    { kind: 'agent', label: 'Find what broke and write the fix' },
+    { kind: 'delivery', label: 'Open a pull request with the fix', app: 'github' },
+    { kind: 'agent', label: 'Review the fix' },
+    [
+      { kind: 'delivery', label: 'Tell the team', app: 'slack' },
+      { kind: 'delivery', label: 'Update the ticket', app: 'linear' },
+    ],
   ] },
 ];
 

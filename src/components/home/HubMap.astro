@@ -2,9 +2,9 @@
 // Selecting a template previews its steps. Selecting logos starts a separate Hub setup.
 import { Button, Input, ProductMark } from '@tangle-network/ui/primitives';
 import { Wire } from '@tangle-network/ui/story';
-import { Check, FlaskConical, Palette, ShieldCheck } from 'lucide-react';
+import { SearchCheck, Wrench } from 'lucide-react';
 import { appCount, catalog, hub } from '../../data/hub';
-import { editorHref, templates } from '../../data/templates';
+import { editorHref, templates, type Step } from '../../data/templates';
 
 const marks = [
   'figma', 'google-calendar', 'gmail', 'google-drive', 'stripe',
@@ -64,7 +64,7 @@ const markFor = (id: string) => {
 const KIND = { trigger: 'Trigger', agent: 'Agent', script: 'Script', approval: 'Approval', delivery: 'Delivers' } as const;
 const picks = templates.map((template) => ({ ...template, tools: template.apps.map(markFor) }));
 const first = picks[0];
-const TEAM: Record<string, typeof Check> = { Correctness: Check, Security: ShieldCheck, Tests: FlaskConical, Design: Palette };
+const TEAM: Record<string, typeof Wrench> = { Fixer: Wrench, Reviewer: SearchCheck };
 // A team stands in the gaps between the logos of the inner ring, which a logo's own wire on that side leaves free.
 const teams = picks.flatMap(({ id, team = [] }) => team.map((name, i) => {
   const angle = 30 + 60 * i, [x, y] = point(20.6, angle);
@@ -123,15 +123,16 @@ const teams = picks.flatMap(({ id, team = [] }) => team.map((name, i) => {
     <div class="tpl-card" data-preview>
       {picks.map((pick, i) => (
         <ol class:list={['flow', pick.steps.some(Array.isArray) && 'wide']} data-panel={pick.id} aria-label={pick.name + ': its steps'} hidden={i !== 0}>
-          {pick.steps.map((step) => Array.isArray(step) ? (
-            <li class="lanes"><ul>{step.map((lane) => <li class={'node ' + lane.kind}><span class="kind">{KIND[lane.kind]}</span><span class="name">{lane.label}</span></li>)}</ul></li>
-          ) : (
-            <li class={'node ' + step.kind}>
-              <span class="kind">{KIND[step.kind]}</span>
-              <span class="name">{step.label}</span>
-              {step.app && <span class="app" role="img" aria-label={markFor(step.app).name}><ProductMark name={markFor(step.app).mark} decorative size={22} /></span>}
-            </li>
-          ))}
+          {pick.steps.map((step) => {
+            const node = ({ kind, label, app }: Step) => (
+              <li class={'node ' + kind}>
+                <span class="kind">{KIND[kind]}</span>
+                <span class="name">{label}</span>
+                {app && <span class="app" role="img" aria-label={markFor(app).name}><ProductMark name={markFor(app).mark} decorative size={22} /></span>}
+              </li>
+            );
+            return Array.isArray(step) ? <li class="lanes"><ul>{step.map(node)}</ul></li> : node(step);
+          })}
         </ol>
       ))}
       <a class="mk-btn mk-primary tpl-go" id="tpl-go" href={editorHref(first.id)} data-cta="template-open" data-track="template-open">Open in the editor <span aria-hidden="true">→</span></a>
@@ -287,7 +288,7 @@ const teams = picks.flatMap(({ id, team = [] }) => team.map((name, i) => {
     border: 1px solid var(--line); border-radius: 16px; background: white;
     box-shadow: 0 2px 0 color-mix(in srgb, var(--iris-3) 6%, transparent);
   }
-  .flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 64px; width: 100%; margin: 0; padding: 0; list-style: none; }
+  .flow { --gap: 64px; --link: color-mix(in srgb, var(--iris-9) 55%, white); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); width: 100%; margin: 0; padding: 0; list-style: none; }
   .flow[hidden] { display: none; }
   .node {
     position: relative; display: grid; align-content: center; gap: 4px; min-height: 96px; padding: 16px 72px 16px 16px; min-width: 0;
@@ -303,30 +304,22 @@ const teams = picks.flatMap(({ id, team = [] }) => team.map((name, i) => {
     position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center;
     border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink);
   }
-  .node + .node::before {
-    content: ''; position: absolute; left: -64px; top: 50%; width: 64px; border-top: 2px solid color-mix(in srgb, var(--iris-9) 55%, white);
+  .node + .node::before, .lanes::before, .lanes ul::before, .lanes .node::before {
+    content: ''; position: absolute; left: calc(var(--gap) * -1); top: 50%; width: var(--gap); border-top: 2px solid var(--link);
   }
-  .node + .node::after {
-    content: ''; position: absolute; left: -9px; top: calc(50% - 5px); border: 5px solid transparent; border-left: 8px solid color-mix(in srgb, var(--iris-9) 55%, white); border-right: 0;
+  .node + .node::after, .lanes .node::after {
+    content: ''; position: absolute; left: -9px; top: calc(50% - 5px); border: 5px solid transparent; border-left: 8px solid var(--link); border-right: 0;
   }
-  /* Reviewers side by side: each lane runs on its own between one start and one finish. */
-  .wide { align-items: center; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 48px; }
+  /* A longer workflow: narrower steps, each with its app beside its kind, and one that ends in several places at once. */
+  .wide { --gap: 32px; align-items: center; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .wide .node { align-content: start; padding: 14px; }
+  .wide .kind { display: flex; align-items: center; min-height: 32px; }
+  .wide .app { top: 14px; right: 14px; transform: none; width: 32px; height: 32px; }
   .lanes { position: relative; }
-  .lanes ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-  .lanes .node { min-height: 64px; padding: 10px 14px; }
-  .lanes .node::before, .lanes .node::after, .lanes::before, .lanes::after, .lanes ul::before, .wide > .lanes + .node::before, .wide > .lanes + .node::after { content: ''; position: absolute; }
-  .lanes .node::before { left: -24px; top: 50%; width: 24px; height: 0; border: 0; border-top: 2px solid var(--link); }
-  .lanes .node::after, .wide > .lanes + .node::after { left: -9px; top: calc(50% - 5px); border: 5px solid transparent; border-left: 8px solid var(--link); border-right: 0; }
-  .lanes::before { left: -48px; top: 50%; width: 24px; border-top: 2px solid var(--link); }
-  .lanes ul::before { left: -24px; top: 32px; bottom: 32px; border-left: 2px solid var(--link); }
-  .lanes::after { right: -24px; top: 32px; bottom: 32px; width: 24px; box-sizing: border-box; border: 2px solid var(--link); border-left: 0; }
-  .lanes .node + .node::after { left: -9px; }
-  .wide > .lanes + .node::before { left: -24px; top: 50%; width: 24px; border-top: 2px solid var(--link); }
-  @media (min-width: 881px) {
-    .lanes:has(+ .lanes)::after, .lanes + .lanes::before, .lanes + .lanes ul::before { display: none; }
-    .lanes + .lanes .node::before { left: -48px; width: 48px; }
-  }
-  .flow { --link: color-mix(in srgb, var(--iris-9) 55%, white); }
+  .lanes ul { display: grid; grid-auto-rows: 1fr; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .lanes::before, .lanes .node::before { width: calc(var(--gap) / 2); }
+  .lanes .node::before { left: calc(var(--gap) / -2); }
+  .lanes ul::before { left: calc(var(--gap) / -2); top: calc(25% - 3px); bottom: calc(25% - 3px); width: 0; border-top: 0; border-left: 2px solid var(--link); }
   @media (max-width: 880px) {
     .hub-inner { display: flex; flex-direction: column; row-gap: 0; }
     .hub-head { width: 100%; }
@@ -340,19 +333,13 @@ const teams = picks.flatMap(({ id, team = [] }) => team.map((name, i) => {
     .logos > span { width: 1.8rem; height: 1.8rem; }
     .logos { --list-mark-size: 1rem; }
     /* A vertical graph that fits the screen: the steps stack and the lines run down. */
-    .flow { grid-template-columns: 1fr; gap: 40px; }
+    .flow { --gap: 40px; grid-template-columns: 1fr; }
     .node { min-height: 80px; }
-    .wide { gap: 40px; }
     .lanes { padding: 12px; border: 2px solid var(--link); border-radius: var(--radius-panel, 14px); }
     .lanes ul { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
-    .lanes .node { min-height: 72px; }
-    .lanes .node::before, .lanes .node::after, .lanes ul::before { display: none; }
-    .lanes::before { left: 22px; top: -42px; }
-    .lanes::before, .wide > .lanes + .node::before { left: 24px; top: -40px; bottom: auto; width: 0; height: 40px; border: 0; border-left: 2px solid var(--link); }
-    .lanes::after, .wide > .lanes + .node::after { left: 19px; right: auto; top: -9px; bottom: auto; width: 0; border: 5px solid transparent; border-top: 8px solid var(--link); border-bottom: 0; }
-    .node + .node::before { left: 24px; top: -40px; width: 0; height: 40px; border-top: 0; border-left: 2px solid color-mix(in srgb, var(--iris-9) 55%, white); }
-    .node + .node::after { left: 19px; top: -9px; border: 5px solid transparent; border-top: 8px solid color-mix(in srgb, var(--iris-9) 55%, white); border-bottom: 0; }
-    .lanes .node + .node::before, .lanes .node + .node::after { display: none; }
+    .node + .node::before, .lanes::before { left: 24px; top: calc(var(--gap) * -1); width: 0; height: var(--gap); border-top: 0; border-left: 2px solid var(--link); }
+    .node + .node::after, .lanes::after { content: ''; position: absolute; left: 19px; top: -9px; border: 5px solid transparent; border-top: 8px solid var(--link); border-bottom: 0; }
+    .lanes ul::before, .lanes .node::before, .lanes .node::after { display: none; }
   }
   @media (max-width: 520px) {
     .orbits :global(.hub-pin [data-product-mark]) { --pin-mark-size: 63%; inset: 18.5%; }
