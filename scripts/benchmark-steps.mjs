@@ -11,15 +11,21 @@
 // totalWith: a run that returns its measurements files `total_ms` as this field plus the fork. A fork that throws returns
 // none, and record.ts then fills `provision_ms` with the time to create the sandbox it was copying and `total_ms` with
 // the whole run. So a failed run's fork time counts only when the fork did not fail and the three add up.
+// timesFailures: the harness files a time here even when the step fails: how long the failure took. A create by size does
+// (its `create_ms` is there only when the create finished), and so does a first call that got no good answer
+// (tests/harness/scenarios/compute.ts and first-call.ts). That time is not the step's, so it counts nowhere.
 const fork = (kind) => ({
   [`${kind}_create_ms`]: { checks: [`${kind}_create`], after: ['create_sandbox'] },
   provision_ms: { checks: [`${kind}_fork`, 'snapshot_contents_preserved'], after: ['create_sandbox', `${kind}_create`], totalWith: `${kind}_create_ms` },
 });
+const sized = { operation_ms: { first: 'create_ms', timesFailures: true } };
 const STEPS = {
   sandbox_create: { any: { first: 'provision_ms' } },
   sandbox_run_stream: { create_to_first_text_ms: { first: 'create_to_first_text_ms' } },
   snapshot_fork: fork('snapshot'),
   checkpoint_fork: fork('checkpoint'),
+  first_call: { first_call_ms: { checks: ['first_call_authenticated'], timesFailures: true } },
+  ...Object.fromEntries(['nano', 'small', 'medium', 'large'].map((size) => [`compute.size.${size}`, sized])),
   lifecycle_waterfall: {
     create_ms: { first: 'create_ms' },
     snapshot_create_ms: { checks: ['snapshot_created'] },
@@ -49,10 +55,11 @@ export function stepResult(r, field) {
 
 /** A step's time, or null when the record's field does not hold one. Every published time is read through here. */
 export function timeOf(r, field) {
-  const other = STEPS[r.journey]?.[field]?.totalWith;
-  if (r.pass || !other) return r[field];
+  const { totalWith, timesFailures } = STEPS[r.journey]?.[field] ?? {};
+  if (r.pass || !(totalWith || timesFailures)) return r[field];
+  if (timesFailures) return failedHere(r, field) ? null : r[field];
   if (stepResult(r, field) === 'here') return null;
-  const parts = [r.total_ms, r[other], r[field]];
+  const parts = [r.total_ms, r[totalWith], r[field]];
   return parts.every((ms) => ms > 0) && Math.abs(parts[0] - parts[1] - parts[2]) < 1 ? r[field] : null;
 }
 

@@ -193,7 +193,14 @@ test('a failed run counts on the row of the step that failed, and once for the c
     ]),
     ...[2300, 2400, 2500, 2600, 2700, 2800].map((ms) => record('snapshot_fork', { provision_ms: ms })),
     ...[1100, 1200].map((ms) => record('checkpoint_fork', { provision_ms: ms })),
-    record('snapshot_fork', { provision_ms: null, pass: false, error: 'create_sandbox failed: no room' })];
+    record('snapshot_fork', { provision_ms: null, pass: false, error: 'create_sandbox failed: no room' }),
+    // A create by size that threw and a first call with no good answer carry the time they took to fail (9,000 ms here),
+    // which must not be drawn. One that finished keeps its time when the clean-up fails.
+    ...[500, 510].map((ms) => record('compute.size.small', { create_ms: ms, operation_ms: ms })),
+    record('compute.size.small', { create_ms: 530, operation_ms: 530, ...check('tracked_resources_settled', 'pending'), error: 'assertions failed: tracked_resources_settled' }),
+    record('compute.size.small', { operation_ms: 9000, pass: false, error: 'compute_create failed: no room' }),
+    ...[{ first_call_ms: 100 }, { first_call_ms: 110 }, { first_call_ms: 130, ...check('tracked_resources_settled', 'pending') }, { first_call_ms: 9000, ...check('first_call_authenticated', 'direct path failed') }]
+      .map((fields) => record('first_call', { scenario_id: 'first-call.direct.host-agent-fc', ...fields }))];
   const { status, stderr, out } = pull(lane(2), samples);
   assert.equal(status, 0, stderr);
   const chart = panel(out, 'Lifecycle, desktop image');
@@ -205,6 +212,9 @@ test('a failed run counts on the row of the step that failed, and once for the c
   assert.deepEqual([checkpoint.n, checkpoint.p50, checkpoint.max, checkpoint.attempts, checkpoint.failed], [3, 1200, 9000, 6, 3]);
   const region = rowOf(out, 'By region', 'Fork, us1'), headline = out.headline.find((h) => h.label === 'Fork a snapshot');
   assert.deepEqual([region.n, region.p50, region.max, region.cells, headline.n, headline.p50], [10, 2400, 9000, { us1: 10 }, 10, 2400]);
+  const sized = rowOf(out, 'Create by size', 'Small'), call = rowOf(out, 'First authenticated Router call (GET /v1/key)', 'Direct');
+  assert.deepEqual([sized.n, sized.p50, sized.max, sized.attempts, sized.failed], [3, 510, 530, 4, 1]);
+  assert.deepEqual([call.n, call.p50, call.max, call.attempts, call.failed], [3, 110, 130, 4, 1]);
   const line = out.trends.find((t) => t.title === 'Fork a snapshot, daily').lines[0];
   for (const [point] of [line.days, line.weeks]) {
     assert.deepEqual([point.n, point.p50, point.max, point.untimed, point.failed, point.notReached, point.runsFailed], [10, 2400, 9000, 4, 3, 1, 5]);
