@@ -1,4 +1,4 @@
-import { stepResult } from './benchmark-steps.mjs';
+import { stepResult, timeOf } from './benchmark-steps.mjs';
 
 // Calendar days belong to the benchmark client, in UTC. Keep the calendar even when
 // the run yielded to a release. Only observations with a recorded duration enter a percentile.
@@ -36,8 +36,8 @@ export function history({ clean, excluded, through, stats, withLabels }) {
     const dailySamples = [], weeklySamples = [];
     const lines = specs.map(([label, field, include]) => {
       const attempts = clean.filter(include);
-      const usable = attempts.filter((r) => r[field] > 0);
-      const untimed = attempts.filter((r) => !(r[field] > 0));
+      const usable = attempts.filter((r) => timeOf(r, field) > 0);
+      const untimed = attempts.filter((r) => !(timeOf(r, field) > 0));
       const rejected = Object.groupBy(excluded.filter(include), dayOf);
       // Among every attempt, timed or not: `failed` at this step, `notReached` when an earlier step failed, and
       // `runsFailed` when any check of the whole test run failed.
@@ -59,7 +59,7 @@ export function history({ clean, excluded, through, stats, withLabels }) {
         for (const day of calendar) {
           const group = byPeriod[day] ?? [];
           if (group.length < min) { breaks.push(day); continue; }
-          const { n, p50, p95, max } = stats(group.map((r) => r[field]));
+          const { n, p50, p95, max } = stats(group.map((r) => timeOf(r, field)));
           const measured = new Set(group.map(dayOf)).size;
           const withoutDuration = missing[day] ?? [];
           points.push({
@@ -76,7 +76,7 @@ export function history({ clean, excluded, through, stats, withLabels }) {
         const sparse = daily.byPeriod[day] ?? [];
         const withheld = rejected[day] ?? [];
         const disturbed = withheld.filter((r) => r.tags.includes('sample:DISTURBED') || r.tags.includes('sample:CLIENT_HELD')).length;
-        return { day, ms: sparse.map((r) => Math.round(r[field])).sort((a, b) => a - b),
+        return { day, ms: sparse.map((r) => Math.round(timeOf(r, field))).sort((a, b) => a - b),
           ...failures([...sparse, ...(daily.missing[day] ?? [])]), untimed: daily.missing[day]?.length ?? 0,
           disturbed, unverified: withheld.length - disturbed };
       });

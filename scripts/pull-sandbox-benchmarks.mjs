@@ -5,7 +5,8 @@
 // by default, not skipped, and marked CLEAN. The feed marks a record DISTURBED when something other than the product could
 // have moved it (a release job or a version change in production, a lagging customer guard, the test client's own stall)
 // and UNVERIFIED when it could not verify the release state; both are left out, and the page prints how many of each and
-// why, from each record's own tags. Failed attempts that recorded a time stay in. A CLEAN record can carry labels that
+// why, from each record's own tags. Failed attempts that recorded a time stay in, but a failed
+// fork's record can hold another step's time (`timeOf` in benchmark-steps.mjs). A CLEAN record can carry labels that
 // keep it in the numbers (`LABELS`): other creates shared the region; the region's load was not read; the test client
 // paused without taking a material share of the timed call. Each chart counts its labelled samples
 // and the page says how many. A new chart is one entry in `panels`; the page draws whatever is here. The headline's new
@@ -19,7 +20,7 @@
 // SANDBOX_OUT=<path> writes the snapshot there instead of over the committed one, which stays the previous pull.
 import { createHash } from 'node:crypto';
 import { history } from './benchmark-history.mjs';
-import { failedHere, stepResult, stopFault } from './benchmark-steps.mjs';
+import { failedHere, stepResult, stopFault, timeOf } from './benchmark-steps.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const FACTS_URL = 'https://facts.tangle.tools/sandbox.json';
@@ -154,7 +155,7 @@ const reasons = Object.entries(Object.groupBy(unclean, (r) => r.tags.find((t) =>
 const suiteRuns = new Set(recent.map((r) => r.full_scorecard_id?.replace(/-\d+$/, '') ?? r.run_id)).size;
 const cells = [...new Set(recent.map((r) => r.cell).filter(Boolean))].sort();
 // How many of a row's samples each cell holds, so the page can name a row measured in one cell alone.
-const cellsOf = (records, field) => Object.fromEntries(cells.map((c) => [c, records.filter((r) => r.cell === c && r[field] > 0).length]).filter(([, n]) => n));
+const cellsOf = (records, field) => Object.fromEntries(cells.map((c) => [c, records.filter((r) => r.cell === c && timeOf(r, field) > 0).length]).filter(([, n]) => n));
 
 // Nearest rank, as the feed computes it, with the distribution-free 95% interval from the binomial ranks.
 const pick = (sorted, rank) => sorted[Math.min(sorted.length - 1, Math.max(0, rank))];
@@ -200,9 +201,9 @@ const chartRuns = (rows) => {
   return failed.length ? { runs: { attempts: all.size, failed: failed.length, shown: failed.filter(([, here]) => here).length } } : {};
 };
 const row = (label, records, field, extra = {}) => {
-  const s = stats(records.map((r) => r[field]));
+  const s = stats(records.map((r) => timeOf(r, field)));
   if (!s) return null;
-  const sampled = records.filter((r) => r[field] > 0);
+  const sampled = records.filter((r) => timeOf(r, field) > 0);
   const before = records.filter((r) => stepResult(r, field) === 'before').length;
   const out = { label, ...s, attempts: records.length, failed: records.filter((r) => failedHere(r, field)).length, ...(before ? { not_reached: before } : {}), cells: cellsOf(records, field), ...extra, ...withLabels(sampled) };
   drawn.set(out, sampled);
