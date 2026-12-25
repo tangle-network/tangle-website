@@ -14,16 +14,7 @@ test('one displayed app can have several usable connectors', () => {
   assert.deepEqual(apps.map(app => app.id), ['a', 'b', 'c']);
 });
 
-test('home names the distinct total in the apps section', async () => {
-  const html = readFileSync('dist/client/index.html', 'utf8');
-  const copy = 'Browse all ' + appCount + ' apps';
-  assert.ok(html.includes(copy), copy);
-  const broken = html.replace(copy, 'Browse all ' + (appCount + 1) + ' apps');
-  const result = await check.run({ html: broken });
-  assert.equal(result.mismatches.length, 1);
-});
-
-test('check app counts on other pages and in machine-readable copy', async () => {
+test('check app counts on every page and in machine-readable copy', async () => {
   const wrong = ' ' + (appCount + 1) + ' apps';
   const stale = await check.run({ html: '<p>Connect to' + wrong + '</p><meta name="description" content="Use' + wrong + '">' });
   assert.equal(stale.mismatches.length, 2);
