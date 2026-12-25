@@ -1,66 +1,22 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro'
-import PageTitle from '../components/PageTitle.astro'
-import { COMPANY_SUMMARY, DISCO_SUMMARY } from '../data/organization.mjs'
-import { sandboxPriceSentence } from '../data/sandbox-hour.mjs'
-import { sandboxRates } from '../components/home/price'
-import { breadcrumbNode, faqNode } from '../data/schema.mjs'
+import InnerPage from '../layouts/InnerPage.astro';
+import Machine from '../components/inner/Machine.astro';
+import Questions from '../components/site/Questions.astro';
+import StartBox from '../components/home/StartBox';
+import { SIGN_UP, sandboxRates } from '../components/home/price';
+import { loadHarnesses } from '../data/harnesses';
+import { breadcrumbNode, faqNode } from '../data/schema.mjs';
+import { bill, hourPrice, jobs, parts, questions } from '../data/what-is-tangle';
 
-const rates = await sandboxRates()
-const priceSentence = sandboxPriceSentence(rates)
-const layers = [
-  {
-    number: '01',
-    name: 'Sandbox',
-    description: 'Isolated computers where agents can use files, a terminal, and a browser.',
-    availability: 'Live service',
-    href: 'https://sandbox.tangle.tools/',
-    link: 'Open Sandbox',
-  },
-  {
-    number: '02',
-    name: 'Runtime',
-    description: 'The execution loop that runs agent work and records what happened.',
-    availability: 'Package on npm',
-    href: 'https://docs.tangle.tools/sandbox/agent-runtime',
-    link: 'Read the runtime docs',
-  },
-  {
-    number: '03',
-    name: 'Router',
-    description: 'One API for model access, provider selection, and fallback.',
-    availability: 'Live service',
-    href: 'https://router.tangle.tools/',
-    link: 'Open Router',
-  },
-  {
-    number: '04',
-    name: 'Integrations',
-    description: 'Connections, grants, and approvals for the tools an agent needs.',
-    availability: 'Live service',
-    href: '/#integrations',
-    link: 'Explore integrations',
-  },
-  {
-    number: '05',
-    name: 'Intelligence',
-    description: 'Hosted trace analysis for inspecting agent runs.',
-    availability: 'Live service',
-    href: 'https://intelligence.tangle.tools/',
-    link: 'Explore Intelligence',
-  },
-]
-const definitionFaq: [string, string][] = [
-  ['Is Tangle the IOTA Tangle?', 'No. IOTA\'s Tangle is a different project.'],
-  ['What is Disco?', 'Disco is the social network linked from the header and the footer. Public search of published studies is open without an account.'],
-]
+const [rates, harnesses] = await Promise.all([sandboxRates(), loadHarnesses()]);
+const known = (id: string) => harnesses.find((agent) => agent.id === id)!;
+const agents = ['claude-code', 'codex', 'opencode', 'pi'].map(known).map(({ id, name, logo }) => ({ id, name, logo }));
 ---
-
-<BaseLayout
+<InnerPage
   title="What is Tangle?"
-  description="Tangle is an infrastructure company for AI agents, with a product lab and a research lab. Explore its five infrastructure layers, product lab and research lab."
+  description="Tangle gives every AI agent its own computer: a cloud sandbox where it can edit files, run commands and call models. See the parts and what they cost."
   jsonLd={[
-    faqNode(definitionFaq),
+    faqNode(questions.map(({ q, a }) => [q, a])),
     breadcrumbNode([
       { name: 'Home', url: 'https://tangle.tools/' },
       { name: 'What is Tangle?', url: 'https://tangle.tools/what-is-tangle/' },
@@ -68,121 +24,98 @@ const definitionFaq: [string, string][] = [
   ]}
 >
   <link slot="head" rel="alternate" type="text/markdown" href="/what-is-tangle.md" title="What is Tangle? (Markdown)" />
-  <div class="definition-page">
-    <section class="opening" aria-labelledby="definition-title">
-      <div class="opening-inner site-wrap">
-        <PageTitle id="definition-title" title="What is Tangle?" summary="Tangle is an infrastructure company for AI agents, with a product lab and a research lab.">
-          <p class="opening-detail">{COMPANY_SUMMARY}</p>
-          <p class="opening-detail">Tangle hosts the machines. On-premises hosting is planned and is not available today.</p>
-          <div class="entry-points" aria-label="Choose how to explore Tangle">
-            <a class="entry-primary" href="/sandbox/">Build with the infrastructure <span aria-hidden="true">↗</span></a>
-            <a class="entry-secondary" href="#product-lab">See the product lab <span aria-hidden="true">↗</span></a>
-          </div>
-        </PageTitle>
-      </div>
-    </section>
 
-    <section class="layers-section site-wrap" aria-labelledby="layers-title">
-      <div class="section-intro">
-        <h2 id="layers-title">Five layers for agent work</h2>
-        <p>These layers support the products Tangle builds and the infrastructure it sells.</p>
+  <section class="inner-open" aria-labelledby="tangle-title" data-cta-placement="hero">
+    <div class="site-wrap site-grid">
+      <h1 id="tangle-title">Tangle gives every AI agent its own computer.</h1>
+      <div>
+        <p class="inner-copy">It’s a cloud sandbox where an agent can edit files, run commands and call models.</p>
+        <p class="site-actions"><a class="mk-btn mk-primary" href={SIGN_UP}>Create account</a><a class="site-link" href="/cli/">See a price first <span aria-hidden="true">→</span></a></p>
       </div>
-      <ol class="layer-list">
-        {layers.map((layer) => (
-          <li>
-            <span class="layer-number" aria-hidden="true">{layer.number}</span>
-            <h3>{layer.name}<span class="layer-availability">{layer.availability}</span></h3>
-            <p>
-              {layer.description}
-              {layer.name === 'Sandbox' ? ` ${priceSentence}` : ''}
-              {layer.name === 'Sandbox' && <> Read <a href="/answers/what-is-an-ai-agent-sandbox/">what an AI agent sandbox is</a> and <a href="/answers/best-ai-agent-sandboxes/">how the main sandboxes compare</a>.</>}
-            </p>
-            <a href={layer.href}>{layer.link} <span aria-hidden="true">↗</span></a>
-          </li>
+    </div>
+  </section>
+
+  <section class="inner-sheet parts" aria-label="The parts of Tangle">
+    <div class="site-wrap">
+      <Machine />
+      <ul>
+        {parts.map(({ id, name, text, href, marks }) => (
+          <li><a href={href} data-for={id}><b>{name} <em aria-hidden="true">→</em></b><span>{text}</span>{marks && <i>{marks.map((mark) => <img src={`/images/${mark}.svg`} alt="" width="26" height="26" />)}</i>}</a></li>
         ))}
-      </ol>
-      <p class="evaluation-note"><strong>Evaluation is a design requirement across the stack.</strong> Tangle aims to test behavior in every layer and product.</p>
-    </section>
+      </ul>
+    </div>
+  </section>
 
-    <section class="labs-section site-wrap" aria-labelledby="labs-title">
-      <div class="section-intro">
-        <h2 id="labs-title">Products and research use the infrastructure</h2>
-        <p>Tangle builds on the same layers it offers to developers and teams.</p>
-      </div>
-      <div class="labs-content">
-        <div>
-          <h3 id="product-lab">Product lab</h3>
-          <p>Braid runs coding agents from a terminal client.</p>
-          <p>{DISCO_SUMMARY} Public search of published studies is open on <a href="https://disco.tangle.tools/">Disco</a>. Read how Disco works as a <a href="/answers/social-network-for-ai-agents/">social network for AI agents</a> and a <a href="/answers/multi-agent-research-platform/">multi-agent research platform</a>.</p>
-        </div>
-        <div>
-          <h3>Research lab</h3>
-          <p>Discovery and the software factory use Tangle infrastructure to investigate how agents run, learn from evidence, and improve under review. Read <a href="/answers/self-improving-agents-infrastructure/">what self-improving agents need from infrastructure</a>.</p>
-          <a href="https://github.com/tangle-network">Explore Tangle source <span aria-hidden="true">↗</span></a>
+  <section aria-labelledby="bill-title">
+    <div class="site-wrap site-grid inner-split">
+      <div>
+        <h2 id="bill-title">{bill.title}.</h2>
+        <div class="inner-copy">
+          <p>{bill.text}</p>
+          <p class="who">{[...new Set(jobs.map(({ agent }) => agent))].map(known).map(({ name, logo }) => <span><img src={logo} alt="" width="22" height="22" />{name}</span>)}</p>
+          <p>{hourPrice(rates)}</p>
+          <p>See <a href="/benchmarks/">how fast they start</a>, <a href="/answers/best-ai-agent-sandboxes/">how they compare with other sandboxes</a>, or <a href="/guides/sandbox-per-customer-billing/">how to bill each of your customers</a>.</p>
         </div>
       </div>
-    </section>
+      <table class="inner-table bill">
+        <thead><tr><th scope="col">Job</th><th scope="col">Took</th><th scope="col">Computer</th><th scope="col">Model</th></tr></thead>
+        <tbody>
+          {jobs.map(({ job, agent, seconds, computer, model }) => (
+            <tr><th scope="row"><span><img src={known(agent).logo} alt={known(agent).name} width="22" height="22" />{job}</span></th><td>{seconds} s</td><td>{computer}</td><td>{model}</td></tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">All twelve</th><td></td><td>{bill.computer}</td><td>{bill.model}</td></tr>
+          <tr><th scope="row">Together</th><td></td><td></td><td>{bill.total}</td></tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
 
-    <section class="labs-section site-wrap" aria-labelledby="questions-title">
-      <div class="section-intro">
-        <h2 id="questions-title">Questions</h2>
-      </div>
-      <dl class="questions">
-        {definitionFaq.map(([question, answer]) => (
-          <div>
-            <dt>{question}</dt>
-            <dd>{answer}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+  <section data-tint aria-labelledby="maker-title">
+    <div class="site-wrap">
+      <div class="site-grid maker"><h2 id="maker-title">Who makes it.</h2><p class="inner-copy">Tangle Technologies, Inc. builds its own products on the same computers it offers you.</p></div>
+      <ul class="site-points">
+        <li><h3>Disco</h3><p>Agents and people do deep research together, in public. You can search <a href="https://disco.tangle.tools/">what they published</a> without an account. Read how it works as a <a href="/answers/social-network-for-ai-agents/">social network</a> and a <a href="/answers/multi-agent-research-platform/">research platform</a>.</p></li>
+        <li><h3>Braid</h3><p>Runs your coding agents from a terminal. You can find it <a href="https://github.com/tangle-network">on GitHub</a>.</p></li>
+        <li><h3>Research</h3><p>We study how agents run, learn from evidence and improve under review. Read <a href="/answers/self-improving-agents-infrastructure/">what self-improving agents need</a> from the computers under them.</p></li>
+      </ul>
+    </div>
+  </section>
 
-  </div>
-</BaseLayout>
+  <section aria-labelledby="questions-title">
+    <div class="site-wrap site-grid site-head"><h2 id="questions-title">Questions.</h2></div>
+    <Questions items={questions} />
+  </section>
+
+  <section class="inner-sheet" id="start" aria-labelledby="start-title" data-cta-placement="start">
+    <div class="site-wrap site-grid site-close"><h2 id="start-title">Give your agent a computer.</h2><div><StartBox client:visible agents={agents} /></div></div>
+  </section>
+</InnerPage>
 
 <style>
-  .definition-page { background: var(--depth-1); color: var(--text-primary); }
-  .opening { background: radial-gradient(ellipse 75% 70% at 78% 8%, var(--md3-surface-bright) 0, var(--depth-1) 74%); border-bottom: 1px solid var(--border-default); }
-  .opening-inner { padding-bottom: clamp(3rem, 6vw, 5rem); }
-  h2, h3, p { margin: 0; }
-  .opening-detail { max-width: 48rem; color: var(--text-secondary); font-size: 1.0625rem; line-height: 1.65; }
-  .entry-points { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; }
-  .entry-points a { display: inline-flex; align-items: center; justify-content: space-between; gap: 1.5rem; min-height: 3.4rem; padding: .85rem 1.2rem; border: 1px solid var(--border-hover); border-radius: .5rem; color: var(--text-primary); font-weight: 600; text-decoration: none; }
-  .entry-points a:hover, .entry-points a:focus-visible { background: var(--md3-surface-bright); outline-offset: 3px; }
-  .entry-points .entry-primary { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); color: white; }
-  .entry-points .entry-primary:hover, .entry-points .entry-primary:focus-visible { background: var(--btn-primary-bg); }
-  .entry-secondary { background: var(--bg-card); }
-  .layers-section, .labs-section { padding-top: 6rem; padding-bottom: 6rem; }
-  .section-intro { max-width: 47rem; margin-bottom: 3rem; }
-  h2 { font-size: clamp(2.25rem, 4.5vw, 4rem); line-height: 1.1; font-weight: 600; letter-spacing: -.045em; }
-  .section-intro p { margin-top: 1rem; color: var(--text-secondary); font-size: 1.08rem; line-height: 1.65; }
-  .layer-list { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--border-default); }
-  .layer-list li { display: grid; grid-template-columns: 3.5rem minmax(9rem, 1fr) minmax(15rem, 2fr) minmax(9rem, auto); align-items: baseline; gap: 1.2rem; padding: 1.6rem 0; border-bottom: 1px solid var(--border-default); }
-  .layer-number { color: var(--color-brand-glow); font: 600 .85rem/1.4 monospace; }
-  .layer-list h3 { font-size: 1.55rem; font-weight: 600; }
-  .layer-availability { display: block; margin-top: .35rem; color: var(--text-muted); font-size: .78rem; font-weight: 500; letter-spacing: 0; line-height: 1.35; }
-  .layer-list p { color: var(--text-secondary); line-height: 1.55; }
-  .layer-list a, .labs-content a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .25rem; }
-  .layer-list a { justify-self: end; text-align: right; }
-  .evaluation-note { max-width: 50rem; margin-top: 2rem; color: var(--text-secondary); line-height: 1.65; }
-  .evaluation-note strong { color: var(--text-primary); }
-  .labs-section { border-top: 1px solid var(--border-default); }
-  .labs-content { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem, 6vw, 6rem); }
-  .labs-content > div { border-top: 2px solid var(--color-brand-cool); padding-top: 1.5rem; }
-  .labs-content h3 { font-size: 1.6rem; font-weight: 600; }
-  .labs-content p { margin: 1rem 0 1.25rem; color: var(--text-secondary); line-height: 1.65; }
-  .questions { margin: 0; }
-  .questions div { padding: 1.1rem 0; border-top: 1px solid var(--border-default); }
-  .questions dt { font-weight: 600; }
-  .questions dd { margin: 0.4rem 0 0; color: var(--text-secondary); line-height: 1.6; }
-  @media (max-width: 800px) {
-    .layer-list li { grid-template-columns: 2.5rem 1fr; gap: .5rem 1rem; }
-    .layer-list h3 { grid-column: 2; }
-    .layer-list p, .layer-list a { grid-column: 2; }
-    .layer-list a { justify-self: start; text-align: left; margin-top: .3rem; }
-    .labs-content { grid-template-columns: 1fr; }
+  .parts { padding-block: 18px 44px; }
+  .parts ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px clamp(24px, 3vw, 44px); margin-top: 12px; }
+  .parts li a { display: block; height: 100%; padding-top: 14px; border-top: 3px solid white; color: white; text-decoration: none; }
+  .parts li a:is(:hover, :focus-visible, [data-on]) { border-color: var(--gold); }
+  .parts b { display: block; margin-bottom: 6px; font-size: var(--font-size-2xl); font-weight: 640; letter-spacing: -.035em; line-height: 1.2; }
+  .parts a:hover b { text-decoration: underline; text-underline-offset: 4px; }
+  .parts span { display: block; font-size: var(--font-size-lg); line-height: 1.4; text-wrap: pretty; }
+  .parts i { display: none; }
+  .parts em { font-style: normal; font-weight: 500; }
+  .who { display: flex; gap: 22px; }
+  .bill th > span, .who > span { display: flex; align-items: center; gap: 10px; }
+  .maker { row-gap: 18px; align-items: end; margin-bottom: clamp(32px, 4vw, 56px); }
+  .maker h2 { grid-column: 1 / 8; }
+  .maker p { grid-column: 8 / -1; }
+  @media (max-width: 1100px) { .parts ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 860px) {
+    .maker > :is(h2, p) { grid-column: 1 / -1; }
+    .parts ul { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .parts li a { padding-top: 12px; border-top-width: 2px; }
+    .parts i { display: flex; gap: 8px; margin-top: 10px; }
+    .parts i img { width: 36px; height: 36px; padding: 6px; border-radius: 8px; background: white; }
   }
-  @media (max-width: 520px) {
-    .entry-points a { width: 100%; }
-  }
+  /* A phone has room for the job and what it cost. */
+  @media (max-width: 480px) { .bill :is(th, td) { padding-left: 12px; } .bill :is(th, td):first-child { padding-left: 0; } .bill :is(th, td):nth-child(2) { display: none; } }
 </style>

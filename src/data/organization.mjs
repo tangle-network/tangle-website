@@ -1,7 +1,7 @@
 /**
  * Tangle's schema.org Organization. Every page's JSON-LD graph uses this object.
  * The legal name is the one the terms of service and privacy policy use.
- * COMPANY_SUMMARY says what Tangle is; /what-is-tangle/ prints it. DISAMBIGUATION adds which Tangle this is, for the
+ * COMPANY_SUMMARY says what Tangle is. DISAMBIGUATION adds which Tangle this is, for the
  * text AI readers get: llms.txt, ai.txt, /what-is-tangle.md and the structured data.
  * DISCO_SUMMARY is the sentence the product catalog, llms.txt and that page share.
  */
