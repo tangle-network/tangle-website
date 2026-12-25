@@ -37,9 +37,12 @@ async function visit(name, engine, width, height) {
   const page = await context.newPage();
   const check = (ok, message) => { if (!ok) failures.push({ browser: name, message }); };
   page.on('pageerror', error => check(false, `page error on ${page.url()}: ${error.message}`));
+  const waiting = new Set();
+  page.on('request', request => waiting.add(request));
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, request => waiting.delete(request));
   const started = Date.now();
   try {
-    await steps({ name, page, phone, check, clipboard: engine === chromium });
+    await steps({ name, page, phone, check, waiting, clipboard: engine === chromium });
   } catch (error) {
     check(false, error.message.split('\n').slice(0, 3).join(' '));
     await page.screenshot({ path: join(out, `${name}.png`) }).catch(() => {});
@@ -48,8 +51,18 @@ async function visit(name, engine, width, height) {
   await browser.close();
 }
 
-async function steps({ name, page, phone, check, clipboard }) {
-  const go = path => page.goto(base + path, { waitUntil: 'domcontentloaded' });
+async function steps({ name, page, phone, check, waiting, clipboard }) {
+  // Firefox once got a page but never its styles, while three browsers opened it from the same server (publish
+  // 51841576684). Like check-frame, open such a page again, twice at most, and say what it was waiting for.
+  const go = async path => {
+    for (let attempt = 1; ; attempt += 1) {
+      waiting.clear();
+      try { return await page.goto(base + path, { waitUntil: 'domcontentloaded' }); } catch (error) {
+        if (attempt === 3) throw error;
+        console.warn(`${name}: opens ${path} again; it still waited for ${[...waiting].map(request => request.url().replace(base, '')).join(' ') || 'nothing'}`);
+      }
+    }
+  };
   // Bring an island into view and wait until its controls work.
   const ready = async selector => {
     const part = page.locator(selector).first();
