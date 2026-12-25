@@ -127,7 +127,7 @@ export default function Estimate({ rates, limits }: Props) {
             return <Button type="button" key={index} variant="bare" onClick={() => load(preset)} aria-pressed={selected}>
               <span className="est-example">
                 <strong>{index === 0 ? `What $${number(workload.budget)} buys` : 'Around the clock'}</strong>
-                <span>{number(preset.sandboxes)} sandboxes · {preset.hours} h/day</span>
+                <span>{number(preset.sandboxes)} sandboxes&nbsp;· {preset.hours}&nbsp;h/day</span>
                 <b>{money(preset.month)}</b>
               </span>
             </Button>;
