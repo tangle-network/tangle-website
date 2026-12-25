@@ -2,24 +2,22 @@
 import { getCollection, render } from 'astro:content';
 import type { Hero } from '@tangle-network/charts';
 import BlogLayout from '../../layouts/BlogLayout.astro';
-import CodeFence from '../../components/code/CodeFence.astro';
+import Fence from '../../components/post/Fence.astro';
 import InlineCode from '../../components/code/InlineCode.astro';
 import PostTable from '../../components/PostTable.astro';
+import { groupBySeries } from '../../data/blogSeries';
 
 export async function getStaticPaths() {
   const posts = await getCollection('blog', ({ data }) => !data.draft);
-  const normalize = (series?: string) => series?.replace(/^['"]|['"]$/g, '') || '';
-  const inSeries = (name: string) => posts
-    .filter((post) => normalize(post.data.series) === name)
-    .sort((a, b) => (a.data.seriesOrder ?? 999) - (b.data.seriesOrder ?? 999) || b.data.date.localeCompare(a.data.date));
+  const series = groupBySeries(posts);
   return posts.map((post) => ({
     params: { slug: post.data.slug },
-    props: { post, seriesPosts: normalize(post.data.series) ? inSeries(normalize(post.data.series)) : [] },
+    props: { post, seriesPosts: series.find((group) => group.posts.includes(post))?.posts ?? [] },
   }));
 }
 
 const { post, seriesPosts } = Astro.props;
-const { Content } = await render(post);
+const { Content, headings } = await render(post);
 ---
 
 <BlogLayout
@@ -32,7 +30,8 @@ const { Content } = await render(post);
   slug={post.data.slug}
   series={post.data.series}
   seriesPosts={seriesPosts}
+  headings={headings}
   hero={post.data.hero as (Hero & { label?: string }) | undefined}
 >
-  <Content components={{ table: PostTable, pre: CodeFence, code: InlineCode }} />
+  <Content components={{ table: PostTable, pre: Fence, code: InlineCode }} />
 </BlogLayout>

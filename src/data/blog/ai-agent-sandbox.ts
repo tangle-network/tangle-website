@@ -2,7 +2,7 @@
 // https://tangle.tools/benchmarks/, for the window 2026-11-02 16:25 UTC to 2026-11-09 16:25 UTC. Values are copied
 // from that window's data without rounding, converted from milliseconds to seconds. The window's 11,066 samples count
 // every measure together; each row below carries its own sample count.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 const BENCHMARKS = { label: 'Tangle sandbox benchmarks', href: 'https://tangle.tools/benchmarks/' };
 const PERIOD = '2 Nov 2026 16:25 UTC to 9 Nov 2026 16:25 UTC';

@@ -2,7 +2,7 @@
 // Figure 1 is copied from the CodeTracer paper's Table 3 (arXiv 2604.11641 v3). Figure 2 is our own CodeTraceBench
 // analyst runs on one split, from agent-eval's archived evidence audit. Figure 3 is our cheat runs on
 // sandbox.tangle.tools: what a passing `npm test` reported for three patches that did not fix the bug.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 type Provenance = {
   status: 'measured' | 'captured' | 'illustrative';
@@ -39,7 +39,7 @@ export const tracer = provenance(
   1,
   {
     status: 'captured',
-    period: 'CodeTracer paper, arXiv 2604.11641 v3, read 17 Nov 2026',
+    period: 'arXiv 2604.11641 v3, read 17 Nov 2026',
     unit: 'macro-averaged step-level F1, in percent',
     sources: [
       { label: 'CodeTracer: Towards Traceable Agent States', href: PAPER },
@@ -66,7 +66,7 @@ export const lastStep = provenance(
   2,
   {
     status: 'measured',
-    period: 'Analyst runs 1 Aug 2026; constant baseline reported in the 13 Sep 2026 audit',
+    period: 'analyst runs 1 Aug 2026; constant baseline reported in the 13 Sep 2026 audit',
     unit: 'pooled micro step-level F1 (0 to 1)',
     sources: [{ label: 'agent-eval', href: 'https://github.com/tangle-network/agent-eval' }],
     method:

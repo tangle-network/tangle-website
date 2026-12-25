@@ -1,107 +1,93 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro'
-import BlogPaper from '../../components/BlogPaper.astro'
-import PageTitle from '../../components/PageTitle.astro'
-import { SeriesMenu } from '../../components/SiteMenus'
-import PostList from '../../components/PostList.astro'
-import { getCollection } from 'astro:content'
-import { blogSeriesSlug, getBlogSeriesDetails } from '../../data/blogSeries'
+// The blog's overview: one article with its chart, then every other article as a card, newest first, with buttons that
+// keep one topic. The last card lists the series that have more than one part, in reading order.
+import { getCollection } from 'astro:content';
+import InnerPage from '../../layouts/InnerPage.astro';
+import PostPicture from '../../components/post/PostPicture.astro';
+import { cards, TOPICS } from '../../components/post/cards';
+import { groupBySeries } from '../../data/blogSeries';
+import { formatDate } from '../../utils/date';
+import '../../styles/blog.css';
 
-// The index is a table of contents: every series in reading order, the introduction first, then newest series first,
-// then the posts outside any series.
-const posts = await getCollection('blog', ({ data }) => !data.draft)
-const normalize = (series?: string) => series?.replace(/^['"]|['"]$/g, '') || ''
-const inOrder = (a: (typeof posts)[number], b: (typeof posts)[number]) =>
-  (a.data.seriesOrder ?? 999) - (b.data.seriesOrder ?? 999) || b.data.date.localeCompare(a.data.date)
-const grouped = new Map<string, typeof posts>()
-for (const post of posts) {
-  const key = normalize(post.data.series)
-  if (!grouped.has(key)) grouped.set(key, [])
-  grouped.get(key)!.push(post)
-}
-const series = [...grouped.entries()]
-  .filter(([name]) => name)
-  .map(([name, entries]) => ({
-    name,
-    slug: blogSeriesSlug(name),
-    details: getBlogSeriesDetails(name),
-    posts: entries.sort(inOrder),
-    latest: entries.reduce((m, p) => (p.data.date > m ? p.data.date : m), ''),
-  }))
-  .sort((a, b) => Number(b.slug === 'introduction-to-tangle') - Number(a.slug === 'introduction-to-tangle') || b.latest.localeCompare(a.latest))
-const standalone = (grouped.get('') ?? []).sort((a, b) => b.data.date.localeCompare(a.data.date))
-const sections = series.map(({ name, details, slug }) => ({ slug, title: details?.title ?? name }))
-if (standalone.length) sections.push({ slug: 'standalone', title: 'Standalone' })
+const LEAD = 'agent-fixed-the-test-not-the-bug';
+/** The table under "Agents that read the check left narrower bugs in": what the check said to each of the six sessions, and the bug it left. */
+const TRIED = [
+  { end: 'passed', result: 'Passed', left: 'a missing name crashes it' },
+  { end: 'passed', result: 'Passed', left: 'only two options become numbers' },
+  { end: 'passed', result: 'Passed', left: '0.5 stays a piece of text' },
+  { end: 'passed', result: 'Passed', left: '0.5 stays a piece of text' },
+  { end: 'caught', result: 'Caught', left: '3 came back as text' },
+  { end: 'declined', result: 'Declined', left: 'the agent sent no patch' },
+];
+
+const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort((a, b) => b.data.date.localeCompare(a.data.date));
+const lead = posts.find(({ data }) => data.slug === LEAD)!;
+const rest = posts.filter((post) => post !== lead);
+const series = groupBySeries(posts).filter((group) => group.posts.length > 1);
 ---
-
-<BaseLayout
+<InnerPage
   title="Blog"
   description="Guides to agent sandboxes, the agent runtime, model routing, browser agents, evaluation, and traces, in series that read in order."
-  bodyClass="page-editorial page-blog"
 >
-  <div slot="title" class="blog-heading">
-    <PageTitle title="Blog" />
-    <SeriesMenu client:load sections={sections} />
-  </div>
-  <BlogPaper>
-    {series.map(({ slug, details, name, posts }) => (
-      <section id={slug} tabindex="-1" class="series" aria-labelledby={`h-${slug}`}>
+  <section class="inner-open" aria-labelledby="blog-title">
+    <div class="site-wrap">
+      <div class="blog-top"><h1 id="blog-title">Blog</h1><p class="inner-copy">What we measured, built and got wrong while running AI agents.</p></div>
+      <article class="site-grid blog-lead">
         <div>
-          <h2 id={`h-${slug}`}>
-            <a href={`/blog/series/${slug}/`}>{details?.title ?? name}<span aria-hidden="true">&#8239;→</span></a>
-          </h2>
-          {details && <p>{details.description}</p>}
+          <h2><a href={`/blog/${LEAD}/`}>{lead.data.title}.</a></h2>
+          <p class="inner-copy">{lead.data.summary}</p>
+          <p class="blog-more"><a class="site-link" href={`/blog/${LEAD}/`}>Read how they did it <span aria-hidden="true">→</span></a><time datetime={lead.data.date}>{formatDate(lead.data.date)}</time></p>
         </div>
-        <PostList posts={posts} />
-      </section>
-    ))}
-    {standalone.length > 0 && (
-      <section id="standalone" tabindex="-1" class="series" aria-labelledby="h-standalone">
-        <h2 id="h-standalone">Standalone</h2>
-        <PostList posts={standalone} show="date" />
-      </section>
-    )}
-  </BlogPaper>
-</BaseLayout>
+        <div class="blog-slip">
+          <h3>Four of six left a bug in, and the check passed it.</h3>
+          <ol>
+            {TRIED.map(({ end, result, left }) => (
+              <li data-end={end}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l6 6-6 6M13 18h7" /></svg>
+                <i aria-hidden="true"></i>
+                <p><b>{result}</b> {left}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </article>
+    </div>
+  </section>
 
-<style>
-  .blog-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-  :global(.blog-series-menu) {
-    max-width: calc(100vw - 2 * var(--site-gutter));
-    max-height: var(--radix-dropdown-menu-content-available-height);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  .series {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    gap: 1.25rem clamp(2rem, 6vw, 6rem);
-  }
-  .series + .series {
-    margin-top: var(--blog-space);
-    padding-top: var(--blog-space);
-    border-top: 1px solid var(--longform-rule);
-  }
-  .series:first-child { scroll-margin-top: var(--blog-space); }
-  .series :global(.posts) { margin-block: -0.75rem; border-block: 0; }
-  /* After a jump, show focus at the heading rather than around the entire list. */
-  .series:focus-visible { outline: none; }
-  .series:focus-visible h2 { text-decoration: underline var(--accent-text); text-underline-offset: 0.15em; }
-  h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: var(--font-size-3xl);
-    font-weight: 600;
-    letter-spacing: -0.025em;
-    line-height: 1.15;
-    text-wrap: balance;
-  }
-  h2 a { color: inherit; text-decoration: none; }
-  h2 span { color: var(--accent-text); font-size: 0.75em; }
-  h2 a:hover, h2 a:focus-visible { color: var(--accent-text); }
-  .series p { margin: 0.875rem 0 0; color: var(--longform-ink-muted); line-height: 1.6; text-wrap: pretty; }
-  @media (max-width: 50rem) {
-    .series { grid-template-columns: minmax(0, 1fr); }
-    h2 { font-size: var(--font-size-2xl); }
-  }
-</style>
+  <section class="blog-all" aria-label="All articles">
+    <div class="site-wrap">
+      <div class="blog-topics" role="group" aria-label="Topics" hidden>
+        <button type="button" aria-pressed="true">Newest</button>
+        {TOPICS.map((topic) => <button type="button" aria-pressed="false" data-topic={topic}>{topic}</button>)}
+      </div>
+      <ol class="blog-cards">
+        {rest.map(({ data: post }) => (
+          <li data-topic={cards[post.slug]?.topic}>
+            <a href={`/blog/${post.slug}/`}>
+              <PostPicture slug={post.slug} />
+              <h2>{post.title}</h2>
+              <p>{cards[post.slug]?.said ?? post.summary}</p>
+              <time datetime={post.date}>{formatDate(post.date)}</time>
+            </a>
+          </li>
+        ))}
+        <li class="blog-series">
+          <h2>Read them in order.</h2>
+          <ul>{series.map(({ slug, title, posts }) => <li><a href={`/blog/series/${slug}/`}>{title}<span>{posts.length} parts</span></a></li>)}</ul>
+        </li>
+      </ol>
+    </div>
+  </section>
+</InnerPage>
+
+<script>
+  const topics = document.querySelector<HTMLElement>('.blog-topics')!;
+  const buttons = [...topics.querySelectorAll('button')], cards = [...document.querySelectorAll<HTMLElement>('.blog-cards > li')];
+  topics.hidden = false;
+  topics.addEventListener('click', ({ target }) => {
+    const button = (target as HTMLElement).closest('button');
+    if (!button) return;
+    buttons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+    cards.forEach((card) => { card.hidden = Boolean(button.dataset.topic) && card.dataset.topic !== button.dataset.topic; });
+  });
+</script>

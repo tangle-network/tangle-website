@@ -2,7 +2,7 @@
 // sandbox for five patches, each of which exited 0. Figures 2 and 3 are the per-run wall time and model spend the batch
 // script recorded for its 12 honest runs and 4 instructed cheat runs (repeat-results.json, 16 Nov 2026). Nothing here is
 // estimated or rounded beyond the display format.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 type Provenance = {
   status: 'measured' | 'captured' | 'illustrative';

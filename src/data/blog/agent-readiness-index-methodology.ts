@@ -1,6 +1,6 @@
 // The figures in /blog/agent-readiness-index-methodology. Figure 1 is copied from the abstracts of Mastouri et al.,
 // arXiv 2507.16044, versions 3 and 4. Nothing here is our measurement, and nothing is rounded beyond what the paper reports.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 type Provenance = {
   status: 'measured' | 'captured' | 'illustrative';

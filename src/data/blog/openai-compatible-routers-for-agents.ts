@@ -2,7 +2,7 @@
 // documented retry default. Figure 2 is three numbers from one day of live requests against Tangle Router: the
 // catalog's list price, the price ceiling we sent before and after the router's max_price fix, and the input rate the
 // response's price header reported.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 type Provenance = { status: 'measured' | 'illustrative'; period: string; unit: string; source: { label: string; href: string }; method: string };
 
@@ -19,7 +19,7 @@ export const retries = provenance(metricBars([
   { id: 'sdk-only', label: 'Agent does not retry, SDK default', value: 3, detail: '1 × 3 SDK attempts' },
 ], { measure: 'calls to the router for one failing step', unit: '', domain: [0, 10], formatValue: String, width: 720, id: 'router-retries-multiply' }), 1, {
   status: 'illustrative',
-  period: 'OpenAI Node SDK retry default as documented on 17 Nov 2026',
+  period: 'as documented on 17 Nov 2026',
   unit: 'HTTP calls to the router',
   source: { label: 'openai-node: Retries', href: 'https://github.com/openai/openai-node#retries' },
   method: 'Worked arithmetic, not a measurement. The OpenAI Node SDK retries connection errors, 408, 409, 429 and 5xx responses ' +

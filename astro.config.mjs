@@ -7,6 +7,7 @@ import { satteri, satteriHighlightPlugin } from '@astrojs/markdown-satteri';
 import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { notesFirst, sideNotes, units } from './scripts/lib/side-notes.mjs';
 import { DATES_FILE, datePage, pageHash, priorDates } from './scripts/lib/page-dates.mjs';
 
 // Pass the original fence to the blog's MDX pre component. Brand highlights it once, using the
@@ -58,7 +59,7 @@ export default defineConfig({
   devToolbar: { enabled: process.env.ASTRO_DEV_TOOLBAR === '1' },
   integrations: [react(), mdx({
     syntaxHighlight: false,
-    processor: satteri({ hastPlugins: [codeFences] }),
+    processor: satteri({ hastPlugins: [sideNotes, notesFirst, units, codeFences] }),
   }), sitemap({
     serialize: (item) => {
       const pathname = new URL(item.url).pathname;

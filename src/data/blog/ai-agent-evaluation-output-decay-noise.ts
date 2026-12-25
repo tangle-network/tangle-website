@@ -2,7 +2,7 @@
 // Figure 1 is worked arithmetic from the comment on OUTPUT_DECAY_MINIMUM_CALLS in agent-eval's behavioral metrics.
 // Figure 2 is the mean pass rates the site's recorded eval examples printed on production.
 // Figure 3 is worked arithmetic from the 75% per-trial rate in Anthropic's pass^k example.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 type Provenance = {
   status: 'measured' | 'captured' | 'illustrative';
@@ -46,7 +46,7 @@ export const chance = provenance(
   1,
   {
     status: 'illustrative',
-    period: 'agent-eval behavioral metrics on main, read 17 Nov 2026',
+    period: 'read 17 Nov 2026',
     unit: 'probability under a random-order model',
     sources: [
       { label: 'agent-eval behavioral metrics', href: METRICS },
@@ -107,7 +107,7 @@ export const evalNoisePassK = provenance(
   3,
   {
     status: 'illustrative',
-    period: 'Anthropic\'s 75% example, read 17 Nov 2026',
+    period: 'read 17 Nov 2026',
     unit: 'probability',
     sources: [{ label: 'Anthropic: Demystifying evals for AI agents', href: ANTHROPIC }],
     method:

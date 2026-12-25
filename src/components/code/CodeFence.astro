@@ -1,16 +1,17 @@
 ---
 // Brand's static CodeBlock presentation. No browser highlighter is needed to read the post.
-import { codePreStyle, codePresentation, codeSurfacePresentation, codeTextStyle, highlightCode } from '@tangle-network/ui/code-presentation';
+import { codePresentation, codeSurfacePresentation, highlightCode } from '@tangle-network/ui/code-presentation';
 import '@tangle-network/ui/styles/code-surfaces.css';
 import './code.css';
 
-interface Props { source: string; language: string }
-const { source, language } = Astro.props;
+/** `scheme`: ink by default; light where printed output in ink follows, as in an article. */
+interface Props { source: string; language: string; scheme?: 'light' | 'dark'; columns?: boolean }
+const { source, language, scheme = 'dark', columns } = Astro.props;
 // A grammar that cannot load still leaves the original, escaped code in the article.
 const lines = await highlightCode(source, language).catch(() => undefined);
+/** Every second part is the extra spaces that line up what follows. Where a phone wraps the line, code.css leaves them out. */
+const split = (words: string, first: boolean) => words.split(first ? /(?<=\S )( +)/ : /(?<= )( +)/);
 ---
-<div class:list={['code-fence', codePresentation.root, codeSurfacePresentation.codeRoles]} data-code-scheme="dark">
-  <pre style={codePreStyle} tabindex="0" role="region" aria-label="Code" data-language={language}><code style={codeTextStyle}>{lines?.map((line, i) => (
-    <>{i > 0 && '\n'}{line.map(({ content, style }) => <span style={style}>{content}</span>)}</>
-  )) ?? source}</code></pre>
+<div class:list={['code-fence', codePresentation.root, codeSurfacePresentation.codeRoles]} data-code-scheme={scheme} data-columns={columns || undefined}>
+  <pre tabindex="0" role="region" aria-label="Code" data-language={language}><code>{lines?.map((line, i) => <span class="code-line">{line.map(({ content, style }, at) => <span style={style}>{split(content, at === 0).map((words, k) => k % 2 ? <span class="code-gap">{words}</span> : words)}</span>)}{i < lines.length - 1 && "\n"}</span>) ?? source}</code></pre>
 </div>

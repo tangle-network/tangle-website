@@ -1,0 +1,30 @@
+---
+// A whole example file in an article, and under it what its last recorded run printed. `output={false}` leaves the print
+// out where the text tells of an earlier run that came out differently.
+import { CopyChip } from '@tangle-network/ui/primitives';
+import { presentedRuns, subjects } from '../../data/examples';
+import CodeFence from '../code/CodeFence.astro';
+
+interface Props { path: string; title?: string; output?: boolean }
+const { path, title, output = true } = Astro.props;
+// The linked editor attaches a run only when the source digest matches and the run succeeded.
+const [topic, file] = path.split('/');
+const example = subjects.find((subject) => subject.id === topic)?.ideas.find((idea) => idea.id === file);
+if (!example?.run) throw new Error(`Blog example ${path} needs a successful run for this source`);
+const { code, filename = `${example.id}.mts` } = example;
+const printed = output ? presentedRuns[path].events.map((event) => event.kind === 'stdout' ? (event as { text?: string }).text ?? '' : '').join('').trimEnd() : '';
+---
+<figure class="example">
+  <figcaption>
+    <span>{title ?? filename}</span>
+    <a href={`/examples/?example=${encodeURIComponent(path)}#quickstart-title`}>See the run</a>
+    <CopyChip client:visible text={code} label={`Copy ${filename}`} />
+  </figcaption>
+  <CodeFence source={code.trimEnd()} language={filename.endsWith('.tsx') ? 'tsx' : 'typescript'} scheme="light" />
+  {printed && (
+    <div class="code-terminal code-ink" data-code-scheme="dark">
+      <p>It printed</p>
+      <div class="code-terminal-body"><pre class="code-out" tabindex="0" aria-label={`What ${filename} printed`}>{printed.split('\n').map((row) => <span class="code-out-line">{row}</span>)}</pre></div>
+    </div>
+  )}
+</figure>

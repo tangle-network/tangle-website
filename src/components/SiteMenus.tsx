@@ -1,7 +1,6 @@
-import { type ComponentPropsWithoutRef, type ReactElement, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { type ComponentPropsWithoutRef, type ReactElement, useState } from 'react';
 import {
-  Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+  Button, DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@tangle-network/ui/primitives';
 
 type MenuProps = ComponentPropsWithoutRef<typeof DropdownMenuContent> & {
@@ -21,30 +20,6 @@ function SiteMenu({ trigger, ...content }: MenuProps) {
       </DropdownMenuTrigger>
       <DropdownMenuContent {...content} />
     </DropdownMenu>
-  );
-}
-
-export function SeriesMenu({ sections }: { sections: { slug: string; title: string }[] }) {
-  const destination = useRef<HTMLElement | null>(null);
-  return (
-    <SiteMenu
-      align="end"
-      collisionPadding={12}
-      className="blog-series-menu"
-      trigger={() => <Button variant="outline">Browse series <ChevronDown aria-hidden /></Button>}
-      onCloseAutoFocus={(event) => {
-        // On a jump the reader continues at the selected heading. Escape still returns to the trigger.
-        if (!destination.current) return;
-        event.preventDefault();
-        destination.current.focus({ preventScroll: true });
-        destination.current = null;
-      }}>
-      {sections.map(({ slug, title }) => (
-        <DropdownMenuItem key={slug} asChild onSelect={() => { destination.current = document.getElementById(slug); }}>
-          <a href={`#${slug}`}>{title}</a>
-        </DropdownMenuItem>
-      ))}
-    </SiteMenu>
   );
 }
 
