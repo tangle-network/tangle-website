@@ -4,8 +4,7 @@ import { formatUsdCents, RATE_CARD_URL } from './plans.mjs';
 import { STANDARD_MACHINE, hourlyPrice, rateLabel } from './sandbox-hour.mjs';
 
 export const E2B_PRICING = 'https://e2b.dev/pricing';
-export const E2B_CHECKED = '2026-12-20';
-const hobbyDisk = 10;
+export const E2B_CHECKED = '2026-12-24';
 export const E2B_SAMPLE = 'https://docs.tangle.tools/sandbox/migrate-e2b#the-same-program-on-tangle';
 export const E2B_HTTP = 'https://docs.tangle.tools/sandbox/migrate-e2b#call-the-e2b-compatible-rest-routes';
 export const E2B_CPU_SECOND = 0.000014;
@@ -40,7 +39,7 @@ export function e2bBill(rate, firstTopup) {
   const perSecond = (n) => '$' + Number(n.toFixed(7));
   const e2bMath = `E2B's published rates (${E2B_PRICING.replace(/^https:\/\//, '')}) are ${perSecond(E2B_CPU_SECOND)} per vCPU and ${perSecond(E2B_GIB_SECOND)} per GiB of memory each second. For ${cpu} vCPU and ${memoryGB} GiB, that is ${perSecond(cpu * E2B_CPU_SECOND)} for CPU and ${perSecond(memoryGB * E2B_GIB_SECOND)} for memory each second, or ${usd(hobby)} for ${hours} hours.`;
   const machine = `${cpu} shared vCPU, ${memoryGB} GiB memory, ${diskGB} GiB disk`;
-  const diskNote = `E2B Hobby includes ${hobbyDisk} GiB of disk and lists no price for ${diskGB} GiB.`;
+  const diskNote = 'E2B Hobby includes 10 GiB of disk, 25 GiB on request.';
   const lead = `${hours} sandbox hours cost ${usd(price)} on Tangle with ${machine}.`;
   const shapes = `For the same CPU and memory, E2B charges ${usd(hobby)}. ${diskNote}`;
   return {

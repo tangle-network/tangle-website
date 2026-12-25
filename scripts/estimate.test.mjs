@@ -28,8 +28,7 @@ test('the worked months price the same small sandbox with 50 GiB of disk', () =>
   assert.equal(money(ec2.compute), '$14,780.16');
   assert.equal(money(ec2.total), '$15,569.20');
   assert.ok(ours.total < north.total);
-  assert.equal(e2b.total, null);
-  assert.equal(e2b.reason, 'No disk rate');
+  assert.equal(money(e2b.total), '$23,846.40');
   assert.equal(money(daytona.disk), money(45 * 0.000108 * 144000));
   assert.equal(bill.plan.fee, bill.credit);
   // Disk costs what EC2's gp3 costs, so no disk size makes EC2 the lower bill.
@@ -38,7 +37,7 @@ test('the worked months price the same small sandbox with 50 GiB of disk', () =>
     const adjusted = receipt(rates, { ...bill.machine, diskGB }, false, 200, 24);
     const [here, aws, , other, , , vercel] = comparisonPrices(adjusted);
     assert.ok(here.total < aws.total);
-    assert.equal(other.total == null, diskGB > 20);
+    assert.equal(other.total == null, diskGB > 50);
     assert.equal(vercel.reason, diskGB > 64 ? 'Disk too large' : null);
     if (diskGB === 2) assert.equal(money(adjusted.month), '$7,101.15');
     if (diskGB === 100) assert.equal(money(aws.total), '$16,358.24');
