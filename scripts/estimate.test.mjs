@@ -17,19 +17,19 @@ const rates = {
 
 test('the worked months price the same small sandbox with 50 GiB of disk', () => {
   const [workday, bill] = examples(rates);
-  assert.equal(workday.sandboxes, 76);
-  assert.equal(money(workday.month), '$995.43');
+  assert.equal(workday.sandboxes, 89);
+  assert.equal(money(workday.month), '$990.84');
   assert.ok(workday.month <= workload.budget);
   assert.equal(bill.machineHours, 144000);
-  assert.equal(money(bill.day), '$261.95');
-  assert.equal(money(bill.month), '$7,858.63');
+  assert.equal(money(bill.day), '$222.66');
+  // Team takes 15% off compute before the minimum: 200 × 24 × 30 × $0.0546 × 0.85.
+  assert.equal(money(bill.month), '$6,679.84');
   const [ours, ec2, north, e2b, daytona] = comparisonPrices(bill);
   assert.equal(money(ours.total), money(bill.month));
   assert.equal(money(ec2.compute), '$14,780.16');
   assert.equal(money(ec2.total), '$15,569.20');
   assert.ok(ours.total < north.total);
-  assert.equal(e2b.total, null);
-  assert.equal(e2b.reason, 'No disk rate');
+  assert.equal(money(e2b.total), '$23,846.40');
   assert.equal(money(daytona.disk), money(45 * 0.000108 * 144000));
   assert.equal(bill.plan.fee, bill.credit);
   // Disk costs what EC2's gp3 costs, so no disk size makes EC2 the lower bill.
@@ -38,7 +38,7 @@ test('the worked months price the same small sandbox with 50 GiB of disk', () =>
     const adjusted = receipt(rates, { ...bill.machine, diskGB }, false, 200, 24);
     const [here, aws, , other, , , vercel] = comparisonPrices(adjusted);
     assert.ok(here.total < aws.total);
-    assert.equal(other.total == null, diskGB > 20);
+    assert.equal(other.total == null, diskGB > 50);
     assert.equal(vercel.reason, diskGB > 64 ? 'Disk too large' : null);
     if (diskGB === 2) assert.equal(money(adjusted.month), '$7,101.15');
     if (diskGB === 100) assert.equal(money(aws.total), '$16,358.24');
@@ -82,6 +82,10 @@ test('the receipt adds up at the hourly floor, partial hours and thousands of sa
   const nano = receipt(rates, { ...shapes[0], volumeGB: 0 }, false, 1, 1);
   assert.equal(nano.hourly, rates.minChargeHourUsd);
   assert.ok(nano.lines.find(line => line.id === 'minimum').month > 0);
+  // Team's 15% comes off before the hourly minimum, so a Nano still pays the minimum.
+  const nanos = receipt(rates, { ...shapes[0], volumeGB: 0 }, false, 200, 24);
+  assert.equal(nanos.plan.name, team.name);
+  assert.equal(nanos.hourly, rates.minChargeHourUsd);
   const custom = receipt(rates, { cpu: 3, memory: 7, diskGB: 100, volumeGB: 0 }, false, 200, 24);
   const rows = comparisonPrices(custom);
   assert.equal(rows[1].total, null);

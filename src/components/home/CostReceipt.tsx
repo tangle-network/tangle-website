@@ -6,7 +6,7 @@ import type { Size } from './SandboxOptions';
 import ReceiptPaper, { type ReceiptLine } from '../site/ReceiptPaper';
 import './cost-receipt.css';
 
-const DISKS = [10, 20, 50, 100], LIMITS = [5, 25, 100, 500];
+const LIMITS = [5, 25, 100, 500];
 const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const time = (hours: number) => { const m = Math.floor(hours * 60); return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`; };
 
@@ -40,7 +40,7 @@ export default function CostReceipt({ rates, sizes, atOnce, diskGB }: { rates: R
         {slide('Agents', agents, most, setAgents)}
         {slide('Hours', hours, 24, setHours)}
         {pick('Computer', shape, setShape, sizes.map((s) => ({ value: s.name, label: s.name })))}
-        {pick('Disk', String(disk), (v) => setDisk(+v), DISKS.map((n) => ({ value: String(n), label: `${n} GB` })), most < atOnce ? `At most ${most} agents at once: they share ${diskGB.toLocaleString('en-US')} GB.` : '')}
+        {pick('Disk', String(disk), (v) => setDisk(+v), sizes.map((s) => ({ value: String(s.diskGB), label: `${s.diskGB} GB` })), most < atOnce ? `At most ${most} agents at once: they share ${diskGB.toLocaleString('en-US')} GB.` : '')}
         {pick('Stop at', String(limit), (v) => setLimit(+v), LIMITS.map((n) => ({ value: String(n), label: `$${n}` })))}
       </div>
       <ReceiptPaper live meta={`${agents} ${agents === 1 ? 'agent' : 'agents'}, ${time(ran)}`} lines={lines} total={usd(Math.min(full, limit))}

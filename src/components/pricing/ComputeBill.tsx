@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { DataTable, SegmentedControl } from '@tangle-network/ui/primitives';
 import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
+import { computeDiscount } from '../../data/plans.mjs';
 import { hundredths } from '../../data/price-lines.mjs';
 import { DAYS, money, number, type receipt } from './estimate.mjs';
 import './receipt.css';
@@ -20,8 +21,8 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
     <div className="est-printer">
       <section className="est-bill" aria-label="Sandbox receipt" data-theme="website">
         <div className="est-merchant">
-          <img src="/images/providers/price/tangle-knot.svg" alt="" width="32" height="32" />
-          Tangle
+          {/* The official logo without its empty border. */}
+          <img src="/brand/tangle-logo.svg#svgView(viewBox(26,50.5,509,127))" alt="Tangle" width="104" height="32" style={{ height: 32 }} />
           <span>{bill?.plan.name ?? '—'}</span>
         </div>
         <div className="est-time">
@@ -41,6 +42,7 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
           ]}
         />
         <dl className="est-extras">
+          <div><dt>CPU, memory and disk</dt><dd>{!bill ? '—' : bill.plan.share < 1 ? `${computeDiscount(bill.plan.share)} off` : 'Listed rates'}</dd></div>
           <div><dt>Monthly fee</dt><dd>{usd(bill?.plan.fee)}</dd></div>
           <div><dt>Usage credit</dt><dd>{bill?.credit ? '−' : ''}{usd(bill?.credit)}</dd></div>
           <div><dt>Model calls</dt><dd>Billed separately</dd></div>
@@ -80,12 +82,15 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
   const [column, setColumn] = useState('month');
   const price = (amount: number | null) => !bill ? '—' : amount === 0 ? 'Included' : usd(amount);
   const machine = bill?.machine;
-  const rows = comparisonPrices(bill);
+  // Keep each provider's label while an input is being edited, so the columns do not move.
+  const quoted = useRef(bill);
+  if (bill) quoted.current = bill;
+  const rows = comparisonPrices(quoted.current);
   return (
     <section className="est-providers" id="compare" data-theme="website" aria-label="Provider prices" data-show={column}>
       <div className="est-compare-head">
         <h3>{DAYS} days of compute and storage</h3>
-        <p>Full CPU use, before plan fees and credits</p>
+        <p>Full CPU use at your plan’s rates, before fees and credits</p>
       </div>
       <p className="est-spec">
         <span>{bill ? `${count(bill.sandboxes)} × ${bill.hours} h/day` : '—'}</span>

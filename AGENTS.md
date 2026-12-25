@@ -19,7 +19,7 @@ customer claims, a GTM-only pivot or an Intelligence-led company story.
 Build from shared parts. A local copy of a shared part is a bug: add the missing prop in its owner repo with a story, then use it here.
 
 - Shared parts: `@tangle-network/ui/primitives` (`Button`, `Select`, `Dialog`, `DataTable`, `Tabs`, `SegmentedControl`, `StatCard`, `ComplianceBadge`), `@tangle-network/ui/marketing` (`SiteNav`, `SiteFooter`, `Section`, `InstallRow`, `InstallCloser`, `UseCaseCards`, `PlanTable`, `TerminalReplay`, `RunTrace`, `HarnessStrip`) with `@tangle-network/ui/styles/marketing.css`, and `@tangle-network/sandbox-ui`.
-- A marketing page is light: wrap its sections in `src/layouts/SitePage.astro`, take type, grid, tabs, screens and questions from `src/styles/site.css` and `src/components/site/`, and use `.mk-btn.mk-primary` for its one button. The header and footer (`src/components/Header.astro`, `Footer.astro`) follow the page's ground, and their links live in `src/data/nav.mjs`; an Industries menu appears with the first page listed there.
+- A marketing page is light: wrap its sections in `src/layouts/SitePage.astro`, take type, grid, tabs, screens and questions from `src/styles/site.css` and `src/components/site/`, and use `.mk-btn.mk-primary` for its one button. The header and footer are `SiteNav` and `SiteFooter` from `@tangle-network/ui/site-frame`, which every Tangle site shares (`src/components/Header.astro`, `Footer.astro`). They follow the page's ground, and their links live in `src/data/nav.mjs`; an Industries menu appears with the first page listed there.
 - `@tangle-network/ui` has no hosted catalog yet: read its source and stories in [tangle-network/brand](https://github.com/tangle-network/brand) `packages/ui/src`. Hosted catalogs: [sandbox-ui](https://sandbox-ui-storybook.pages.dev/) and [agent-app](https://agent-app-storybook.pages.dev/). Check a prop against the version pinned in `package.json`.
 - An `.astro` file renders a React part directly; add a `client:` directive only when it must respond in the browser. `src/components/pricing/Estimate.tsx` shows `Select` in an island.
 - A control takes a size name from the Brand [control scale](https://github.com/tangle-network/brand/blob/main/docs/control-scale.md), such as `<Button size="lg">`, and its hover, press and selected states from [surfaces and states](https://github.com/tangle-network/brand/blob/main/docs/surfaces-and-states.md). Never give a control a pixel height, `min-height` or padding of its own. Controls in one row share one size. A button beside a command box uses the `.mk-btn` and `.mk-install` pair, which share one height.
@@ -42,7 +42,8 @@ Verify the requested served page before claiming it is live.
 To look at a pushed commit before it merges, run `scripts/preview.sh <full sha> <out dir> [route ...]` (for example `/ /cli/ /pricing/`).
 A gate host builds it, runs `scripts/check-frame.mjs` in deploy.yml's Playwright image as the deploy does, and screenshots each route at 1440 and 390 px; `<slug>-<width>.png`, `manifest.json` and `frame/frame.json` land in the out dir, and the exit is the frame check's.
 Judge a visual change from those screenshots, not from CSS arithmetic. `PREVIEW_VERIFY=1` runs `pnpm verify` in the same gate.
-Styling changes run `pnpm check:drift`; when counts fall, commit, then lower `drift-baseline.json` with `pnpm exec tangle-drift check --surface website --repo-dir . --baseline drift-baseline.json --update-baseline`.
+`pnpm verify` runs `pnpm check:drift`; [README](README.md#checks) says which rules it keeps and how to lower a count.
+Pictures and recordings that show a change go in its pull request, not in this repository.
 
 ## Tangle Blog Skills
 

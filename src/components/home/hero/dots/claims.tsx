@@ -195,11 +195,11 @@ for (const way of [1, -1]) [...lost, ...rest].filter((i) => cases[i].way === way
 
 
 const run: Run = {
-  goal: 'What will each of these cases pay?', range: [0, 100],
+  goal: 'What will each\nof these cases pay?', range: [0, 100],
   target: { at: 70, label: 'An experienced underwriter, 70%', beaten: 'Better than an experienced underwriter' },
   steps: steps(lines, (v) => share[v] / N * 100),
   gain: (v, was) => { const n = share[v] - share[was]; return `${n.toLocaleString('en-US')} more right.`; },
-  facts: (v) => [{ name: 'Within 25% of the result', value: String(pct(v)), unit: '%', note: `from ${pct(1)}%` }, { name: 'Cases it never practiced on', value: N.toLocaleString('en-US'), note: 'all invented' }],
+  facts: (v) => [{ name: 'Currently within\n25% of the result', value: String(pct(v)), unit: '%', note: `from ${pct(1)}%` }, { name: 'Cases it never\npracticed on', value: N.toLocaleString('en-US'), note: 'all invented' }],
   read(i, v) {
     const c = cases[i]; if (!c) return null; const good = mark(i, v) === 2;
     return { label: good ? 'Right.' : v === V ? 'Still missed.' : 'Missed.', text: c.line, facts: [{ name: 'Fleet’s estimate', value: money(said(i, v)) }, { name: 'Actual result', value: money(c.paid) }], tone: good ? 'good' : 'bad' };

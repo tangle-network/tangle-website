@@ -1,8 +1,6 @@
 import type { CreateSandboxOptions } from '@tangle-network/sandbox';
 import { highlightCode } from '@tangle-network/ui/code-presentation';
 
-export const DISK = 50;
-
 type Create = Omit<CreateSandboxOptions, 'backend'> & { backend?: { type: string } };
 type Tokens = [text: string, color?: string][];
 /** Coloured lines for each option, by plate and choice. */
@@ -19,10 +17,10 @@ const print = (value: unknown, pad = ''): string => {
 const color = async (source: string) => (await highlightCode(source, 'ts')).map((line) => line.map(({ content, style }): Tokens[number] => [content, style?.color as string]));
 
 /** The create option each choice sets, checked against the published SDK's types and coloured at build time. */
-export async function optionCode(agents: { id: string }[], sizes: { name: string; cpu: number; memory: number }[]): Promise<OptionCode> {
+export async function optionCode(agents: { id: string }[], sizes: { name: string; cpu: number; memory: number; diskGB: number }[]): Promise<OptionCode> {
   const options: Record<string, Create> = {
     ...Object.fromEntries(agents.map(({ id }) => [`agent-${id}`, { backend: { type: id } }])),
-    ...Object.fromEntries(sizes.map(({ name, cpu, memory }) => [`size-${name}`, { resources: { cpuCores: cpu, memoryMB: memory * 1024, diskGB: DISK } }])),
+    ...Object.fromEntries(sizes.map(({ name, cpu, memory, diskGB }) => [`size-${name}`, { resources: { cpuCores: cpu, memoryMB: memory * 1024, diskGB } }])),
     terminal: { webTerminalEnabled: true },
     'runtime-firecracker': { runtime: 'firecracker' },
     'runtime-docker': { runtime: 'docker' },

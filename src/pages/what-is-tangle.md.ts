@@ -1,7 +1,6 @@
 import type { APIRoute } from 'astro';
 import { DISAMBIGUATION, DISCO_SUMMARY } from '../data/organization.mjs';
 import { sandboxPriceSentence } from '../data/sandbox-hour.mjs';
-import { fetchRouterCatalog, routerCatalogSentence } from '../data/router-catalog.mjs';
 import { sandboxRates } from '../components/home/price';
 
 const layers = [
@@ -13,7 +12,7 @@ const layers = [
 ];
 
 export const GET: APIRoute = async () => {
-  const [rates, router] = await Promise.all([sandboxRates(), fetchRouterCatalog()]);
+  const rates = await sandboxRates();
   const lines = [
     '# What is Tangle?',
     '',
@@ -28,10 +27,10 @@ export const GET: APIRoute = async () => {
     ...layers.flatMap(([name, description, href]) => {
       const extra = name === 'Sandbox'
         ? ` ${sandboxPriceSentence(rates)} Read [what an AI agent sandbox is](https://tangle.tools/answers/what-is-an-ai-agent-sandbox/) and [how the main sandboxes compare](https://tangle.tools/answers/best-ai-agent-sandboxes/).`
-        : name === 'Router' ? ` ${routerCatalogSentence(router)}` : '';
+        : '';
       return [`- ${name}: ${description}${extra} ${href}`, ''];
     }),
-    'Evaluation is a design requirement across the stack. Tangle aims to test behavior in every layer and product. This does not mean every path has been tested. Evaluation is not a sixth infrastructure layer.',
+    'Evaluation is a design requirement across the stack. Tangle aims to test behavior in every layer and product.',
     '',
     '## Products and research use the infrastructure',
     '',

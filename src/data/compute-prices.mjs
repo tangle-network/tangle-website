@@ -31,8 +31,9 @@ const instances = [
   { cpu: 4, memory: 32, instance: 'r7a.xlarge', hourlyUsd: 0.3043 },
 ];
 
-// https://northflank.com/pricing — ephemeral disk included, persistent NVMe per GiB-month.
-// https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas
+// https://northflank.com/pricing — ephemeral disk free and not persisted, persistent NVMe per GiB-month.
+// https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas — default quota per instance:
+// 8 vCPU, 16 GiB memory and 2 GiB of ephemeral storage. Northflank support raises a quota on request.
 // Use the named machine's published hourly price where available. The rounded
 // per-resource prices do not add up to its list price.
 const northflank = {
@@ -42,9 +43,9 @@ const northflank = {
   defaultCpu: 8, defaultMemory: 16, defaultDisk: 2,
 };
 
-// https://e2b.dev/pricing — per second in e2b-bill.mjs. 10 GiB on Hobby,
-// 20 GiB on Pro. No listed price for extra disk or durable volumes.
-const e2b = { cpus: [1, 2, 4, 6, 8, 16, 32], memory: [1, 2, 4, 8, 16, 32], disk: 20 };
+// https://e2b.dev/pricing — per second in e2b-bill.mjs. Disk is free. No listed price for durable volumes.
+// https://docs.e2b.dev/template/build — a Pro sandbox starts with 20 GiB; its template can ask for up to 50 GiB.
+const e2b = { cpus: [1, 2, 4, 6, 8, 16, 32], memory: [1, 2, 4, 8, 16, 32], defaultDisk: 20, disk: 50 };
 
 // https://www.daytona.io/pricing — Linux per vCPU-hour, GiB-hour and GiB-hour after 5 GiB.
 // https://www.daytona.io/docs/billing/ — reserved disk still bills while stopped.
@@ -129,7 +130,8 @@ export function comparisonPrices(bill) {
   const aws = instances.find(row => row.cpu === cpu && row.memory === memory);
   const size = `${cpu}/${memory}`;
   const nfSize = northflank.hourly.has(size) || northflank.otherSizes.has(size);
-  const higherQuota = cpu > northflank.defaultCpu || memory > northflank.defaultMemory || diskGB > northflank.defaultDisk;
+  const overLimit = [cpu > northflank.defaultCpu && `${cpu} vCPU`, memory > northflank.defaultMemory && `${memory} GiB memory`,
+    diskGB > northflank.defaultDisk && `${diskGB} GiB disk`].filter(Boolean).join(' and ');
   const e2bSize = e2b.cpus.includes(cpu) && e2b.memory.includes(memory);
   const vercelSize = (cpu === 1 || cpu % 2 === 0) && memory === vercel.ramPerCpu * cpu;
   // Normalize GB-month prices to the same month as Tangle's public meter.
@@ -140,19 +142,20 @@ export function comparisonPrices(bill) {
   const [cpuLine, ramLine, diskLine, minimum, volumeLine] = lines;
   return [
     quote(tanglePrice(bill.hourly), cpuLine.month + ramLine.month + minimum.month, diskLine.month, volumeLine.month,
-      bill.dedicated ? 'Dedicated CPU' : 'Shared CPU'),
+      `${bill.dedicated ? 'Dedicated' : 'Shared'} CPU · ${diskGB} GiB disk, as you set it`),
     quote(ec2, aws ? computeCost(aws, machineHours) : null, gp3 * diskGB * sandboxes * months,
-      gp3 * Math.ceil(volumeGiB) * months, aws?.instance ?? 'Linux, us-east-1'),
+      gp3 * Math.ceil(volumeGiB) * months, `${aws?.instance ?? 'Linux, us-east-1'} · EBS disk at the size you set`),
     quote(north, nfSize ? computeCost(north, machineHours) : null, 0, northflank.volume * Math.ceil(volumeGiB) * months,
-      nfSize && higherQuota ? 'Needs higher quota' : 'Northflank Cloud'),
+      `Starts with ${northflank.defaultDisk} GiB of disk, cleared on restart` + (nfSize && overLimit
+        ? `. ${overLimit} needs a limit raise from Northflank support` : '')),
     quote(e, e2bSize ? computeCost(e, machineHours) : null, diskGB <= e2b.disk ? 0 : null, volumeGB ? null : 0,
-      `${e2b.disk} GiB included`),
+      `Starts with ${e2b.defaultDisk} GiB of disk on Pro, ${e2b.disk} GiB on request`, 'Disk too large'),
     quote(d, computeCost(d, machineHours), Math.max(0, diskGB - daytona.freeDisk) * daytona.disk * diskHours, 0,
-      `${daytona.freeDisk} GiB included`),
+      `${daytona.freeDisk} GiB of disk included, more billed by the hour`),
     quote(m, computeCost(m, machineHours), diskGB <= modal.disk ? 0 : null, volumeGiB * modal.volume * months,
-      `${modal.disk} GiB disk`),
+      `${modal.disk} GiB of disk included`),
     quote(v, vercelSize ? computeCost(v, machineHours) : null, diskGB <= vercel.disk ? 0 : null, volumeGB * vercel.volume * months,
-      `${vercel.disk} GB disk`, 'Disk too large'),
+      `${vercel.disk} GB of disk included`, 'Disk too large'),
   ];
 }
 
@@ -164,13 +167,13 @@ export function comparisonPrices(bill) {
  */
 export function diskCrossover(bill, aws) {
   if (aws.total == null) return null;
-  const { machine, rates, dedicated, machineHours, periodHours, sandboxes } = bill;
+  const { machine, rates, dedicated, machineHours, periodHours, sandboxes, plan } = bill;
   const awsDisk = gp3 * periodHours * sandboxes / rates.volumeStorage.hoursPerMonth;
-  const slope = rates.diskGBHourUsd * machineHours - awsDisk;
+  const slope = rates.diskGBHourUsd * plan.share * machineHours - awsDisk;
   // Equal disk prices differ only by floating-point rounding.
   if (slope <= awsDisk * 1e-9) return null;
   const cpuRate = dedicated ? rates.dedicatedCpuCoreHourUsd : rates.cpuCoreHourUsd;
-  const base = (machine.cpu * cpuRate + machine.memory * rates.memoryGBHourUsd) * machineHours;
+  const base = (machine.cpu * cpuRate + machine.memory * rates.memoryGBHourUsd) * plan.share * machineHours;
   const volumes = machine.volumeGB * rates.volumeStorage.usdPerGbMonth * periodHours / rates.volumeStorage.hoursPerMonth;
   const awsBase = aws.total - machine.diskGB * awsDisk;
   return Math.floor((awsBase - base - volumes) / slope) + 1;

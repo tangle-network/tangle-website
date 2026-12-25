@@ -5,7 +5,7 @@ import { calm, clamp, ease, sharpness, wrap } from '../kit';
 import { onward, usePoint } from '../point';
 import type { Look, ViewProps } from '../run';
 import { EACH, STAGES, WON, bestAt, designs, stageOf, engineRun } from './story';
-import { ANGLES, Viewer, file } from './viewer';
+import { ANGLES, ROUND, Viewer, file } from './viewer';
 
 const END = STAGES - 1, NARROW = 860;
 
@@ -24,12 +24,12 @@ function View({ v, peek, clock, show, look, active, done, hold }: ViewProps) {
       if (far && (s.open || !eye.blade || quiet)) { // an open engine closes before it goes back in time
         eye.time = quiet ? s.to : old + Math.sign(s.to - old) * Math.min(far, dt * (gilding ? 1.15 : Math.max(2.8, far * 8))); }
       if (far) moving = true;
-      if (far > .05 && !s.held) { s.speed = 0; const home = Math.round(s.turn / ANGLES) * ANGLES; s.turn = quiet ? home : ease(s.turn, home, dt, 7); } // back to the angle every engine was rendered from
-      const b = s.open ? 1 : 0; if (eye.blade !== b) { eye.blade = quiet ? b : eye.blade + Math.sign(b - eye.blade) * Math.min(Math.abs(b - eye.blade), dt / .75); moving = true; }
-      if (s.held) moving = true;
-      else if (Math.abs(s.speed) > .5) { s.turn += s.speed * dt; s.speed *= Math.exp(-3.2 * dt); moving = true; }
-      else { s.speed = 0; eye.angle = wrap(s.turn + eye.time, ANGLES); const to = s.turn + eye.stop(); if (!far && Math.abs(to - s.turn) > .001) { s.turn = quiet ? to : ease(s.turn, to, dt, 8); moving = true; } }
-      eye.angle = wrap(s.turn + eye.time, ANGLES); if (eye.angle > ANGLES - .001) eye.angle = 0;
+      if (far > .05 && !s.held && !eye.blade) { s.speed = 0; const home = Math.round(s.turn / ANGLES) * ANGLES; s.turn = quiet ? home : ease(s.turn, home, dt, 7); } // back to the angle every engine was rendered from; an open one stays as it was turned
+      const b = s.open ? 1 : 0; if (s.open && !eye.blade && !eye.ready) eye.fetch(); else if (eye.blade !== b) { eye.blade = quiet || !s.open && far > 1 ? b : eye.blade + Math.sign(b - eye.blade) * Math.min(Math.abs(b - eye.blade), dt / .75); moving = true; }
+      if (s.held && now - grip.current.t < 150) moving = true; // a hand that stops lets the engine settle, as letting go does
+      else if (!s.held && Math.abs(s.speed) > .5) { s.turn += s.speed * dt; s.speed *= Math.exp(-3.2 * dt); moving = true; }
+      else { s.speed = 0; eye.pose(s.turn); const to = s.turn + eye.stop(); if (!far && Math.abs(to - s.turn) > .001) { s.turn = quiet ? to : ease(s.turn, to, dt, 8); moving = true; } if (s.held) moving = true; }
+      eye.pose(s.turn);
       if (s.other) eye.other = s.other; const o = s.other && eye.has(s.other) ? 1 : 0; if (eye.cover !== o) { eye.cover = quiet ? o : ease(eye.cover, o, dt, 18, .01); moving = true; }
       eye.straight = Math.abs(s.turn - Math.round(s.turn / ANGLES) * ANGLES) < .02; idle = moving ? 0 : idle + dt; eye.rest = idle > .9 && c.width > 560; // the sharp frame is only worth fetching when it can be seen
       if (eye.draw() && first) { first = false; setLive(true); }
@@ -43,14 +43,13 @@ function View({ v, peek, clock, show, look, active, done, hold }: ViewProps) {
     return () => { gone = true; cancelAnimationFrame(frame); fit.disconnect(); clock.wait = false; };
   }, [clock, s]);
   useEffect(() => { s.to = stage; s.open = open; s.other = seen?.picture ?? null; s.active = active; if (s.other) s.eye?.want(s.other); s.wake(); }, [s, stage, open, seen, active]);
-  useEffect(() => { if (!done) setKnife(null); }, [done]);
   useEffect(() => { if (stuck) hold(); }, [stuck, hold]);
 
   // Turning: the surface follows the finger, then coasts to the nearest rendered angle.
-  const down = (e: Point) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); grip.current = { x: e.clientX, t: e.timeStamp }; s.held = true; s.speed = 0; hold(); look.pin(null); s.wake(); };
+  const down = (e: Point) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); grip.current = { x: e.clientX, t: e.timeStamp }; s.held = true; s.speed = 0; hold(); look.pin(null); s.eye?.round(); s.wake(); };
   const drag = (e: Point) => { if (!s.held) return; const d = (e.clientX - grip.current.x) / (canvas.current!.clientWidth * .37 * (2 * Math.PI / 5 / ANGLES)), dt = Math.max(1, e.timeStamp - grip.current.t) / 1000; s.turn += d; s.speed = s.speed * .6 + (d / dt) * .4; grip.current = { x: e.clientX, t: e.timeStamp }; s.wake(); };
   const up = (e: Point) => { if (!s.held) return; s.held = false; s.speed = e.timeStamp - grip.current.t > 90 ? 0 : clamp(s.speed, -70, 70); s.wake(); };
-  const nudge = (e: KeyboardEvent) => { const by = ({ ArrowRight: 1, ArrowLeft: -1, PageUp: 5, PageDown: -5 } as Record<string, number>)[e.key]; if (!by || !s.eye) return; e.preventDefault(); hold(); s.eye.angle = wrap(s.turn + s.eye.time, ANGLES); s.turn += s.eye.stop(Math.sign(by)) + by - Math.sign(by); setAngle(Math.round(wrap(s.turn * 4, 360))); s.wake(); };
+  const nudge = (e: KeyboardEvent) => { const by = ({ ArrowRight: 1, ArrowLeft: -1, PageUp: 5, PageDown: -5 } as Record<string, number>)[e.key]; if (!by || !s.eye) return; e.preventDefault(); hold(); s.eye.pose(s.turn); s.turn += s.eye.stop(Math.sign(by)) + by - Math.sign(by); setAngle(Math.round(wrap(s.turn / ROUND * 360, 360))); s.wake(); };
 
   // The wall. The words change only when the picture has arrived, so the two never disagree.
   const reach = bestAt(v), grid = () => { const b = wall.current!, wide = innerWidth > NARROW; return { w: b.clientWidth, h: b.clientHeight, cols: wide ? 2 * EACH : 2, rows: wide ? STAGES / 2 : EACH / 2, from: wide ? 0 : reach * EACH }; };
@@ -68,8 +67,7 @@ function View({ v, peek, clock, show, look, active, done, hold }: ViewProps) {
         <canvas ref={canvas} width={880} height={1280} role="slider" tabIndex={0} aria-label="Turn the engine" aria-valuemin={0} aria-valuemax={360} aria-valuenow={angle} aria-valuetext={`${angle} degrees`} onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={up} onKeyDown={nudge} />
       </div>
       <div className="engine-wall" ref={wall} aria-label={`${designs.length} engines the fleet designed. Arrow keys move between them.`} {...point}><Wall now={reach} on={show} lit={peek === null ? null : stageOf(peek)} /></div>
-      <p className="engine-key">{(reach + 1) * (EACH - 1)} rejected</p>
-      {!seen && <button className="engine-knife" type="button" onClick={() => { hold(); setKnife(!open); }}>{open ? 'Close it' : 'Cut it open'}</button>}
+      {!seen && <button className="engine-knife" type="button" onPointerEnter={() => { s.eye?.fetch(); }} onClick={() => { hold(); setKnife(!open); if (!open) s.eye?.open(); }}>{open ? 'Close it' : 'Cut it open'}</button>}
     </div>
   );
 }

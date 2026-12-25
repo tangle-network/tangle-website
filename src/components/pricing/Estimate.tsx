@@ -12,8 +12,6 @@ import './estimate.css';
 type Props = {
   rates: Parameters<typeof receipt>[0];
   limits: { cpuCores: number; memoryGB: number; diskGB: number };
-  comparison?: boolean;
-  initialExample?: 'workday' | 'fleet';
 };
 type Bill = ReturnType<typeof receipt>;
 
@@ -63,11 +61,10 @@ function Cables({ active }: { active: boolean }) {
   );
 }
 
-// Use the same quote and fixed receipt on /pricing/ or inside a home section.
-export default function Estimate({ rates, limits, comparison = true, initialExample = 'fleet' }: Props) {
+export default function Estimate({ rates, limits }: Props) {
   const id = useId();
   const presets = useMemo(() => examples(rates), [rates]);
-  const [draft, setDraft] = useState(() => draftFor(presets[initialExample === 'workday' ? 0 : 1]));
+  const [draft, setDraft] = useState(() => draftFor(presets[1]));
   const [shape, setShape] = useState(workload.machine.name);
   const [cores, setCores] = useState<'shared' | 'dedicated'>('shared');
   const dedicated = cores === 'dedicated';
@@ -137,7 +134,7 @@ export default function Estimate({ rates, limits, comparison = true, initialExam
           })}
         </div>
       </div>
-      <PaintingStage className="est-stage" painting={{ src: '/images/company-switchyard.webp', focus: [68, 56], zoom: 1.2 }}>
+      <PaintingStage color className="est-stage" painting={{ src: '/images/company-switchyard.webp', focus: [68, 56], zoom: 1.2 }}>
         <div className="est-layout">
           <div className="tg-money est-inputs dark" data-theme="website" data-slot="card">
             <div className="est-quantities">
@@ -167,7 +164,7 @@ export default function Estimate({ rates, limits, comparison = true, initialExam
           <ComputeBill bill={bill} />
         </div>
       </PaintingStage>
-      {comparison && <ProviderCosts bill={bill} volumeRate={rates.volumeStorage.usdPerGbMonth} maxDisk={limits.diskGB} />}
+      <ProviderCosts bill={bill} volumeRate={rates.volumeStorage.usdPerGbMonth} maxDisk={limits.diskGB} />
     </div>
   );
 }
