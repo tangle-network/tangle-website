@@ -183,9 +183,9 @@ function untrusted(): Guide {
       python: {
         name: 'check.py',
         text: sandboxUntrustedPy.trim(),
-        setup: 'In Python 3.10 or later, run `pip install tangle-sandbox`, save the example as `check.py` and run `python check.py` with the same key.',
+        setup: 'In Python 3.10 or later, run `pip install "tangle-sandbox>=0.2"`, save the example as `check.py` and run `python check.py` with the same key.',
         printed: ['$ python check.py', '42'],
-        note: 'In Python an agent starts in the sandbox too, with keys of its own. The list of what bad code does belongs to the TypeScript file.',
+        note: 'It also checks that no request was blocked. The list of what bad code does belongs to the TypeScript file.',
       },
     },
     steps: {
@@ -268,7 +268,7 @@ function untrusted(): Guide {
         '$ npm view left-pad version --fetch-retries=0', 'npm error code E403', 'npm error 403 403 registry.npmjs.org is not on this sandbox\'s egress allowlist …',
       ] },
       { h2: 'Limit the run and confirm cleanup' },
-      { p: 'The example allows ten seconds for the command and requests a five-minute sandbox lifetime. A timeout can leave work running. `delete()` can return before the sandbox is gone, and the deletion can still fail. Save `box.id` and check the [dashboard](https://sandbox.tangle.tools/) when you need to be sure.' },
+      { p: 'The example allows ten seconds for the command and requests a five-minute sandbox lifetime. A timeout can leave work running. `delete()` can return before the sandbox is gone, and the deletion can still fail. In Python, `box.delete(until="deleted")` waits until the sandbox is gone. Otherwise save `box.id` and check the [dashboard](https://sandbox.tangle.tools/) when you need to be sure.' },
       { p: `Choose the CPU, memory and disk for your own workload in the ${src('sandbox estimator', PRICING)}.` },
     ],
     faq: [
