@@ -17,6 +17,7 @@ test('the comparison splits allowances and overage terms without losing a plan c
   const row = (id) => comparisonRows().find((r) => r.id === id).cells.map((c) => c.text);
   assert.deepEqual(row('concurrent'), ['100', 'No plan limit', 'No plan limit']);
   assert.deepEqual(row('runningDisk'), ['1,000 GiB', '1,000 GiB', 'No plan limit']);
+  assert.deepEqual(row('compute'), ['Listed rates', 'Listed rates', '15% off listed rates']);
   assert.deepEqual(row('egress'), ['100 GiB', '2 TB', '2 TB']);
   assert.deepEqual(row('overage'), ['Blocked', '$0.05/GB', '$0.04/GB']);
   assert.throws(() => comparisonRows([{ ...PLANS[0], features: [...PLANS[0].features, 'Priority support'] }]), /comparison rows/);

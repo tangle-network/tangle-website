@@ -1,4 +1,4 @@
-import { PLANS, runningDiskGiB, sandboxesAtOnce } from '../../data/plans.mjs';
+import { COMPUTE_SHARE, PLANS, runningDiskGiB, sandboxesAtOnce } from '../../data/plans.mjs';
 import { hourlyBreakdown } from '../../data/sandbox-hour.mjs';
 import { priceLines } from '../../data/price-lines.mjs';
 import { workload, range, HOURS_PER_DAY, volumeLimit } from '../../data/sandbox-sizes.mjs';
@@ -16,17 +16,26 @@ const plans = PLANS.map((plan) => ({
   credit: plan.creditsPerMonth / 100,
   atOnce: sandboxesAtOnce(plan.features[0]),
   runningDisk: runningDiskGiB(plan.features[0]),
+  share: COMPUTE_SHARE[plan.id],
 })).sort((a, b) => a.fee - b.fee);
 
 /**
- * Apply one month's included credit once, up to the cost of actual usage.
- * The plan must allow this many sandboxes at once and their disk in total.
- * @param {{sandboxes:number, hours:number, hourly:number, storage?:number, diskGB?:number}} input
+ * The lowest plan that allows this many sandboxes at once and their disk in total.
+ * @param {number} sandboxes
+ * @param {number} diskGB
  */
-export function estimate({ sandboxes, hours, hourly, storage = 0, diskGB = 0 }) {
+function planFor(sandboxes, diskGB) {
   const plan = plans.find((p) => (p.atOnce === null || sandboxes <= p.atOnce)
     && (p.runningDisk === null || sandboxes * diskGB <= p.runningDisk));
   if (!plan) throw new Error('No plan covers this many sandboxes');
+  return plan;
+}
+
+/**
+ * Apply one month's included credit once, up to the cost of actual usage.
+ * @param {{sandboxes:number, hours:number, hourly:number, storage?:number, plan?:ReturnType<typeof planFor>}} input
+ */
+export function estimate({ sandboxes, hours, hourly, storage = 0, plan = planFor(sandboxes, 0) }) {
   const dailyHours = sandboxes * hours;
   const machineHours = dailyHours * DAYS;
   const usage = machineHours * hourly + storage;
@@ -55,12 +64,13 @@ export function estimate({ sandboxes, hours, hourly, storage = 0, diskGB = 0 }) 
 export function receipt(rates, machine, dedicated, sandboxes, hours) {
   const { cpu, memory, diskGB, volumeGB } = machine;
   if (dedicated && cpu % range.dedicatedStep) throw new Error('Dedicated CPUs require pairs of vCPUs');
-  const costs = hourlyBreakdown(rates, cpu, memory, diskGB, dedicated);
+  const plan = planFor(sandboxes, diskGB);
+  const costs = hourlyBreakdown(rates, cpu, memory, diskGB, dedicated, plan.share);
   const volume = rates.volumeStorage;
   if (volumeGB < 0 || volumeGB > volumeLimit(volume.bytesPerGb)) throw new Error('Outside the account volume allowance');
   const periodHours = DAYS * HOURS_PER_DAY;
   const storage = volumeGB * volume.usdPerGbMonth * periodHours / volume.hoursPerMonth;
-  const bill = estimate({ sandboxes, hours, hourly: costs.hourly, storage, diskGB });
+  const bill = estimate({ sandboxes, hours, hourly: costs.hourly, storage, plan });
   const items = [
     { id: 'cpu', name: `${cpu} ${dedicated ? 'dedicated' : 'shared'} vCPU`, cost: costs.processor * bill.machineHours },
     { id: 'ram', name: `${memory} GiB memory`, cost: costs.memory * bill.machineHours },
@@ -77,7 +87,9 @@ export function receipt(rates, machine, dedicated, sandboxes, hours) {
 /** @param {Meter} rates */
 export function examples(rates) {
   const { budget, machine, workday, sandboxes, hours } = workload;
-  const perSandbox = receipt(rates, machine, false, 1, workday).month;
-  const count = Math.floor(budget / perSandbox);
+  const month = (/** @type {number} */ count) => receipt(rates, machine, false, count, workday).month;
+  let count = Math.floor(budget / month(1));
+  // More sandboxes can need Team, which pays less for each.
+  while (month(count + 1) <= budget) count += 1;
   return [receipt(rates, machine, false, count, workday), receipt(rates, machine, false, sandboxes, hours)];
 }

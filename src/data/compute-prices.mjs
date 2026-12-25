@@ -167,13 +167,13 @@ export function comparisonPrices(bill) {
  */
 export function diskCrossover(bill, aws) {
   if (aws.total == null) return null;
-  const { machine, rates, dedicated, machineHours, periodHours, sandboxes } = bill;
+  const { machine, rates, dedicated, machineHours, periodHours, sandboxes, plan } = bill;
   const awsDisk = gp3 * periodHours * sandboxes / rates.volumeStorage.hoursPerMonth;
-  const slope = rates.diskGBHourUsd * machineHours - awsDisk;
+  const slope = rates.diskGBHourUsd * plan.share * machineHours - awsDisk;
   // Equal disk prices differ only by floating-point rounding.
   if (slope <= awsDisk * 1e-9) return null;
   const cpuRate = dedicated ? rates.dedicatedCpuCoreHourUsd : rates.cpuCoreHourUsd;
-  const base = (machine.cpu * cpuRate + machine.memory * rates.memoryGBHourUsd) * machineHours;
+  const base = (machine.cpu * cpuRate + machine.memory * rates.memoryGBHourUsd) * plan.share * machineHours;
   const volumes = machine.volumeGB * rates.volumeStorage.usdPerGbMonth * periodHours / rates.volumeStorage.hoursPerMonth;
   const awsBase = aws.total - machine.diskGB * awsDisk;
   return Math.floor((awsBase - base - volumes) / slope) + 1;
