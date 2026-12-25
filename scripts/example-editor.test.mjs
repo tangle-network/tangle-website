@@ -33,7 +33,7 @@ async function visit(name, engine, width, height) {
   });
   // Only the site itself is under test: measurement scripts and other hosts get an empty answer.
   await context.route(url => url.origin !== base, route => route.fulfill({ status: 200, body: '' }));
-  context.setDefaultTimeout(20000);
+  context.setDefaultTimeout(60000); // A busy machine took five times as long as a quiet one.
   const page = await context.newPage();
   const check = (ok, message) => { if (!ok) failures.push({ browser: name, message }); };
   page.on('pageerror', error => check(false, `page error on ${page.url()}: ${error.message}`));
@@ -57,7 +57,7 @@ async function steps({ name, page, phone, check, waiting, clipboard }) {
   const go = async path => {
     for (let attempt = 1; ; attempt += 1) {
       waiting.clear();
-      try { return await page.goto(base + path, { waitUntil: 'domcontentloaded' }); } catch (error) {
+      try { return await page.goto(base + path, { waitUntil: 'domcontentloaded', timeout: 20000 }); } catch (error) {
         if (attempt === 3) throw error;
         console.warn(`${name}: opens ${path} again; it still waited for ${[...waiting].map(request => request.url().replace(base, '')).join(' ') || 'nothing'}`);
       }
