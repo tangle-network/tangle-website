@@ -42,7 +42,8 @@ Verify the requested served page before claiming it is live.
 To look at a pushed commit before it merges, run `scripts/preview.sh <full sha> <out dir> [route ...]` (for example `/ /cli/ /pricing/`).
 A gate host builds it, runs `scripts/check-frame.mjs` in deploy.yml's Playwright image as the deploy does, and screenshots each route at 1440 and 390 px; `<slug>-<width>.png`, `manifest.json` and `frame/frame.json` land in the out dir, and the exit is the frame check's.
 Judge a visual change from those screenshots, not from CSS arithmetic. `PREVIEW_VERIFY=1` runs `pnpm verify` in the same gate.
-Styling changes run `pnpm check:drift`; when counts fall, commit, then lower `drift-baseline.json` with `pnpm exec tangle-drift check --surface website --repo-dir . --baseline drift-baseline.json --update-baseline`.
+`pnpm verify` runs `pnpm check:drift`; [README](README.md#checks) says which rules it keeps and how to lower a count.
+Pictures and recordings that show a change go in its pull request, not in this repository.
 
 ## Tangle Blog Skills
 

@@ -38,15 +38,6 @@ export function standardHour(rate: Rates, dedicated = false) {
   return hourlyPrice(rate, STANDARD.cpu, STANDARD.memoryGB, STANDARD.diskGB, dedicated);
 }
 
-export const hourExact = (hourly: number) => `$${hourly.toFixed(4)}`;
-
-export function estimatedCompute(hourly: number, minutes: number, runs: number) {
-  const amount = hourly * minutes * runs / 60;
-  if (!Number.isFinite(amount) || amount < 0) return '—';
-  if (amount > 0 && amount < .01) return 'Under $0.01';
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
-}
-
 export const MODEL_BILLING =
   'Model calls through the Tangle Router are billed separately. With your own key, Claude plan or ChatGPT plan for Codex, Tangle adds no model charge.';
 

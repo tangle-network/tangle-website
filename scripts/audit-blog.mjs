@@ -8,8 +8,6 @@ const blogDir = path.join(root, 'src/content/blog')
 const pagesDir = path.join(root, 'src/pages')
 const args = process.argv.slice(2)
 const json = args.includes('--json')
-const reportIndex = args.indexOf('--report')
-const reportPath = reportIndex >= 0 ? args[reportIndex + 1] : null
 
 const bannedPhrases = [
   'delve',
@@ -309,53 +307,6 @@ function auditPost(file) {
   }
 }
 
-function renderReport(summary) {
-  const lines = [
-    '# Blog Editorial Audit',
-    '',
-    `Audited ${summary.posts.length} posts against reader pressure, Tangle proof, SEO/AEO retrieval, evidence, voice, conversion, and presentation gates.`,
-    '',
-    '## Archive Findings',
-    '',
-    `- Errors: ${summary.errors}`,
-    `- Warnings: ${summary.warnings}`,
-    `- Notices: ${summary.notices}`,
-    `- Series: ${Object.keys(summary.series).length}`,
-    '',
-    '## Highest Priority Posts',
-    '',
-  ]
-
-  for (const post of [...summary.posts].sort((a, b) => a.score - b.score).slice(0, 20)) {
-    lines.push(`- ${post.file} (${post.score}/100): ${post.reasons[0]?.reason || 'No major heuristic issue detected.'}`)
-  }
-
-  lines.push('', '## Per-Post Review', '')
-
-  for (const post of summary.posts) {
-    lines.push(`### ${post.title}`)
-    lines.push('')
-    lines.push(`- File: ${post.file}`)
-    lines.push(`- Score: ${post.score}/100`)
-    lines.push(`- Series: ${post.series}`)
-    lines.push(
-      `- Shape: ${post.wordCount} words, ${post.codeBlocks} code blocks, ${post.internalLinks} internal links, ${post.externalLinks} external links`,
-    )
-
-    if (post.reasons.length === 0) {
-      lines.push('- Review: No blocking issue detected by the archive heuristics; manual review should still check novelty and factual freshness.')
-    } else {
-      for (const reason of post.reasons) {
-        lines.push(`- ${reason.category}: ${reason.reason} Fix: ${reason.fix}`)
-      }
-    }
-
-    lines.push('')
-  }
-
-  return `${lines.join('\n')}\n`
-}
-
 const postFiles = listFiles(blogDir, (file) => file.endsWith('.mdx')).sort()
 const findings = []
 const series = new Map()
@@ -424,18 +375,11 @@ const summary = {
   findings,
 }
 
-if (reportPath) {
-  const absoluteReportPath = path.resolve(root, reportPath)
-  fs.mkdirSync(path.dirname(absoluteReportPath), { recursive: true })
-  fs.writeFileSync(absoluteReportPath, renderReport(summary))
-}
-
 if (json) {
   console.log(JSON.stringify(summary, null, 2))
 } else {
   console.log(`Blog audit: ${posts.length} posts, ${Object.keys(summary.series).length} series, ${summary.errors} errors, ${summary.warnings} warnings`)
 
-  if (reportPath) console.log(`Report: ${reportPath}`)
   if (findings.length) console.log('')
 
   for (const finding of findings) {

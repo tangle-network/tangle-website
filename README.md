@@ -22,13 +22,16 @@ Brand tokens and shared components come from `@tangle-network/brand` and `@tangl
 
 | Command | What it checks |
 | --- | --- |
-| `pnpm check:drift` | styling drift against `drift-baseline.json` |
+| `pnpm check:drift` | counts of colours, text sizes and shared-part overrides written by hand, against the most allowed in `drift-baseline.json`; `pnpm verify` runs it |
 | `pnpm check:blog` | blog frontmatter and editorial rules |
-| `pnpm check:copy` | model-scored copy audit of the built pages (needs `pnpm build` and a router key) |
-| `pnpm check:models` | references to deprecated model names |
-| `pnpm check:examples` | the home page's `src/examples/*/*.mts` against the published `@tangle-network/sandbox`, `@tangle-network/agent-eval`, `@tangle-network/agent-runtime`, `@tangle-network/agent-provider-*`, `computesdk` and `@computesdk/e2b` types |
+| `pnpm check:examples` | the home page's programs, `src/examples/*/*.mts` and every `ts` fence in a blog post against the published `@tangle-network/sandbox`, `@tangle-network/agent-eval`, `@tangle-network/agent-runtime`, `@tangle-network/agent-provider-*`, `computesdk` and `@computesdk/e2b` types |
 | `pnpm check:runs` | replay a synthetic team stream and validate each dated production recording against its source, SDK calls, exit status and nested agent outcomes. Every `NO_RUN` entry has a reason and must have no recording. |
 | `pnpm pull:benchmarks` | refreshes `src/data/benchmarks/sandbox.json` from the production facts feed and the public ComputeSDK board; `/benchmarks` prints that snapshot |
+
+A page takes its colours from the names in `src/styles/site.css` and `src/styles/global.css`, and its text sizes from Brand's `--font-size-*` steps.
+When a count in `check:drift` falls, write the lower number into `drift-baseline.json`.
+Five of the tool's rules are left out of that file because this site breaks them by design: a page may name its own layout variables (`css_var_defs`), has its own `h1` (`page_heading`), uses `Select` directly (`primitive_control_composition`), and builds tabs and copy buttons from plain `<button>` elements (`native_control`, `nav_row_hand_painted`).
+A rule missing from the file is reported and never fails, so do not use `--update-baseline`, which writes all of them back.
 
 ## Example recordings
 

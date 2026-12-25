@@ -1,12 +1,12 @@
 import { memo, useState } from 'react';
 import { RunFanout, TerminalStage, useRunClock } from '@tangle-network/ui/story';
 import '@tangle-network/ui/styles/story-run.css';
-import { endOf, specRun } from '../../data/benchmark';
+import { specEnd as END, specRun } from '../../data/benchmark';
 import './board.css';
 
 // Three recorded agents on one clock (src/data/benchmark.ts), each terminal under its own card. It opens at 39 s, with
 // Claude Code done and the other two at work.
-const FROM = 39_000, END = endOf(specRun);
+const FROM = 39_000;
 
 // The terminals repaint four times a second; the clock ticks every frame.
 const Terminals = memo(function Terminals({ at, active }: { at: number; active: string }) {
