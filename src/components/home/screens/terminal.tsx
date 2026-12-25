@@ -19,7 +19,7 @@ export default async function terminal(view: HTMLElement) {
   const { default: text } = await (wide ? import('./terminal-76.txt?raw') : import('./terminal-40.txt?raw'));
   const session: TerminalSession = {
     isConnected: true, error: null, sendCommand: ignore, resizeTerminal: ignore, reconnect() {},
-    subscribeData(show) { show(text); return () => {}; },
+    subscribeData(show) { show(text.replaceAll('\n', '\r\n')); return () => {}; }, // the recording ends its lines with \n only; a terminal needs both
   };
   // A live shell needs Tab and Control-C. Here Tab moves on through the page and Control-C copies.
   return <div ref={followFinger} className="h-full p-2" style={{ background: '#0a0a0a' }}

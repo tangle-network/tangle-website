@@ -1,0 +1,118 @@
+---
+// The first case study: how a fleet of agents worked together through one night. The engine is only the problem they were given.
+// The next one brings its own team data, record folder and findings to the same parts (components/case-study).
+import SitePage from '../../layouts/SitePage.astro';
+import Exchange from '../../components/case-study/Exchange.astro';
+import Model from '../../components/case-study/Model';
+import Record from '../../components/case-study/Record';
+import Sheet from '../../components/case-study/Sheet.astro';
+import Teams from '../../components/case-study/Teams';
+import type { Team } from '../../components/case-study/team';
+import { SIGN_UP } from '../../components/home/price';
+import { findings, story } from '../../data/case-studies/rocket-engine/findings';
+import { makers } from '../../data/case-studies/rocket-engine/makers';
+import saved from '../../data/case-studies/rocket-engine/teams.json';
+
+const teams = saved as unknown as Team[], home = '/case-studies/rocket-engine';
+const about = {
+  'straight-wedge': 'Almost everything went through the lead. Agents who wrote to a colleague by name were turned away. One got through by using a job title instead.',
+  'round-spike': 'Everything that arrived went through the lead, from the first builder to the last critic.',
+  'spinning-wave': 'Everything went through the lead. No agent tried to reach another.',
+  'grown-body': 'The lead entered every agent’s name where messages are delivered, and told them to talk. So they wrote to each other as well as to the lead.',
+  'air-breather': 'The lead started its agents later than the others did, and they answered to it alone.',
+  'full-flow': 'Everything that arrived went through the lead. The recording stops early, because the machine it was on was deleted.',
+};
+const drew = makers.map(({ group, agent, only }) => ({ group, only, name: teams[0].agents.find((a) => a.id === agent)!.name, href: `#record/${teams[0].key}/${agent}` }));
+---
+<SitePage
+  title="How a fleet of agents designed a rocket engine"
+  description="A case study in how agents work together: who talked to whom, the record of the night, and what it taught us. The engine is a concept on paper, and its own team lists what would not work."
+  image="/images/share-rocket-engine.jpg"
+  imageAlt="A wedge-shaped rocket engine beside the page's heading and the Tangle logo"
+>
+  <Sheet slot="head" name="Case study" />
+  <section class="cs-top" aria-labelledby="cs-title">
+    <div class="site-wrap site-grid">
+      <div>
+        <p class="cs-label">Case study</p>
+        <h1 id="cs-title">A fleet of agents designed this rocket engine overnight.</h1>
+        <p class="cs-lead">We gave them a hard problem to see how they would work together. The engines on this page are drawings and sums. Nobody has built one, and this one would not work as drawn: its own team lists a valve that would jam and a coating that would not last.</p>
+      </div>
+      <Model client:load src={`${home}/engine.json`} poster={`${home}/engine.webp`} width={746} height={600} name="the engine" drew={drew} alt="A wedge-shaped rocket engine. A frame full of pipes, pumps and wiring sits above a row of small chambers and a long copper ramp." />
+    </div>
+  </section>
+
+  <section aria-labelledby="cs-story" data-tint>
+    <div class="site-wrap site-grid cs-story">
+      <div><h2 id="cs-story">{story.title}</h2>{story.text.map((p) => <p>{p}</p>)}<p class="cs-advice">{story.advice}</p></div>
+      <Exchange record={`${home}/record`} team={teams.find((t) => t.key === story.team)!} lines={story.lines} open={story.open} />
+    </div>
+  </section>
+
+  <section aria-labelledby="cs-team">
+    <div class="site-wrap site-grid site-head"><h2 id="cs-team">Who talked to whom.</h2><p>Each team had the same brief, its own machine and a different kind of engine, and was told the others were rivals. A lead started the other agents and gave out the work, and we wrote to the leads during the night to ask for more.</p></div>
+    <div class="site-wrap"><Teams client:visible={{ rootMargin: '400px' }} teams={teams} about={about} images={home} /></div>
+  </section>
+
+  <section id="record" aria-labelledby="cs-record">
+    <div class="site-wrap site-grid site-head"><h2 id="cs-record">The record of that night.</h2><p>Drag through the hours to see who was working and what they told each other. Open any agent to read what it was asked, what it ran and what came back.</p></div>
+    <div class="site-wrap">
+      <Record client:visible={{ rootMargin: '300px' }} teams={teams} folder={`${home}/record`} pictures={`${home}/pictures`} thing="engine"
+        note="Times are Pacific, and a time inside a message is the agent’s own, in UTC. Most of the agents’ reasoning was never saved; those steps say how long one thought. Marks in square brackets show what we kept private: engineering values that could help somebody build an engine, people’s names and sign-in details, our own machines, and the model provider’s instructions. Long outputs are cut short." />
+    </div>
+  </section>
+
+  <section aria-labelledby="cs-learned" data-tint>
+    <div class="site-wrap site-grid site-head"><h2 id="cs-learned">What else we learned about agents working together.</h2><p>It was one night, so each lesson is only as strong as what you can read here.</p></div>
+    <div class="site-wrap cs-findings">
+      {findings.map(({ title, text, advice, team, lines, open }) => (
+        <article class="site-grid">
+          <div><h3>{title}</h3>{text.map((p) => <p>{p}</p>)}<p class="cs-advice">{advice}</p></div>
+          <Exchange record={`${home}/record`} team={teams.find((t) => t.key === team)!} lines={lines} open={open} />
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section aria-labelledby="cs-close" data-cta-placement="close">
+    <div class="site-wrap site-grid site-close">
+      <h2 id="cs-close">Give your own team a hard problem.</h2>
+      <div class="site-actions"><a class="mk-btn mk-primary" href={SIGN_UP} data-cta="case-study-create-account" data-track="case-study-create-account">Create account <span aria-hidden="true">→</span></a></div>
+    </div>
+  </section>
+</SitePage>
+
+<script>
+  // A link into the record moves the page to it and tells it where to go. The address changes in place, so Back still leaves the page.
+  const visit = (hash: string, words?: string) => { history.replaceState({ ...history.state, words }, '', hash); document.querySelector('.cs-record')!.scrollIntoView(); dispatchEvent(new Event('case-study:record')); };
+  addEventListener('click', (event) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#record/"]');
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault(); visit(link.hash, link.dataset.words);
+  });
+  if (location.hash.startsWith('#record/')) visit(location.hash, history.state?.words);
+</script>
+
+<style>
+  .cs-top { padding-block: clamp(28px, 3vw, 44px) clamp(56px, 5vw, 80px); }
+  .cs-top .site-grid { align-items: start; }
+  .cs-top .site-grid > div { grid-area: 1 / 1 / 2 / 8; position: relative; z-index: 1; }
+  .cs-top :global(.cs-model) { grid-area: 1 / 7 / 2 / -1; margin-right: calc(-1 * clamp(0px, (100vw - var(--site-max)) / 2, 60px)); }
+  .cs-label { margin-bottom: 18px; color: var(--grey); font: 640 clamp(17px, 1.4vw, 20px)/1.2 var(--sans); letter-spacing: -.02em; }
+  .cs-top h1 { max-width: 8.2em; font-size: clamp(42px, 4.6vw, 66px); }
+  :global(html[data-sheet]) .cs-label { display: none; }
+  .cs-lead { max-width: 23em; margin: 24px 0; color: var(--grey); font-size: clamp(18px, 1.45vw, 21px); line-height: 1.45; text-wrap: pretty; }
+  .cs-story { row-gap: 32px; }
+  .cs-story > div { grid-column: 1 / 7; }
+  .cs-story > :global(figure) { grid-column: 8 / -1; padding-top: 10px; }
+  .cs-story > div p { max-width: 28em; margin-top: 20px; color: var(--grey); font-size: 19px; line-height: 1.5; text-wrap: pretty; }
+  .cs-findings { display: grid; gap: clamp(56px, 6.4vw, 100px); }
+  .cs-findings article { row-gap: 28px; padding-top: 24px; border-top: 2px solid var(--black); }
+  .cs-findings article > div { grid-column: 1 / 7; }
+  .cs-findings article > :global(figure) { grid-column: 8 / -1; padding-top: 4px; }
+  .cs-findings h3 { font-size: clamp(26px, 2.4vw, 34px); line-height: 1.12; letter-spacing: -.04em; text-wrap: balance; }
+  .cs-findings article p { max-width: 30em; margin-top: 16px; color: var(--grey); font-size: var(--font-size-lg); line-height: 1.5; text-wrap: pretty; }
+  .cs-story > div p.cs-advice, .cs-findings article p.cs-advice { color: var(--black); font-weight: 600; }
+  .cs-findings article :global(.cs-exchange p) { margin-top: 0; font-size: 15px; }
+  @media (max-width: 860px) { .cs-top .site-grid > div, .cs-top :global(.cs-model) { grid-area: auto / 1 / auto / -1; margin-right: 0; } .cs-findings article > div, .cs-findings article > :global(figure), .cs-story > div, .cs-story > :global(figure) { grid-column: 1 / -1; } }
+</style>
