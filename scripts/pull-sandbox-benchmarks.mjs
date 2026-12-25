@@ -215,7 +215,7 @@ const journey = (name, where = () => true) => recent.filter((r) => r.journey ===
 const steps = (records, fields) => present(fields.map(([label, field]) => row(label, records, field)));
 
 const AGENTS = {
-  codex: ['Codex', '/images/harness/codex.png'], prime: ['Prime Agent', '/images/harness/prime-agent.png'], 'claude-code': ['Claude Code', '/images/harness/claude-code.svg'],
+  codex: ['Codex', '/images/harness/codex.svg'], prime: ['Prime Agent', '/images/harness/prime-agent.png'], 'claude-code': ['Claude Code', '/images/harness/claude-code.svg'],
   pi: ['Pi', '/images/harness/pi.svg'], 'factory-droids': ['Factory Droid'], opencode: ['OpenCode', '/images/harness/opencode.svg'], 'kimi-code': ['Kimi Code', '/images/harness/kimi-code.png'],
   hermes: ['Hermes', '/images/harness/hermes.png'], acp: ['Hermes over ACP'], openclaw: ['OpenClaw', '/images/harness/openclaw.png'],
   exo: ['Exo', '/images/harness/exo.svg'], nanocode: ['Nanocode', '/images/harness/nanocode.svg'], grok: ['Grok'],

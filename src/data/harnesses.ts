@@ -15,7 +15,7 @@ export type Harness = {
 
 /** The pinned logo for each registry id. A registry id with no file here fails the build, so no tile is ever blank. */
 export const harnessLogoFiles: Record<string, string> = {
-  opencode: 'opencode.svg', 'claude-code': 'claude-code.svg', codex: 'codex.png', 'kimi-code': 'kimi-code.png',
+  opencode: 'opencode.svg', 'claude-code': 'claude-code.svg', codex: 'codex.svg', 'kimi-code': 'kimi-code.png',
   openclaw: 'openclaw.png', hermes: 'hermes.png', prime: 'prime-agent.png', pi: 'pi.svg', 'factory-droids': 'factory-droids.svg',
   exo: 'exo.svg', nanocode: 'nanocode.svg', acp: 'acp.png',
 };

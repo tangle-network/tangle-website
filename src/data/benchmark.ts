@@ -8,7 +8,7 @@ import grid from './recordings/agent-grid.json';
 
 const logo = (file: string) => `/images/harness/${file}`;
 const claude: AgentRef = { id: 'claude-code', name: 'Claude Code', logo: logo('claude-code.svg'), version: '2.1.332', model: { name: 'Sonnet 5.5' } };
-const codex: AgentRef = { id: 'codex', name: 'Codex', logo: logo('codex.png'), version: 'codex-cli 0.169.0', model: { name: 'GPT-6.3-Astra' } };
+const codex: AgentRef = { id: 'codex', name: 'Codex', logo: logo('codex.svg'), version: 'codex-cli 0.169.0', model: { name: 'GPT-6.3-Astra' } };
 const kimi: AgentRef = { id: 'kimi-code', name: 'Kimi Code', logo: logo('kimi-code.png'), version: '2.6.3', model: { name: 'kimi-for-coding' } };
 
 const ran = (id: string) => {

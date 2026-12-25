@@ -17,7 +17,7 @@
 // never asks a third party for it. Raster and remote SVG logos become 48 px WebP files, which also strips
 // anything a remote SVG could run; shared marks are served by the static hub-logos endpoint. An app
 // whose logo is missing or will not load gets no file, and the picker draws the first letter of its name.
-import { artwork } from './lib/product-artwork.mjs';
+import { artwork, artworkFile } from './lib/product-artwork.mjs';
 import { execFile } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -140,8 +140,7 @@ const missing = [];
 for (const { id, mark, none } of plan) {
   if (none) missing.push([id, none]);
   if (!mark) continue;
-  const file = mark + '.svg';
-  logos[id] = file;
+  logos[id] = artworkFile(mark);
 }
 // One fetch per address: several apps share a logo (Facebook pages and leads, Google's favicon). Each file is
 // named after its address: pieces/oneDrive.png -> onedrive, a favicon of x.com -> x-com, simpleicons/n8n -> n8n.
