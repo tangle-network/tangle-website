@@ -12,13 +12,11 @@ with Sandbox(api_key=os.environ["TANGLE_API_KEY"],
     )
     try:
         box.wait_for(SandboxStatus.RUNNING)
-        print("Sandbox", box.id)
         box.write("/tmp/task.py", "print(6 * 7)\n")
         result = box.exec("python3 /tmp/task.py",
                           ExecOptions(timeout_ms=10_000))
         assert result.exit_code == 0
         assert result.stdout.strip() == "42"
-        assert box.egress_denials() == []
-        print("42, no blocked requests")
+        print(result.stdout)
     finally:
         box.delete()

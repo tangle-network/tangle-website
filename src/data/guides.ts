@@ -162,7 +162,7 @@ function untrusted(): Guide {
       text: sandboxUntrusted.trim(),
       python: {
         text: sandboxUntrustedPy.trim(),
-        setup: 'In Python 3.10 or later, run `pip install tangle-sandbox`, save the example as `check.py` and run `python check.py` with the same key.',
+        setup: 'In Python 3.10 or later, run `pip install tangle-sandbox`, save the example as `check.py` and run `python check.py` with the same key. An agent starts in this sandbox too, with keys of its own.',
       },
     },
     blocks: [
