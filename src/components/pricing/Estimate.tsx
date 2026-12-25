@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { Button, Field, Input, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
-import { PaintingStage, Wire } from '@tangle-network/ui/story';
+import { Wire } from '@tangle-network/ui/story';
 import { range, shapes, volumes, volumeLimit, workload } from '../../data/sandbox-sizes.mjs';
 import { examples, money, number, receipt } from './estimate.mjs';
 import { ComputeBill, ProviderCosts } from './ComputeBill';
@@ -134,7 +134,7 @@ export default function Estimate({ rates, limits }: Props) {
           })}
         </div>
       </div>
-      <PaintingStage color className="est-stage" painting={{ src: '/images/company-switchyard.webp', focus: [68, 56], zoom: 1.2 }}>
+      <div className="est-stage">
         <div className="est-layout">
           <div className="tg-money est-inputs dark" data-theme="website" data-slot="card">
             <div className="est-quantities">
@@ -163,7 +163,7 @@ export default function Estimate({ rates, limits }: Props) {
           <Cables active={!!bill} />
           <ComputeBill bill={bill} />
         </div>
-      </PaintingStage>
+      </div>
       <ProviderCosts bill={bill} volumeRate={rates.volumeStorage.usdPerGbMonth} maxDisk={limits.diskGB} />
     </div>
   );
