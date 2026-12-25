@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { DataTable, SegmentedControl } from '@tangle-network/ui/primitives';
 import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
+import { computeDiscount } from '../../data/plans.mjs';
 import { hundredths } from '../../data/price-lines.mjs';
 import { DAYS, money, number, type receipt } from './estimate.mjs';
 import './receipt.css';
@@ -41,6 +42,7 @@ export function ComputeBill({ bill }: { bill: Bill | null }) {
           ]}
         />
         <dl className="est-extras">
+          <div><dt>CPU, memory and disk</dt><dd>{!bill ? '—' : bill.plan.share < 1 ? `${computeDiscount(bill.plan.share)} off` : 'Listed rates'}</dd></div>
           <div><dt>Monthly fee</dt><dd>{usd(bill?.plan.fee)}</dd></div>
           <div><dt>Usage credit</dt><dd>{bill?.credit ? '−' : ''}{usd(bill?.credit)}</dd></div>
           <div><dt>Model calls</dt><dd>Billed separately</dd></div>
@@ -88,7 +90,7 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
     <section className="est-providers" id="compare" data-theme="website" aria-label="Provider prices" data-show={column}>
       <div className="est-compare-head">
         <h3>{DAYS} days of compute and storage</h3>
-        <p>Full CPU use, before plan fees and credits</p>
+        <p>Full CPU use at your plan’s rates, before fees and credits</p>
       </div>
       <p className="est-spec">
         <span>{bill ? `${count(bill.sandboxes)} × ${bill.hours} h/day` : '—'}</span>

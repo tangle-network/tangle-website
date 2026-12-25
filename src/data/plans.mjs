@@ -62,6 +62,15 @@ export const shownFeatures = (plan) => plan.features.map((feature) => ({ feature
 /** @type {Record<string, number>} */
 const GPUS_PER_SANDBOX = { free: 0, pro: 2, enterprise: 16 };
 
+// The share of the listed vCPU, memory and disk rates each plan pays. The meter takes it off before the hourly minimum
+// and never off volumes. The plans endpoint does not serve it: entDiscount in PricingEngine.costPerHour, default 0.85.
+// https://github.com/tangle-network/agent-container/blob/6a61f78cd91c8bccfa1a3e6fe17541fe81f1822a/products/sandbox/api/src/pricing-engine.ts#L361-L374
+/** @type {Record<string, number>} */
+export const COMPUTE_SHARE = { free: 1, pro: 1, enterprise: 0.85 };
+
+/** @param {number} share */
+export const computeDiscount = (share) => `${Math.round((1 - share) * 100)}%`;
+
 /**
  * A plan's served features, split into comparable values. Unknown wording, an extra feature or a missing condition
  * needs a new row or a new parser before we publish the plan.
@@ -74,7 +83,8 @@ function comparisonValues(plan) {
   const count = /^(\d+) snapshots per sandbox$/.exec(snapshots)?.[1];
   const transfer = /^(\d+ (?:GiB|TB)) egress per account each month, (?:refused beyond it, never charged|then (\$\d+\.\d{2}\/GB))$/.exec(dataOut);
   const gpus = GPUS_PER_SANDBOX[plan.id];
-  if (plan.features.length !== 3 || !count || !transfer || !Number.isInteger(gpus)) {
+  const share = COMPUTE_SHARE[plan.id];
+  if (plan.features.length !== 3 || !count || !transfer || !Number.isInteger(gpus) || !share) {
     throw new Error(`plans: check the comparison rows for ${plan.id}`);
   }
   return {
@@ -84,6 +94,7 @@ function comparisonValues(plan) {
     runningDisk: runningDisk === null ? 'No plan limit' : `${runningDisk.toLocaleString('en-US')} GiB`,
     snapshots: count,
     gpus: String(gpus),
+    compute: share === 1 ? 'Listed rates' : `${computeDiscount(share)} off listed rates`,
     egress: transfer[1],
     overage: transfer[2] ?? 'Blocked',
   };
@@ -96,6 +107,7 @@ export function comparisonRows(plans = PLANS) {
   const rows = [
     ['price', 'Monthly fee'],
     ['credit', 'Monthly usage credit'],
+    ['compute', 'CPU, memory and disk'],
     ['concurrent', 'Sandboxes at once', 0],
     ['runningDisk', 'Disk across running sandboxes', 0],
     ['snapshots', 'Snapshots per sandbox', 1],

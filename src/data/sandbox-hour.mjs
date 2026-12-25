@@ -15,13 +15,15 @@ import { workload } from './sandbox-sizes.mjs';
  * @param {number} cpu
  * @param {number} memoryGB
  * @param {number} diskGB
+ * @param {boolean} [dedicated]
+ * @param {number} [share] The part of the listed rates the plan pays. The minimum is never reduced.
  */
-export function hourlyBreakdown(rate, cpu, memoryGB, diskGB, dedicated = false) {
+export function hourlyBreakdown(rate, cpu, memoryGB, diskGB, dedicated = false, share = 1) {
   const core = dedicated ? rate.dedicatedCpuCoreHourUsd : rate.cpuCoreHourUsd;
   if (core === undefined) throw new Error('Missing CPU rate');
-  const processor = cpu * core;
-  const memory = memoryGB * rate.memoryGBHourUsd;
-  const disk = diskGB * rate.diskGBHourUsd;
+  const processor = cpu * core * share;
+  const memory = memoryGB * rate.memoryGBHourUsd * share;
+  const disk = diskGB * rate.diskGBHourUsd * share;
   const subtotal = processor + memory + disk;
   const hourly = Math.max(rate.minChargeHourUsd, subtotal);
   return { processor, memory, disk, minimum: hourly - subtotal, hourly };
