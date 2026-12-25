@@ -3,13 +3,13 @@ import { SegmentedControl } from '@tangle-network/ui/primitives';
 import { codePreStyle, codePresentation, codeSurfacePresentation, codeTextStyle } from '@tangle-network/ui/code-presentation';
 import '@tangle-network/ui/styles/code-surfaces.css';
 import { hourlyPrice } from '../../data/sandbox-hour.mjs';
-import { DISK, type OptionCode } from './option-code';
+import type { OptionCode } from './option-code';
 import type { Rates } from './price';
 import './sandbox-options.css';
 
 // One sandbox, taken apart: six plates on one axis in isometric projection. The labels hold the settings, and each prints
 // the option that sets it (option-code.ts).
-export type Size = { name: string; cpu: number; memory: number };
+export type Size = { name: string; cpu: number; memory: number; diskGB: number };
 export type Agent = { id: string; name: string; logo: string };
 const W = 300, D = 220, T = 10, GAP = 160, CX = 600, TOP = 24, HALF = (W + D) * .433;
 const HEIGHT = TOP + (W + D) / 2 + 5 * GAP + T + 16;
@@ -85,7 +85,7 @@ export default function SandboxOptions({ sizes, rates, agents, code }: { sizes: 
   const [net, setNet] = useState('strict');
   const agent = agents.find((a) => a.id === who)!, size = sizes.find((s) => s.name === shape)!, rule = rules.find((n) => n.id === net)!, runtime = runtimes.find((n) => n.id === kind)!;
   const vm = kind === 'firecracker';
-  const hour = hourlyPrice(rates, size.cpu, size.memory, DISK).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+  const hour = hourlyPrice(rates, size.cpu, size.memory, size.diskGB).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
   const pick = (name: string, value: string, set: (value: string) => void, options: { value: string; label: ReactNode }[]) => (
     <SegmentedControl className="im-pick" aria-label={name} value={value} onValueChange={set} options={options} />
   );
@@ -99,7 +99,7 @@ export default function SandboxOptions({ sizes, rates, agents, code }: { sizes: 
       set: pick('Runtime', kind, setKind, runtimes.map((r) => ({ value: r.id, label: r.name }))), draw: <Runtime vm={vm} /> },
     { name: 'Files', text: 'They stay when you stop it. Save a copy and go back to it any time.', code: 'files',
       draw: Array.from({ length: 10 }, (_, i) => <Block key={i} x={14 + (i % 5) * 56} y={102 + Math.floor(i / 5) * 56} w={42} d={42} h={8 + ((i * 7) % 5) * 7} />) },
-    { name: 'Processors and memory', text: `${size.cpu} vCPU, ${size.memory} GiB and ${DISK} GB of disk for ${hour} an hour.`, code: `size-${shape}`,
+    { name: 'Processors and memory', text: `${size.cpu} vCPU, ${size.memory} GiB and ${size.diskGB} GB of disk for ${hour} an hour.`, code: `size-${shape}`,
       set: pick('Size', shape, setShape, sizes.map((s) => ({ value: s.name, label: s.name }))), draw: <Parts {...size} /> },
     { name: 'Network', text: rule.text, code: `net-${net}`,
       set: pick('Network', net, setNet, rules.map((r) => ({ value: r.id, label: r.name }))),
