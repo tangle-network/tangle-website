@@ -83,33 +83,44 @@ function measure() {
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
 const results = [];
 const failures = [];
-for (const width of widths) {
-  const context = await browser.newContext({ viewport: { width, height: 900 }, ...(width <= 680 ? { isMobile: true, hasTouch: true } : {}) });
-  // A load that errors (a busy preview, a dropped connection) is tried once more before it counts as a failure.
-  const visit = async (route, attempt = 1) => {
-    const page = await context.newPage();
-    try {
-      const response = await page.goto(base + route, { waitUntil: 'load', timeout: 60000 });
-      if (!response?.ok()) return { route, width, error: `HTTP ${response?.status()}` };
+// Each page is opened once on a desktop and once on a phone, and resized to every width of that kind.
+// A load that errors (a busy preview, a dropped connection) is tried once more before it counts as a failure.
+async function visit({ route, sizes, context }, attempt = 1) {
+  const page = await context.newPage();
+  const seen = [];
+  try {
+    const response = await page.goto(base + route, { waitUntil: 'load', timeout: 60000 });
+    if (!response?.ok()) throw new Error(`HTTP ${response?.status()}`);
+    for (const width of sizes) {
+      await page.setViewportSize({ width, height: 900 });
       // A meta refresh can replace the original document while its FontFaceSet is still pending.
       // Wait in the active document so a redirect and a slow font both have a bounded outcome.
       await page.waitForFunction(() => !document.querySelector('meta[http-equiv="refresh" i]') &&
         document.readyState === 'complete' && document.fonts.status === 'loaded', null, { timeout: 15000 });
       await page.waitForTimeout(300);
-      return { route, width, ...(await page.evaluate(measure)), charts: await page.evaluate(measureCharts) };
-    } catch (error) {
-      if (attempt < 2) return visit(route, attempt + 1);
-      return { route, width, error: String(error).split('\n')[0] };
-    } finally {
-      await page.close();
+      seen.push({ route, width, ...(await page.evaluate(measure)), charts: await page.evaluate(measureCharts) });
     }
-  };
-  const home = await visit('/');
-  results.push(home);
-  const rest = routes.filter(route => route !== '/');
-  for (let index = 0; index < rest.length; index += 6) results.push(...(await Promise.all(rest.slice(index, index + 6).map(visit))));
-  await context.close();
+    return seen;
+  } catch (error) {
+    if (attempt < 2) return visit({ route, sizes, context }, attempt + 1);
+    return sizes.map(width => ({ route, width, error: String(error).split('\n')[0] }));
+  } finally {
+    await page.close();
+  }
+}
+const visits = [];
+for (const phone of [false, true]) {
+  const sizes = widths.filter(width => (width <= 680) === phone);
+  if (!sizes.length) continue;
+  const context = await browser.newContext({ viewport: { width: sizes[0], height: 900 }, isMobile: phone, hasTouch: phone });
+  visits.push(...routes.map(route => ({ route, sizes, context })));
+}
+await Promise.all(Array.from({ length: 6 }, async () => {
+  for (let next; (next = visits.shift());) results.push(...await visit(next));
+}));
 
+for (const width of widths) {
+  const home = results.find(result => result.route === '/' && result.width === width);
   for (const page of results.filter(result => result.width === width)) {
     const fail = message => failures.push({ route: page.route, width, message });
     if (page.error) { fail(page.error); continue; }

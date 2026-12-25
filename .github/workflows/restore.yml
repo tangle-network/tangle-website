@@ -1,0 +1,39 @@
+name: Put the previous version back
+
+# By hand, in about a minute: the site serves the publish before the current one again (scripts/restore.mjs).
+# The next merge publishes master, so revert the fault there too.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: An earlier published commit (default, the one before the current)
+        default: ''
+      only-say-which:
+        description: Only say which version it would put back
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-restore
+
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/master'
+    runs-on:
+      group: public-app-production
+      labels: [self-hosted, ci-deploy]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/restore.mjs ${COMMIT:+"$COMMIT"}
+        env:
+          COMMIT: ${{ inputs.commit }}
+          ONLY_SAY_WHICH: ${{ inputs.only-say-which }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

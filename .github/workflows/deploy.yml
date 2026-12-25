@@ -36,9 +36,8 @@ jobs:
         id: build-revision
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # One command for every pre-deploy check, the same one a merge gate runs: typecheck,
-      # example and run checks, build, plan terms against the served catalog, and links,
-      # claims and banned copy on the built pages (see package.json "verify").
+      # Every check that needs no browser, the same command as before a merge. Its four parts run at once: the build
+      # with its links, claims and copy; the types; the TypeScript examples; the Python examples (package.json "verify").
       - name: Check, build and check the built pages
         env:
           TANGLE_BUILD_REVISION: ${{ steps.build-revision.outputs.sha }}
@@ -47,25 +46,19 @@ jobs:
       - name: Check deploy revision
         run: pnpm check:version "${{ steps.build-revision.outputs.sha }}" github-actions
 
-      # The browser checks need Playwright's image, so they run here rather than in pnpm verify. check-frame.mjs loads
-      # every sitemap route at 1440, 1024, 768 and 390 px and fails when a page's header differs from home's, its first
-      # heading leaves the logo's left edge, it scrolls sideways, or it leaves home's dark ground.
+      # What a visitor does in four browsers, and every page's frame at five widths, at the same time. They need
+      # Playwright's image, so they run here rather than in pnpm verify.
       - name: Check example editor and site frame before deployment
-        env:
-          TANGLE_BUILD_REVISION: ${{ steps.build-revision.outputs.sha }}
         run: |
-          mkdir -p "$RUNNER_TEMP/example-editor/built"
-          version=$(node -p 'require("./scripts/examples-typecheck/package.json").dependencies.playwright')
-          docker run --rm \
-            -v "$PWD:/repo" -v "$RUNNER_TEMP/example-editor/built:/out" -w /repo \
-            -e EDITOR_EVIDENCE_DIR=/out -e FRAME_OUT=/out/frame -e TANGLE_BUILD_REVISION \
-            "mcr.microsoft.com/playwright:v${version}-noble" bash -c '
-              set -eu
+          mkdir -p "$RUNNER_TEMP/browsers"
+          image="mcr.microsoft.com/playwright:v$(node -p 'require("./scripts/examples-typecheck/package.json").dependencies.playwright')-noble"
+          echo "PLAYWRIGHT_IMAGE=$image" >> "$GITHUB_ENV"
+          docker run --rm -v "$PWD:/repo" -v "$RUNNER_TEMP/browsers:/out" -w /repo \
+            -e EDITOR_EVIDENCE_DIR=/out -e FRAME_OUT=/out "$image" bash -c '
               ./node_modules/.bin/astro preview --host 127.0.0.1 --port 4321 >/out/preview.log 2>&1 &
-              preview_pid=$!
-              trap '\''kill "$preview_pid" 2>/dev/null || true'\'' EXIT
-              node scripts/example-editor.test.mjs
-              node scripts/check-frame.mjs
+              node scripts/check-frame.mjs & frame=$!
+              node scripts/example-editor.test.mjs; editor=$?
+              wait "$frame" && exit "$editor"
             '
 
       - name: Deploy to Cloudflare Pages
@@ -75,27 +68,18 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist/client --project-name=tangle-website --branch=production
 
-      - name: Check the served example editor
-        env:
-          TANGLE_BUILD_REVISION: ${{ steps.build-revision.outputs.sha }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/example-editor/live"
-          version=$(node -p 'require("./scripts/examples-typecheck/package.json").dependencies.playwright')
-          docker run --rm \
-            -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/example-editor/live:/out" -w /repo \
-            -e EDITOR_EVIDENCE_DIR=/out -e TANGLE_BUILD_REVISION \
-            "mcr.microsoft.com/playwright:v${version}-noble" \
-            node scripts/example-editor.test.mjs https://tangle.tools
+      - name: Check that the site serves this build
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$PLAYWRIGHT_IMAGE" node scripts/check-served.mjs https://tangle.tools "${{ steps.build-revision.outputs.sha }}"
 
       # Tells IndexNow (Bing, which feeds ChatGPT search and Copilot) which pages the build found changed; see
       # scripts/indexnow-ping.mjs. It only warns, since the site is already live.
       - name: Announce changed pages to IndexNow
         run: node scripts/indexnow-ping.mjs
 
-      - name: Retain example editor evidence
-        if: always()
+      - name: Keep what the browsers saw
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: example-editor
-          path: ${{ runner.temp }}/example-editor
+          name: browsers
+          path: ${{ runner.temp }}/browsers
           if-no-files-found: ignore

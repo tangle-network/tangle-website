@@ -25,6 +25,7 @@ Brand tokens and shared components come from `@tangle-network/brand` and `@tangl
 | `pnpm check:drift` | counts of colours, text sizes and shared-part overrides written by hand, against the most allowed in `drift-baseline.json`; `pnpm verify` runs it |
 | `pnpm check:blog` | blog frontmatter and editorial rules |
 | `pnpm check:examples` | the home page's programs, `src/examples/*/*.mts` and every `ts` fence in a blog post against the published `@tangle-network/sandbox`, `@tangle-network/agent-eval`, `@tangle-network/agent-runtime`, `@tangle-network/agent-provider-*`, `computesdk` and `@computesdk/e2b` types |
+| `pnpm check:python` | the Python examples against the published SDKs |
 | `pnpm check:runs` | replay a synthetic team stream and validate each dated production recording against its source, SDK calls, exit status and nested agent outcomes. Every `NO_RUN` entry has a reason and must have no recording. |
 | `pnpm pull:benchmarks` | refreshes `src/data/benchmarks/sandbox.json` from the production facts feed and the public ComputeSDK board; `/benchmarks` prints that snapshot |
 
@@ -42,7 +43,10 @@ A real recording requires an approved use outside CI. Decide what the work shoul
 ## Deploy
 
 Merging to `master` runs `.github/workflows/deploy.yml`.
-That workflow builds with the commit SHA, runs `pnpm check:version` against it, and deploys `dist/client` to the `tangle-website` Pages project.
+Before the deploy it runs `pnpm verify`, then what a visitor does in four browsers (`pnpm check:editor`) beside every page's frame at five widths (`pnpm check:frame`).
+It deploys `dist/client` to the `tangle-website` Pages project, and then `pnpm check:served` waits until the site serves that commit and its homepage and one example work.
+One publish waits at a time, and a newer merge takes its place.
+To put the previous version back in about a minute, run [Put the previous version back](.github/workflows/restore.yml) by hand. Revert the fault on `master` too, because the next merge publishes it again.
 The website maintainers own the [five-minute endpoint sampler](.github/workflows/status-feed.yml).
 It uses the repository’s built-in token and a standard Ubuntu runner, which costs $0 in this public repository.
 A Cloudflare Worker with KV could also fit its [free allowance](https://developers.cloudflare.com/kv/platform/pricing/),
