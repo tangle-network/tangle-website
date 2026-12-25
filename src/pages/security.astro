@@ -1,50 +1,158 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import { TRUST_CENTER_URL } from '../data/compliance';
-import PageTitle from '../components/PageTitle.astro';
+import InnerPage from '../layouts/InnerPage.astro';
+import CodeFence from '../components/code/CodeFence.astro';
+import { containers, machines, services } from '../components/inner/security';
+import { SOC2, TRUST_CENTER_URL } from '../data/compliance';
+
+const MAIL = 'security@tangle.tools';
+const errands = [
+  { name: 'Get the SOC 2 report', text: 'The Trust Center shows what you can get today, and the state of every control.', href: TRUST_CENTER_URL },
+  { name: 'Get a data agreement', text: 'We send you our Data Processing Agreement.', href: '#agreement' },
+  { name: 'Report a vulnerability', text: 'We confirm that we have it and work out a safe fix with you.', href: '#report' },
+];
+const parts = [
+  { id: 'way', name: 'On the way in', text: 'Our public services use TLS.' },
+  { id: 'door', name: 'At the door', text: 'Administrators use a second factor where the provider supports it.' },
+  { id: 'rest', name: 'Where data rests', text: 'Managed stores are encrypted at rest.' },
+  { id: 'backups', name: 'In the backups', text: 'They are encrypted at rest, and we test that we can read them back.' },
+  { id: 'open', name: 'Still open', text: 'The disks of two dedicated servers that we run ourselves are not encrypted.' },
+];
+// `link` follows the answer; `open` marks the one risk that is not closed.
+const answers: { q: string; short: string; text: string; id?: string; open?: true; link?: { text: string; href: string } }[] = [
+  { q: 'Has an outside auditor examined you?', short: 'Yes', text: SOC2, link: { text: 'Trust Center', href: TRUST_CENTER_URL } },
+  { q: 'Is data encrypted on its way to you?', short: 'Yes', text: 'Our public services use TLS.' },
+  { q: 'Is it encrypted where you keep it?', short: 'Not everywhere yet', open: true, text: 'Managed stores and Restic backups are encrypted at rest. Two dedicated servers that we manage ourselves lack full-disk encryption. They remain an open risk.' },
+  { q: 'Who can get into production?', short: 'Only people we authorize', text: 'They use a second factor where the provider supports it, and our production Linux servers accept no SSH passwords. We review administrators’ access to our cloud, source code and collaboration tools at regular intervals.' },
+  { q: 'Do you check changes to your code?', short: 'Yes', text: 'We review changes in source control, watch our dependencies automatically and follow a set process to fix vulnerabilities.' },
+  { q: 'Do you watch for attacks?', short: 'Yes', text: 'We collect audit data from our applications, databases, operating systems and edge providers, and investigate the alerts that concern security. Sign-in has rate limits, and what administrators do goes into an audit log.' },
+  { q: 'Can you restore my data?', short: 'We test it', text: 'Backups run on a schedule and are kept for a set time. We restore a database in a separate environment and check that its data can be read.' },
+  { q: 'Who else processes it?', short: 'The companies on our list', text: 'We give at least 30 days’ notice before we add one, except where the law or a security problem forces a faster change.', link: { text: 'Sub-processors', href: '/sub-processors/' } },
+  { q: 'Can I send you protected health information?', id: 'hipaa', short: 'No', text: 'Tangle cannot process it today. Work under HIPAA needs signed Business Associate Agreements with our vendors and verified safeguards first.', link: { text: 'HIPAA guide', href: 'https://docs.tangle.tools/gateway/hipaa' } },
+];
+const all = answers.map(({ q, short, text, link }) => `${q}\n${short}. ${text}${link ? ` ${new URL(link.href, 'https://tangle.tools')}` : ''}`).join('\n\n');
+// The auditor's name stays on one line.
+const whole = (text: string) => text.replace('A-LIGN', '<span class="whole">A-LIGN</span>');
+const example = `const box = await client.create({
+  runtime: 'firecracker',
+  egressPolicy: {
+    mode: 'blocked',
+  },
+});`;
 ---
-
-<BaseLayout title="Security" description="Security practices for Tangle services and customer data.">
-  <section class="site-wrap pb-24">
-    <PageTitle title="How Tangle protects its services" summary="This page describes the security practices currently used for Tangle-operated services. It is not a certification statement or a guarantee of uninterrupted security." />
-    <div class="site-prose">
-    <p class="text-(--text-secondary) leading-relaxed">
-      Tangle completed a SOC 2 Type II examination with A-LIGN covering June 14 to September 14, 2026.
-      Check the <a class="underline text-fg" href={TRUST_CENTER_URL} rel="noopener">Tangle Trust Center</a> for current report availability, control status, subprocessors, and security FAQs.
-      A Data Processing Agreement is available from <a class="underline text-fg" href="mailto:security@tangle.tools">security@tangle.tools</a>.
-    </p>
-
-    <div class="mt-16 space-y-12 text-[15px] leading-relaxed text-(--text-secondary)">
-      <section>
-        <h2 class="text-xl font-semibold text-fg mb-3">Access and identity</h2>
-        <p>Production administration is restricted to authorized personnel. Administrative access uses multi-factor authentication where the provider supports it, and production Linux hosts do not accept SSH password authentication. Tangle periodically reviews administrative access to its cloud, source-control, and collaboration systems.</p>
-      </section>
-      <section>
-        <h2 class="text-xl font-semibold text-fg mb-3">Infrastructure and data protection</h2>
-        <p>Public services use TLS in transit. Managed stores and Restic backups are encrypted at rest. Two self-managed dedicated hosts lack full-disk encryption and remain an open risk; the staging pair was decommissioned in September 2026. Backups run on scheduled jobs with retention rules, and restoration tests verify that backed-up database data can be read in an isolated environment.</p>
-      </section>
-      <section>
-        <h2 class="text-xl font-semibold text-fg mb-3">Application security</h2>
-        <p>Tangle uses source-control review, automated dependency monitoring, and vulnerability remediation workflows for its maintained repositories. Authentication endpoints enforce rate limits, and administrative actions are recorded in application audit logs.</p>
-      </section>
-      <section>
-        <h2 class="text-xl font-semibold text-fg mb-3">Monitoring and incident response</h2>
-        <p>Tangle collects application, database, operating-system, and edge-provider audit data. Security-relevant alerts and incidents are investigated according to the company incident-response process. Public service checks are published on the <a class="underline text-fg" href="/status/">status page</a>.</p>
-      </section>
-      <section id="hipaa">
-        <h2 class="text-xl font-semibold text-fg mb-3">HIPAA</h2>
-        <p>Tangle cannot process protected health information. HIPAA-covered workloads require signed vendor Business Associate Agreements and verified deployment safeguards before onboarding. To plan one, email <a class="underline text-fg" href="mailto:security@tangle.tools">security@tangle.tools</a>.</p>
-        <p class="mt-3">Our current status is in the <a class="underline text-fg" href="https://docs.tangle.tools/gateway/hipaa">HIPAA guide</a> in the Tangle documentation.</p>
-      </section>
-      <section>
-        <h2 class="text-xl font-semibold text-fg mb-3">Report a vulnerability</h2>
-        <p>To report a suspected vulnerability, email <a class="underline text-fg" href="mailto:security@tangle.tools">security@tangle.tools</a>. Do not include credentials or sensitive customer data in the initial report. We will acknowledge the report and coordinate a safe remediation path.</p>
-      </section>
-      <section>
-        <h2 class="text-xl font-semibold text-fg mb-3">Related documents</h2>
-        <p>See the <a class="underline text-fg" href="/privacy-policy/">Privacy Policy</a>, <a class="underline text-fg" href="/terms-of-service/">Terms of Service</a>, and <a class="underline text-fg" href="/sub-processors/">sub-processor list</a> for the public terms that govern use of Tangle services.</p>
-      </section>
-    </div>
+<InnerPage title="Security" description="What an auditor examined, how sandboxes are kept apart, what is still open, and the answers a security review asks for.">
+  <section class="inner-open" aria-labelledby="security-title">
+    <div class="site-wrap site-grid">
+      <div class="say">
+        <h1 id="security-title">SOC 2 Type II examination, completed.</h1>
+        <p class="inner-copy"><span><Fragment set:html={whole(SOC2)} /> It is not a certificate, and it does not promise that nothing will ever go wrong.</span></p>
+        <ul class="errands">{errands.map(({ name, text, href }) => <li><a href={href}><b>{name}</b><span>{text}</span><i aria-hidden="true">→</i></a></li>)}</ul>
+      </div>
+      <svg class="iso services" viewBox="-506 -192 1034 744" role="img" aria-label="Traffic comes in along a closed pipe and passes a sign-in gate. Behind it stand a locked store and three layers of backups. The disks of two servers in front are not encrypted." set:html={services} />
+      <ul class="parts">{parts.map(({ id, name, text }) => <li data-for={id}><h2>{name}</h2><p>{text}</p></li>)}</ul>
     </div>
   </section>
-</BaseLayout>
+
+  <section data-tint aria-labelledby="apart-title">
+    <div class="site-wrap apart">
+      <h2 id="apart-title">How sandboxes are kept apart.</h2>
+      <div>
+        <div class="inner-copy">
+          <p>A new sandbox is a virtual machine with its own Linux kernel. If you don’t name the runtime, it can fall back to a Docker container, which shares its host’s kernel.</p>
+          <p>For code you don’t trust, name it, and choose what the sandbox can reach: nothing, the sites you list, or any public site.</p>
+        </div>
+        <CodeFence source={example} language="typescript" />
+        <p><a class="site-link" href="/guides/sandbox-for-untrusted-ai-code/">See what each line stops <span aria-hidden="true">→</span></a></p>
+      </div>
+      <figure><svg class="iso" viewBox="-168 -192 518 492" aria-hidden="true" set:html={machines} /><figcaption><b>Firecracker</b> Each sandbox has a kernel of its own.</figcaption></figure>
+      <figure><svg class="iso" viewBox="-168 -192 518 492" aria-hidden="true" set:html={containers} /><figcaption><b>Docker</b> Sandboxes on one host share its kernel.</figcaption></figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="answers-title">
+    <div class="site-wrap">
+      <div class="answers-head">
+        <h2 id="answers-title">What your security team asks us.</h2>
+        <span data-code-surface><button type="button" class="code-copy" data-code-copy={all} data-track="security-answers"><span>Copy all the answers</span></button><span class="code-status" role="status" data-code-status></span></span>
+      </div>
+      <dl class="answers">
+        {answers.map(({ q, id, short, text, open, link }) => (
+          <div id={id} data-open={open}><dt>{q}</dt><dd><b>{short}</b></dd><dd><Fragment set:html={whole(text)} />{link && <>{' '}<a href={link.href}>{link.text}</a></>}</dd></div>
+        ))}
+      </dl>
+    </div>
+  </section>
+
+  <section data-tint aria-label="Write to us">
+    <div class="site-wrap write">
+      <div id="report"><h2>Report a vulnerability.</h2><p>Write to <a href={`mailto:${MAIL}`}>{MAIL}</a>. Leave out passwords, keys and customer data. We will confirm that we have your report and work out a safe fix with you.</p></div>
+      <div id="agreement"><h2>Get a data agreement.</h2><p>Write to <a href={`mailto:${MAIL}`}>{MAIL}</a> and we will send you our Data Processing Agreement. The <a href="/terms-of-service/">terms</a>, the <a href="/privacy-policy/">privacy policy</a> and the <a href="/status/">state of each service</a> are public.</p></div>
+    </div>
+  </section>
+</InnerPage>
+
+<style>
+  section { --open: #ff5c39; }
+  .say { grid-column: 1 / 7; display: grid; align-content: start; gap: 22px; margin-right: clamp(0px, 2.4vw, 36px); }
+  .say > * { grid-column: 1; }
+  section :global(.whole) { white-space: nowrap; }
+  .errands a { display: grid; grid-template-columns: 1fr auto; padding: 11px 0 13px; border-top: 2px solid var(--black); color: var(--black); text-decoration: none; }
+  .errands b { font-size: var(--font-size-xl); font-weight: 640; letter-spacing: -.03em; line-height: 1.35; }
+  .errands span { grid-row: 2; color: var(--grey); font-size: var(--font-size-base); line-height: 1.4; }
+  .errands i { grid-row: 1 / 3; grid-column: 2; align-self: center; color: var(--violet); font-size: 22px; font-style: normal; }
+  .errands a:hover b { color: var(--violet); }
+  .services { grid-column: 7 / -1; align-self: center; width: 100%; height: auto; }
+  .services :global(.floor) { fill: var(--tint); }
+  .services :global(.open) { fill: var(--open); }
+  .services :global(.lock) { fill: var(--black); }
+  .services :global(.shackle) { fill: none; stroke: var(--black); stroke-width: 6; }
+  .services :global(.part) { transition: opacity .18s; }
+  .parts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 24px; margin-top: 14px; }
+  .parts li { padding-top: 12px; border-top: 2px solid var(--black); }
+  .parts h2 { margin-bottom: 6px; font-size: var(--font-size-xl); letter-spacing: -.03em; line-height: 1.3; }
+  .parts p { color: var(--grey); font-size: var(--font-size-base); line-height: 1.45; text-wrap: pretty; }
+  .parts li:last-child { padding-top: 6px; border-top: 8px solid var(--open); }
+
+  .apart { display: grid; grid-template-columns: 5fr 4fr 4fr; gap: clamp(28px, 3vw, 44px); align-items: end; }
+  .apart h2 { grid-column: 1 / -1; }
+  .apart > div { display: grid; gap: 22px; }
+  .apart svg { display: block; width: 100%; height: auto; }
+  .apart :global(.kernel :is(.top, .left)) { fill: var(--violet); }
+  .apart :global(.kernel .right) { fill: color-mix(in srgb, var(--violet) 78%, black); }
+  .apart :global(text.light) { fill: white; }
+  .apart figcaption { margin-top: 14px; padding: 12px 24px 0 0; border-top: 2px solid var(--black); color: var(--grey); font-size: var(--font-size-base); line-height: 1.45; }
+  .apart figcaption b { display: block; color: var(--black); font-size: var(--font-size-xl); font-weight: 640; letter-spacing: -.03em; line-height: 1.3; }
+
+  .answers-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px 40px; margin-bottom: clamp(28px, 3.4vw, 48px); }
+  .answers-head h2 { max-width: 12em; }
+  .answers-head .code-copy { height: 44px; padding-inline: 18px; background: var(--tint); color: var(--violet); font-size: var(--font-size-base); }
+  .answers > div { display: grid; grid-template-columns: 4fr 4fr 6fr; gap: 6px clamp(24px, 3vw, 44px); align-items: baseline; padding: 20px 0 22px; border-top: 1px solid var(--rule); scroll-margin-top: var(--site-header-height); }
+  .answers > div:first-child { border-top: 2px solid var(--black); }
+  .answers dt { font-size: var(--font-size-lg); line-height: 1.4; }
+  .answers b { font-size: clamp(1.375rem, 1.9vw, 1.75rem); font-weight: 640; letter-spacing: -.04em; line-height: 1.25; }
+  .answers [data-open] b { padding: .04em .3em .1em; margin-left: -.3em; background: var(--open); }
+  .answers dd + dd { color: var(--grey); font-size: var(--font-size-lg); line-height: 1.5; text-wrap: pretty; }
+
+  .write { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(32px, 6vw, 88px); }
+  .write > div { display: grid; align-content: start; gap: 14px; scroll-margin-top: calc(var(--site-header-height) + 32px); }
+  .write h2 { font-size: clamp(1.75rem, 2.9vw, 2.625rem); }
+  .write p { font-size: var(--font-size-lg); line-height: 1.5; text-wrap: pretty; }
+
+  /* Pointing at a line under the drawing leaves its part standing out. */
+  @media (hover: hover) {
+    .inner-open:has([data-for='way']:hover) :global(.part:not([data-part='way'])), .inner-open:has([data-for='door']:hover) :global(.part:not([data-part='door'])),
+    .inner-open:has([data-for='rest']:hover) :global(.part:not([data-part='rest'])), .inner-open:has([data-for='backups']:hover) :global(.part:not([data-part='backups'])),
+    .inner-open:has([data-for='open']:hover) :global(.part:not([data-part='open'])) { opacity: .25; }
+  }
+  @media (max-width: 1100px) {
+    .parts, .apart { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .parts { gap: 20px 24px; }
+    .apart > div { grid-column: 1 / -1; }
+    .services :global(text) { display: none; }
+  }
+  @media (max-width: 860px) {
+    .say, .services { grid-column: 1 / -1; margin-right: 0; }
+    .answers > div, .write { grid-template-columns: minmax(0, 1fr); }
+    .apart figcaption { padding-right: 0; }
+  }
+  @media (max-width: 640px) { .parts, .apart { grid-template-columns: minmax(0, 1fr); } .parts { gap: 16px; } }
+</style>
