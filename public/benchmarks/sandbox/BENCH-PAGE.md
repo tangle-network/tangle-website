@@ -2,7 +2,7 @@
 
 **Production benchmark · Firecracker · December 15–17, 2026 · Tangle team**
 
-Eight of ten verified starts returned a successful shell command within one second. Five more measurements lacked verification and are excluded. Once the shell is ready, you can give a coding agent [up to 48 hours in one run](https://docs.tangle.tools/sandbox/limits) and set a [hard dollar cap](https://docs.tangle.tools/sandbox/cost) on compute and Tangle Router calls together.
+Eight of ten verified starts returned a successful shell command within one second. Five more measurements lacked verification and are excluded. Once the shell is ready, a coding agent can run [for as long as you set](https://docs.tangle.tools/sandbox/limits), under a [hard dollar cap](https://docs.tangle.tools/sandbox/cost) on compute and Tangle Router calls together.
 
 [Run your first Tangle sandbox](https://docs.tangle.tools/sandbox/quickstart) · [Reproduce the measurements](bench/METHOD.md)
 
@@ -26,7 +26,7 @@ The create-only sample includes two scenarios that failed another check but retu
 
 ## Keep a two-hour repair in one run
 
-On [Tangle Pay as you go](https://tangle.tools/pricing/), a two-hour repair fits in one coding-agent run. You pay for usage from a prepaid balance, starting with a $5 top-up. The [maximum run length](https://docs.tangle.tools/sandbox/limits) is **48 hours**.
+On [Tangle Pay as you go](https://tangle.tools/pricing/), a two-hour repair fits in one coding-agent run. You pay for usage from a prepaid balance, starting with a $5 top-up. A run stops after 1 hour unless you set a longer `ttlMs`, and that [has no upper limit](https://docs.tangle.tools/sandbox/limits).
 
 **Which timer will interrupt the job?** For a developer planning two hours of uninterrupted work, E2B Hobby’s continuous sandbox runtime ends at **one hour** and Vercel Hobby’s sandbox session ends at **45 minutes**. These are published limits for the named plans, separate from the timings above. Tangle limits an agent run here. The other limits govern sandbox sessions. This comparison says nothing about total usage across sessions, paid upgrades or speed.
 
