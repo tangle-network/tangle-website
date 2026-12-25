@@ -43,9 +43,9 @@ const northflank = {
   defaultCpu: 8, defaultMemory: 16, defaultDisk: 2,
 };
 
-// https://e2b.dev/pricing — per second in e2b-bill.mjs. A sandbox starts with 10 GiB of disk on Hobby
-// and 20 GiB on Pro. No listed price for extra disk or durable volumes.
-const e2b = { cpus: [1, 2, 4, 6, 8, 16, 32], memory: [1, 2, 4, 8, 16, 32], disk: 20 };
+// https://e2b.dev/pricing — per second in e2b-bill.mjs. Disk is free. No listed price for durable volumes.
+// https://docs.e2b.dev/template/build — a Pro sandbox starts with 20 GiB; its template can ask for up to 50 GiB.
+const e2b = { cpus: [1, 2, 4, 6, 8, 16, 32], memory: [1, 2, 4, 8, 16, 32], defaultDisk: 20, disk: 50 };
 
 // https://www.daytona.io/pricing — Linux per vCPU-hour, GiB-hour and GiB-hour after 5 GiB.
 // https://www.daytona.io/docs/billing/ — reserved disk still bills while stopped.
@@ -149,7 +149,7 @@ export function comparisonPrices(bill) {
       `Starts with ${northflank.defaultDisk} GiB of disk, cleared on restart` + (nfSize && overLimit
         ? `. ${overLimit} needs a limit raise from Northflank support` : '')),
     quote(e, e2bSize ? computeCost(e, machineHours) : null, diskGB <= e2b.disk ? 0 : null, volumeGB ? null : 0,
-      `Starts with ${e2b.disk} GiB of disk on Pro, 10 GiB on Hobby`),
+      `Starts with ${e2b.defaultDisk} GiB of disk on Pro, ${e2b.disk} GiB on request`, 'Disk too large'),
     quote(d, computeCost(d, machineHours), Math.max(0, diskGB - daytona.freeDisk) * daytona.disk * diskHours, 0,
       `${daytona.freeDisk} GiB of disk included, more billed by the hour`),
     quote(m, computeCost(m, machineHours), diskGB <= modal.disk ? 0 : null, volumeGiB * modal.volume * months,
