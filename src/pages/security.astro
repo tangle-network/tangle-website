@@ -15,13 +15,12 @@ const parts = [
   { id: 'door', name: 'At the door', text: 'Administrators use a second factor where the provider supports it.' },
   { id: 'rest', name: 'Where data rests', text: 'Managed stores are encrypted at rest.' },
   { id: 'backups', name: 'In the backups', text: 'They are encrypted at rest, and we test that we can read them back.' },
-  { id: 'open', name: 'Still open', text: 'The disks of two dedicated servers that we run ourselves are not encrypted.' },
 ];
-// `link` follows the answer; `open` marks the one risk that is not closed.
-const answers: { q: string; short: string; text: string; id?: string; open?: true; link?: { text: string; href: string } }[] = [
+// `link` follows the answer.
+const answers: { q: string; short: string; text: string; id?: string; link?: { text: string; href: string } }[] = [
   { q: 'Has an outside auditor examined you?', short: 'Yes', text: SOC2, link: { text: 'Trust Center', href: TRUST_CENTER_URL } },
   { q: 'Is data encrypted on its way to you?', short: 'Yes', text: 'Our public services use TLS.' },
-  { q: 'Is it encrypted where you keep it?', short: 'Not everywhere yet', open: true, text: 'Managed stores and Restic backups are encrypted at rest. Two dedicated servers that we manage ourselves lack full-disk encryption. They remain an open risk.' },
+  { q: 'Is it encrypted where you keep it?', short: 'Managed stores and backups, yes. Two servers, not yet.', text: 'Managed stores and Restic backups are encrypted at rest. Two self-managed dedicated hosts lack full-disk encryption and remain an open risk.' },
   { q: 'Who can get into production?', short: 'Only people we authorize', text: 'They use a second factor where the provider supports it, and our production Linux servers accept no SSH passwords. We review administrators’ access to our cloud, source code and collaboration tools at regular intervals.' },
   { q: 'Do you check changes to your code?', short: 'Yes', text: 'We review changes in source control, watch our dependencies automatically and follow a set process to fix vulnerabilities.' },
   { q: 'Do you watch for attacks?', short: 'Yes', text: 'We collect audit data from our applications, databases, operating systems and edge providers, and investigate the alerts that concern security. Sign-in has rate limits, and what administrators do goes into an audit log.' },
@@ -29,7 +28,7 @@ const answers: { q: string; short: string; text: string; id?: string; open?: tru
   { q: 'Who else processes it?', short: 'The companies on our list', text: 'We give at least 30 days’ notice before we add one, except where the law or a security problem forces a faster change.', link: { text: 'Sub-processors', href: '/sub-processors/' } },
   { q: 'Can I send you protected health information?', id: 'hipaa', short: 'No', text: 'Tangle cannot process it today. Work under HIPAA needs signed Business Associate Agreements with our vendors and verified safeguards first.', link: { text: 'HIPAA guide', href: 'https://docs.tangle.tools/gateway/hipaa' } },
 ];
-const all = answers.map(({ q, short, text, link }) => `${q}\n${short}. ${text}${link ? ` ${new URL(link.href, 'https://tangle.tools')}` : ''}`).join('\n\n');
+const all = answers.map(({ q, short, text, link }) => `${q}\n${short.replace(/\.$/, '')}. ${text}${link ? ` ${new URL(link.href, 'https://tangle.tools')}` : ''}`).join('\n\n');
 // The auditor's name stays on one line.
 const whole = (text: string) => text.replace('A-LIGN', '<span class="whole">A-LIGN</span>');
 const example = `const box = await client.create({
@@ -39,7 +38,7 @@ const example = `const box = await client.create({
   },
 });`;
 ---
-<InnerPage title="Security" description="What an auditor examined, how sandboxes are kept apart, what is still open, and the answers a security review asks for.">
+<InnerPage title="Security" description="What an auditor examined, how sandboxes are kept apart, and the answers a security review asks for.">
   <section class="inner-open" aria-labelledby="security-title">
     <div class="site-wrap site-grid">
       <div class="say">
@@ -47,7 +46,7 @@ const example = `const box = await client.create({
         <p class="inner-copy"><span><Fragment set:html={whole(SOC2)} /> It is not a certificate, and it does not promise that nothing will ever go wrong.</span></p>
         <ul class="errands">{errands.map(({ name, text, href }) => <li><a href={href}><b>{name}</b><span>{text}</span><i aria-hidden="true">→</i></a></li>)}</ul>
       </div>
-      <svg class="iso services" viewBox="-506 -192 1034 744" role="img" aria-label="Traffic comes in along a closed pipe and passes a sign-in gate. Behind it stand a locked store and three layers of backups. The disks of two servers in front are not encrypted." set:html={services} />
+      <svg class="iso services" viewBox="-506 -192 1034 744" role="img" aria-label="Traffic comes in along a closed pipe and passes a sign-in gate. Behind it stand a locked store and three layers of backups. Two servers stand in front." set:html={services} />
       <ul class="parts">{parts.map(({ id, name, text }) => <li data-for={id}><h2>{name}</h2><p>{text}</p></li>)}</ul>
     </div>
   </section>
@@ -75,8 +74,8 @@ const example = `const box = await client.create({
         <span data-code-surface><button type="button" class="code-copy" data-code-copy={all} data-track="security-answers"><span>Copy all the answers</span></button><span class="code-status" role="status" data-code-status></span></span>
       </div>
       <dl class="answers">
-        {answers.map(({ q, id, short, text, open, link }) => (
-          <div id={id} data-open={open}><dt>{q}</dt><dd><b>{short}</b></dd><dd><Fragment set:html={whole(text)} />{link && <>{' '}<a href={link.href}>{link.text}</a></>}</dd></div>
+        {answers.map(({ q, id, short, text, link }) => (
+          <div id={id}><dt>{q}</dt><dd><b>{short}</b></dd><dd><Fragment set:html={whole(text)} />{link && <>{' '}<a href={link.href}>{link.text}</a></>}</dd></div>
         ))}
       </dl>
     </div>
@@ -91,7 +90,6 @@ const example = `const box = await client.create({
 </InnerPage>
 
 <style>
-  section { --open: #ff5c39; }
   .say { grid-column: 1 / 7; display: grid; align-content: start; gap: 22px; margin-right: clamp(0px, 2.4vw, 36px); }
   .say > * { grid-column: 1; }
   section :global(.whole) { white-space: nowrap; }
@@ -102,15 +100,13 @@ const example = `const box = await client.create({
   .errands a:hover b { color: var(--violet); }
   .services { grid-column: 7 / -1; align-self: center; width: 100%; height: auto; }
   .services :global(.floor) { fill: var(--tint); }
-  .services :global(.open) { fill: var(--open); }
   .services :global(.lock) { fill: var(--black); }
   .services :global(.shackle) { fill: none; stroke: var(--black); stroke-width: 6; }
   .services :global(.part) { transition: opacity .18s; }
-  .parts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 24px; margin-top: 14px; }
+  .parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 24px; margin-top: 14px; }
   .parts li { padding-top: 12px; border-top: 2px solid var(--black); }
   .parts h2 { margin-bottom: 6px; font-size: var(--font-size-xl); letter-spacing: -.03em; line-height: 1.3; }
   .parts p { color: var(--grey); font-size: var(--font-size-base); line-height: 1.45; text-wrap: pretty; }
-  .parts li:last-child { padding-top: 6px; border-top: 8px solid var(--open); }
 
   .apart { display: grid; grid-template-columns: 5fr 4fr 4fr; gap: clamp(28px, 3vw, 44px); align-items: end; }
   .apart h2 { grid-column: 1 / -1; }
@@ -129,7 +125,6 @@ const example = `const box = await client.create({
   .answers > div:first-child { border-top: 2px solid var(--black); }
   .answers dt { font-size: var(--font-size-lg); line-height: 1.4; }
   .answers b { font-size: clamp(1.375rem, 1.9vw, 1.75rem); font-weight: 640; letter-spacing: -.04em; line-height: 1.25; }
-  .answers [data-open] b { padding: .04em .3em .1em; margin-left: -.3em; background: var(--open); }
   .answers dd + dd { color: var(--grey); font-size: var(--font-size-lg); line-height: 1.5; text-wrap: pretty; }
 
   .write { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(32px, 6vw, 88px); }
@@ -140,8 +135,7 @@ const example = `const box = await client.create({
   /* Pointing at a line under the drawing leaves its part standing out. */
   @media (hover: hover) {
     .inner-open:has([data-for='way']:hover) :global(.part:not([data-part='way'])), .inner-open:has([data-for='door']:hover) :global(.part:not([data-part='door'])),
-    .inner-open:has([data-for='rest']:hover) :global(.part:not([data-part='rest'])), .inner-open:has([data-for='backups']:hover) :global(.part:not([data-part='backups'])),
-    .inner-open:has([data-for='open']:hover) :global(.part:not([data-part='open'])) { opacity: .25; }
+    .inner-open:has([data-for='rest']:hover) :global(.part:not([data-part='rest'])), .inner-open:has([data-for='backups']:hover) :global(.part:not([data-part='backups'])) { opacity: .25; }
   }
   @media (max-width: 1100px) {
     .parts, .apart { grid-template-columns: repeat(2, minmax(0, 1fr)); }
