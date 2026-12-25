@@ -46,6 +46,7 @@ Merging to `master` runs `.github/workflows/deploy.yml`.
 Before the deploy it runs `pnpm verify`, then what a visitor does in four browsers (`pnpm check:editor`) beside every page's frame at five widths (`pnpm check:frame`).
 It deploys `dist/client` to the `tangle-website` Pages project, and then `pnpm check:served` waits until the site serves that commit and its homepage and one example work.
 One publish waits at a time, and a newer merge takes its place.
+To put the previous version back in about a minute, run [Put the previous version back](.github/workflows/restore.yml) by hand. Revert the fault on `master` too, because the next merge publishes it again.
 The website maintainers own the [five-minute endpoint sampler](.github/workflows/status-feed.yml).
 It uses the repository’s built-in token and a standard Ubuntu runner, which costs $0 in this public repository.
 A Cloudflare Worker with KV could also fit its [free allowance](https://developers.cloudflare.com/kv/platform/pricing/),
