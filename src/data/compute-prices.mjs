@@ -142,9 +142,9 @@ export function comparisonPrices(bill) {
   const [cpuLine, ramLine, diskLine, minimum, volumeLine] = lines;
   return [
     quote(tanglePrice(bill.hourly), cpuLine.month + ramLine.month + minimum.month, diskLine.month, volumeLine.month,
-      `${bill.dedicated ? 'Dedicated' : 'Shared'} CPU · ${diskGB} GiB disk, as you set it`),
+      `${bill.dedicated ? 'Dedicated' : 'Shared'} CPU · ${diskGB} GiB disk, as set`),
     quote(ec2, aws ? computeCost(aws, machineHours) : null, gp3 * diskGB * sandboxes * months,
-      gp3 * Math.ceil(volumeGiB) * months, `${aws?.instance ?? 'Linux, us-east-1'} · EBS disk at the size you set`),
+      gp3 * Math.ceil(volumeGiB) * months, `${aws?.instance ?? 'Linux, us-east-1'} · EBS disk, as set`),
     quote(north, nfSize ? computeCost(north, machineHours) : null, 0, northflank.volume * Math.ceil(volumeGiB) * months,
       `Starts with ${northflank.defaultDisk} GiB of disk, cleared on restart` + (nfSize && overLimit
         ? `. ${overLimit} needs a limit raise from Northflank support` : '')),
