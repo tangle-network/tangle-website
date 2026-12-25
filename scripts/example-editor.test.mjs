@@ -87,7 +87,7 @@ for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], [
     check(await editor.getByRole('button', { name: /^Example,/ }).count() === 1, 'One example picker in the shared workbench', item);
     item.initial = await editor.evaluate(root => ({ overflow: document.documentElement.scrollWidth - innerWidth, codeSize: getComputedStyle(root.querySelector('.qs-code code')).fontSize }));
     check(item.initial.overflow <= 1, 'The editor must not widen the page', item);
-    if (width <= 680) check(item.initial.codeSize === '14px', 'Phone code size', item);
+    if (width <= 680) check(item.initial.codeSize === '15px', 'Phone code size', item);
     await settle();
     await editor.locator('.qs-main[data-state="running"]').waitFor();
     check(await editor.locator('[role=slider],input[type=range],.qs-progress').count() === 0, 'The editor has no seek control', item);
