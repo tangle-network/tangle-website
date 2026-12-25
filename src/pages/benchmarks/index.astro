@@ -24,8 +24,9 @@ type Row = {
   // `busiest_run`: how many of the bursts the run that took the most took, from its first burst's start to its last one's end.
   // `client_held`: the bursts left out because the test client itself stalled, its longest hold, and the highest p90
   // within one burst with them counted.
+  // `run_limit`: the most bursts of each size a run takes and since when, while the chart also holds bursts from before.
   burst?: {
-    size: number; ok: number; asked: number; p90_max: number; from: string; to: string; busiest_run?: { n: number; from: string; to: string };
+    size: number; ok: number; asked: number; p90_max: number; from: string; to: string; busiest_run?: { n: number; from: string; to: string }; run_limit?: { n: number; since: string };
     client_held?: { n: number; hold_max_ms: number; p90_max: number };
   };
 };
@@ -194,6 +195,7 @@ const note = (p: Panel) => {
   if (bursts.length) {
     const [burst] = bursts, run = burst.busiest_run;
     lines.push(`Each sample is one burst: the median time from its creates to each sandbox’s first command. ${p.rows[0].n} bursts of each size, ${utc(burst.from)} to ${utc(burst.to)}.`);
+    if (burst.run_limit) lines.push(`Since ${utc(burst.run_limit.since)}, a run takes at most ${burst.run_limit.n} bursts of each size.`);
     if (run && run.n > 1) {
       const minutes = Math.max(1, Math.round((Date.parse(run.to) - Date.parse(run.from)) / 6e4));
       const until = run.to.slice(0, 10) === run.from.slice(0, 10) ? `${run.to.slice(11, 16)}Z` : utc(run.to);

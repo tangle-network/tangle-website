@@ -88,8 +88,12 @@ const finality = (tags) => (tags.includes(CHECKPOINT) ? 0 : 2) + (tags.includes(
 const leftOut = new Map();
 const both = [];
 const held = [];
+// A run names the most bursts of each size it may take; a run from before there was a limit names none.
+const burstLimits = new Map();
 for (const run of members(field(members(field(top, 'daily_matrix')[1]), 'runs')[1])) {
-  for (const r of value(run).records) {
+  const { records, outcomes } = value(run);
+  for (const r of records) {
+    if (outcomes?.round_limit) burstLimits.set(measurement(r), Number(outcomes.round_limit));
     if (r.target !== 'production' || r.skipped || (end && r.timestamp > end)) continue;
     const marked = r.tags?.includes('sample:CLEAN');
     if (marked && !clientHeld(r)) {
@@ -271,6 +275,8 @@ const size = (name) => row(name[0].toUpperCase() + name.slice(1), journey(`compu
 // back (on 16 Dec 2026, 10 of the window's 12 in 8 minutes), so `busiest_run` names how many came from the run that took
 // the most, and when. `client_held` names the bursts left out as CLIENT_HELD: how many, the longest hold their records
 // name, and the highest p90 within one burst with them counted, so the page can say what leaving them out changed.
+// `run_limit` is the most bursts of each size a run takes and when that began, while the window also holds bursts from
+// before.
 const burstRecords = journey('create_burst');
 const heldBursts = held.filter((r) => r.journey === 'create_burst' && r.timestamp >= from && r.timestamp <= to);
 // create-burst.ts writes the hold into the failed check ("loop max 3542 ms (p99 772), gc max 0 ms (total 0)"); a newer
@@ -287,7 +293,9 @@ const bursts = [10, 25].flatMap((k) => {
   const clientHeldBursts = dropped.length
     ? { client_held: { n: dropped.length, hold_max_ms: Math.max(...dropped.map(holdOf)), p90_max: Math.round(Math.max(...[...measured, ...dropped].map(p90))) } }
     : {};
-  return [{ ...r, burst: { size: k, ok, asked: k * measured.length, p90_max: p90Max, from: measured.map(startOf).sort()[0], to: measured.map(endOf).sort().at(-1), busiest_run: busiestRun, ...clientHeldBursts } }];
+  const limited = measured.filter((b) => burstLimits.has(measurement(b))).sort((a, b) => startOf(a).localeCompare(startOf(b)));
+  const runLimit = limited.length && limited.length < measured.length ? { run_limit: { n: burstLimits.get(measurement(limited[0])), since: startOf(limited[0]) } } : {};
+  return [{ ...r, burst: { size: k, ok, asked: k * measured.length, p90_max: p90Max, from: measured.map(startOf).sort()[0], to: measured.map(endOf).sort().at(-1), busiest_run: busiestRun, ...runLimit, ...clientHeldBursts } }];
 });
 // The feed's create-burst lane counts its newest run's bursts by the same fleet labels (agent-container
 // tests/harness/src/dashboard/facts.ts, `fleet_contended_runs` and `fleet_unverified_runs`, absent when 0). When that run

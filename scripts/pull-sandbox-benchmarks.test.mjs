@@ -73,9 +73,10 @@ const feed = (laneBurst) => ({
 });
 const lane = (contended) => [10, 25].map((size) => ({ size, runtime_backend: 'firecracker', runs: 4, ...(contended ? { fleet_contended_runs: contended } : {}) }));
 
-const pull = (laneBurst, samples = records, publishedAt = at(5)) => {
+const pull = (laneBurst, samples = records, publishedAt = at(5), moreRuns = []) => {
   const input = feed(laneBurst);
   input.daily_matrix.runs[0].records = samples;
+  input.daily_matrix.runs.push(...moreRuns);
   input.published_at = publishedAt;
   const dir = mkdtempSync(join(tmpdir(), 'pull-bench-'));
   writeFileSync(join(dir, 'feed.json'), JSON.stringify(input));
@@ -122,6 +123,22 @@ test('a burst whose one failure was the test client is left out, named, and its 
   assert.deepEqual(rowOf(out, 'Many at once', '25 at once').burst.client_held, { n: 1, hold_max_ms: 8724, p90_max: 20000 });
   const held = out.left_out.reasons.find((r) => r.tag === 'CLIENT_HELD');
   assert.deepEqual({ n: held.n, causes: held.causes.map((c) => [c.cause, c.n]) }, { n: 1, causes: [['held', 1]] });
+});
+
+test('a limit on bursts per run is named and dated while the window also holds bursts from before it', () => {
+  const later = [burst(900), burst(950), burst(980)];
+  const withLimit = (samples, contended) => pull(lane(contended), samples, at(5), [{ id: 'full-20261217100000000-abcd', attempt: '1', outcomes: { round_limit: '24' }, records: later }]);
+  const mixed = withLimit(records, 2);
+  assert.equal(mixed.status, 0, mixed.stderr);
+  for (const label of ['10 at once', '25 at once']) {
+    const { n, burst: drawn } = rowOf(mixed.out, 'Many at once', label);
+    assert.equal(n, 6);
+    assert.deepEqual(drawn.run_limit, { n: 24, since: later[0].tags[0].slice('sample.start:'.length) });
+  }
+  const after = withLimit(records.filter((r) => r.journey !== 'create_burst'), 0);
+  assert.equal(after.status, 0, after.stderr);
+  assert.equal(rowOf(after.out, 'Many at once', '10 at once').burst.run_limit, undefined);
+  assert.equal(rowOf(pull(lane(2)).out, 'Many at once', '10 at once').burst.run_limit, undefined);
 });
 
 test('each UNVERIFIED reason counts under its own cause', () => {
