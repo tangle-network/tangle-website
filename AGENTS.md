@@ -45,7 +45,7 @@ Judge a visual change from those screenshots, not from CSS arithmetic. `PREVIEW_
 To get a page's faults next to today's version and a real company's page, give those screenshots to the [page judge](https://github.com/tangle-network/agent-eval/blob/main/docs/page-judge.md), with a case per page in `evals/page-judge.json` named by its slug. It is advice, never runs in CI, and its runs stay outside this repository:
 
 ```sh
-npx -y -p @tangle-network/agent-eval -p playwright agent-eval page-judge evals/page-judge.json --only cli --with new=<out dir> --out ~/private/page-judge \
+npx -y -p @tangle-network/agent-eval@4 -p playwright agent-eval page-judge evals/page-judge.json --only cli --with new=<out dir> --out ~/private/page-judge \
   --reader 'claude-opus-5-6=claude -p --model claude-opus-5-6 --tools Read'
 ```
 
