@@ -2,7 +2,7 @@
 // Figure 1 is Column Tax's TaxCalcBench README, TY24 leaderboard, GPT-5.4 row, copied as published.
 // Figures 2 and 3 are our own TaxCalcBench run (tax-calc-bench.json, run 19 Jul 2026):
 // line accuracy with Student-t 95% intervals, and model cost per return, for five harness and model pairs on 51 TY24 returns.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 import { record as TAX } from './tax-calc-bench.json';
 
 type Provenance = {
@@ -20,7 +20,7 @@ const provenance = (figure: Figure | Refusal, n: number, p: Provenance) =>
         sources: [{ label: 'Measurement notes', href: `#note-${n}` }, p.source] };
 
 const TCB_REPO = 'https://github.com/column-tax/tax-calc-bench';
-const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
+const percent = (value: number) => `${(Math.round(value * 1000) / 10).toFixed(1)}%`;
 
 /** TaxCalcBench TY24, GPT-5.4: the same runs scored four ways. */
 export const strictVsLine = provenance(metricBars([
@@ -31,7 +31,7 @@ export const strictVsLine = provenance(metricBars([
 ], { measure: 'GPT-5.4 on TaxCalcBench TY24', unit: '', domain: [0, 1], formatValue: percent, width: 720,
   id: 'tcb-strict-vs-line' }), 1, {
   status: 'captured',
-  period: 'TY24 leaderboard as published in the TaxCalcBench README, read 17 Nov 2026',
+  period: 'read 17 Nov 2026',
   unit: 'share of returns (whole-return bars) or share of lines (by-line bars)',
   source: { label: 'TaxCalcBench README, TY24 leaderboard', href: `${TCB_REPO}#tax-year-ty-24` },
   method: 'Copied from the TY24 table in Column Tax\'s TaxCalcBench README: the GPT-5.4 row, columns "Correct returns (strict)", ' +

@@ -1,7 +1,7 @@
 // The figure in /blog/agent-runtime-generic-executor-deletion, drawn from one recorded production run of
 // src/examples/fleets/cancel-on-cap.mts (fleet_fe09ee4aad654a5db78ab110, 31 Oct 2026, exit 0, sandbox 1.0.146).
 // The caps are the values the script set; the spend is the fleet's own spend() figure the script printed.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 const RUN = 'https://tangle.tools/?example=fleets%2Fcancel-on-cap#quickstart-title';
 
@@ -13,7 +13,7 @@ export const fleetCap = ((figure: Figure | Refusal) =>
     : {
         ...figure,
         status: 'measured' as const,
-        period: '31 Oct 2026, one fleet run',
+        period: '31 Oct 2026',
         unit: 'US dollars, as reported by fleet.spend()',
         note: {
           ...figure.note,

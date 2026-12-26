@@ -1,33 +1,36 @@
 ---
-// A buying-question guide: the answer first, the code beside it, then numbers, limits, and
-// the questions (also served as FAQPage data). The same Guide renders /guides/<slug>.md, so the two never disagree.
-import { Code } from 'astro:components';
-import { Button } from '@tangle-network/ui/primitives';
+// A buying-question guide: the answer and the file on the first screen, then how to run it, what it costs and where it
+// stops, and the questions (also served as FAQPage data). The same Guide renders /guides/<slug>.md, so the two never disagree.
 import { buttonVariants } from '@tangle-network/ui/presentation';
-import NpmSnippet from '../../components/NpmSnippet.astro';
-import ProductLayout from '../../layouts/ProductLayout.astro';
-import CompareTable from '../../components/CompareTable.astro';
+import InnerPage from '../../layouts/InnerPage.astro';
+import CodeFence from '../../components/code/CodeFence.astro';
+import CommandRow from '../../components/code/CommandRow.astro';
+import GuideFile from '../../components/guide/GuideFile.astro';
+import Kernels from '../../components/guide/Kernels.astro';
 import StartNow from '../../components/StartNow.astro';
-import { GUIDE_SLUGS, loadGuide, guideMdPath, faqJsonLd } from '../../data/guides';
+import { GUIDE_SLUGS, loadGuide, loadGuides, guideMdPath, guidePath, faqJsonLd, type Block } from '../../data/guides';
 import { breadcrumbNode } from '../../data/schema.mjs';
 import { inlineHtml, inlineText } from '../../data/inline';
-import { tangleFacts } from '../../data/facts';
-import { tangleRouterCells, ROUTER_ROWS } from '../../data/compare-table';
 import { SIGN_UP } from '../../components/home/price';
+import '../../styles/guide.css';
 
 export const getStaticPaths = () => GUIDE_SLUGS.map((slug) => ({ params: { slug } }));
 
 const guide = await loadGuide(Astro.params.slug!);
-const routerColumns = [{ name: 'Tangle Router', cells: tangleRouterCells(await tangleFacts()) }];
+const others = (await loadGuides()).filter(({ slug }) => slug !== guide.slug);
 const md = guideMdPath(guide.slug);
 // The router guide's reader wants a Router key; every other guide's reader wants a sandbox.
 const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label: 'Open Tangle Router', href: 'https://router.tangle.tools/' } : { label: 'Create account', href: SIGN_UP };
+// Each heading starts a part, and the blocks up to the next heading belong to it.
+const parts: { title: string; blocks: Block[] }[] = [];
+for (const block of guide.blocks) {
+  if ('h2' in block) parts.push({ title: block.h2, blocks: [] });
+  else parts.at(-1)!.blocks.push(block);
+}
 ---
-
-<ProductLayout
+<InnerPage
   title={guide.title}
   description={inlineText(guide.answer)}
-  crumb={{ href: '/guides/', label: 'Guides' }}
   jsonLd={[
     faqJsonLd(guide),
     breadcrumbNode([
@@ -40,184 +43,77 @@ const cta = guide.slug === 'openai-compatible-router-per-request-cost' ? { label
   <Fragment slot="head">
     <link rel="alternate" type="text/markdown" href={md} title={`${guide.title} (Markdown)`} />
   </Fragment>
-  <Fragment slot="action">
-    {guide.boundary && <a href="#run-example">Try the Python task from TypeScript ↓</a>}
-    {guide.boundary && (
-      <div class="boundary" id="isolation">
-        <h2>gVisor, Firecracker and hosted sandboxes</h2>
-        <dl>
-          {guide.boundary.map(([term, description]) => (
-            <div>
-              <dt set:html={inlineHtml(term)} />
-              <dd set:html={inlineHtml(description)} />
-            </div>
-          ))}
-        </dl>
-      </div>
-    )}
-    {guide.code.setup && (
-      <div class="setup" id={guide.boundary ? 'run-example' : undefined}>
-        {guide.boundary && <h2>Run an isolated task</h2>}
-        {guide.code.setup.map((step) => step.includes('@tangle-network/sandbox@')
-          ? <p><NpmSnippet><Fragment set:html={inlineHtml(step)} /></NpmSnippet></p>
-          : <p set:html={inlineHtml(step)} />
-        )}
-      </div>
-    )}
-    <div class="cta">
-      <a class={buttonVariants({ size: 'lg' })} href={cta.href} data-cta="guide-hero-create" data-track="guide-hero-create">{cta.label}</a>
-      <a class={buttonVariants({ variant: 'outline', size: 'lg' })} href="/agent/" data-cta="guide-hero-prompt" data-track="guide-hero-prompt">Get a setup prompt</a>
+
+  <section class="guide-open" aria-labelledby="guide-title">
+    <div class="site-wrap">
+      <GuideFile code={guide.code} steps={guide.steps}>
+        <h1 id="guide-title">{guide.title}</h1>
+        <p class="inner-copy" set:html={inlineHtml(guide.answer)} />
+      </GuideFile>
     </div>
-  </Fragment>
-  <div slot="aside" class:list={["proof", { isolated: guide.boundary }]}>
-    <div class="sample-head">
-      {guide.code.python
-        ? <div class="langs" role="tablist" aria-label="Example language">
-            <button type="button" role="tab" data-lang-tab="main" aria-selected="true">TypeScript</button>
-            <button type="button" role="tab" data-lang-tab="python" aria-selected="false">Python</button>
-          </div>
-        : <span>{guide.code.lang === 'ts' ? 'TypeScript' : 'Shell'}</span>}
-      <Button type="button" variant="ghost" data-copy-example hidden>
-        <span aria-live="polite">Copy code</span>
-      </Button>
-    </div>
-    <!-- Without JavaScript both languages show, one after the other; the script turns them into tabs. -->
-    <div data-lang-panel="main"><Code code={guide.code.text} lang={guide.code.lang} theme="github-light-high-contrast" /></div>
-    {guide.code.python && (
-      <div data-lang-panel="python">
-        <p class="py-setup" set:html={inlineHtml(guide.code.python.setup)} />
-        <Code code={guide.code.python.text} lang="python" theme="github-light-high-contrast" />
-      </div>
-    )}
-    <p set:html={inlineHtml(guide.code.note)} />
-  </div>
-  <section class="guide">
-    {guide.blocks.map((b) =>
-      'h2' in b ? <h2>{b.h2}</h2>
-      : 'p' in b ? <p set:html={inlineHtml(b.p)} />
-      : 'list' in b ? <ul>{b.list.map((l) => <li set:html={inlineHtml(l)} />)}</ul>
-      : 'table' in b ? (
-        <div class="table-scroll" role="region" aria-label={b.table.head.join(', ')} tabindex="0">
-          <table>
-            <thead><tr>{b.table.head.map((h) => <th scope="col">{h}</th>)}</tr></thead>
-            <tbody>{b.table.rows.map((r) => <tr>{r.map((c, i) => i === 0 ? <th scope="row" set:html={inlineHtml(c)} /> : <td set:html={inlineHtml(c)} />)}</tr>)}</tbody>
-          </table>
-        </div>
-      )
-      : <CompareTable rows={ROUTER_ROWS} columns={routerColumns} caption="Tangle Router billing and controls" />
-    )}
-    <p><a href="/compare/">Compare sandboxes</a></p>
   </section>
-  <section>
-    <h2>Questions</h2>
-    <dl class="faq">{guide.faq.map(({ q, a }) => <div><dt>{q}</dt><dd set:html={inlineHtml(a)} /></div>)}</dl>
-    <p class="md">This page as Markdown: <a href={md}>{`tangle.tools${md}`}</a></p>
+
+  <section id="run-example" aria-labelledby="run-title">
+    <div class="site-wrap">
+      <div class="site-grid guide-head"><h2 id="run-title">Now run your own.</h2><div class="site-actions">
+        <a class={buttonVariants({ size: 'lg' })} href={cta.href} data-cta="guide-hero-create" data-track="guide-hero-create">{cta.label}</a>
+        <a class="site-link" href="/agent/" data-cta="guide-hero-prompt" data-track="guide-hero-prompt">Get a setup prompt <span aria-hidden="true">→</span></a>
+      </div></div>
+      <ol class="site-points guide-run">
+        {guide.run.map((step) => <li><h3>{step.title}</h3><p set:html={inlineHtml(step.text)} />{'command' in step ? <CommandRow command={step.command} /> : <CodeFence source={step.call} language="typescript" scheme="light" />}</li>)}
+      </ol>
+      <p class="guide-after" set:html={inlineHtml(guide.code.note)} />
+    </div>
+  </section>
+
+  {guide.boundary && <Kernels {...guide.boundary} />}
+
+  <section class="guide-parts">
+    <div class="site-wrap">
+      {parts.map(({ title, blocks }) => {
+        const file = blocks.find((block) => 'code' in block);
+        return (
+          <div class:list={['site-grid', { file }]}>
+            <h2>{title}</h2>
+            <div class="guide-copy">
+              {blocks.map((b) =>
+                'p' in b ? <p set:html={inlineHtml(b.p)} />
+                : 'list' in b ? <ul>{b.list.map((l) => <li set:html={inlineHtml(l)} />)}</ul>
+                : 'table' in b && (
+                  <div class="guide-table" role="region" aria-label={b.table.head.join(', ')} tabindex="0">
+                    <table>
+                      <thead><tr>{b.table.head.map((h) => <th scope="col">{h}</th>)}</tr></thead>
+                      <tbody>{b.table.rows.map((r) => <tr>{r.map((c, i) => i === 0 ? <th scope="row" set:html={inlineHtml(c)} /> : <td set:html={inlineHtml(c)} />)}</tr>)}</tbody>
+                    </table>
+                  </div>
+                )
+              )}
+            </div>
+            {file && 'code' in file && (
+              <div class="guide-sheet">
+                <CodeFence source={file.code} language="typescript" scheme="light" />
+                <div class="code-terminal code-ink" data-code-scheme="dark"><div class="code-terminal-body"><pre class="code-out" tabindex="0" aria-label="What it printed">{file.printed.map((row) => <span class="code-out-line">{row}</span>)}</pre></div></div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  </section>
+
+  <section data-tint aria-labelledby="questions-title">
+    <div class="site-wrap site-grid site-head"><h2 id="questions-title">Questions.</h2></div>
+    <dl class="site-questions guide-questions">
+      {guide.faq.map(({ q, a }) => <div class="site-wrap site-grid"><dt>{q}</dt><dd set:html={inlineHtml(a)} /></div>)}
+    </dl>
+  </section>
+
+  <section class="guide-more" aria-labelledby="more-title">
+    <div class="site-wrap site-grid">
+      <h2 id="more-title">More guides.</h2>
+      <ul>{others.map(({ slug, title }) => <li><a href={guidePath(slug)}>{title}</a></li>)}</ul>
+      <p>You can also <a href="/compare/">compare sandboxes</a>, or read <a href={md}>this page as Markdown</a>.</p>
+    </div>
   </section>
   <StartNow />
-</ProductLayout>
-
-<script>
-  const button = document.querySelector<HTMLButtonElement>('[data-copy-example]');
-  const label = button?.querySelector('span');
-  // With a Python version, the tabs show one language at a time and Copy takes the visible one.
-  const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-lang-tab]')];
-  const panels = [...document.querySelectorAll<HTMLElement>('[data-lang-panel]')];
-  const show = (lang: string) => {
-    for (const tab of tabs) tab.setAttribute('aria-selected', String(tab.dataset.langTab === lang));
-    for (const panel of panels) panel.hidden = panel.dataset.langPanel !== lang;
-  };
-  for (const tab of tabs) tab.addEventListener('click', () => show(tab.dataset.langTab!));
-  if (tabs.length) show('main');
-  const visibleCode = () => panels.find((panel) => !panel.hidden)?.querySelector('pre code') ?? document.querySelector('.proof pre code');
-  if (button && label && visibleCode()) {
-    button.hidden = false;
-    let reset: number;
-    button.addEventListener('click', async () => {
-      const code = visibleCode()!;
-      try {
-        await navigator.clipboard.writeText(code.textContent ?? '');
-        label.textContent = 'Copied';
-      } catch {
-        const range = document.createRange();
-        range.selectNodeContents(code);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-        label.textContent = 'Copy the selected code';
-      }
-      window.clearTimeout(reset);
-      reset = window.setTimeout(() => { label.textContent = 'Copy code'; }, 3000);
-    });
-  }
-</script>
-
-<style>
-  .boundary { scroll-margin-top: 6rem; width: 100%; }
-  .boundary h2, #run-example h2 { font-size: var(--font-size-xl); margin-block: 1rem; letter-spacing: -.025em; }
-  #run-example { scroll-margin-top: 5rem; }
-  #run-example h2 { margin-bottom: .25rem; }
-  #run-example :global(code) { overflow-wrap: anywhere; }
-  .boundary dl { margin: 0; }
-  .boundary dl div {
-    display: grid;
-    gap: 1rem;
-    grid-template-columns: minmax(6.5rem, 1fr) 3fr;
-    border-top: 1px solid var(--border-default);
-    padding-block: .85rem;
-    line-height: 1.5;
-    font-size: var(--font-size-base);
-  }
-  .boundary dt { font-weight: 550; }
-  .boundary dd { margin: 0; color: var(--text-secondary); text-wrap: pretty; }
-  .boundary :global(code) { font-size: var(--font-size-sm); overflow-wrap: anywhere; }
-  @media (max-width: 520px) {
-    .boundary dl div { grid-template-columns: 1fr; gap: .4rem; }
-    .proof.isolated :global(pre.astro-code) { padding-inline: .75rem; }
-  }
-  :global(.product-hero):has(.proof) { align-items: start; }
-  .setup { display: grid; gap: .5rem; font-size: var(--font-size-base); }
-  .setup :global(code) { color: var(--accent-text); }
-  .setup p { text-wrap: pretty; hyphens: none; }
-  .sample-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: .25rem .5rem .25rem 1.25rem;
-    color: var(--text-secondary);
-    background: var(--bg-card);
-    border: 1px solid var(--border-default);
-    border-bottom: 0;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    font: var(--font-size-sm) var(--font-mono);
-  }
-  .sample-head :global(button) { color: var(--accent-text); font-family: var(--font-sans); }
-  .sample-head :global([hidden]) { display: none; }
-  .langs { display: flex; gap: 0.25rem; }
-  .langs button { background: none; border: 0; padding: 0.25rem 0.6rem; border-radius: 6px; color: var(--text-secondary, inherit); font: inherit; cursor: pointer; }
-  .langs button[aria-selected="true"] { color: var(--accent-text); background: var(--bg-subtle, rgba(127,127,127,.15)); }
-  .proof [data-lang-panel][hidden] { display: none; }
-  .proof .py-setup { margin: 0 0 0.6rem; }
-  .proof :global(pre.astro-code) { border-top-left-radius: 0; border-top-right-radius: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  @media (min-width: 1101px) { .proof { padding-top: clamp(48px, 7vw, 96px); } }
-  @media (max-width: 1100px) { :global(.product-hero):has(.proof) { row-gap: 0; } }
-  .proof p { margin: 0.9rem 0 0; font-size: 0.95rem; }
-  .guide h2 { margin-top: 2.5rem; }
-  .guide h2:first-child { margin-top: 0; }
-  .guide p, .guide ul { max-width: 50rem; font-size: 1.05rem; }
-  .guide li + li { margin-top: 0.5rem; }
-  .table-scroll { max-width: 100%; margin: 0 0 1.5rem; overflow-x: auto; border: 1px solid var(--border-default); border-radius: 10px; }
-  table { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: 0.92rem; line-height: 1.5; }
-  th, td { padding: 0.7rem 1rem; border-top: 1px solid var(--border-default); text-align: left; vertical-align: top; }
-  thead th { border-top: 0; color: var(--text-primary); font-weight: 600; }
-  tbody th { color: var(--text-primary); font-weight: 600; }
-  td { color: var(--text-secondary); }
-  td :global(code), li :global(code), p :global(code), dd :global(code) { font-size: 0.86em; overflow-wrap: anywhere; }
-  .faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2.5rem; margin: 0; }
-  .faq div { padding-top: 1rem; border-top: 1px solid var(--border-default); }
-  .faq dt { margin: 0 0 0.4rem; color: var(--text-primary); font-weight: 600; }
-  .faq dd { margin: 0; color: var(--text-secondary); line-height: 1.55; }
-  .md { margin-top: 2rem; font-size: 0.95rem; }
-  @media (max-width: 760px) { .faq { grid-template-columns: minmax(0, 1fr); } }
-  .cta { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .5rem; }
-  .cta a { text-decoration: none !important; }
-</style>
+</InnerPage>

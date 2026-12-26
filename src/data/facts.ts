@@ -85,6 +85,7 @@ export async function tangleFacts() {
       machine: usd(machine, 4),
       model: usd(model, 3),
       perMachine: usd(machine / fleet.rows.length, 5),
+      perCustomer: usd((machine + model) / fleet.rows.length, 4),
       ledger: fleet.ledgerSource,
     },
   };

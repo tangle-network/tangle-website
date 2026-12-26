@@ -1,19 +1,20 @@
 ---
-// Brand's reading face, self-hosted at its default optical size (latin 50,936 bytes) and preloaded, so it is usually in
-// place before the first paint.
+// An article: its name and byline beside a drawing of what it is about, then one reading column with the contents on its
+// left and the notes on its right. The look is styles/post.css. Brand's reading face is self-hosted at its default
+// optical size (latin 50,936 bytes) and preloaded, so it is usually in place before the first paint.
 import '@fontsource-variable/source-serif-4/wght.css';
 import '@fontsource-variable/source-serif-4/wght-italic.css';
 import serifLatin from '@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2?url';
-import { HERO_COLORS, renderHero, type Hero } from "@tangle-network/charts";
-import BaseLayout from "./BaseLayout.astro";
-import BlogPaper from "../components/BlogPaper.astro";
-import PageTitle from "../components/PageTitle.astro";
-import PostList from "../components/PostList.astro";
-import { formatDate } from "../utils/date";
-import { blogSeriesSlug, getBlogSeriesDetails } from "../data/blogSeries";
-import { breadcrumbNode } from "../data/schema.mjs";
-import { ORG_ID } from "../data/organization.mjs";
-import "../components/code/code.css";
+import type { Hero } from '@tangle-network/charts';
+import type { MarkdownHeading } from 'astro';
+import InnerPage from './InnerPage.astro';
+import { drawings } from '../components/post/drawings';
+import { formatDate } from '../utils/date';
+import { blogSeriesSlug, getBlogSeriesDetails } from '../data/blogSeries';
+import { breadcrumbNode } from '../data/schema.mjs';
+import { ORG_ID } from '../data/organization.mjs';
+import '../components/code/code.css';
+import '../styles/post.css';
 
 interface Props {
   title: string;
@@ -26,182 +27,107 @@ interface Props {
   series?: string;
   seriesPosts: { data: { slug: string; title: string; date: string } }[];
   hero?: Hero & { label?: string };
+  headings: MarkdownHeading[];
 }
 
-const { title, summary, date, updated, author, tags, slug, series, seriesPosts, hero } = Astro.props;
-// The hero draws the post's argument; the same art is the post's social card (/og/blog/<slug>.png).
-const heroSvg = hero ? renderHero(hero, { id: `hero-${slug}` }) : "";
-const seriesName = series?.replace(/^['"]|['"]$/g, "") || "";
-const seriesTitle = seriesName ? getBlogSeriesDetails(seriesName)?.title ?? seriesName : "";
+const { title, summary, date, updated, author, tags, slug, series, seriesPosts, hero, headings } = Astro.props;
+// Only some articles have a drawing. `hero` is the picture on the social card (/og/blog/<slug>.png).
+const drawing = drawings[slug];
+const contents = headings.filter(({ depth }) => depth === 2);
+const seriesName = series?.replace(/^['"]|['"]$/g, '') || '';
+const seriesTitle = seriesName ? getBlogSeriesDetails(seriesName)?.title ?? seriesName : '';
 const part = seriesPosts.findIndex((post) => post.data.slug === slug) + 1;
 const multipart = seriesPosts.length > 1;
-const seriesHref = seriesName ? `/blog/series/${blogSeriesSlug(seriesName)}/` : "/blog/";
+const seriesHref = seriesName ? `/blog/series/${blogSeriesSlug(seriesName)}/` : '/blog/';
 const canonicalUrl = new URL(Astro.url.pathname, Astro.site).toString();
 
 const crumbs = [
-  { name: "Home", url: "https://tangle.tools/" },
-  { name: "Blog", url: "https://tangle.tools/blog/" },
+  { name: 'Home', url: 'https://tangle.tools/' },
+  { name: 'Blog', url: 'https://tangle.tools/blog/' },
 ];
 if (seriesName) crumbs.push({ name: seriesTitle, url: new URL(seriesHref, Astro.site).href });
 crumbs.push({ name: title, url: canonicalUrl });
 const articleJsonLd = [
   {
-    "@type": "Article",
-    "@id": `${canonicalUrl}#article`,
+    '@type': 'Article',
+    '@id': `${canonicalUrl}#article`,
     headline: title,
     description: summary,
     keywords: [...new Set(tags)],
-    author: { "@type": "Person", name: author },
+    author: { '@type': 'Person', name: author },
     datePublished: date,
     dateModified: updated || date,
-    inLanguage: "en-US",
-    publisher: { "@id": ORG_ID },
-    mainEntityOfPage: { "@id": `${canonicalUrl}#webpage` },
+    inLanguage: 'en-US',
+    publisher: { '@id': ORG_ID },
+    mainEntityOfPage: { '@id': `${canonicalUrl}#webpage` },
     ...(hero ? { image: new URL(`/og/blog/${slug}.png`, Astro.site).href } : {}),
   },
   breadcrumbNode(crumbs),
 ];
 ---
-
-<BaseLayout
+<InnerPage
   title={title}
   description={summary}
   ogType="article"
   contentType="blog"
-  bodyClass="page-editorial page-longform page-blog"
   jsonLd={articleJsonLd}
   image={hero ? `/og/blog/${slug}.png` : undefined}
   imageAlt={hero?.alt}
 >
   <link slot="head" rel="preload" href={serifLatin} as="font" type="font/woff2" crossorigin />
-  <div slot="title" class:list={["post-head", { illustrated: hero }]}>
-    <PageTitle id="post-title" title={title} eyebrow={seriesTitle || "Blog"} eyebrowHref={seriesHref}>
-      <p class="post-meta">
-        {part > 0 && multipart && <span>Part {part} of {seriesPosts.length}</span>}
-        <span>{author}</span>
-        <time datetime={date}>{formatDate(date)}</time>
-        {updated && updated !== date && <span>Updated <time datetime={updated}>{formatDate(updated)}</time></span>}
-      </p>
-    </PageTitle>
-    {hero && <div class="post-hero" style={{ backgroundColor: HERO_COLORS.field }} set:html={heroSvg} />}
-  </div>
-
-  <BlogPaper>
-    <article aria-labelledby="post-title">
-      <div class="blog-content" data-code-scheme="light">
-        <slot />
+  <article class="post" aria-labelledby="post-title">
+    <header class:list={['site-wrap', 'post-open', { drawn: drawing }]}>
+      <div>
+        <h1 id="post-title">{title}</h1>
+        <p class="post-by">
+          <a href={seriesHref}>{seriesTitle || 'Blog'}</a>
+          {part > 0 && multipart && <span>Part {part} of {seriesPosts.length}</span>}
+          <span>{author}</span>
+          <time datetime={date}>{formatDate(date)}</time>
+          {updated && updated !== date && <span>Updated <time datetime={updated}>{formatDate(updated)}</time></span>}
+        </p>
       </div>
-      {multipart && (
-        <nav class="post-series" aria-labelledby="post-series-title">
-          <h2 id="post-series-title"><a href={seriesHref}>{seriesTitle}</a></h2>
-          <PostList posts={seriesPosts} current={slug} />
+      {drawing && <svg class:list={['iso', 'post-drawing', { wide: drawing.wide }]} viewBox={drawing.viewBox} role="img" aria-label={drawing.label} set:html={drawing.svg} />}
+    </header>
+
+    <div class="site-wrap post-page">
+      {contents.length > 2 && (
+        <nav class="post-contents" aria-label="Contents">
+          <details open>
+            <summary>Contents</summary>
+            <ol>{contents.map(({ slug: id, text }) => <li><a href={`#${id}`}>{text}</a></li>)}</ol>
+          </details>
         </nav>
       )}
-    </article>
-  </BlogPaper>
-</BaseLayout>
+      <div class="post-text" data-code-scheme="light"><slot /></div>
+    </div>
+  </article>
 
-<style is:global>
-  /* System serifs sized to Source Serif 4's advance widths and vertical metrics (fontTools, latin text frequencies), so
-     swapping in the web font moves few line breaks. Georgia covers macOS and Windows; DejaVu Serif covers Linux. */
-  @font-face { font-family: "Source Serif 4 Fallback"; src: local("Georgia"); size-adjust: 108.6%; ascent-override: 95.4%; descent-override: 30.85%; line-gap-override: 0%; }
-  @font-face { font-family: "Source Serif 4 Fallback DejaVu"; src: local("DejaVu Serif"); size-adjust: 93.35%; ascent-override: 110.98%; descent-override: 35.89%; line-gap-override: 0%; }
-</style>
+  {multipart && (
+    <section data-tint aria-labelledby="post-series-title">
+      <div class="site-wrap post-series">
+        <h2 id="post-series-title"><a href={seriesHref}>{seriesTitle}</a></h2>
+        <ol>{seriesPosts.map(({ data: post }) => <li><a href={`/blog/${post.slug}/`} aria-current={post.slug === slug ? 'page' : undefined}>{post.title}</a></li>)}</ol>
+      </div>
+    </section>
+  )}
+</InnerPage>
 
-<style>
-  .post-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem 1.25rem;
-    font-size: var(--font-size-sm);
-    color: var(--text-secondary);
+<script>
+  // A phone starts with the contents closed. A wide window keeps them open and marks the section being read.
+  const contents = document.querySelector<HTMLDetailsElement>('.post-contents details');
+  if (contents) {
+    const wide = matchMedia('(min-width: 1081px)');
+    const fit = () => { contents.open = wide.matches; };
+    fit();
+    wide.addEventListener('change', fit);
+    const links = [...contents.querySelectorAll('a')], heads = links.map((link) => document.getElementById(decodeURIComponent(link.hash.slice(1)))!);
+    const mark = () => {
+      const now = heads.findLastIndex((head) => head.getBoundingClientRect().top < 160);
+      links.forEach((link, i) => { if (i === now) link.setAttribute('aria-current', 'true'); else link.removeAttribute('aria-current'); });
+    };
+    mark();
+    addEventListener('scroll', mark, { passive: true });
+    links.forEach((link) => link.addEventListener('click', () => { if (!wide.matches) contents.open = false; }));
   }
-  .illustrated {
-    display: grid;
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-    gap: 3rem;
-    align-items: center;
-  }
-  .post-hero { aspect-ratio: 2; margin: 1.5rem 0; overflow: hidden; border-radius: var(--radius-xl); }
-  .post-hero :global(svg) { display: block; width: 100%; height: 100%; }
-  @media (width < 56rem) {
-    /* Keep the illustration beside the byline so the first paragraph fits on a phone. */
-    .illustrated {
-      grid-template-columns: minmax(0, 1fr) min(36%, 14rem);
-      gap: 1rem;
-      padding-block: var(--blog-space);
-    }
-    .illustrated :global(.page-title) { display: contents; }
-    .illustrated :global(.page-title-eyebrow), .illustrated :global(h1) { grid-column: 1 / -1; }
-    .post-meta { gap: 0.2rem 1rem; }
-    .post-hero { margin: 0; border-radius: var(--radius-lg); }
-  }
-
-  .post-series { margin-top: 4rem; max-width: var(--blog-measure); }
-  .post-series h2 { margin-bottom: 1rem; font-size: var(--font-size-2xl); font-weight: 600; letter-spacing: -0.02em; }
-  .post-series a:hover, .post-series a:focus-visible { color: var(--accent-text); }
-  .blog-content {
-    font-family: "Source Serif 4 Variable", "Source Serif 4 Fallback", "Source Serif 4 Fallback DejaVu", var(--font-reading);
-    font-size: clamp(1.125rem, 1rem + 0.35vw, 1.3125rem);
-    line-height: 1.65;
-    font-variant-numeric: lining-nums proportional-nums;
-    overflow-wrap: anywhere;
-  }
-  /* Paragraphs keep their reading width while plots and examples use more of the page. */
-  .blog-content > :global(*) { max-width: var(--blog-measure); }
-  .blog-content > :global(:is(pre, figure, table, .post-figure, .post-table, .code-fence, p:has(> img:only-child))) { max-width: var(--blog-media); }
-  .blog-content :global(:is(p, li, blockquote):not(.post-figure *)) { hanging-punctuation: first; }
-  .blog-content :global(p:not(.post-figure *)) { margin: 0 0 1.15em; text-wrap: pretty; }
-  .blog-content :global(:is(h2, h3, h4):not(.post-notes *)) {
-    font-family: var(--font-display);
-    font-weight: 600;
-    color: var(--longform-ink);
-    text-wrap: balance;
-  }
-  .blog-content :global(h2:not(.post-notes *)) {
-    margin: 1.8em 0 0.6em;
-    font-size: var(--font-size-3xl);
-    line-height: 1.2;
-    letter-spacing: -0.02em;
-  }
-  .blog-content :global(h3) { margin: 1.9em 0 0.5em; font-size: var(--font-size-xl); line-height: 1.3; }
-  .blog-content :global(h4) { margin: 1.6em 0 0.4em; font-size: var(--font-size-lg); line-height: 1.35; }
-  @media (max-width: 40rem) { .blog-content :global(h2:not(.post-notes *)) { font-size: var(--font-size-2xl); } }
-  .blog-content :global(a:not(.post-figure *)) { color: var(--accent-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-  .blog-content :global(a:hover:not(.post-figure *)) { text-decoration-thickness: 2px; }
-  .blog-content :global(strong:not(.post-figure *)) { font-weight: 600; color: var(--longform-ink); }
-  .blog-content :global(blockquote) { margin: 1.6em 0; padding-left: 1.1em; border-left: 2px solid var(--accent-text); color: var(--longform-ink-muted); font-style: italic; }
-  .blog-content :global(ul:not(.post-figure *)) { list-style: disc; padding-left: 1.3em; margin: 0 0 1.15em; }
-  .blog-content :global(ol:not(.post-figure *, .post-notes *)) { list-style: decimal; padding-left: 1.3em; margin: 0 0 1.15em; }
-  .blog-content :global(li:not(.post-figure *)) { margin-bottom: 0.4em; padding-left: 0.2em; }
-  .blog-content :global(li > ul), .blog-content :global(li > ol) { margin: 0.4em 0 0; }
-  /* A code block is the site's (src/components/code/code.css .code-fence); here it only takes the post's spacing. */
-  .blog-content > :global(.code-fence) { margin-block: 1.75rem; }
-  @media (max-width: 40rem) {
-    /* Keep a gutter for prose and give the chart labels and code another character on each side. */
-    .blog-content > :global(:is(.post-figure, .code-fence)), .blog-content :global(.example .code-fence) {
-      margin-inline: -0.5rem;
-    }
-  }
-  .blog-content > :global(:first-child) { margin-top: 0; }
-  .blog-content :global(mark) { padding: 0.06em 0.22em; background: var(--bg-selection); border-radius: 4px; color: var(--longform-ink); }
-  .blog-content :global(img) { width: 100%; margin: 1.6em 0; border-radius: 12px; }
-  .blog-content :global(hr) { margin: 2.5em 0; border: 0; border-top: 1px solid var(--longform-rule); }
-  .blog-content :global(details) { margin: 0 0 1.15em; }
-  /* Tables read as ruled text, in the UI sans with tabular figures. */
-  .blog-content :global(table:not(.post-figure *)) { width: 100%; margin: 1.6em 0; border-collapse: collapse; font-family: var(--font-sans); font-size: var(--font-size-sm); line-height: 1.5; font-variant-numeric: tabular-nums lining-nums; }
-  .blog-content :global(thead th:not(.post-figure *)) { padding: 0.55em 0.9em 0.55em 0; border-bottom: 1px solid var(--longform-ink); text-align: left; font-weight: 600; vertical-align: bottom; }
-  /* Row headers read like the cells beside them. */
-  .blog-content :global(tbody th:not(.post-figure *)) { padding: 0.6em 0.9em 0.6em 0; border-bottom: 1px solid var(--longform-rule); text-align: left; font-weight: 600; vertical-align: top; overflow-wrap: anywhere; }
-  .blog-content :global(td:not(.post-figure *)) { padding: 0.6em 0.9em 0.6em 0; border-bottom: 1px solid var(--longform-rule); vertical-align: top; overflow-wrap: anywhere; }
-  /* A wide table scrolls inside the column; the shadow at an edge says more columns sit past it. */
-  .blog-content :global(.post-table) { margin: 1.6em 0; overflow-x: auto; overscroll-behavior-x: contain;
-    background: linear-gradient(to right, var(--longform-paper) 40%, transparent) left / 2.5rem 100% no-repeat local, linear-gradient(to left, var(--longform-paper) 40%, transparent) right / 2.5rem 100% no-repeat local,
-      radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.12), transparent) left / 0.75rem 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.12), transparent) right / 0.75rem 100% no-repeat scroll; }
-  .blog-content :global(.post-table:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
-  .blog-content :global(.post-table > table) { margin: 0; }
-  @media (max-width: 40rem) {
-    .blog-content :global(table:not(.post-figure *):not(.post-table > table)) { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-    .blog-content :global(table:has(tr > :nth-child(4)):not(.post-figure *) :is(th, td)) { min-width: 8rem; }
-  }
-</style>
+</script>

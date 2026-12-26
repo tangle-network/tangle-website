@@ -1,7 +1,7 @@
 // The figures in /blog/self-improving-stack-prompt-optimization. Every value is copied from a published record:
 // Simon Willison's dspy-datasette-agent-prompts report (figure 1) and agent-eval's archived 2026-09-13 evidence audit
 // (figures 2 to 4). Nothing here was re-run for this post.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 const WILLISON = { label: 'Willison: dspy-datasette-agent-prompts', href: 'https://github.com/simonw/research/tree/main/dspy-datasette-agent-prompts' };
 const AUDIT = {
@@ -47,7 +47,7 @@ export const willison = provenance(
   1,
   {
     status: 'captured',
-    period: 'Run published 2 Jul 2026; read 17 Nov 2026',
+    period: 'published 2 Jul 2026, read 17 Nov 2026',
     unit: 'percent of gold check values present in the user-visible answer, averaged over the split',
     source: WILLISON,
     method:
@@ -73,7 +73,7 @@ export const promptOptCost = provenance(
   2,
   {
     status: 'captured',
-    period: 'Runs of 1 and 2 Aug 2026, audited 13 Sep 2026',
+    period: 'runs of 1 and 2 Aug 2026, audited 13 Sep 2026',
     unit: 'US dollars of documented model cost',
     source: AUDIT,
     method:
@@ -98,7 +98,7 @@ export const arms = provenance(
   3,
   {
     status: 'captured',
-    period: 'Run of 1 Aug 2026, audited 13 Sep 2026',
+    period: 'run of 1 Aug 2026, audited 13 Sep 2026',
     unit: 'pooled positive-label micro F1 (0 to 1)',
     source: AUDIT,
     method:
@@ -122,7 +122,7 @@ export const transfer = provenance(
   4,
   {
     status: 'captured',
-    period: 'Run of 2 Aug 2026, audited 13 Sep 2026',
+    period: 'run of 2 Aug 2026, audited 13 Sep 2026',
     unit: 'pooled positive-label micro F1 (0 to 1)',
     source: AUDIT,
     method:
