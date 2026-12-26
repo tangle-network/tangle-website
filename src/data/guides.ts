@@ -156,7 +156,7 @@ function untrusted(): Guide {
         'Set `TANGLE_API_KEY` in the host environment with a [key from a funded account](https://id.tangle.tools/app/keys). One key pays for sandboxes and for model calls. Run `node check.mts`.',
       ],
       note: [
-        'Expect `42, no outbound requests recorded`. The host checks a run that needs no network access. It requests deletion even if a check fails.',
+        'In TypeScript, expect `42, no outbound requests recorded`: the host also checks that the run needed no network access. In Python, expect `42`. Both request deletion even if a check fails.',
         'To test enforcement, see the [blocked request example](https://docs.tangle.tools/sandbox/egress#prove-what-a-sandbox-reached).',
       ].join(' '),
       text: sandboxUntrusted.trim(),
