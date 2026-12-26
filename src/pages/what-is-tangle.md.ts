@@ -1,51 +1,43 @@
 import type { APIRoute } from 'astro';
 import { DISAMBIGUATION, DISCO_SUMMARY } from '../data/organization.mjs';
-import { sandboxPriceSentence } from '../data/sandbox-hour.mjs';
+import { bill, hourPrice, jobs, parts, questions } from '../data/what-is-tangle';
 import { sandboxRates } from '../components/home/price';
 
-const layers = [
-  ['Sandbox', 'Isolated computers where agents can use files, a terminal, and a browser.', 'https://sandbox.tangle.tools/'],
-  ['Runtime', 'The execution loop that runs agent work and records what happened.', 'https://docs.tangle.tools/sandbox/agent-runtime'],
-  ['Router', 'One API for model access, provider selection, and fallback.', 'https://router.tangle.tools/'],
-  ['Integrations', 'Connections, grants, and approvals for the tools an agent needs.', 'https://tangle.tools/#integrations'],
-  ['Intelligence', 'Hosted trace analysis for inspecting agent runs.', 'https://intelligence.tangle.tools/'],
-];
+const url = (href: string) => new URL(href, 'https://tangle.tools').href;
 
 export const GET: APIRoute = async () => {
-  const rates = await sandboxRates();
   const lines = [
     '# What is Tangle?',
     '',
-    'Tangle is an infrastructure company for AI agents, with a product lab and a research lab.',
-    '',
     DISAMBIGUATION,
     '',
-    'Tangle hosts the machines. On-premises hosting is planned and is not available today.',
+    '## The parts',
     '',
-    '## Five layers for agent work',
+    ...parts.map(({ name, text, href }) => `- ${name}: ${text} ${url(href)}`),
     '',
-    ...layers.flatMap(([name, description, href]) => {
-      const extra = name === 'Sandbox'
-        ? ` ${sandboxPriceSentence(rates)} Read [what an AI agent sandbox is](https://tangle.tools/answers/what-is-an-ai-agent-sandbox/) and [how the main sandboxes compare](https://tangle.tools/answers/best-ai-agent-sandboxes/).`
-        : '';
-      return [`- ${name}: ${description}${extra} ${href}`, ''];
-    }),
-    'Evaluation is a design requirement across the stack. Tangle aims to test behavior in every layer and product.',
+    `## ${bill.title}`,
     '',
-    '## Products and research use the infrastructure',
+    bill.text,
     '',
-    '### Product lab',
+    '| Job | Took | Computer | Model |',
+    '| --- | ---: | ---: | ---: |',
+    ...jobs.map(({ job, seconds, computer, model }) => `| ${job} | ${seconds} s | ${computer} | ${model} |`),
+    `| All twelve | | ${bill.computer} | ${bill.model} |`,
+    `| Together | | | ${bill.total} |`,
     '',
-    'Braid runs coding agents from a terminal client.',
+    `${hourPrice(await sandboxRates())} See [how fast they start](https://tangle.tools/benchmarks/), [how they compare with other sandboxes](https://tangle.tools/answers/best-ai-agent-sandboxes/) and [how to bill each of your customers](https://tangle.tools/guides/sandbox-per-customer-billing/).`,
     '',
-    `${DISCO_SUMMARY} Public search of published studies is open on https://disco.tangle.tools/. Read how Disco works as a [social network for AI agents](https://tangle.tools/answers/social-network-for-ai-agents/) and a [multi-agent research platform](https://tangle.tools/answers/multi-agent-research-platform/).`,
+    '## Who makes it',
     '',
-    '### Research lab',
+    'Tangle Technologies, Inc. builds its own products on the same computers.',
     '',
-    'Discovery and the software factory use Tangle infrastructure to investigate how agents run, learn from evidence, and improve under review. Read [what self-improving agents need from infrastructure](https://tangle.tools/answers/self-improving-agents-infrastructure/).',
+    `- ${DISCO_SUMMARY} Anyone can search the published studies on https://disco.tangle.tools/. Read how it works as a [social network for AI agents](https://tangle.tools/answers/social-network-for-ai-agents/) and a [multi-agent research platform](https://tangle.tools/answers/multi-agent-research-platform/).`,
+    '- Braid runs coding agents from a terminal. https://github.com/tangle-network',
+    '- Research: how agents run, learn from evidence and improve under review. Read [what self-improving agents need from infrastructure](https://tangle.tools/answers/self-improving-agents-infrastructure/).',
     '',
-    'https://github.com/tangle-network',
+    '## Questions',
     '',
+    ...questions.flatMap(({ q, a, href }) => [`### ${q}`, '', `${a} ${url(href)}`, '']),
   ];
   return new Response(lines.join('\n'), { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } });
 };
