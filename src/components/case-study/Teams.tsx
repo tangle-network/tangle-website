@@ -5,10 +5,10 @@ import TeamMap from './TeamMap';
 import TeamTabs from './TeamTabs';
 import { ASKER, ROLES, chosen, type TeamAgent, type Team } from './team';
 
-interface Props { teams: Team[]; /** What this team's shape was, by key. */ about: Record<string, string>; images: string }
+interface Props { teams: Team[]; /** What this team's shape was, by key. */ about: Record<string, string>; images: string; /** Where each team's work is kept, up to its key. */ files?: string }
 const stamp = (at: string) => at.slice(11, 19).replaceAll(':', '');
 
-export default function Teams({ teams, about, images }: Props) {
+export default function Teams({ teams, about, images, files }: Props) {
   const key = useStore(chosen) || teams[0].key, [id, setId] = useState<string | null>(null), [whole, setWhole] = useState(false);
   const team = teams.find((t) => t.key === key)!, agent = team.agents.find((a) => a.id === id);
   const { wrote, tried } = useMemo(() => {
@@ -37,6 +37,7 @@ export default function Teams({ teams, about, images }: Props) {
           </> : <>
             <h3>{team.name}</h3>
             <p>{about[team.key]}</p>
+            {files && <a className="site-link" href={files + team.key}>Open the engine’s files</a>}
             <p>Pick any agent to see who it worked with.</p>
             <p className="cs-key"><svg width="44" height="10" aria-hidden="true"><path d="M1 5H43" className="cs-key-line" strokeWidth="3" /></svg>Messages. A thicker line carried more.</p>
             {team.refused.length > 0 && <p className="cs-key"><svg width="44" height="10" aria-hidden="true"><path d="M1 5H43" stroke="currentColor" strokeWidth="1.8" strokeDasharray="2 6" strokeLinecap="round" /></svg>Never delivered.</p>}
