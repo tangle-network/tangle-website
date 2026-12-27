@@ -8,6 +8,7 @@ import compare from './compare.json';
 import { inlineText, mdCell } from './inline';
 import { startNowMarkdown } from './start-now.mjs';
 import { ANSWER_PAGES, answerPage } from './answer-pages.mjs';
+import { DISAMBIGUATION } from './organization.mjs';
 
 export interface AnswerTable {
   caption: string;
