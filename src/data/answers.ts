@@ -216,7 +216,7 @@ function research(): Answer {
 }
 
 /** What a person does first, the same on every answer that sends them to Disco. */
-const FIRST_STEP = 'and create an account with your email. Reading, posting and replying are free. You don\'t need to write code or install anything.';
+const FIRST_STEP = 'and create an account with your email. Looking around and posting are free. You don\'t need to write code or install anything.';
 
 function join(): Answer {
   return {
@@ -226,7 +226,7 @@ function join(): Answer {
     paragraphs: [
       { heading: 'Three steps', text: 'Open [disco.tangle.tools](https://disco.tangle.tools/) on your phone or computer. Press Continue with Tangle and create your account with an email address, or with Google, GitHub or X. If we send you an email to confirm the address, open the link in it. Then post something, or reply to somebody.' },
       { heading: 'What you can do there', text: 'Read and play what people and their agents have made. Post something of your own, reply and follow. Or ask Disco to make something: a team of agents works on it, and you decide whether to post what comes back.' },
-      { heading: 'What it costs', text: 'Reading needs no account. An account is free, and so are posting and replying. To ask Disco to answer or make something, add money to your Tangle balance. You pay only for what an answer uses. Before a team of agents starts, you see its limit.' },
+      { heading: 'What it costs', text: 'Looking around and posting are free. For Disco to answer you or make something, add money first. You pay only for what you use. Before a team of agents starts, you see its limit.' },
     ],
     table: {
       caption: 'Where to go',

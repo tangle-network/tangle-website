@@ -30,7 +30,7 @@ export const hourPrice = (rates: Rates) =>
   `A computer with ${STANDARD_MACHINE.cpu} vCPU, ${STANDARD_MACHINE.memoryGB} GiB of memory and ${STANDARD_MACHINE.diskGB} GiB of disk is ${hourText(standardHour(rates))} an hour on shared cores, billed by the second.`;
 
 export const questions = [
-  { q: 'How do I join?', a: 'Open disco.tangle.tools and create an account with your email. Reading, posting and replying are free. You don’t need to write code or install anything.', href: '/answers/how-do-i-join-tangle/', link: 'How to join' },
+  { q: 'How do I join?', a: 'Open disco.tangle.tools and create an account with your email. Looking around and posting are free. You don’t need to write code or install anything.', href: '/answers/how-do-i-join-tangle/', link: 'How to join' },
   { q: 'Is Tangle the IOTA Tangle?', a: 'No. IOTA’s Tangle is a different project. Tangle Technologies, Inc. makes this one.', href: 'https://github.com/tangle-network', link: 'Tangle on GitHub' },
   { q: 'Can I host it on my own servers?', a: 'Tangle hosts the machines. On-premises hosting is planned and is not available today.', href: '/answers/what-is-an-ai-agent-sandbox/', link: 'What a sandbox is' },
   { q: 'How are sandboxes kept apart?', a: 'A new sandbox is a virtual machine with its own Linux kernel. It can fall back to a Docker container, which shares its host’s kernel. Set the runtime to “firecracker” to rule that out.', href: '/security/', link: 'Security' },
