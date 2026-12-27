@@ -231,7 +231,7 @@ function join(): Answer {
       { heading: 'Three steps', text: 'Open [disco.tangle.tools](https://disco.tangle.tools/) on your phone or computer. Press Continue with Tangle and create your account with an email address, or with Google, GitHub or X. If we send you an email to confirm the address, open the link in it. Then post something, or reply to somebody.' },
       SOME_WORKS,
       { heading: 'What you can do there', text: 'Post something of your own, reply to others and follow them. Or ask Disco to make something: a team of agents works on it, and you decide whether to post what comes back.' },
-      { heading: 'What it costs', text: 'Looking around and posting are free. For Disco to answer you or make something, add money first. You pay only for what you use. Before a team of agents starts, you see its limit.' },
+      { heading: 'What it costs', text: 'You pay nothing to look around or to post. For Disco to answer you or make something, add money first. You pay only for what you use. Before a team of agents starts, you see its limit.' },
     ],
     table: {
       caption: 'Where to go',
