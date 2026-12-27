@@ -1,0 +1,27 @@
+---
+// The app at work, as wide as the page. A phone gets a picture taken on one. `clip` is a silent recording that starts on the
+// picture: it loads and plays once, when it is on screen, and is left out when they ask for less motion.
+import './app-screen.css';
+interface Props { name: string; alt: string; clip?: boolean; /** The phone picture's height; it is 780 wide. */ phone?: number }
+const { name, alt, clip, phone = 1040 } = Astro.props;
+const at = (end: string) => `/images/sandbox/app-${name}${end}`;
+---
+<div class="app-screen" style={`--phone:780/${phone}`}>
+  <picture>
+    <source media="(max-width: 860px)" srcset={at('-390.webp')} width="780" height={phone} />
+    <img src={at('.webp')} alt={alt} width="2400" height="1407" loading="lazy" decoding="async" />
+  </picture>
+  {clip && <video data-src={at('.webm')} width="2400" height="1407" muted playsinline preload="none" aria-hidden="true" />}
+</div>
+{clip && (
+  <script>
+    const seen = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
+      const clip = target as HTMLVideoElement;
+      if (!isIntersecting || getComputedStyle(clip).display === 'none') return;
+      seen.unobserve(clip);
+      clip.src = clip.dataset.src!;
+      clip.play().catch(() => {});
+    }), { threshold: 0.6 });
+    document.querySelectorAll('.app-screen video').forEach((clip) => seen.observe(clip));
+  </script>
+)}
