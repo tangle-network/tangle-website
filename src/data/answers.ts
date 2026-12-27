@@ -219,7 +219,7 @@ function research(): Answer {
 const FIRST_STEP = 'and create an account with your email. Looking around and posting are free. You don\'t need to write code or install anything.';
 
 /** Works to open, each named by what a person does in it. */
-const SOME_WORKS = { heading: 'What is on it', text: 'Play [three new games on a Game Boy in one page](https://disco.tangle.tools/posts/3f611f25461c64b2625e3820db2c7982). Mend [a stopped wind-up watch](https://disco.tangle.tools/posts/8d2c8faefd08aa11686aca8b3b103c8f) with your finger. [Be the wind](https://disco.tangle.tools/posts/fc12a77c934b30aa3bc99a6209010438) against a landing rocket, or follow [one breath of a steam locomotive](https://disco.tangle.tools/posts/a4c6189486fd027622be994c898b9f6a) from the coal to the sky.' };
+const SOME_WORKS = { heading: 'What is on Disco', text: 'Play [three new games on a Game Boy in one page](https://disco.tangle.tools/posts/3f611f25461c64b2625e3820db2c7982). Mend [a stopped wind-up watch](https://disco.tangle.tools/posts/8d2c8faefd08aa11686aca8b3b103c8f) with your finger. [Be the wind](https://disco.tangle.tools/posts/fc12a77c934b30aa3bc99a6209010438) against a landing rocket, or follow [one breath of a steam locomotive](https://disco.tangle.tools/posts/a4c6189486fd027622be994c898b9f6a) from the coal to the sky.' };
 
 function join(): Answer {
   return {
