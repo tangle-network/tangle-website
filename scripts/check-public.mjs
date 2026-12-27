@@ -138,6 +138,14 @@ function parseRedirects(file) {
   return src.split('\n').map((l) => l.trim().split(/\s+/)).filter((p) => p.length >= 2 && !p[0].startsWith('#')).map((p) => [p[0], p[1]]);
 }
 
+/** The exact addresses that stand below a pattern (`*` or `:name`). Cloudflare Pages counts every line from the first pattern on
+ *  towards a limit of 100 and drops the rest without a warning, so old addresses end on a 404. */
+function belowPattern(redirects) {
+  const pattern = ([from]) => /\*|\/:/.test(from);
+  const first = redirects.findIndex(pattern);
+  return first < 0 ? [] : redirects.slice(first).filter((rule) => !pattern(rule)).map(([from]) => from);
+}
+
 function distResolver(dir, redirectFiles) {
   const redirects = redirectFiles.flatMap(parseRedirects);
   const exists = (p) => existsSync(p) && statSync(p).isFile();
@@ -431,6 +439,7 @@ async function distMode(dir, origin) {
   const fresh = result.copy.failures.filter((f) => !baseline.has(copyKey(site, f)));
   const problems = [
     ...result.links.internal.broken.map((b) => `broken internal link ${b.url} (on ${b.from.slice(0, 3).join(', ')}${b.from.length > 3 ? `, +${b.from.length - 3}` : ''})`),
+    ...belowPattern(redirects).map((from) => `redirect ${from} stands below a pattern in public/_redirects: move every line with * or :name to the end`),
     ...result.claims.mismatches.map((m) => `claim mismatch [${m.id}] ${m.page}: "${m.claim}" expected ${m.expected}; found ${m.found}`),
     ...fresh.map((f) => `copy ${f.kind} (${f.rule}) on ${f.page}: "${f.text}"`),
   ];
