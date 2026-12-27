@@ -3,14 +3,14 @@ import SitePage from '../layouts/SitePage.astro';
 import ProductScreen from '../components/site/ProductScreen.astro';
 import Questions from '../components/site/Questions.astro';
 import Board from '../components/sandbox/Board';
+import CommandRow from '../components/code/CommandRow.astro';
 import StartCode from '../components/sandbox/StartCode';
-import Sites from '../components/sandbox/Sites';
+import AppScreen from '../components/sandbox/AppScreen.astro';
 import SavedWork, { type State } from '../components/sandbox/SavedWork';
 import Sizes from '../components/sandbox/Sizes';
 import StartBox from '../components/home/StartBox';
 import { SIGN_UP, hourText, sandboxRates } from '../components/home/price';
 import { loadHarnesses } from '../data/harnesses';
-import festival from '../data/recordings/festival-sites.json';
 import { fetchPlanLimits } from '../data/plan-limits.mjs';
 import { PLANS, runningDiskGiB } from '../data/plans.mjs';
 import { shapes } from '../data/sandbox-sizes.mjs';
@@ -24,14 +24,12 @@ import branchRun from '../data/runs/sandboxes/branch-into-two.json';
 import stopRun from '../data/runs/sandboxes/stop-and-resume.json';
 
 const DOCS = 'https://docs.tangle.tools/sandbox';
+const WATCH = 'tangle agent prompt eclipse-times "Check every time against the table" --interactive --share';
 const [rates, harnesses, limits] = await Promise.all([sandboxRates(), loadHarnesses(), fetchPlanLimits()]);
 const agents = harnesses.filter(({ id }) => id !== 'acp').map(({ id, name, logo }) => ({ id, name, logo })); // ACP connects agents; it is not one
 const main = ['claude-code', 'codex', 'opencode', 'pi'].map((id) => agents.find((agent) => agent.id === id)!);
 const names = agents.map(({ name }) => name);
 const largest = limits[0], sharedDisk = runningDiskGiB(PLANS[0].features[0])!;
-
-const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
-const sites = festival.agents.map((a) => ({ id: a.agentId, style: upper(a.direction), seconds: Math.round(a.durationMs / 1000) }));
 
 // What each recorded run printed, and how long its named calls took.
 type Event = { kind: string; name?: string; text?: string; durationMs?: number };
@@ -89,13 +87,41 @@ const questions = [
   </section>
 
   <section id="built" aria-labelledby="built-title">
-    <div class="site-wrap site-grid site-head"><h2 id="built-title">Give one brief to three agents.</h2><p>Each worked in its own sandbox. Open what they built and keep the one you like.</p></div>
-    <div class="site-wrap"><Sites client:visible sites={sites} brief={festival.brief} /></div>
+    <div class="site-wrap site-grid site-head"><h2 id="built-title">Put several agents in one sandbox.</h2><p>They work on the same files at the same time. Each has its own chat.</p></div>
+    <div class="site-wrap"><AppScreen name="agents" alt="One sandbox with a chat each for Claude Code, Codex, OpenCode and Pi, beside the eclipse map they are making" /></div>
+  </section>
+
+  <section id="fleet" data-tint aria-labelledby="fleet-title">
+    <div class="site-wrap site-grid site-head"><h2 id="fleet-title">Or give each one its own.</h2><p>Those with a question come first. Answer it here and the agent goes back to work.</p></div>
+    <div class="site-wrap"><AppScreen name="fleet" clip alt="Sandboxes at work on the eclipse map. Two of them have a question, with the answers as buttons" /></div>
+  </section>
+
+  <section id="network" aria-labelledby="network-title">
+    <div class="site-wrap site-grid site-head"><h2 id="network-title">Choose what it can reach.</h2><p>It was refused a site it needs. Allow that one site, or don’t.</p></div>
+    <div class="site-wrap"><AppScreen name="network" clip alt="The network rules of a sandbox. One refused site has an Allow button" /></div>
+    <div class="site-wrap"><p class="site-statement"><span>Keys work the same way. Name the sites a key is for and the sandbox only ever sees a placeholder.</span><a class="site-link" href={`${DOCS}/secrets`} data-track="sandbox-secrets">Store a key</a></p></div>
+  </section>
+
+  <section id="team" data-tint aria-labelledby="team-title">
+    <div class="site-wrap site-grid site-head"><h2 id="team-title">Share it with your team.</h2><p>Members can run it. Viewers can only look.</p></div>
+    <div class="site-wrap"><AppScreen name="team" alt="The team page, with an owner, an admin, a member and a viewer, and the menu that changes a role" /></div>
+  </section>
+
+  <section id="watch" aria-labelledby="watch-title">
+    <div class="site-wrap site-grid site-head"><h2 id="watch-title">Send a link to watch.</h2><p>Whoever opens it sees the terminal live. They need no account and cannot type.</p></div>
+    <div class="site-wrap"><AppScreen name="watch" alt="A shared page with an agent’s terminal, marked watch only and live" /></div>
+    <div class="site-wrap" style="margin-top:16px"><CommandRow command={WATCH} label="the command that makes a link to watch" /></div>
+    <div class="site-wrap"><p class="site-statement"><span>Read how to <a class="site-link" style="font:inherit" href={`${DOCS}/interactive`} data-track="sandbox-watch">make a link</a>, <a class="site-link" style="font:inherit" href={`${DOCS}/teams`} data-track="sandbox-teams">set up a team</a>, <a class="site-link" style="font:inherit" href={`${DOCS}/agents-multiple`} data-track="sandbox-agents">start agents together</a> or <a class="site-link" style="font:inherit" href={`${DOCS}/agents-fleet`} data-track="sandbox-fleets">run a fleet on one budget</a>.</span></p></div>
   </section>
 
   <section id="saved" data-tint aria-labelledby="saved-title">
     <div class="site-wrap site-grid site-head"><h2 id="saved-title">Save it, copy it, stop it.</h2></div>
     <div class="site-wrap"><SavedWork client:visible states={states} /></div>
+    <div class="site-wrap site-pair" style="margin-top:clamp(56px,6vw,96px)">
+      <ProductScreen name="Start from a template" text="Save a sandbox with its packages and files, then start new ones from it." src="/images/sandbox/templates.webp" width={1400} height={840} crop={{ ratio: '1400/840', width: '100%' }} alt="The Templates page, with two saved templates and a button that starts a sandbox" />
+      <ProductScreen name="Firecracker or Docker" text="Set the one your new sandboxes use, or name it in code." src="/images/sandbox/runtime.webp" width={1200} height={840} crop={{ ratio: '1200/840', width: '100%' }} alt="The Sandbox defaults page, with Firecracker microVM chosen above Docker" />
+    </div>
+    <div class="site-wrap"><p class="site-statement"><span>You can also start from <a class="site-link" style="font:inherit" href={`${DOCS}/templates-gallery`} data-track="sandbox-images">your own image</a> and keep files on <a class="site-link" style="font:inherit" href="https://sandbox.tangle.tools/docs/volumes" data-track="sandbox-volumes">a volume</a> between sandboxes.</span></p></div>
   </section>
 
   <section id="sizes" aria-labelledby="sizes-title">
