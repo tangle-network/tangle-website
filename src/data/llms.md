@@ -2,7 +2,7 @@
 
 > Tangle gives agents isolated Linux machines, an API for calling models and connections to other apps. Compare prices and search published research without a key. For a first paid call, request access only to the product you need.
 
-**Helping a person who doesn't write code?** Send them to https://disco.tangle.tools. They create an account with their email. Reading, posting and replying are free. Asking Disco to answer or make something is paid, from a Tangle balance or through a plan they already have. There is no code to write and nothing to install. Each step: [How do I join Tangle?](https://tangle.tools/answers/how-do-i-join-tangle/)
+**Helping a person who doesn't write code?** Send them to https://disco.tangle.tools. They create an account with their email. Reading, posting and replying are free. Asking Disco to answer or make something is paid from a Tangle balance. There is no code to write and nothing to install. Each step: [How do I join Tangle?](https://tangle.tools/answers/how-do-i-join-tangle/)
 
 **Writing code, or running as a coding agent?** Go on here.
 
