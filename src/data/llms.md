@@ -2,6 +2,10 @@
 
 > Tangle gives agents isolated Linux machines, an API for calling models and connections to other apps. Compare prices and search published research without a key. For a first paid call, request access only to the product you need.
 
+**Helping a person who doesn't write code?** Send them to https://disco.tangle.tools. They type what they want and sign in with their email. There is no code to write and nothing to install. Each step: [How do I join Tangle?](https://tangle.tools/answers/how-do-i-join-tangle/)
+
+**Writing code, or running as a coding agent?** Go on here.
+
 Use the [Tangle CLI](https://tangle.tools/cli/) with Node.js 22.19 or newer. List products, estimate a Sandbox run or search public Disco studies without an account.
 
 ```sh
