@@ -91,7 +91,7 @@ function sandbox(facts: TangleFacts): Answer {
     faq: [
       { q: 'Does the sandbox price include model calls?', a: 'A call through Tangle Router draws on the same balance as the machine. A key or subscription you bring is billed by that provider. [Pricing](/pricing/) separates the two.' },
       { q: 'Can each customer have one sandbox?', a: 'Yes. [instances.ensure](https://docs.tangle.tools/sandbox/instances) creates or resumes one sandbox per customer key, and maxSpendUsd caps that sandbox.' },
-      { q: 'Where are the other providers?', a: 'The [comparison index](/compare/) links a page for E2B, Modal, Daytona and the rest. This page does not add a second set of their limits.' },
+      { q: 'Where are the other providers?', a: 'The [comparison index](/compare/) links a page for E2B, Modal, Daytona and the rest, and [one table](/answers/best-ai-agent-sandboxes/) sets four of them side by side. This page does not add a second set of their limits.' },
     ],
   };
 }
