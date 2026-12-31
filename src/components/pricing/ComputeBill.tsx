@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { DataTable, SegmentedControl } from '@tangle-network/ui/primitives';
 import { PRICES_READ, comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
 import { computeDiscount } from '../../data/plans.mjs';
@@ -107,7 +107,7 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
           { key: 'provider', header: 'Provider', primary: true, cell: row => (
             <div className="est-brand">
               <span className="tg-mark"><img src={row.logo} alt="" width="32" height="32" /></span>
-              <span>{row.name}<small>{row.detail || '—'}</small></span>
+              <span>{row.src ? <a href={row.src}>{row.name}</a> : row.name}<small>{row.detail || '—'}</small></span>
             </div>
           ) },
           { key: 'compute', header: 'CPU & memory', align: 'end', cell: row => bill ? usd(row.compute) : '—' },
@@ -127,8 +127,7 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
       <div className="est-advice">
         <strong>{difference(bill, maxDisk, rows)}</strong>
         <span>Keep large files between runs on a durable volume for {money(volumeRate)} per GB-month.</span>
-        <span>Other providers’ prices read {PRICES_READ} at {rows.filter(row => row.src).map((row, i, all) => (
-          <Fragment key={row.name}>{i > 0 && (i < all.length - 1 ? ', ' : ' and ')}<a href={row.src}>{row.name}</a></Fragment>))}.</span>
+        <span>Other providers’ prices read {PRICES_READ}.</span>
       </div>
     </section>
   );
