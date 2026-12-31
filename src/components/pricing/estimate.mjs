@@ -84,12 +84,6 @@ export function receipt(rates, machine, dedicated, sandboxes, hours) {
   return { ...bill, machine, dedicated, rates, lines, periodHours };
 }
 
-/** @param {Meter} rates */
-export function examples(rates) {
-  const { budget, machine, workday, sandboxes, hours } = workload;
-  const month = (/** @type {number} */ count) => receipt(rates, machine, false, count, workday).month;
-  let count = Math.floor(budget / month(1));
-  // More sandboxes can need Team, which pays less for each.
-  while (month(count + 1) <= budget) count += 1;
-  return [receipt(rates, machine, false, count, workday), receipt(rates, machine, false, sandboxes, hours)];
-}
+/** One small sandbox for a few hours a day, and the same one always on. @param {Meter} rates */
+export const examples = (rates) => [workload.hours, HOURS_PER_DAY]
+  .map(hours => receipt(rates, workload.machine, false, workload.sandboxes, hours));

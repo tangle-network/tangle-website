@@ -35,7 +35,7 @@ export function e2bBill(rate, firstTopup) {
   const terms = 'Compute only: model calls and plan fees are billed apart.';
   const tangleMath = `Each hour costs ${cpu} × ${rateLabel(rate.cpuCoreHourUsd)} for CPU, ${memoryGB} × ${rateLabel(rate.memoryGBHourUsd)} for memory and ${diskGB} × ${rateLabel(rate.diskGBHourUsd)} for disk. The minimum is ${usd(rate.minChargeHourUsd)} per hour, prorated by the second.`;
   // Name each E2B rate's unit and the machine it is multiplied by: "E2B bills $0.000028 for CPU" read as E2B's own rate.
-  // The source is named, not linked: comparison pages never link a rival's pricing page (check-comparison-copy.test.mjs).
+  // The source is named, not linked: outside a table row that states a price, comparison pages never link a rival's pricing page (check-comparison-copy.test.mjs).
   const perSecond = (n) => '$' + Number(n.toFixed(7));
   const e2bMath = `E2B's published rates (${E2B_PRICING.replace(/^https:\/\//, '')}) are ${perSecond(E2B_CPU_SECOND)} per vCPU and ${perSecond(E2B_GIB_SECOND)} per GiB of memory each second. For ${cpu} vCPU and ${memoryGB} GiB, that is ${perSecond(cpu * E2B_CPU_SECOND)} for CPU and ${perSecond(memoryGB * E2B_GIB_SECOND)} for memory each second, or ${usd(hobby)} for ${hours} hours.`;
   const machine = `${cpu} shared vCPU, ${memoryGB} GiB memory, ${diskGB} GiB disk`;

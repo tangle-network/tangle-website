@@ -3,7 +3,7 @@ import { Button, Field, Input, SegmentedControl, Slider } from '@tangle-network/
 import { Wire } from '@tangle-network/ui/story';
 import { range, shapes, volumes, volumeLimit, workload } from '../../data/sandbox-sizes.mjs';
 import { examples, money, number, receipt } from './estimate.mjs';
-import { ComputeBill, ProviderCosts } from './ComputeBill';
+import { ComputeBill, count, ProviderCosts } from './ComputeBill';
 import '@tangle-network/ui/styles/presentation.css';
 import '@tangle-network/ui/styles/story-money.css';
 import '@tangle-network/ui/styles/story-run.css';
@@ -64,7 +64,7 @@ function Cables({ active }: { active: boolean }) {
 export default function Estimate({ rates, limits }: Props) {
   const id = useId();
   const presets = useMemo(() => examples(rates), [rates]);
-  const [draft, setDraft] = useState(() => draftFor(presets[1]));
+  const [draft, setDraft] = useState(() => draftFor(presets[0]));
   const [shape, setShape] = useState(workload.machine.name);
   const [cores, setCores] = useState<'shared' | 'dedicated'>('shared');
   const dedicated = cores === 'dedicated';
@@ -126,8 +126,8 @@ export default function Estimate({ rates, limits }: Props) {
             const selected = !dedicated && keys.every(k => draft[k] === example[k]);
             return <Button type="button" key={index} variant="bare" onClick={() => load(preset)} aria-pressed={selected}>
               <span className="est-example">
-                <strong>{index === 0 ? `What $${number(workload.budget)} buys` : 'Around the clock'}</strong>
-                <span>{number(preset.sandboxes)} sandboxes&nbsp;· {preset.hours}&nbsp;h/day</span>
+                <strong>{index === 0 ? 'A few hours a day' : 'Always on'}</strong>
+                <span>{count(preset.sandboxes)}&nbsp;· {preset.hours}&nbsp;h/day</span>
                 <b>{money(preset.month)}</b>
               </span>
             </Button>;

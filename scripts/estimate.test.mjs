@@ -15,11 +15,14 @@ const rates = {
   volumeStorage: { usdPerGbMonth: 0.05, bytesPerGb: 1e9, hoursPerMonth: 730 },
 };
 
-test('the worked months price the same small sandbox with 50 GiB of disk', () => {
-  const [workday, bill] = examples(rates);
-  assert.equal(workday.sandboxes, 89);
-  assert.equal(money(workday.month), '$990.84');
-  assert.ok(workday.month <= workload.budget);
+test('the estimate opens on one small sandbox for a few hours a day, next to the same one always on', () => {
+  const months = examples(rates);
+  assert.deepEqual(months.map(({ sandboxes, hours, plan }) => [sandboxes, hours, plan.name]), [[1, 4, paygo.name], [1, 24, paygo.name]]);
+  assert.deepEqual(months.map(({ month }) => money(month)), ['$6.55', '$39.29']);
+});
+
+test('200 small sandboxes around the clock cost less than the same machines elsewhere', () => {
+  const bill = receipt(rates, workload.machine, false, 200, 24);
   assert.equal(bill.machineHours, 144000);
   assert.equal(money(bill.day), '$222.66');
   // Team takes 15% off compute before the minimum: 200 × 24 × 30 × $0.0546 × 0.85.
@@ -30,7 +33,7 @@ test('the worked months price the same small sandbox with 50 GiB of disk', () =>
   assert.equal(money(ec2.total), '$15,569.20');
   assert.ok(ours.total < north.total);
   assert.equal(money(e2b.total), '$23,846.40');
-  assert.equal(money(daytona.disk), money(45 * 0.000108 * 144000));
+  assert.equal(daytona.disk, 0);
   assert.equal(bill.plan.fee, bill.credit);
   // Disk costs what EC2's gp3 costs, so no disk size makes EC2 the lower bill.
   assert.equal(diskCrossover(bill, ec2), null);
@@ -66,7 +69,7 @@ test('the receipt adds up at the hourly floor, partial hours and thousands of sa
         assert.equal(money(bill.lines.reduce((sum, line) => sum + line.month, 0)), money(bill.usage));
         const rows = comparisonPrices(bill);
         assert.equal(rows.length, 7);
-        assert.ok(rows.every(row => row.logo));
+        assert.ok(rows.every((row, at) => row.logo && (at === 0 || row.src)));
         assert.equal(money(rows[0].total), money(bill.usage));
         const stored = machine.volumeGB * 0.05 * 720 / 730;
         assert.equal(money(rows[0].volume), money(stored));
@@ -90,7 +93,7 @@ test('the receipt adds up at the hourly floor, partial hours and thousands of sa
   const rows = comparisonPrices(custom);
   assert.equal(rows[1].total, null);
   assert.equal(rows[6].total, null);
-  assert.equal(money(rows[4].compute), money((3 * 0.0504 + 7 * 0.0162) * 144000));
+  assert.equal(money(rows[4].compute), money((3 / 2 * 0.101 + 7 * 0.0162) * 144000));
 });
 
 test('detached volumes are billed once per account while disks are per sandbox', () => {
@@ -101,7 +104,7 @@ test('detached volumes are billed once per account while disks are per sandbox',
     const base = receipt(rates, workload.machine, false, count, 4);
     const stored = receipt(rates, { ...workload.machine, volumeGB: 50 }, false, count, 4);
     assert.equal(money(stored.month - base.month), '$2.47');
-    const [here, ec2, , e2b, daytona, , vercel] = comparisonPrices(stored);
+    const [here, ec2, , e2b, daytona, modal, vercel] = comparisonPrices(stored);
     assert.equal(money(here.volume), '$2.47');
     assert.equal(money(vercel.volume), money(here.volume));
     const volume = Math.ceil(50e9 / 2 ** 30) * 0.08 * 720 / 730;
@@ -111,8 +114,8 @@ test('detached volumes are billed once per account while disks are per sandbox',
     // price to the unrounded EC2 CPU, disk and volume rates.
     assert.equal(money(ec2.total), money(0.10264 * stored.machineHours + disk + volume));
     assert.equal(money(ec2.compute + ec2.disk + ec2.volume), money(ec2.total));
-    const daytonaDisk = (base.machine.diskGB - 5) * 0.000108 * count * 720;
-    assert.equal(money(daytona.total), money((2 * 0.0504 + 4 * 0.0162) * stored.machineHours + daytonaDisk));
+    assert.equal(money(daytona.total), money((0.101 + 4 * 0.0162) * stored.machineHours));
+    assert.equal(modal.volume, 0); // Its first 1 TiB of volumes is free.
     assert.equal(money(here.total), money(stored.month));
     assert.equal(e2b.volume, null);
   }

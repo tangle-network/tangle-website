@@ -102,7 +102,7 @@ function best(facts: TangleFacts): Answer {
     ...answerPage('best-ai-agent-sandboxes'),
     description: 'Tangle, E2B, Modal and Daytona each host an isolated machine for an agent\'s code. The table uses the session limits and price sources this site already publishes.',
     paragraphs: [
-      { text: 'There is no ranking on this page. Each name links to the comparison that cites the provider\'s own limit. Tangle\'s price is the [pricing page](/pricing/), and the component rates are the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes).' },
+      { text: 'There is no ranking on this page. For prices, see [what one machine costs at each provider](/guides/cheapest-sandbox-per-vcpu-hour/). Each name links to the comparison that cites the provider\'s own limit. Tangle\'s price is the [pricing page](/pricing/), and the component rates are the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes).' },
     ],
     table: {
       caption: 'Session limit and where the price is published',

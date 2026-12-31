@@ -6,6 +6,7 @@ import InnerPage from '../../layouts/InnerPage.astro';
 import CodeFence from '../../components/code/CodeFence.astro';
 import CommandRow from '../../components/code/CommandRow.astro';
 import GuideFile from '../../components/guide/GuideFile.astro';
+import GuideTable from '../../components/guide/GuideTable.astro';
 import Kernels from '../../components/guide/Kernels.astro';
 import StartNow from '../../components/StartNow.astro';
 import { GUIDE_SLUGS, loadGuide, loadGuides, guideMdPath, guidePath, faqJsonLd, type Block } from '../../data/guides';
@@ -46,12 +47,27 @@ for (const block of guide.blocks) {
 
   <section class="guide-open" aria-labelledby="guide-title">
     <div class="site-wrap">
-      <GuideFile code={guide.code} steps={guide.steps}>
-        <h1 id="guide-title">{guide.title}</h1>
-        <p class="inner-copy" set:html={inlineHtml(guide.answer)} />
-      </GuideFile>
+      {guide.opening ? (
+        <div class="guide-say guide-opening">
+          <h1 id="guide-title">{guide.title}</h1>
+          <p class="inner-copy" set:html={inlineHtml(guide.answer)} />
+          <GuideTable {...guide.opening.table} />
+          <p class="guide-opening-note" set:html={inlineHtml(guide.opening.note)} />
+        </div>
+      ) : (
+        <GuideFile code={guide.code} steps={guide.steps}>
+          <h1 id="guide-title">{guide.title}</h1>
+          <p class="inner-copy" set:html={inlineHtml(guide.answer)} />
+        </GuideFile>
+      )}
     </div>
   </section>
+
+  {guide.opening && (
+    <section aria-labelledby="file-title">
+      <div class="site-wrap"><GuideFile code={guide.code} steps={guide.steps}><h2 id="file-title">{guide.opening.file}</h2></GuideFile></div>
+    </section>
+  )}
 
   <section id="run-example" aria-labelledby="run-title">
     <div class="site-wrap">
@@ -80,12 +96,7 @@ for (const block of guide.blocks) {
                 'p' in b ? <p set:html={inlineHtml(b.p)} />
                 : 'list' in b ? <ul>{b.list.map((l) => <li set:html={inlineHtml(l)} />)}</ul>
                 : 'table' in b && (
-                  <div class="guide-table" role="region" aria-label={b.table.head.join(', ')} tabindex="0">
-                    <table>
-                      <thead><tr>{b.table.head.map((h) => <th scope="col">{h}</th>)}</tr></thead>
-                      <tbody>{b.table.rows.map((r) => <tr>{r.map((c, i) => i === 0 ? <th scope="row" set:html={inlineHtml(c)} /> : <td set:html={inlineHtml(c)} />)}</tr>)}</tbody>
-                    </table>
-                  </div>
+                  <GuideTable {...b.table} />
                 )
               )}
             </div>
