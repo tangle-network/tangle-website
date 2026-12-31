@@ -1,9 +1,9 @@
-// /sandbox-prices.json: the table on /answers/best-ai-agent-sandboxes/ as plain data, at an address that stays.
+// /sandbox-prices.json: the table on /guides/cheapest-sandbox-per-vcpu-hour/ as plain data, at an address that stays.
 import type { APIRoute } from 'astro';
 import { tangleFacts } from '../data/facts';
 import { MACHINE, sandboxPrices } from '../data/sandbox-prices';
 
-const PAGE = '/answers/best-ai-agent-sandboxes/';
+const PAGE = '/guides/cheapest-sandbox-per-vcpu-hour/';
 
 export const GET: APIRoute = async ({ site }) => {
   const prices = sandboxPrices((await tangleFacts()).rate);

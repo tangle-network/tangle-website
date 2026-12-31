@@ -1,12 +1,11 @@
 // Category answers for the queries buyers and answer engines ask.
 // Prices, session limits and provider facts come from the records the rest of the site already prints.
 import { tangleFacts, type TangleFacts } from './facts';
-import { hourLabel, sandboxPriceSentence } from './sandbox-hour.mjs';
-import { MACHINE_LABEL, sandboxPrices } from './sandbox-prices';
+import { sandboxPriceSentence } from './sandbox-hour.mjs';
 import { E2B_PRICING } from './e2b-bill.mjs';
 import { E2B_SESSION, DAYTONA_SESSION } from './rival-facts';
 import compare from './compare.json';
-import { inlineText, mdCell, where } from './inline';
+import { inlineText, mdCell } from './inline';
 import { startNowMarkdown } from './start-now.mjs';
 import { ANSWER_PAGES, answerPage } from './answer-pages.mjs';
 import { DISAMBIGUATION } from './organization.mjs';
@@ -92,37 +91,36 @@ function sandbox(facts: TangleFacts): Answer {
     faq: [
       { q: 'Does the sandbox price include model calls?', a: 'A call through Tangle Router draws on the same balance as the machine. A key or subscription you bring is billed by that provider. [Pricing](/pricing/) separates the two.' },
       { q: 'Can each customer have one sandbox?', a: 'Yes. [instances.ensure](https://docs.tangle.tools/sandbox/instances) creates or resumes one sandbox per customer key, and maxSpendUsd caps that sandbox.' },
-      { q: 'Where are the other providers?', a: 'The [comparison index](/compare/) links a page for E2B, Modal, Daytona and the rest, and [one table](/answers/best-ai-agent-sandboxes/) prices 13 of them side by side. This page does not add a second set of their limits.' },
+      { q: 'Where are the other providers?', a: 'The [comparison index](/compare/) links a page for E2B, Modal, Daytona and the rest, and [one table](/answers/best-ai-agent-sandboxes/) sets four of them side by side. This page does not add a second set of their limits.' },
     ],
   };
 }
 
-const listed = (items: string[]) => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-
 function best(facts: TangleFacts): Answer {
-  const prices = sandboxPrices(facts.rate), at = prices.findIndex((row) => row.id === 'tangle'), tangle = prices[at]!;
-  const lower = prices.slice(0, at).map((row) => row.name);
+  const price = sandboxPriceSentence(facts.rate);
   return {
     ...answerPage('best-ai-agent-sandboxes'),
-    description: `What one sandbox costs for an hour at ${prices.length} providers, worked out from the rates each one publishes, with the date we read them.`,
+    description: 'Tangle, E2B, Modal and Daytona each host an isolated machine for an agent\'s code. The table uses the session limits and price sources this site already publishes.',
     paragraphs: [
-      { text: `${lower.length ? `${listed(lower)} ${lower.length === 1 ? 'costs' : 'cost'} less than Tangle for this machine. ` : ''}Tangle is ${hourLabel(tangle.hourly)} an hour, number ${at + 1} of ${prices.length}. The machine has ${MACHINE_LABEL}, and its processors are busy for the whole hour.` },
-      { heading: 'How we worked it out', text: 'We multiplied each provider\'s published rates by that machine. Where a provider prices a physical core, one core counts as two vCPUs. Plan fees, taxes, network traffic, credits and model calls are left out. Sizes differ where a provider sells fixed machines, and the table says so. The same numbers are [plain data](/sandbox-prices.json), free to quote.' },
+      { text: 'There is no ranking on this page. For prices, see [what one machine costs at each provider](/guides/cheapest-sandbox-per-vcpu-hour/). Each name links to the comparison that cites the provider\'s own limit. Tangle\'s price is the [pricing page](/pricing/), and the component rates are the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes).' },
     ],
     table: {
-      caption: `${MACHINE_LABEL}, for one busy hour`,
-      rows: prices.map((row): [string, string] => [row.id, row.name]),
+      caption: 'Session limit and where the price is published',
+      rows: [
+        ['session', 'Longest coding-agent run or session'],
+        ['price', 'Where the price is published'],
+      ],
       columns: [
-        { name: 'One hour', cells: Object.fromEntries(prices.map((row) => [row.id, cell(hourLabel(row.hourly), row.src)])) },
-        { name: 'What it covers', cells: Object.fromEntries(prices.map((row) => [row.id, cell(`${row.covers} ${row.read ? `Read ${row.read}.` : 'Read from the live rate card.'}`)])) },
+        { name: 'Tangle', cells: { session: cell(tangleRun(facts), '/pricing/'), price: cell(price, '/pricing/') } },
+        { name: 'E2B', cells: { session: cell(E2B_SESSION, E2B_PRICING), price: cell('100-hour bill on the E2B comparison.', '/compare/e2b/') } },
+        { name: 'Modal', cells: { session: cell('See the Modal comparison.', '/compare/modal/'), price: cell('See the Modal comparison.', '/compare/modal/') } },
+        { name: 'Daytona', cells: { session: cell(DAYTONA_SESSION, 'https://www.daytona.com/pricing'), price: cell('See the Daytona comparison.', '/compare/daytona/') } },
       ],
     },
     faq: [
-      { q: 'Which AI agent sandbox is cheapest?', a: `${prices[0]!.name} lists the lowest price for this machine, ${hourLabel(prices[0]!.hourly)} an hour, and ${prices[1]!.name} is next at ${hourLabel(prices[1]!.hourly)}. Check the disk size and plan terms beside each price before you choose.` },
-      { q: 'Does an idle sandbox cost the same?', a: 'Not everywhere. Fly.io Sprites, Cloudflare and Vercel Sandbox bill the processor time used, so an agent that mostly waits for a model costs less there than this table shows. Tangle bills by the second until the sandbox stops.' },
-      { q: 'How long can one session run?', a: `Tangle: ${tangleRun(facts)}. E2B: ${E2B_SESSION} ([source](${E2B_PRICING})). Daytona: ${DAYTONA_SESSION} ([source](https://www.daytona.com/pricing)).` },
       { q: 'Which page has every provider?', a: `Each provider has its own comparison: ${comparisons.slice(0, -1).join(', ')} and ${comparisons.at(-1)}. The [comparison index](/compare/) lists them all.` },
-      { q: 'Where is the hourly rate for another Tangle machine?', a: 'Choose the CPU, memory and disk in the [pricing calculator](/pricing/). The receipt updates the hourly rate for your sandbox.' },
+      { q: 'Does a longer session make a sandbox better?', a: 'No. A longer ceiling only says when the platform stops a run. Your dollar cap can stop it sooner. The [spend-cap guide](/guides/claude-code-codex-cloud-spend-cap/) is the Tangle version of that limit.' },
+      { q: 'Where is the hourly rate for a Tangle machine?', a: 'Choose the CPU, memory and disk in the [pricing calculator](/pricing/). The receipt updates the hourly rate for your sandbox.' },
     ],
   };
 }
@@ -355,10 +353,7 @@ export function answerMarkdown(answer: Answer) {
   lines.push(`| ${head.map(mdCell).join(' | ')} |`);
   lines.push(`| ${head.map(() => '---').join(' | ')} |`);
   for (const [id, label] of answer.table.rows) {
-    const row = [label, ...answer.table.columns.map((column) => {
-      const { v = '', src } = column.cells[id] ?? {};
-      return src ? `${v} ([${where(src)}](${src}))` : v;
-    })];
+    const row = [label, ...answer.table.columns.map((column) => column.cells[id]?.v ?? '')];
     lines.push(`| ${row.map(mdCell).join(' | ')} |`);
   }
   lines.push('');
