@@ -8,7 +8,7 @@ import './receipt.css';
 
 type Bill = ReturnType<typeof receipt>;
 const usd = (value?: number | null) => value == null ? '—' : money(value);
-const count = (n: number) => `${number(n)} ${n === 1 ? 'sandbox' : 'sandboxes'}`;
+export const count = (n: number) => `${number(n)} ${n === 1 ? 'sandbox' : 'sandboxes'}`;
 
 // Reserve all line items while an input is being edited, including the plan
 // fee, the credit and the hourly minimum, even when their amounts are zero.

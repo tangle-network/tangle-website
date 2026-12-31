@@ -15,11 +15,14 @@ const rates = {
   volumeStorage: { usdPerGbMonth: 0.05, bytesPerGb: 1e9, hoursPerMonth: 730 },
 };
 
-test('the worked months price the same small sandbox with 50 GiB of disk', () => {
-  const [workday, bill] = examples(rates);
-  assert.equal(workday.sandboxes, 89);
-  assert.equal(money(workday.month), '$990.84');
-  assert.ok(workday.month <= workload.budget);
+test('the estimate opens on one small sandbox for a few hours a day, next to the same one always on', () => {
+  const months = examples(rates);
+  assert.deepEqual(months.map(({ sandboxes, hours, plan }) => [sandboxes, hours, plan.name]), [[1, 4, paygo.name], [1, 24, paygo.name]]);
+  assert.deepEqual(months.map(({ month }) => money(month)), ['$6.55', '$39.29']);
+});
+
+test('200 small sandboxes around the clock cost less than the same machines elsewhere', () => {
+  const bill = receipt(rates, workload.machine, false, 200, 24);
   assert.equal(bill.machineHours, 144000);
   assert.equal(money(bill.day), '$222.66');
   // Team takes 15% off compute before the minimum: 200 × 24 × 30 × $0.0546 × 0.85.
