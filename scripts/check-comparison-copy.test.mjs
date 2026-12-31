@@ -11,11 +11,22 @@ for (const dir of ['compare', 'guides']) {
   }
 }
 
+// A rival's pricing page may be linked only as the source of a price: from a table row that states a dollar amount.
+const withoutPriceRows = (body) => body
+  .replace(/<tr\b[^>]*>(?:(?!<\/tr>)[\s\S])*<\/tr>/g, (row) => (/\$\d/.test(row) ? '' : row))
+  .replace(/^\|.*\$\d.*\|$/gm, '');
+
+test('a rival pricing link passes only in a table row that states a price', () => {
+  const link = '<a href="https://e2b.dev/pricing">e2b.dev/pricing</a>', md = '[e2b.dev/pricing](https://e2b.dev/pricing)';
+  for (const source of [`<tr><td>$0.3312</td><td>${link}</td></tr>`, `| E2B | $0.3312 | ${md} |`]) assert.doesNotMatch(withoutPriceRows(source), /e2b\.dev/);
+  for (const other of [`<p>E2B costs $0.33. ${link}</p>`, `<tr><td>E2B</td><td>${link}</td></tr>`, `| E2B | ${md} |`, `<tr><td>$1</td></tr><tr><td>${link}</td></tr>`]) assert.match(withoutPriceRows(other), /e2b\.dev/);
+});
+
 test('comparison pages and their shared tables keep pricing links and plan recommendations on Tangle', () => {
   for (const file of documents) {
     const body = readFileSync(root + file, 'utf8');
     assert.doesNotMatch(body, /When to choose (?:another provider|E2B|Modal|Daytona)|Alternatives as of|each cell linked to the rival/i, file);
-    for (const [, link] of body.matchAll(/(?:href="|\]\()(https?:\/\/[^"\s)]+)/g)) {
+    for (const [, link] of withoutPriceRows(body).matchAll(/(?:href="|\]\()(https?:\/\/[^"\s)]+)/g)) {
       const { hostname, pathname } = new URL(link);
       if (hostname === 'tangle.tools' || hostname.endsWith('.tangle.tools')) continue;
       assert.doesNotMatch(pathname, /\/(?:pricing|billing)(?:\/|$)/i, file + ' links to ' + link);

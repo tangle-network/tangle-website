@@ -15,6 +15,8 @@ import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOC
 import { PROVIDER_KEY } from './router-billing.mjs';
 import { formatUsdCents } from './plans.mjs';
 import { FIRST_TOPUP_MIN_USD, NO_FREE_CREDIT } from './first-topup.mjs';
+import { hourLabel } from './sandbox-hour.mjs';
+import { MACHINE_LABEL, sandboxPrices } from './sandbox-prices';
 
 export type Block =
   | { h2: string }
@@ -48,6 +50,8 @@ export interface Guide {
   card: { job: string; line: string; result: string; text: string };
   /** The answer, first. Inline marks allowed. */
   answer: string;
+  /** For a question a table answers: the table under the answer, a sentence on how to read it, and the heading its file then gets. */
+  opening?: { table: { head: string[]; rows: string[][] }; note: string; file: string };
   /** `python` is the same task in the Python SDK; the page offers it beside the TypeScript. */
   code: { lang: 'ts' | 'bash'; name: string; text: string; note: string; python?: { name: string; text: string; setup: string; printed: string[]; note: string } };
   /** The list beside the file, after a sentence that says how to read it. */
@@ -285,17 +289,26 @@ function cheapest(f: TangleFacts): Guide {
   const thousand = usd((jobHour * 1000 * 5) / 60, 2);
   const part = (hourly: number) => usd((hourly * 1000 * 5) / 60, 2);
   const size = `resources: { cpuCores: ${STANDARD.cpu}, memoryMB: ${STANDARD.memoryGB * 1024}, diskGB: ${STANDARD.diskGB} },`;
+  const prices = sandboxPrices(f.rate), at = prices.findIndex(({ id }) => id === 'tangle'), tangle = prices[at]!, lowest = prices[0]!;
   const smallest = f.rate.cpuCoreHourUsd + f.rate.memoryGBHourUsd + STANDARD.diskGB * f.rate.diskGBHourUsd;
   return {
     slug: GUIDE_SLUGS[2],
-    title: 'How much does a batch of sandbox jobs cost?',
+    title: 'What is the cheapest sandbox for running AI agents?',
     answer: [
-      `Compute for 1,000 five-minute jobs costs ${thousand} on shared cores with ${STANDARD_LABEL} per job.`,
-      `The hourly rate is ${usd(jobHour)}, billed by the second.`,
+      `${lowest.name} has the lowest price of the ${prices.length} providers we checked: ${hourLabel(lowest.hourly)} an hour for 4 vCPU and 8 GiB of memory.`,
+      `Tangle, which publishes this page, is number ${at + 1} at ${hourLabel(tangle.hourly)}.`,
     ].join(' '),
+    opening: {
+      table: {
+        head: ['Provider', 'One busy hour', 'What it covers', 'Source'],
+        rows: prices.map((row) => [row.name, hourLabel(row.hourly), row.covers, `${src(where(row.src), row.src)}, ${row.read ? `read ${row.read}` : 'the live rate card'}`]),
+      },
+      note: `The machine is ${MACHINE_LABEL}, with its processors busy for the whole hour. We multiplied each provider’s published rates by it, and one physical core counts as two vCPUs. Plan fees, taxes, network traffic, credits and model calls are left out. The same numbers are [plain data](/sandbox-prices.json), free to quote.`,
+      file: 'What do 1,000 jobs cost on Tangle?',
+    },
     card: { job: 'Price a batch of jobs', line: `cpuCores: ${STANDARD.cpu}, memoryMB: ${STANDARD.memoryGB * 1024}, diskGB: ${STANDARD.diskGB}`, result: thousand, text: 'For 1,000 jobs of five minutes.' },
     steps: {
-      text: `How 1,000 five-minute jobs come to ${thousand}.`,
+      text: `Compute for 1,000 five-minute jobs costs ${thousand} on shared cores with ${STANDARD_LABEL} per job. The hourly rate is ${usd(jobHour)}, billed by the second.`,
       rows: [
         { title: `${STANDARD.cpu} processors`, result: part(STANDARD.cpu * f.rate.cpuCoreHourUsd), line: size, text: `Each vCPU is ${f.cpu} an hour.` },
         { title: `${STANDARD.memoryGB} GiB of memory`, result: part(STANDARD.memoryGB * f.rate.memoryGBHourUsd), line: size, text: `Each GiB is ${f.memory} an hour.` },
@@ -363,6 +376,7 @@ console.log(result.stdout);`,
       },
     ],
     faq: [
+      { q: 'Does an agent that mostly waits cost less?', a: 'At some providers. Fly.io Sprites, Cloudflare and Vercel Sandbox bill the processor time used, so an agent waiting for a model costs less there than the table shows. Tangle bills by the second until the sandbox stops.' },
       { q: 'Is the hourly minimum a minimum billed time?', a: `No. It is a floor on the hourly rate: a sandbox bills by the second at the larger of its resource rate and ${f.minimum} an hour.` },
       { q: 'Does a stopped sandbox cost anything?', a: `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}` },
       { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.atOnce} on ${f.plans.payGo.name}. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.` },
@@ -533,6 +547,8 @@ export const guideMdPath = (slug: string) => `/guides/${slug}.md`;
 /** The guide as Markdown, for agents that fetch the .md copy. Same copy as the page, block for block. */
 export function guideMarkdown(g: Guide): string {
   const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)}`, ''];
+  const table = ({ head, rows }: { head: string[]; rows: string[][] }) => [`| ${head.map(mdCell).join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(mdCell).join(' | ')} |`), ''];
+  if (g.opening) out.push(...table(g.opening.table), g.opening.note, '', `## ${g.opening.file}`, '');
   for (const step of g.run) out.push(`${step.title}: ${step.text}`, '', ...('command' in step ? ['```sh', step.command] : ['```ts', step.call]), '```', '');
   out.push(`\`${g.code.name}\`:`, '');
   out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '');
@@ -558,7 +574,7 @@ export function guideMarkdown(g: Guide): string {
     if ('h2' in b) out.push(`## ${b.h2}`, '');
     else if ('p' in b) out.push(b.p, '');
     else if ('list' in b) out.push(...b.list.map((l) => `- ${l}`), '');
-    else if ('table' in b) out.push(`| ${b.table.head.map(mdCell).join(' | ')} |`, `|${b.table.head.map(() => '---').join('|')}|`, ...b.table.rows.map((r) => `| ${r.map(mdCell).join(' | ')} |`), '');
+    else if ('table' in b) out.push(...table(b.table));
     else out.push('```ts', b.code, '```', '', 'It printed:', '', '```text', ...b.printed, '```', '');
   }
   out.push('[Compare sandboxes](https://tangle.tools/compare/)', '');
