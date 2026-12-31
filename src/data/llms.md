@@ -70,6 +70,7 @@ The [first command](https://tangle.tools/agent-setup.md) creates one sandbox, ru
 Start at step 1 of the [guide with copy-paste commands for every agent](https://docs.tangle.tools/sandbox/own-plan). Step 1 creates the computer and switches it from Tangle Router to your own accounts. The switch is required: without it your sign-in fails with `401 Invalid API key`. The person who owns the plan approves the sign-in in their browser.
 
 - [What a sandbox does](https://tangle.tools/sandbox/): sizes with live prices, saving and copying a sandbox, and recorded runs
+- [One recorded run, start to finish](https://tangle.tools/watch/prettier-bootstrap/): a coding agent fixes a Prettier bug in a Tangle sandbox, with its commands, the patch, the test logs, the bill and what is still wrong. As text: https://tangle.tools/watch/prettier-bootstrap.md
 - [Tangle Sandbox](https://sandbox.tangle.tools/): the service and its dashboard. Setup: https://sandbox.tangle.tools/agent-setup.md. llms.txt: https://sandbox.tangle.tools/llms.txt. OpenAPI: https://sandbox.tangle.tools/openapi.json
 - [Sandbox quickstart](https://docs.tangle.tools/sandbox/quickstart): first sandbox and coding-agent prompt in TypeScript, Python or the CLI
 - [Run a coding agent](https://docs.tangle.tools/sandbox/cloud-agents): start Claude Code, Codex or OpenCode on a repository in a sandbox

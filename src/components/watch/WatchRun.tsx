@@ -3,7 +3,8 @@ import { FileTabs } from '@tangle-network/ui/files';
 import { CodeBlock } from '@tangle-network/ui/markdown';
 import { Button, SegmentedControl, Slider } from '@tangle-network/ui/primitives';
 import { TerminalStage, useRunClock, type AgentRef } from '@tangle-network/ui/story';
-import { at, lapse, type TestSpan, type TestState, type WatchStep } from './run-time';
+import { RunNow, TestStrip } from './RunNow';
+import { at, lapse, type TestSpan, type WatchStep } from './run-time';
 import './watch.css';
 
 // One recorded run on one clock: the steps, the terminal, the files, the diff, the test and the money so far. It plays
@@ -31,7 +32,6 @@ export interface WatchRunProps {
 
 const DiffView = lazy(() => import('@tangle-network/sandbox-ui/workbench').then(workbench => ({ default: workbench.DiffView })));
 const HOLD_MS = 6000;
-const TEST: Record<TestState, string> = { none: 'not written', failing: 'failing', passing: 'passing' };
 const views = [{ value: 'terminal', label: 'Terminal' }, { value: 'files', label: 'Files' }, { value: 'diff', label: 'Final diff' }];
 
 function Files({ record, ms, diff, failed }: { record?: RunRecord; ms: number; diff: boolean; failed: boolean }) {
@@ -99,8 +99,6 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
   }, [needs, record, files]);
 
   const current = Math.max(0, steps.findLastIndex(step => step.atMs <= ms));
-  const test = tests.findLast(span => span.atMs <= ms)!.state;
-  const spent = (ms + onBeforeMs) / 3_600_000 * hourly;
   const run = useMemo(() => ({
     id: 'run', agent, sandboxId, startMs: 0, endMs, outcome: 'passed' as const, result: 'Finished',
     terminal: { kind: 'cast' as const, src: `${files}terminal.cast` },
@@ -113,16 +111,9 @@ export default function WatchRun({ agent, sandboxId, endMs, files, steps, tests,
       <div className="wr-receipt">{receipt}</div>
     </div>
     <div className="wr site-wrap" ref={ref} role="group" aria-label="The recorded run">
-      <div className="wr-now">
-        <p className="wr-clock"><b>{at(ms)}</b> of {at(endMs)}</p>
-        <p className="wr-said"><b>{steps[current].title}.</b> {steps[current].detail}</p>
-        <p className="wr-test" data-state={test}><i aria-hidden="true" />New test: {TEST[test]}</p>
-        <p className="wr-spent"><b>${spent.toFixed(2)}</b> so far</p>
-      </div>
+      <RunNow ms={ms} endMs={endMs} step={steps[current]} tests={tests} hourly={hourly} onBeforeMs={onBeforeMs} />
       <div className="wr-line">
-        <div className="wr-tests" role="img" aria-label={`The new test: ${tests.map(span => `${TEST[span.state]} from ${at(span.atMs)}`).join(', ')}.`}>
-          {tests.map((span, index) => <i key={span.atMs} data-state={span.state} style={{ flexGrow: (tests[index + 1]?.atMs ?? endMs) - span.atMs }} />)}
-        </div>
+        <TestStrip tests={tests} endMs={endMs} />
         <Slider aria-label="Moment of the run" min={0} max={endMs} step={10_000} value={[ms]} onValueChange={([next]) => hold(next > endMs - 10_000 ? endMs : next)}
           marks={[0, 1, 2, 3, 4, 5].map(tens => ({ value: tens * 600_000, label: tens ? `${tens * 10} min` : '0' }))} formatValue={at} />
       </div>
