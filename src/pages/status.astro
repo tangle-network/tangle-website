@@ -2,10 +2,12 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import StatusHistory from '../components/StatusHistory';
 import PageTitle from '../components/PageTitle.astro';
-import { readSnapshot } from '../lib/status-history';
+import { DAY, readSnapshot } from '../lib/status-history';
 import snapshot from '../../public/status/history.json';
 
-const initial = readSnapshot(snapshot, 7);
+// Sent with the page for whoever does not run it. Checks older than a day are left out: no number is better than an old one.
+const fresh = Date.now() - Date.parse(snapshot.generatedAt) < DAY;
+const initial = fresh ? readSnapshot(snapshot, 7) : { generatedAt: '', samples: {} };
 ---
 
 <BaseLayout ground="light" title="Service status" description="Inspect uptime, response times and individual endpoint checks for Tangle services.">
@@ -14,7 +16,7 @@ const initial = readSnapshot(snapshot, 7);
     <div class="max-w-5xl">
       <StatusHistory client:load initial={initial} />
       <footer class="mt-10 border-t border-(--border-default) pt-5 text-sm leading-relaxed text-(--text-secondary)">
-        Each endpoint has 12 seconds to return a 2xx response. Router also checks for <code>"status": "ok"</code>.
+        “Answered” means that our check got an HTTP answer (2xx) from the service within 12 seconds. It doesn’t mean that every model works. Router also reports on its own parts, and <code>"status": "ok"</code> means that all of them passed. Until 31 December 2026 this page showed that second number as Router’s uptime.
         For a service-impacting issue, email <a class="underline text-fg" href="mailto:security@tangle.tools">security@tangle.tools</a>.
       </footer>
     </div>

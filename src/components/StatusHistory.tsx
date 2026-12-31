@@ -1,10 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, SeriesSparkline, StatusPill } from '@tangle-network/ui/primitives';
 import services from '../data/status-services.json';
-import { DAY, loadSnapshotHistory, loadStatusHistory, type Check, type Days, type History } from '../lib/status-history';
+import { DAY, answered, loadSnapshotHistory, loadStatusHistory, type Check, type Days, type History } from '../lib/status-history';
 import './status-history.css';
 
 type Service = (typeof services)[number];
+const STATES = ['ok', 'partial', 'failed'] as const, TICK = 4;
 const number = new Intl.NumberFormat('en-US');
 const percent = (passed: number, count: number) => count ? `${+(100 * passed / count).toFixed(3)}%` : '—';
 const stamp = (value: string) => value.replace('T', ' ').replace('Z', ' UTC');
@@ -32,10 +33,32 @@ const LatencyLine = memo(function LatencyLine({ rows, name, start, end }: { rows
   </div>;
 });
 
+// What a service that reports on itself says beyond answering: since when one of its own checks has failed, and what works right now.
+function Within({ service, since }: { service: Service; since?: string }) {
+  const [rows, setRows] = useState<{ id: string; label: string; detail: string }[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(service.statusUrl!, { signal: controller.signal }).then(answer => answer.json())
+      .then(({ services }) => setRows(services.filter((row: { id: string }) => row.id !== 'api')), () => {});
+    return () => controller.abort();
+  }, [service]);
+  if (!since && !rows.length) return null;
+  return <dl className="status-within">
+    {since && <div><dt>Its own checks</dt><dd>One has failed since {axisLabel.format(Date.parse(since))}{since.slice(0, 10) === service.failing?.since.slice(0, 10) && ': ' + service.failing!.why}.</dd></div>}
+    {rows.map(row => <div key={row.id}><dt>{row.label} now</dt><dd>{row.detail}</dd></div>)}
+  </dl>;
+}
+
 function ServiceStrip({ service, rows, start, end }: { service: Service; rows: Check[]; start: number; end: number }) {
   const latest = rows.at(-1);
   const times = useMemo(() => rows.map(row => Date.parse(row.checkedAt)), [rows]);
+  const up = useMemo(() => rows.filter(answered).length, [rows]);
   const passed = useMemo(() => rows.filter(row => row.ok).length, [rows]);
+  // When the current failure began. A failure older than the period is known only if the service's row in the data names it.
+  const since = useMemo(() => {
+    const lastOk = rows.findLastIndex(row => row.ok);
+    return lastOk < 0 ? service.failing?.since : rows[lastOk + 1]?.checkedAt;
+  }, [rows, service]);
   const peak = useMemo(() => rows.reduce((ms, row) => Math.max(ms, row.latencyMs), 0), [rows]);
   const [selectedTime, select] = useState<number | null>(null);
   const active = selectedTime === null ? rows.length - 1 : Math.min(lowerBound(times, selectedTime), rows.length - 1);
@@ -43,19 +66,28 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
   const scroller = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ left: 0, width: 640 });
   const [expanded, setExpanded] = useState(false);
-  // Use the usual cadence for the overview. Expand to separate closely spaced checks.
+  // The whole period fits the card. Expanded, each check gets its own tick and the strip scrolls.
   const width = useMemo(() => {
-    const gaps = times.slice(1).map((t, i) => t - times[i]).filter(gap => gap > 0);
-    gaps.sort((a, b) => a - b);
-    const interval = Math.max(1_000, gaps[expanded ? 0 : Math.floor(gaps.length / 2)] ?? DAY);
-    return Math.min(8_000_000, Math.max(620, (end - start) / interval * (expanded ? 16 : 2.5)));
+    if (!expanded) return 0;
+    const gaps = times.slice(1).map((t, i) => t - times[i]).filter(gap => gap > 0).sort((a, b) => a - b);
+    return (end - start) / Math.max(1_000, gaps[Math.floor(gaps.length / 2)] ?? DAY) * 8;
   }, [times, start, end, expanded]);
   const plot = Math.max(width, view.width) - 12;
-  const tickWidth = Math.min(5, Math.max(1, plot / Math.max(1, rows.length) * .52));
   const x = (time: number) => 6 + (time - start) / (end - start) * plot;
   const timeAt = (px: number) => start + (px - 6) / plot * (end - start);
   const leftIndex = lowerBound(times, timeAt(view.left - 12));
   const rightIndex = lowerBound(times, timeAt(view.left + view.width + 12));
+  // Where checks stand closer than a tick is wide, one tick stands for all of them: the slowest one's height, the worst one's colour.
+  const ticks = useMemo(() => {
+    const drawn: { at: number; from: number; to: number; slowest: number; state: 'ok' | 'partial' | 'failed' }[] = [];
+    for (let index = leftIndex; index < rightIndex; index++) {
+      const row = rows[index], state = !answered(row) ? 'failed' : row.ok ? 'ok' : 'partial';
+      const at = Math.floor(x(times[index]) / TICK) * TICK + TICK / 2, last = drawn.at(-1);
+      if (last?.at !== at) drawn.push({ at, from: index, to: index, slowest: row.latencyMs, state });
+      else Object.assign(last, { to: index, slowest: Math.max(last.slowest, row.latencyMs), state: STATES[Math.max(STATES.indexOf(last.state), STATES.indexOf(state))] });
+    }
+    return drawn;
+  }, [rows, times, leftIndex, rightIndex, plot, start, end]);
   useLayoutEffect(() => {
     const node = scroller.current;
     if (!node) return;
@@ -89,14 +121,14 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
       node.scrollLeft = position - node.clientWidth / 2;
     }
   }
-  const detail = check && `${stamp(check.checkedAt)} · ${check.ok ? 'Passed' : 'Failed'} · ${check.httpStatus === null ? 'No HTTP response' : 'HTTP ' + check.httpStatus} · ${number.format(check.latencyMs)} ms`;
+  const detail = check && `${stamp(check.checkedAt)} · ${check.ok ? 'Passed' : answered(check) ? 'Answered' : 'Failed'} · ${check.httpStatus === null ? 'No HTTP response' : 'HTTP ' + check.httpStatus} · ${number.format(check.latencyMs)} ms`;
   const reason = check?.reason ?? (check && !check.ok && service.jsonStatusField && check.httpStatus !== null && check.httpStatus >= 200 && check.httpStatus < 300 ? `${service.jsonStatusField} did not equal ${service.jsonStatusValue}` : '');
   const tickStep = [DAY / 288, DAY / 96, DAY / 24, DAY / 4, DAY / 2, DAY, 2 * DAY, 3 * DAY, 7 * DAY, 14 * DAY, 30 * DAY]
     .find(step => step / (end - start) * plot >= (step < DAY ? 100 : 72)) ?? 30 * DAY;
   const axis = [];
   for (let t = Math.ceil(timeAt(view.left) / tickStep) * tickStep; t <= Math.min(end, timeAt(view.left + view.width)); t += tickStep) {
-    // A label near the end of the period reads leftward, so its last letters are not cut off.
-    axis.push(<span key={t} className={plot - x(t) < (tickStep < DAY ? 100 : 72) ? 'at-end' : undefined} style={{ left: x(t) }}>{axisLabel.format(t)}{tickStep < DAY && ' ' + new Date(t).toISOString().slice(11, 16)}</span>);
+    // A label that would run past the end of the period is left out: turned leftward it covers the one before it.
+    if (plot - x(t) >= (tickStep < DAY ? 100 : 56)) axis.push(<span key={t} style={{ left: x(t) }}>{axisLabel.format(t)}{tickStep < DAY && ' ' + new Date(t).toISOString().slice(11, 16)}</span>);
   }
   return <article className="status-card" aria-labelledby={service.id}>
     <div className="status-card-head">
@@ -104,13 +136,15 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
         <h3 id={service.id}><a className="hover:text-brand-cool" href={service.href}>{service.name}</a></h3>
         <a className="status-domain" href={service.href} title={service.description}>{service.domain}</a>
       </div>
-      <StatusPill tone={!latest ? 'neutral' : latest.ok ? 'success' : 'danger'}>{!latest ? 'Not checked' : latest.ok ? 'Operational' : 'Check failed'}</StatusPill>
+      <StatusPill tone={!latest ? 'neutral' : latest.ok ? 'success' : answered(latest) ? 'warning' : 'danger'}>{!latest ? 'Not checked' : latest.ok ? 'Operational' : answered(latest) ? 'Answering' : 'Not answering'}</StatusPill>
     </div>
     <div className="status-metrics">
-      <div><strong>{percent(passed, rows.length)}</strong><span>Uptime · {number.format(rows.length)} checks</span></div>
+      <div><strong>{percent(up, rows.length)}</strong><span>Answered · {number.format(rows.length)} checks</span></div>
+      {service.jsonStatusField && <div><strong>{percent(passed, rows.length)}</strong><span>All its own checks passed</span></div>}
       <div><strong>{latest ? number.format(latest.latencyMs) : '—'} <small>ms</small></strong><span>Latest latency</span></div>
       <LatencyLine rows={rows} name={service.name} start={start} end={end} />
     </div>
+    {service.statusUrl && <Within service={service} since={latest && !latest.ok && answered(latest) ? since : undefined} />}
     {rows.length > 0 && <div ref={scroller} className="status-scroll" role="slider" tabIndex={0}
       aria-label={`${service.name} checks, use arrow keys to inspect`} aria-valuemin={1} aria-valuemax={rows.length} aria-valuenow={active + 1} aria-valuetext={detail}
       onScroll={event => setView({ left: event.currentTarget.scrollLeft, width: event.currentTarget.clientWidth })}
@@ -119,17 +153,14 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
         const keys: Record<string, number> = { ArrowLeft: active - 1, ArrowRight: active + 1, Home: 0, End: rows.length - 1 };
         if (event.key in keys) { event.preventDefault(); navigate(keys[event.key]); }
       }}>
-      <div className="status-track" style={{ minWidth: width }}>
-        {times.slice(leftIndex, rightIndex).map((time, i) => {
-          const index = i + leftIndex, row = rows[index];
-          return <i key={row.checkedAt} data-ok={row.ok} className={index === active ? 'selected-check' : undefined} data-at={row.checkedAt}
-            style={{ left: x(time), width: tickWidth, height: 8 + 24 * row.latencyMs / Math.max(1, peak) }} />;
-        })}
+      <div className="status-track" style={{ minWidth: width || undefined }}>
+        {ticks.map(tick => <i key={tick.at} data-state={tick.state} className={active >= tick.from && active <= tick.to ? 'selected-check' : undefined}
+          style={{ left: tick.at, height: 8 + 24 * tick.slowest / Math.max(1, peak) }} />)}
         <div className="status-axis" aria-hidden="true">{axis}</div>
       </div>
     </div>}
     <div className="status-inspector"><p className="status-detail">{detail ?? 'No checks recorded in this period.'}{reason && <span> · {reason}</span>}</p>
-      {rows.length > 1 && <Button type="button" variant="link" size="sm" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Fit period' : 'Expand ticks'}</Button>}
+      {rows.length > 1 && <Button type="button" variant="link" size="sm" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Fit period' : 'Show each check'}</Button>}
     </div>
   </article>;
 }
@@ -202,13 +233,15 @@ export default function StatusHistory({ initial }: { initial: History }) {
   const end = Date.parse(history.generatedAt), start = end - days * DAY;
   const all = Object.values(history.samples).flat();
   const operational = services.filter(s => history.samples[s.id]?.at(-1)?.ok).length;
-  const passed = all.filter(row => row.ok).length;
+  const passed = all.filter(answered).length;
+  const retired = Object.entries(history.samples).some(([id, rows]) => rows.length > 0 && !services.some(s => s.id === id));
+  const gap = Math.max(0, ...Object.values(history.samples).map(rows => rows.reduce((most, row, i) => Math.max(most, i ? Date.parse(row.checkedAt) - Date.parse(rows[i - 1].checkedAt) : 0), 0))) / 3_600_000;
   return <>
-    <p className="mt-2 text-sm text-fg-muted">Last checked <time dateTime={history.generatedAt}>{stamp(history.generatedAt)}</time></p>
+    {all.length > 0 && <p className="mt-2 text-sm text-fg-muted">Last checked <time dateTime={history.generatedAt}>{stamp(history.generatedAt)}</time></p>}
     <div className="status-summary">
-      <div><strong>{operational}<small> / {services.length}</small></strong><span>Services operational</span></div>
-      <div><strong>{percent(passed, all.length)}</strong><span>Uptime · last {days} days</span></div>
-      <div><strong>{number.format(all.length - passed)}</strong><span>Failed checks of {number.format(all.length)}</span></div>
+      <div><strong>{all.length ? operational : '—'}<small> / {services.length}</small></strong><span>Services fully operational</span></div>
+      <div><strong>{percent(passed, all.length)}</strong><span>Checks answered · {days} days</span></div>
+      <div><strong>{all.length ? number.format(all.length - passed) : '—'}</strong><span>No answer, of {number.format(all.length)}</span></div>
     </div>
     <div className="status-controls">
       <div role="group" aria-label="Check history period">
@@ -216,7 +249,7 @@ export default function StatusHistory({ initial }: { initial: History }) {
           size="sm" aria-pressed={days === n} disabled={busy && request.days === n}
           onClick={() => setRequest(current => ({ days: n, refresh: current.refresh + 1 }))}>{n} days</Button>)}
       </div>
-      <p>Each tick is one check. Taller ticks took longer.</p>
+      <p>Taller ticks took longer. {gap >= 1 && `The longest time without a check was ${Math.round(gap)} ${Math.round(gap) === 1 ? 'hour' : 'hours'}.`}</p>
     </div>
     {busy && <p role="status">Loading check history…</p>}
     {error && <p role="alert">{error}</p>}
@@ -225,5 +258,6 @@ export default function StatusHistory({ initial }: { initial: History }) {
       <div className="status-cards">{services.filter(s => s.group === group).map(s =>
         <ServiceStrip key={s.id + days} service={s} rows={history.samples[s.id] ?? []} start={start} end={end} />)}</div>
     </section>)}
+    {retired && <p className="mt-4 text-sm text-(--text-secondary)">The totals at the top also count checks of apps we have since retired.</p>}
   </>;
 }

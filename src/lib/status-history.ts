@@ -6,6 +6,9 @@ export type Check = {
   reason?: string;
 };
 
+/** The service answered: any 2xx. `ok` also asks what the answer said, where a service reports on itself. */
+export const answered = ({ httpStatus }: Check) => httpStatus !== null && httpStatus >= 200 && httpStatus < 300;
+
 export type Days = 7 | 90;
 export type History = { generatedAt: string; samples: Record<string, Check[]> };
 export const DAY = 86_400_000;
