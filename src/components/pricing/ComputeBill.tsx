@@ -90,7 +90,7 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
     <section className="est-providers" id="compare" data-theme="website" aria-label="Provider prices" data-show={column}>
       <div className="est-compare-head">
         <h3>{DAYS} days of compute and storage</h3>
-        <p>Full CPU use at your plan’s rates, before fees and credits. Other providers’ prices read {PRICES_READ}.</p>
+        <p>Full CPU use at your plan’s rates, before fees and credits</p>
       </div>
       <p className="est-spec">
         <span>{bill ? `${count(bill.sandboxes)} × ${bill.hours} h/day` : '—'}</span>
@@ -127,6 +127,7 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
       <div className="est-advice">
         <strong>{difference(bill, maxDisk, rows)}</strong>
         <span>Keep large files between runs on a durable volume for {money(volumeRate)} per GB-month.</span>
+        <span>Other providers’ prices read {PRICES_READ}.</span>
       </div>
     </section>
   );
