@@ -1,4 +1,4 @@
-// Public USD compute and disk prices rechecked 2026-12-20 UTC. Compare usage at
+// Public USD compute and disk prices. `read` is the UTC day each provider's page was last read. Compare usage at
 // full load, before subscriptions, credits, network, I/O and model calls. Use
 // a disk per sandbox, plus the same account-wide volume storage on every row.
 // Tangle general pool and volumeStorage: https://sandbox.tangle.tools/v1/pricing/sandboxes
@@ -7,6 +7,19 @@
 import { e2bHourly } from './e2b-bill.mjs';
 import { shapes } from './sandbox-sizes.mjs';
 import { priceLines } from './price-lines.mjs';
+
+const READ = '2026-12-31';
+const sources = {
+  ec2: { src: 'https://aws.amazon.com/ec2/pricing/on-demand/', read: READ },
+  northflank: { src: 'https://northflank.com/pricing', read: READ },
+  e2b: { src: 'https://e2b.dev/pricing', read: READ },
+  daytona: { src: 'https://www.daytona.io/pricing', read: READ },
+  modal: { src: 'https://modal.com/pricing', read: READ },
+  vercel: { src: 'https://vercel.com/docs/sandbox/pricing', read: READ },
+};
+/** The day of the oldest reading in the table, written out. */
+export const PRICES_READ = new Date(Object.values(sources).map(({ read }) => read).sort()[0])
+  .toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 // Linux On-Demand, us-east-1, Shared, BoxUsage, RunInstances, no software.
 // https://aws.amazon.com/ec2/pricing/on-demand/
@@ -44,36 +57,37 @@ const northflank = {
 };
 
 // https://e2b.dev/pricing — per second in e2b-bill.mjs. Disk is free. No listed price for durable volumes.
-// https://docs.e2b.dev/template/build — a Pro sandbox starts with 20 GiB; its template can ask for up to 50 GiB.
+// https://docs.e2b.dev/template/build — a Pro sandbox starts with 20 GiB; building the template can ask for up to 50 GiB.
 const e2b = { cpus: [1, 2, 4, 6, 8, 16, 32], memory: [1, 2, 4, 8, 16, 32], defaultDisk: 20, disk: 50 };
 
-// https://www.daytona.io/pricing — Linux per vCPU-hour, GiB-hour and GiB-hour after 5 GiB.
+// https://www.daytona.io/pricing, "On-demand" — Linux per physical core of AMD Zen 3 (2 vCPUs) and per GiB-hour.
+// Ephemeral SSD is $0.000, and its own estimator counts disk at $0. Persistent block disk is $0.000108 per GiB-hour.
 // https://www.daytona.io/docs/billing/ — reserved disk still bills while stopped.
 // https://www.daytona.io/docs/volumes/ — shared volumes included.
-const daytona = { cpu: 0.0504, ram: 0.0162, freeDisk: 5, disk: 0.000108 };
+const daytona = { core: 0.101, ram: 0.0162 };
 
 // https://modal.com/pricing — non-preemptible Sandbox, 2 vCPUs per physical core,
-// per second. Volumes per GiB-month. Root disk included up to the fixed limit.
+// per second. Volumes per GiB-month after the first 1 TiB. Root disk included up to the fixed limit.
 // https://modal.com/docs/guide/sandbox-resources
-const modal = { core: 0.00003942, ram: 0.00000667, disk: 512, volume: 0.09 };
+const modal = { core: 0.00003942, ram: 0.00000667, disk: 512, volume: 0.09, freeVolume: 1024 };
 
 // https://vercel.com/docs/sandbox/pricing — iad1 active vCPU-hour, provisioned
 // memory GB-hour, 64 GB local NVMe included, Drive storage per used GB-month.
 // https://vercel.com/kb/guide/migrate-from-cloudflare-sandbox-to-vercel-sandbox — 2 GB per vCPU.
 const vercel = { cpu: 0.128, ram: 0.0212, ramPerCpu: 2, disk: 64, volume: 0.05 };
 
-const ec2 = { name: 'EC2 On-Demand', logo: '/images/providers/price/ec2.png' };
+const ec2 = { name: 'EC2 On-Demand', logo: '/images/providers/price/ec2.png', ...sources.ec2 };
 
 /** @param {number} cpu @param {number} memory */
 function hourlyPrices(cpu, memory) {
   const key = `${cpu}/${memory}`;
   return [
-    { name: 'Northflank', logo: '/images/providers/price/northflank.png',
+    { name: 'Northflank', logo: '/images/providers/price/northflank.png', ...sources.northflank,
       hourlyUsd: northflank.hourly.get(key) ?? cpu * northflank.cpu + memory * northflank.ram },
-    { name: 'E2B', logo: '/images/providers/price/e2b.svg', hourlyUsd: e2bHourly(cpu, memory) },
-    { name: 'Daytona', logo: '/images/providers/price/daytona.png', hourlyUsd: cpu * daytona.cpu + memory * daytona.ram },
-    { name: 'Modal', logo: '/images/providers/price/modal.svg', hourlyUsd: 3600 * (cpu / 2 * modal.core + memory * modal.ram) },
-    { name: 'Vercel Sandbox', logo: '/images/providers/price/vercel.svg', hourlyUsd: cpu * vercel.cpu + memory * vercel.ram },
+    { name: 'E2B', logo: '/images/providers/price/e2b.svg', ...sources.e2b, hourlyUsd: e2bHourly(cpu, memory) },
+    { name: 'Daytona', logo: '/images/providers/price/daytona.png', ...sources.daytona, hourlyUsd: cpu / 2 * daytona.core + memory * daytona.ram },
+    { name: 'Modal', logo: '/images/providers/price/modal.svg', ...sources.modal, hourlyUsd: 3600 * (cpu / 2 * modal.core + memory * modal.ram) },
+    { name: 'Vercel Sandbox', logo: '/images/providers/price/vercel.svg', ...sources.vercel, hourlyUsd: cpu * vercel.cpu + memory * vercel.ram },
   ];
 }
 
@@ -102,7 +116,7 @@ export function computeCost(row, machineHours) {
 
 /**
  * @typedef {ReturnType<typeof import('../components/pricing/estimate.mjs').receipt>} Bill
- * @param {{name:string,logo:string}} provider
+ * @param {{name:string,logo:string,src?:string}} provider
  * @param {number | null} compute
  * @param {number | null} disk
  * @param {number | null} volume
@@ -114,7 +128,7 @@ function quote(provider, compute, disk, volume, detail = '', diskReason = 'No di
   const reason = compute == null ? 'No size match' : disk == null ? diskReason : volume == null ? 'No volume rate' : null;
   const total = compute == null || disk == null || volume == null ? null : compute + disk + volume;
   const charges = total == null ? [compute, disk, volume] : priceLines([compute, disk], volume, total);
-  return { name: provider.name, logo: provider.logo, detail, compute: charges[0], disk: charges[1],
+  return { name: provider.name, logo: provider.logo, src: provider.src, detail, compute: charges[0], disk: charges[1],
     volume: charges[2], total, reason };
 }
 
@@ -137,7 +151,6 @@ export function comparisonPrices(bill) {
   // Normalize GB-month prices to the same month as Tangle's public meter.
   // Block volumes must fit the requested bytes in whole GiB.
   const months = periodHours / rates.volumeStorage.hoursPerMonth;
-  const diskHours = periodHours * sandboxes;
   const volumeGiB = volumeGB * rates.volumeStorage.bytesPerGb / 2 ** 30;
   const [cpuLine, ramLine, diskLine, minimum, volumeLine] = lines;
   return [
@@ -149,10 +162,9 @@ export function comparisonPrices(bill) {
       `Starts with ${northflank.defaultDisk} GiB of disk, cleared on restart` + (nfSize && overLimit
         ? `. ${overLimit} needs a limit raise from Northflank support` : '')),
     quote(e, e2bSize ? computeCost(e, machineHours) : null, diskGB <= e2b.disk ? 0 : null, volumeGB ? null : 0,
-      `Starts with ${e2b.defaultDisk} GiB of disk on Pro, ${e2b.disk} GiB on request`, 'Disk too large'),
-    quote(d, computeCost(d, machineHours), Math.max(0, diskGB - daytona.freeDisk) * daytona.disk * diskHours, 0,
-      `${daytona.freeDisk} GiB of disk included, more billed by the hour`),
-    quote(m, computeCost(m, machineHours), diskGB <= modal.disk ? 0 : null, volumeGiB * modal.volume * months,
+      `Starts with ${e2b.defaultDisk} GiB of disk on Pro, up to ${e2b.disk} GiB if you set it`, 'Disk too large'),
+    quote(d, computeCost(d, machineHours), 0, 0, 'Temporary disk is free, disk you keep is billed by the hour'),
+    quote(m, computeCost(m, machineHours), diskGB <= modal.disk ? 0 : null, Math.max(0, volumeGiB - modal.freeVolume) * modal.volume * months,
       `${modal.disk} GiB of disk included`),
     quote(v, vercelSize ? computeCost(v, machineHours) : null, diskGB <= vercel.disk ? 0 : null, volumeGB * vercel.volume * months,
       `${vercel.disk} GB of disk included`, 'Disk too large'),
