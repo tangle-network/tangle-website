@@ -61,7 +61,7 @@ export function factLines({ rates, benchmarks, limits, router }) {
     ...(router ? [`- ${routerCatalogSentence(router)}`] : []),
     [
       `- Production benchmarks (${recordDates(benchmarks.window, 'iso')}).`,
-      `${samples.toLocaleString('en-US')} measurements from ${runs} test-suite ${runs === 1 ? 'run' : 'runs'} on ${runtime === 'firecracker' ? 'Firecracker microVMs, the default runtime' : 'Docker containers'}.`,
+      `${samples.toLocaleString('en-US')} measurements from ${runs} test-suite ${runs === 1 ? 'run' : 'runs'} on ${runtime === 'firecracker' ? 'Firecracker microVMs' : 'Docker containers'}.`,
       ...timings,
       `First replies used ${benchmarks.reply_models.join(' and ')} to simulate a model reply.`,
       `Regions measured include ${cells.join(' and ')}. See https://tangle.tools/benchmarks/`,
