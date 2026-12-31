@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { DataTable, SegmentedControl } from '@tangle-network/ui/primitives';
-import { comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
+import { PRICES_READ, comparisonPrices, diskCrossover } from '../../data/compute-prices.mjs';
 import { computeDiscount } from '../../data/plans.mjs';
 import { hundredths } from '../../data/price-lines.mjs';
 import { DAYS, money, number, type receipt } from './estimate.mjs';
@@ -90,7 +90,7 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
     <section className="est-providers" id="compare" data-theme="website" aria-label="Provider prices" data-show={column}>
       <div className="est-compare-head">
         <h3>{DAYS} days of compute and storage</h3>
-        <p>Full CPU use at your plan’s rates, before fees and credits</p>
+        <p>Full CPU use at your plan’s rates, before fees and credits. Other providers’ prices read {PRICES_READ}.</p>
       </div>
       <p className="est-spec">
         <span>{bill ? `${count(bill.sandboxes)} × ${bill.hours} h/day` : '—'}</span>
@@ -107,7 +107,7 @@ export function ProviderCosts({ bill, volumeRate, maxDisk }: Comparison) {
           { key: 'provider', header: 'Provider', primary: true, cell: row => (
             <div className="est-brand">
               <span className="tg-mark"><img src={row.logo} alt="" width="32" height="32" /></span>
-              <span>{row.name}<small>{row.detail || '—'}</small></span>
+              <span>{row.src ? <a href={row.src}>{row.name}</a> : row.name}<small>{row.detail || '—'}</small></span>
             </div>
           ) },
           { key: 'compute', header: 'CPU & memory', align: 'end', cell: row => bill ? usd(row.compute) : '—' },
