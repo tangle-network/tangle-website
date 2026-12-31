@@ -162,7 +162,7 @@ export function comparisonPrices(bill) {
       `Starts with ${northflank.defaultDisk} GiB of disk, cleared on restart` + (nfSize && overLimit
         ? `. ${overLimit} needs a limit raise from Northflank support` : '')),
     quote(e, e2bSize ? computeCost(e, machineHours) : null, diskGB <= e2b.disk ? 0 : null, volumeGB ? null : 0,
-      `Starts with ${e2b.defaultDisk} GiB of disk on Pro, up to ${e2b.disk} GiB if you set it`, 'Disk too large'),
+      `Starts with ${e2b.defaultDisk} GiB of disk on Pro, ${e2b.disk} GiB if you set it`, 'Disk too large'),
     quote(d, computeCost(d, machineHours), 0, 0, 'Temporary disk is free, disk you keep is billed by the hour'),
     quote(m, computeCost(m, machineHours), diskGB <= modal.disk ? 0 : null, Math.max(0, volumeGiB - modal.freeVolume) * modal.volume * months,
       `${modal.disk} GiB of disk included`),
