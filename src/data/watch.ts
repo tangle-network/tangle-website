@@ -143,6 +143,8 @@ function readPrettierJob() {
      *  (written at 28:24, on screen at 32:11) until the connection dropped. Elsewhere it is 5 to 20 seconds behind. */
     late: [{ from: said('Now I understand the AST shape'), to: longest.atMs }, { from: said('Bug fully demonstrated'), to: lost }],
     gap: { from: lost, to: back },
+    /** How long the computer had been on when the recording starts. */
+    onBeforeMs: Date.parse(run.recordedAt) - Date.parse(run.sandbox.readyAt),
     waited, suiteMinutes: Math.round(suites.reduce((sum, ms) => sum + ms, 0) / 60_000),
     rejected: { minutes: Math.floor(first.ms / 60_000), usd: first.bill.computer.publicUsd },
     stillWrong: [
