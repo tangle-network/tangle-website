@@ -9,7 +9,7 @@
 Use the [Tangle CLI](https://tangle.tools/cli/) with Node.js 22.19 or newer. List products, estimate a Sandbox run or search public Disco studies without an account.
 
 ```sh
-npm install -g @tangle-network/sandbox-cli
+npm install -g @tangle-network/sandbox-cli@latest
 tangle explore --json
 tangle sandbox try --json
 tangle explore disco --query "bail" --json
@@ -230,7 +230,7 @@ Only install scoped Tangle packages. Do not install unscoped packages named `tcl
 ```bash
 npm install @tangle-network/sandbox                # Sandboxes: TypeScript SDK
 pip install tangle-sandbox                         # Sandboxes: Python SDK
-npm install -g @tangle-network/sandbox-cli         # discover products and run sandboxes
+npm install -g @tangle-network/sandbox-cli@latest  # discover products and run sandboxes
 npm install @tangle-network/tcloud                 # Inference: Router SDK and tcloud CLI
 npm install @tangle-network/hub-sdk                # Integrations: Hub SDK
 npm install @tangle-network/agent-integrations     # Integrations: connector contracts
