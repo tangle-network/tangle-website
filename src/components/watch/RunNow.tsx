@@ -16,7 +16,7 @@ export function RunNow({ ms, endMs, step, tests, hourly, onBeforeMs }: {
       <p className="wr-clock"><b>{at(ms)}</b> of {at(endMs)}</p>
       <p className="wr-said"><b>{step.title}.</b> {step.detail}</p>
       <p className="wr-test" data-state={test}><i aria-hidden="true" />New test: {TEST[test]}</p>
-      <p className="wr-spent"><b>${((ms + onBeforeMs) / 3_600_000 * hourly).toFixed(2)}</b> so far</p>
+      <p className="wr-spent"><b>${((ms + onBeforeMs) / 3_600_000 * hourly).toFixed(2)}</b>{ms < endMs && ' so far'}</p>
     </div>
   );
 }

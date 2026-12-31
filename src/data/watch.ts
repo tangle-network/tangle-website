@@ -91,7 +91,11 @@ function readPrettierJob() {
   // The three times it ran every test, each from start to finish.
   const suites = [65, 90, 91].map((id) => call(id).durationMs ?? 0);
   const waited = Math.round(run.times.waitedForPermissionMs / 60_000);
-  const closing = run.events.at(-1)?.text?.split('\n')[0] ?? '';
+  const summary = run.events.at(-1)?.text ?? '';
+  const closing = summary.split('\n')[0];
+  // The one failing test, in the agent's own words.
+  const knownFailure = /the only failure is .+? also fails on the clean checkout/.exec(summary)?.[0].replaceAll('`', '');
+  if (!knownFailure) throw new Error(`watch: the last message of ${job} does not name the failure it found`);
   const steps: WatchStep[] = [
     { atMs: run.events[0].atMs, title: 'It gets the job', detail: 'One message, sent once.', log: { command: 'No command yet, only our message.' } },
     { atMs: started(2), title: 'It asks to use a folder', detail: `It waits ${waited} minutes for us to press Allow.`, log: asks, brief: true },
@@ -145,6 +149,7 @@ function readPrettierJob() {
     gap: { from: lost, to: back },
     /** How long the computer had been on when the recording starts. */
     onBeforeMs: Date.parse(run.recordedAt) - Date.parse(run.sandbox.readyAt),
+    knownFailure: `${knownFailure[0].toUpperCase()}${knownFailure.slice(1)}.`,
     waited, suiteMinutes: Math.round(suites.reduce((sum, ms) => sum + ms, 0) / 60_000),
     rejected: { minutes: Math.floor(first.ms / 60_000), usd: first.bill.computer.publicUsd },
     stillWrong: [
