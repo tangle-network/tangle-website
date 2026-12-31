@@ -107,7 +107,7 @@ function best(facts: TangleFacts): Answer {
     description: `What one sandbox costs for an hour at ${prices.length} providers, worked out from the rates each one publishes, with the date we read them.`,
     paragraphs: [
       { text: `${lower.length ? `${listed(lower)} ${lower.length === 1 ? 'costs' : 'cost'} less than Tangle for this machine. ` : ''}Tangle is ${hourLabel(tangle.hourly)} an hour, number ${at + 1} of ${prices.length}. The machine has ${MACHINE_LABEL}, and its processors are busy for the whole hour.` },
-      { heading: 'How we worked it out', text: 'We multiplied each provider\'s published rates by that machine. Where a provider prices a physical core, one core counts as two vCPUs. Plan fees, taxes, network traffic, credits and model calls are left out. Sizes differ where a provider sells fixed machines, and the table says so.' },
+      { heading: 'How we worked it out', text: 'We multiplied each provider\'s published rates by that machine. Where a provider prices a physical core, one core counts as two vCPUs. Plan fees, taxes, network traffic, credits and model calls are left out. Sizes differ where a provider sells fixed machines, and the table says so. The same numbers are [plain data](/sandbox-prices.json), free to quote.' },
     ],
     table: {
       caption: `${MACHINE_LABEL}, for one busy hour`,
