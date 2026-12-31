@@ -18,19 +18,19 @@ const rates = {
 test('the estimate opens on one small sandbox for a few hours a day, next to the same one always on', () => {
   const months = examples(rates);
   assert.deepEqual(months.map(({ sandboxes, hours, plan }) => [sandboxes, hours, plan.name]), [[1, 4, paygo.name], [1, 24, paygo.name]]);
-  assert.deepEqual(months.map(({ month }) => money(month)), ['$6.55', '$39.29']);
+  assert.deepEqual(months.map(({ month }) => money(month)), ['$6.15', '$36.93']);
 });
 
 test('200 small sandboxes around the clock cost less than the same machines elsewhere', () => {
   const bill = receipt(rates, workload.machine, false, 200, 24);
   assert.equal(bill.machineHours, 144000);
-  assert.equal(money(bill.day), '$222.66');
-  // Team takes 15% off compute before the minimum: 200 × 24 × 30 × $0.0546 × 0.85.
-  assert.equal(money(bill.month), '$6,679.84');
+  assert.equal(money(bill.day), '$209.25');
+  // Team takes 15% off compute before the minimum: 200 × 24 × 30 × $0.0513 × 0.85.
+  assert.equal(money(bill.month), '$6,277.43');
   const [ours, ec2, north, e2b, daytona] = comparisonPrices(bill);
   assert.equal(money(ours.total), money(bill.month));
   assert.equal(money(ec2.compute), '$14,780.16');
-  assert.equal(money(ec2.total), '$15,569.20');
+  assert.equal(money(ec2.total), '$15,095.78');
   assert.ok(ours.total < north.total);
   assert.equal(money(e2b.total), '$23,846.40');
   assert.equal(daytona.disk, 0);

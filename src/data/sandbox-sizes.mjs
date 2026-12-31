@@ -1,4 +1,6 @@
-// tangle sandbox shapes (GET https://sandbox.tangle.tools/v1/shapes), 2026-12-20.
+// The sizes a customer picks by name: https://github.com/tangle-network/agent-container/blob/0b98808ec21c5db8d8e0871849d3d0c5af4154f3/packages/runtime-contracts/src/sandbox-shape.ts#L38-L43
+// GET https://sandbox.tangle.tools/v1/shapes serves them, and the dashboard and the SDK's `size` send them. Read 2026-12-31.
+// A create that names no disk gets 2 GiB: https://docs.tangle.tools/sandbox/limits
 // Presets set the initial disk. It remains independent of vCPU and memory.
 export const shapes = [
   { name: 'Nano', cpu: 1, memory: 2, diskGB: 10 },
@@ -7,11 +9,11 @@ export const shapes = [
   { name: 'Large', cpu: 8, memory: 16, diskGB: 100 },
 ];
 
-// What the estimator opens on: one small sandbox with more working space, a few hours a day.
+// What the estimator opens on: one Small sandbox, a few hours a day.
 export const HOURS_PER_DAY = 24;
 export const workload = {
   sandboxes: 1, hours: 4, days: 30,
-  machine: { ...shapes[1], diskGB: 50, volumeGB: 0 },
+  machine: { ...shapes[1], volumeGB: 0 },
 };
 
 // https://docs.tangle.tools/sandbox/volumes
