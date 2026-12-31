@@ -7,11 +7,10 @@ export const shapes = [
   { name: 'Large', cpu: 8, memory: 16, diskGB: 100 },
 ];
 
-// Workloads from the pricing brief. A small sandbox with more working space.
-// The smaller example buys as many full workdays as fit in this budget.
+// What the estimator opens on: one small sandbox with more working space, a few hours a day.
 export const HOURS_PER_DAY = 24;
 export const workload = {
-  budget: 1000, workday: 8, sandboxes: 200, hours: HOURS_PER_DAY, days: 30,
+  sandboxes: 1, hours: 4, days: 30,
   machine: { ...shapes[1], diskGB: 50, volumeGB: 0 },
 };
 
