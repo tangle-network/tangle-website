@@ -5,7 +5,9 @@ import { DAY, answered, loadSnapshotHistory, loadStatusHistory, type Check, type
 import './status-history.css';
 
 type Service = (typeof services)[number];
-const STATES = ['ok', 'partial', 'failed'] as const, TICK = 4;
+const STATES = ['ok', 'partial', 'failed'] as const, TICK = 4, REFRESH = 5 * 60_000;
+type Report = { at: number; rows: { id: string; label: string; detail: string }[] };
+const NO_REPORT: Report = { at: 0, rows: [] };
 const number = new Intl.NumberFormat('en-US');
 const percent = (passed: number, count: number) => count ? `${+(100 * passed / count).toFixed(3)}%` : '—';
 const stamp = (value: string) => value.replace('T', ' ').replace('Z', ' UTC');
@@ -34,14 +36,18 @@ const LatencyLine = memo(function LatencyLine({ rows, name, start, end }: { rows
 });
 
 // What a service that reports on itself says beyond answering: since when one of its own checks has failed, and what works right now.
-function Within({ service, since }: { service: Service; since?: string }) {
-  const [rows, setRows] = useState<{ id: string; label: string; detail: string }[]>([]);
+// Asked again with every refresh of the history. A report that cannot be fetched, or is older than one refresh, is not shown as "now".
+function Within({ service, since, request }: { service: Service; since?: string; request: object }) {
+  const [{ rows }, setReport] = useState<Report>(NO_REPORT);
   useEffect(() => {
     const controller = new AbortController();
-    fetch(service.statusUrl!, { signal: controller.signal }).then(answer => answer.json())
-      .then(({ services }) => setRows(services.filter((row: { id: string }) => row.id !== 'api')), () => {});
+    setReport(report => Date.now() - report.at > REFRESH + 60_000 ? NO_REPORT : report);
+    fetch(service.statusUrl!, { cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) })
+      .then(answer => answer.json())
+      .then(({ services }) => setReport({ at: Date.now(), rows: services.filter((row: { id: string }) => row.id !== 'api') }))
+      .catch(() => { if (!controller.signal.aborted) setReport(NO_REPORT); });
     return () => controller.abort();
-  }, [service]);
+  }, [service, request]);
   if (!since && !rows.length) return null;
   return <dl className="status-within">
     {since && <div><dt>Its own checks</dt><dd>One has failed since {axisLabel.format(Date.parse(since))}{since.slice(0, 10) === service.failing?.since.slice(0, 10) && ': ' + service.failing!.why}.</dd></div>}
@@ -49,7 +55,7 @@ function Within({ service, since }: { service: Service; since?: string }) {
   </dl>;
 }
 
-function ServiceStrip({ service, rows, start, end }: { service: Service; rows: Check[]; start: number; end: number }) {
+function ServiceStrip({ service, rows, start, end, request }: { service: Service; rows: Check[]; start: number; end: number; request: object }) {
   const latest = rows.at(-1);
   const times = useMemo(() => rows.map(row => Date.parse(row.checkedAt)), [rows]);
   const up = useMemo(() => rows.filter(answered).length, [rows]);
@@ -144,7 +150,7 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
       <div><strong>{latest ? number.format(latest.latencyMs) : '—'} <small>ms</small></strong><span>Latest latency</span></div>
       <LatencyLine rows={rows} name={service.name} start={start} end={end} />
     </div>
-    {service.statusUrl && <Within service={service} since={latest && !latest.ok && answered(latest) ? since : undefined} />}
+    {service.statusUrl && <Within service={service} request={request} since={latest && !latest.ok && answered(latest) ? since : undefined} />}
     {rows.length > 0 && <div ref={scroller} className="status-scroll" role="slider" tabIndex={0}
       aria-label={`${service.name} checks, use arrow keys to inspect`} aria-valuemin={1} aria-valuemax={rows.length} aria-valuenow={active + 1} aria-valuetext={detail}
       onScroll={event => setView({ left: event.currentTarget.scrollLeft, width: event.currentTarget.clientWidth })}
@@ -177,7 +183,7 @@ export default function StatusHistory({ initial }: { initial: History }) {
     const refresh = () => {
       if (!document.hidden) setRequest(current => ({ ...current, refresh: current.refresh + 1 }));
     };
-    const timer = window.setInterval(refresh, 5 * 60_000);
+    const timer = window.setInterval(refresh, REFRESH);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       window.clearInterval(timer);
@@ -256,7 +262,7 @@ export default function StatusHistory({ initial }: { initial: History }) {
     {['Products', 'Other Tangle apps'].map(group => <section key={group} className="mt-8">
       <h2 className="mb-3 text-xl font-semibold">{group}</h2>
       <div className="status-cards">{services.filter(s => s.group === group).map(s =>
-        <ServiceStrip key={s.id + days} service={s} rows={history.samples[s.id] ?? []} start={start} end={end} />)}</div>
+        <ServiceStrip key={s.id + days} service={s} rows={history.samples[s.id] ?? []} start={start} end={end} request={request} />)}</div>
     </section>)}
     {retired && <p className="mt-4 text-sm text-(--text-secondary)">The totals at the top also count checks of apps we have since retired.</p>}
   </>;
