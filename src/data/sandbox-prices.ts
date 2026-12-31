@@ -12,6 +12,13 @@ const MONTH = 730, HOUR = 3600;
 
 export interface SandboxPrice { id: string; name: string; hourly: number; covers: string; src: string; read: string }
 
+/** Each provider's own icon. Cloudflare's is in the shared mark catalog, which finds it by name. */
+export const providerLogos: Record<string, string> = Object.fromEntries(Object.entries({
+  upstash: 'price/upstash.png', boat: 'boat.svg', beam: 'price/beam.svg', northflank: 'price/northflank.png', e2b: 'price/e2b.svg',
+  daytona: 'price/daytona.png', blaxel: 'price/blaxel.svg', fly: 'price/fly.png', modal: 'price/modal.svg', runloop: 'price/runloop.png',
+  vercel: 'price/vercel.svg', tangle: 'price/tangle-knot.svg',
+}).map(([id, file]) => [id, `/images/providers/${file}`]));
+
 const rivals: SandboxPrice[] = [
   { id: 'upstash', name: 'Upstash Box', hourly: 0.0222, covers: 'Its Medium box, kept alive, with at most 20 GB of disk.', src: 'https://upstash.com/pricing/box', read: READ },
   { id: 'boat', name: 'boat.dev', hourly: 0.036, covers: 'Its default machine, with 51 GB of disk. Plans start at $20 a month.', src: 'https://docs.boat.dev/pricing.md', read: READ },

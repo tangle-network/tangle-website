@@ -161,7 +161,6 @@ export async function reply(customerId: string, key: string, text: string, messa
 - [Agent App quick start](https://github.com/tangle-network/agent-app#quick-start): declare your proposal types and handlers, then run a bounded tool loop over a sandbox or Router
 - [One sandbox per user](https://docs.tangle.tools/sandbox/instances): `instances.ensure` creates or resumes one sandbox per customer key
 - [Agent runtime](https://docs.tangle.tools/sandbox/agent-runtime): supervise agents in their own sandboxes under one budget with `@tangle-network/agent-runtime`
-- [Product examples](https://docs.tangle.tools/sandbox/examples/products): sandbox agents behind a product, one sandbox per customer
 - [Tangle Intelligence](https://intelligence.tangle.tools/): ingests your product's traces, logs and eval runs over OTLP/HTTP JSON or a JSON API, then answers queries over sessions, costs and errors. Setup: https://intelligence.tangle.tools/agent-setup.md. OpenAPI: https://intelligence.tangle.tools/v1/openapi.json
 {{REPOS:products}}
 
