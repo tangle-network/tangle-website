@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SegmentedControl, Textarea } from '@tangle-network/ui/primitives';
+import { ProductMark, SegmentedControl, Textarea } from '@tangle-network/ui/primitives';
 import type { Agent } from './SandboxOptions';
 import './job-box.css';
 
@@ -13,11 +13,11 @@ export default function JobBox({ agents }: { agents: Agent[] }) {
   };
   return (
     <form className="job-box" onSubmit={(event) => { event.preventDefault(); start(); }}>
-      <Textarea aria-label="What should it do?" rows={3} maxLength={1500} placeholder="Describe the job. The agent gets its own computer to do it on."
+      <Textarea size="lg" aria-label="What should it do?" rows={3} maxLength={1500} placeholder="Describe the job. The agent gets its own computer to do it on."
         value={job} onChange={(event) => setJob(event.target.value)}
         onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); start(); } }} />
       <SegmentedControl className="w-full" size="lg" aria-label="Agent" value={agent} onValueChange={setAgent}
-        options={agents.map(({ id, name, logo }) => ({ value: id, label: <span className="job-agent"><img src={logo} width="18" height="18" alt="" />{name}</span> }))} />
+        options={agents.map(({ id, name, logo }) => ({ value: id, label: <span className="job-agent"><ProductMark name={id} src={logo} size={18} decorative />{name}</span> }))} />
       <button type="submit" className="mk-btn mk-primary">Start</button>
     </form>
   );

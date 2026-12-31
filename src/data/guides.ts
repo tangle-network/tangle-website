@@ -16,7 +16,7 @@ import { PROVIDER_KEY } from './router-billing.mjs';
 import { formatUsdCents } from './plans.mjs';
 import { FIRST_TOPUP_MIN_USD, NO_FREE_CREDIT } from './first-topup.mjs';
 import { hourLabel } from './sandbox-hour.mjs';
-import { MACHINE_LABEL, sandboxPrices } from './sandbox-prices';
+import { MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
 
 export type Block =
   | { h2: string }
@@ -51,7 +51,7 @@ export interface Guide {
   /** The answer, first. Inline marks allowed. */
   answer: string;
   /** For a question a table answers: the table under the answer, a sentence on how to read it, and the heading its file then gets. */
-  opening?: { table: { head: string[]; rows: string[][] }; note: string; file: string };
+  opening?: { table: { head: string[]; rows: string[][]; logos?: (string | undefined)[] }; note: string; file: string };
   /** `python` is the same task in the Python SDK; the page offers it beside the TypeScript. */
   code: { lang: 'ts' | 'bash'; name: string; text: string; note: string; python?: { name: string; text: string; setup: string; printed: string[]; note: string } };
   /** The list beside the file, after a sentence that says how to read it. */
@@ -301,6 +301,7 @@ function cheapest(f: TangleFacts): Guide {
     opening: {
       table: {
         head: ['Provider', 'One busy hour', 'What it covers', 'Source'],
+        logos: prices.map(({ id }) => providerLogos[id]),
         rows: prices.map((row) => [row.name, hourLabel(row.hourly), row.covers, `${src(where(row.src), row.src)}, ${row.read ? `read ${row.read}` : 'the live rate card'}`]),
       },
       note: `The machine is ${MACHINE_LABEL}, with its processors busy for the whole hour. We multiplied each provider’s published rates by it, and one physical core counts as two vCPUs. Plan fees, taxes, network traffic, credits and model calls are left out. The same numbers are [plain data](/sandbox-prices.json), free to quote.`,
