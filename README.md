@@ -22,18 +22,32 @@ Brand tokens and shared components come from `@tangle-network/brand` and `@tangl
 
 | Command | What it checks |
 | --- | --- |
-| `pnpm check:drift` | styling drift against `drift-baseline.json` |
+| `pnpm check:drift` | counts of colours, text sizes and shared-part overrides written by hand, against the most allowed in `drift-baseline.json`; `pnpm verify` runs it |
 | `pnpm check:blog` | blog frontmatter and editorial rules |
-| `pnpm check:copy` | model-scored copy audit of the built pages (needs `pnpm build` and a router key) |
-| `pnpm check:models` | references to deprecated model names |
-| `pnpm check:examples` | the home page's `src/examples/*/*.mts` against the published `@tangle-network/sandbox`, `@tangle-network/agent-eval`, `@tangle-network/agent-runtime`, `@tangle-network/agent-provider-*`, `computesdk` and `@computesdk/e2b` types |
-| `pnpm check:runs` | each example has a production run recorded in `src/data/runs` from its current bytes, exited 0, under 30 days old (it warns from day 21); re-record with `scripts/record-examples.mts` (the key on stdin, run from a Beelink, not from a Tangle sandbox under strict egress). The weekly `record` job in `collect-status.yml` runs `--due 14` and merges the fresh runs. The files in `NO_RUN` in that script, each with its reason, have no run and must have no record. |
+| `pnpm check:examples` | the home page's programs, `src/examples/*/*.mts` and every `ts` fence in a blog post against the published `@tangle-network/sandbox`, `@tangle-network/agent-eval`, `@tangle-network/agent-runtime`, `@tangle-network/agent-provider-*`, `computesdk` and `@computesdk/e2b` types |
+| `pnpm check:python` | the Python examples against the published SDKs |
+| `pnpm check:runs` | replay a synthetic team stream and validate each dated production recording against its source, SDK calls, exit status and nested agent outcomes. Every `NO_RUN` entry has a reason and must have no recording. |
 | `pnpm pull:benchmarks` | refreshes `src/data/benchmarks/sandbox.json` from the production facts feed and the public ComputeSDK board; `/benchmarks` prints that snapshot |
+
+A page takes its colours from the names in `src/styles/site.css` and `src/styles/global.css`, and its text sizes from Brand's `--font-size-*` steps.
+When a count in `check:drift` falls, write the lower number into `drift-baseline.json`.
+Five of the tool's rules are left out of that file because this site breaks them by design: a page may name its own layout variables (`css_var_defs`), has its own `h1` (`page_heading`), uses `Select` directly (`primitive_control_composition`), and builds tabs and copy buttons from plain `<button>` elements (`native_control`, `nav_row_hand_painted`).
+A rule missing from the file is reported and never fails, so do not use `--update-baseline`, which writes all of them back.
+
+## Example recordings
+
+The Play button replays saved output. `pnpm verify` runs `pnpm check:runs` offline on every release. It checks the example source and replays scripted events without a model. Saved results keep their original dates and never expire. A missing, mismatched, undated, future-dated or failed record still fails verification.
+
+A real recording requires an approved use outside CI. Decide what the work should accomplish and how to judge the result. Capture the named example with `scripts/record-examples.mts subject/idea` on an authorized host, pass the dedicated key on stdin, review the output and submit the dated record through the normal PR process. Never put a synthetic transcript in `src/data/runs`.
 
 ## Deploy
 
 Merging to `master` runs `.github/workflows/deploy.yml`.
-That workflow builds with the commit SHA, runs `pnpm check:version` against it, and deploys `dist/client` to the `tangle-website` Pages project.
+Before the deploy it runs `pnpm verify`, then what a visitor does in four browsers (`pnpm check:editor`) beside every page's frame at five widths (`pnpm check:frame`).
+It deploys `dist/client` to the `tangle-website` Pages project, and then `pnpm check:served` waits until the site serves that commit and its homepage and one example work.
+One publish waits at a time, and a newer merge takes its place.
+To take a faulty change back, revert its pull request: the site serves the revert about five minutes after its merge.
+Do not run [Put the previous version back](.github/workflows/restore.yml) yet. It waits for a runner forever until the runner group `public-app-production` accepts that workflow. After that it takes about a minute, and the fault still needs a revert on `master`, because the next merge publishes it again.
 The website maintainers own the [five-minute endpoint sampler](.github/workflows/status-feed.yml).
 It uses the repository’s built-in token and a standard Ubuntu runner, which costs $0 in this public repository.
 A Cloudflare Worker with KV could also fit its [free allowance](https://developers.cloudflare.com/kv/platform/pricing/),

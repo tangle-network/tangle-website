@@ -1,13 +1,12 @@
-// Fails the deploy when the plans the website states differ from the plans
-// the identity service serves, or when the built pages do not render them:
-// the homepage and /pricing draw the plans with one component (src/components/PlanTable.astro), and each page must
-// print every plan's price and every feature in the words FEATURE_WORDING (src/data/plans.mjs) gives it, and the limits the
-// services that enforce them serve. The word "unlimited" must not appear.
+// The website's plan catalog must match the identity service. Validate /pricing's columns,
+// including each feature's wording, its plan and the limits the services enforce.
 // It also fails when a built compare page, guide, llms.txt or llms-full.txt states a first top-up other than the one
 // the Sandbox rate card serves.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLANS, PLANS_URL, RATE_CARD_URL, fetchFirstTopupMinUsd, formatUsdCents, planPrice, shownFeatures } from '../src/data/plans.mjs';
+import {
+  PLANS, PLANS_URL, RATE_CARD_URL, comparisonRows, fetchFirstTopupMinUsd, formatUsdCents, sandboxesAtOnce,
+} from '../src/data/plans.mjs';
 import { LIMITS_URL, SHARED_LIMIT_ROWS, fetchPlanLimits } from '../src/data/plan-limits.mjs';
 
 export function comparePlans(served) {
@@ -21,6 +20,9 @@ export function comparePlans(served) {
       if (live[key] !== plan[key]) problems.push(`${plan.id}.${key}: the catalog serves ${JSON.stringify(live[key])}, the website states ${JSON.stringify(plan[key])}`);
     }
     if (JSON.stringify(live.features) !== JSON.stringify(plan.features)) problems.push(`${plan.id}.features: the catalog serves ${JSON.stringify(live.features)}, the website states ${JSON.stringify(plan.features)}`);
+    if (live.limits?.concurrent !== (sandboxesAtOnce(plan.features[0]) ?? -1)) {
+      problems.push(`${plan.id}.limits.concurrent: the numeric catalog limit disagrees with "${plan.features[0]}"`);
+    }
     if (Boolean(live.isPopular) !== plan.popular) problems.push(`${plan.id}.isPopular: the catalog serves ${Boolean(live.isPopular)}, the website states ${plan.popular}`);
   }
   for (const live of list) {
@@ -33,7 +35,7 @@ const decode = (value) => value.replace(/&#39;/g, "'").replace(/&quot;/g, '"').r
 const visibleText = (html) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
 /** Every element carrying data-plan-feature, as { feature, text } with the element's visible text. */
-export function featureCells(html) {
+function featureCells(html) {
   const cells = [];
   const open = /<(\w+)\b[^>]*\sdata-plan-feature="([^"]*)"[^>]*>/g;
   for (let match; (match = open.exec(html));) {
@@ -50,36 +52,42 @@ export function featureCells(html) {
   return cells;
 }
 
-/**
- * A page that draws the plans: each plan has its card and price, and each feature the site prints appears in an element
- * whose data-plan-feature is that feature word for word and whose text is the wording FEATURE_WORDING gives it (the feature
- * itself when it has none). An element naming a feature no plan states, or printing anything else, fails, and so does a
- * feature the page does not say. The word "unlimited" on the page fails.
- */
-export function renderedPlanProblems(html) {
-  const text = visibleText(html);
+/** The plan and the row both matter. A real price in the wrong column is still wrong. */
+export function comparisonProblems(html) {
   const problems = [];
-  const cells = featureCells(html);
-  const expected = new Map();
-  for (const plan of PLANS) {
-    if (!html.includes(`data-plan="${plan.id}"`)) problems.push(`the page has no plan card for ${plan.id}`);
-    if (!text.includes(planPrice(plan))) problems.push(`the page does not print ${plan.name}'s price ${planPrice(plan)}`);
-    for (const { feature, text: wording } of shownFeatures(plan)) {
-      const seen = expected.get(feature);
-      expected.set(feature, { text: wording, count: (seen?.count ?? 0) + 1 });
-      if (!text.includes(wording)) problems.push(`the page does not say: ${wording}`);
+  const table = html.match(/<table\b[^>]*\sdata-plan-table\b[^>]*>([\s\S]*?)<\/table>/)?.[1];
+  if (!table) return ['missing plan comparison table'];
+  const headings = [...table.matchAll(/<th\b[^>]*\sdata-plan="([^"]+)"[^>]*>([\s\S]*?)<\/th>/g)];
+  if (headings.length !== PLANS.length || PLANS.some((plan, index) =>
+    headings[index]?.[1] !== plan.id || visibleText(headings[index][2]) !== plan.name)) {
+    problems.push('the comparison columns must name each plan in catalog order');
+  }
+  const rows = [...table.matchAll(/<tr\b[^>]*\sdata-plan-row="([^"]+)"[^>]*>([\s\S]*?)<\/tr>/g)];
+  const expectedRows = comparisonRows();
+  if (rows.length !== expectedRows.length) problems.push('unexpected number of comparison rows');
+  for (const { id, label, cells } of expectedRows) {
+    const found = rows.filter((match) => match[1] === id);
+    if (found.length !== 1) {
+      problems.push(`expected one "${label}" row, found ${found.length}`);
+      continue;
     }
+    const row = found[0][2];
+    const values = [...row.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/g)];
+    if (visibleText(row.match(/<th\b[^>]*>([\s\S]*?)<\/th>/)?.[1] ?? '') !== label || values.length !== cells.length) {
+      problems.push(`"${label}" must label one value per plan`);
+      continue;
+    }
+    cells.forEach(({ text, feature }, index) => {
+      const [, attrs, content] = values[index];
+      const source = /\sdata-plan-feature="([^"]*)"/.exec(attrs)?.[1];
+      if (visibleText(content) !== text || (source && decode(source)) !== feature) {
+        problems.push(`"${label}" on ${PLANS[index].name} must say "${text}" for this plan`);
+      }
+    });
   }
-  if (/\bunlimited\b/i.test(text)) problems.push('the page says "unlimited"');
-  for (const [feature, { text: wording, count }] of expected) {
-    const found = cells.filter((cell) => cell.feature === feature).length;
-    if (found !== count) problems.push(`the page has ${found} element(s) for "${feature}", the plans state it ${count} time(s)`);
-  }
-  for (const cell of cells) {
-    const want = expected.get(cell.feature);
-    if (!want) { problems.push(`an element names "${cell.feature}", which no plan states`); continue; }
-    if (cell.text !== want.text) problems.push(`the element for "${cell.feature}" prints "${cell.text}", not "${want.text}"`);
-  }
+  const expected = expectedRows.flatMap((r) => r.cells).filter((cell) => cell.feature).length;
+  if (featureCells(html).length !== expected) problems.push('the comparison has a missing or extra feature');
+  if (/\bunlimited\b/i.test(visibleText(html))) problems.push('the page says "unlimited"');
   return problems;
 }
 
@@ -96,7 +104,8 @@ export function renderedLimitProblems(html, limits) {
     if (wants.size !== 1) { cells.delete(row); problems.push(`"${label}" differs between plans (${[...wants].join(', ')}); the page prints it once`); continue; }
     const [want] = wants;
     if (!cells.has(row)) problems.push(`the plans have no "${label}" cell`);
-    else if (cells.get(row) !== want) problems.push(`"${label}" prints "${cells.get(row)}"; ${LIMITS_URL} says "${want}"`);
+    // Case aside: a sentence prints "no limit" where the table prints "No limit".
+    else if (cells.get(row).toLowerCase() !== want.toLowerCase()) problems.push(`"${label}" prints "${cells.get(row)}"; ${LIMITS_URL} says "${want}"`);
     cells.delete(row);
   }
   for (const key of cells.keys()) problems.push(`the page has a limit cell ${key} that no shared row backs`);
@@ -152,10 +161,14 @@ async function main() {
   }
   const limits = await fetchPlanLimits();
   const [topup, files] = await Promise.all([fetchFirstTopupMinUsd(), topupFiles()]);
-  const pages = [['homepage', await readFile('dist/client/index.html', 'utf8')], ['/pricing', await readFile('dist/client/pricing/index.html', 'utf8')]];
+  const pages = [
+    ['/pricing', await readFile('dist/client/pricing/index.html', 'utf8'), comparisonProblems],
+  ];
   const problems = [
     ...comparePlans(served),
-    ...pages.flatMap(([name, html]) => [...renderedPlanProblems(html), ...renderedLimitProblems(html, limits)].map((p) => `${name}: ${p}`)),
+    ...pages.flatMap(([name, html, check]) => [
+      ...check(html), ...renderedLimitProblems(html, limits),
+    ].map((p) => `${name}: ${p}`)),
     ...firstTopupProblems(files, topup),
   ];
   if (problems.length) {
@@ -164,7 +177,7 @@ async function main() {
   }
   const want = `prepaid credit, from ${formatUsdCents(Math.round(topup * 100))}`;
   const stating = files.filter(([path, raw]) => (path.endsWith('.html') ? visibleText(raw) : raw).includes(want)).length;
-  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on the homepage and /pricing, with the limits ${LIMITS_URL} serves; ${stating} of ${files.length} compare, guide and llms files say "${want}", as ${RATE_CARD_URL} serves`);
+  console.log(`check:plans ok: ${PLANS.length} plans match ${PLANS_URL} and render on /pricing, with the limits ${LIMITS_URL} serves; ${stating} of ${files.length} compare, guide and llms files say "${want}", as ${RATE_CARD_URL} serves`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) await main();

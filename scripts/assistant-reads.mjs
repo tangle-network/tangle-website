@@ -47,7 +47,7 @@ const guideSlugs = readdirSync(new URL('../src/pages/guides/', import.meta.url))
   .map((f) => f.slice(0, -'.md.ts'.length))
   .sort();
 export const PAGES = [
-  'tangle.tools/', 'tangle.tools/pricing', 'tangle.tools/agent', 'tangle.tools/llms.txt', 'tangle.tools/llms-full.txt',
+  'tangle.tools/', 'tangle.tools/pricing', 'tangle.tools/benchmarks', 'tangle.tools/agent', 'tangle.tools/llms.txt', 'tangle.tools/llms-full.txt',
   'tangle.tools/agent-setup.md', 'tangle.tools/compare', 'tangle.tools/compare.md', 'tangle.tools/guides',
   ...guideSlugs.flatMap((s) => [`tangle.tools/guides/${s}`, `tangle.tools/guides/${s}.md`]),
   'sandbox.tangle.tools/llms.txt', 'sandbox.tangle.tools/agent-setup.md',
@@ -102,7 +102,7 @@ async function daily(end, days, filter, dims) {
 }
 
 const HOSTS = ['tangle.tools', 'www.tangle.tools', 'sandbox.tangle.tools'];
-const PATHS = ['/', '/pricing', '/pricing/', '/agent', '/agent/', '/llms.txt', '/llms-full.txt', '/agent-setup.md', '/compare', '/compare/', '/compare.md', '/guides', '/guides/'];
+const PATHS = ['/', '/benchmarks', '/benchmarks/', '/pricing', '/pricing/', '/agent', '/agent/', '/llms.txt', '/llms-full.txt', '/agent-setup.md', '/compare', '/compare/', '/compare.md', '/guides', '/guides/'];
 
 async function fetches({ end, windows, ua }) {
   const longest = Math.max(...windows);

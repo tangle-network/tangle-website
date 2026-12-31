@@ -2,7 +2,7 @@
 // https://tangle.tools/benchmarks/, for the window 2026-11-02 16:25 UTC to 2026-11-09 16:25 UTC. Values are copied
 // from that window's data without rounding, converted from milliseconds to seconds. The window's 11,066 samples count
 // every measure together; each row below carries its own sample count.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 const BENCHMARKS = { label: 'Tangle sandbox benchmarks', href: 'https://tangle.tools/benchmarks/' };
 const PERIOD = '2 Nov 2026 16:25 UTC to 9 Nov 2026 16:25 UTC';
@@ -31,8 +31,8 @@ export const lifecycle = provenance(
       { id: 'ready-p95', label: 'New sandbox, p95', value: 12.354, observations: { count: 393, label: 'creates' } },
       { id: 'resume-p50', label: 'Resume, p50', value: 4.717, observations: { count: 194, label: 'resumes' }, detail: 'p95 10.7 s' },
       { id: 'resume-p95', label: 'Resume, p95', value: 10.708, observations: { count: 194, label: 'resumes' } },
-      { id: 'fork-p50', label: 'Fork a snapshot, p50', value: 1.852, observations: { count: 425, label: 'forks' }, detail: 'p95 16.8 s' },
-      { id: 'fork-p95', label: 'Fork a snapshot, p95', value: 16.799, observations: { count: 425, label: 'forks' } },
+      { id: 'fork-p50', label: 'Fork a snapshot, p50', value: 1.852, observations: { count: 424, label: 'forks' }, detail: 'p95 16.8 s' },
+      { id: 'fork-p95', label: 'Fork a snapshot, p95', value: 16.799, observations: { count: 424, label: 'forks' } },
       { id: 'branch16-p50', label: '16 children, p50', value: 12.686, observations: { count: 147, label: 'branch calls' }, detail: 'p95 36.8 s' },
       { id: 'branch16-p95', label: '16 children, p95', value: 36.763, observations: { count: 147, label: 'branch calls' } },
     ],
@@ -44,7 +44,7 @@ export const lifecycle = provenance(
     method:
       'Rows from the benchmark panels "Inside create" (Ready: 393 timings; the panel had 425 attempts, 56 failed), ' +
       '"Lifecycle, base image" (Resume: 194 timings; 209 attempts, 31 failed), "Snapshots and checkpoints" (Fork a snapshot: ' +
-      '425 timings; 506 snapshot and fork attempts, 82 failed) and "Branching" (16 children: 147 timings; 226 attempts, 87 failed). ' +
+      '424 timings; 506 snapshot and fork attempts, 82 failed) and "Branching" (16 children: 147 timings; 226 attempts, 87 failed). ' +
       'Failures are counted per panel attempt; the percentiles cover the steps that returned a timing, so timings plus failures ' +
       'need not equal attempts. The benchmark data does not record which runtime its runs used. These are our own ' +
       'measurements and are not comparable with start times other providers publish.',

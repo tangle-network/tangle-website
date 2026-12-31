@@ -1,0 +1,38 @@
+---
+// A numbered figure in an article: the finding as its heading, one lying bar per row, then where the numbers come from
+// and the numbers themselves. A row with a median and a p95 draws both on one bar. FigureNotes.astro prints note n.
+import { isRefusal } from '@tangle-network/charts';
+import type { Figure, Refusal } from '../../data/blog/bars';
+import { loadHarnesses } from '../../data/harnesses';
+import { keepUnits } from '../../utils/units.mjs';
+
+interface Props { figure: Figure | Refusal; n: number; kicker: string; headline: string }
+const { figure, n, kicker, headline } = Astro.props;
+if (isRefusal(figure)) throw new Error(`${headline}: ${figure.refused}`);
+if (!figure.sources?.some(({ href }) => href === `#note-${n}`)) throw new Error(`${headline}: a figure links its measurement note (#note-${n}) from its sources.`);
+const { bars, measure } = figure;
+const logos = new Map((await loadHarnesses()).map(({ name, logo }) => [name, logo]));
+const pairs = bars.some(({ p95 }) => p95);
+const wide = (share: number) => `${(share * 100).toFixed(2)}%`;
+const upper = (words: string) => words[0].toUpperCase() + words.slice(1);
+---
+<figure class="post-figure" id={`ref-${n}`} aria-labelledby={`fig-${n}-head`}>
+  <figcaption id={`fig-${n}-head`}>{keepUnits(headline)}</figcaption>
+  <p class="post-key"><span>{upper(measure)}</span>{pairs && <><span><i></i>median</span><span><i class="slow"></i>p95</span></>}</p>
+  <ul class="post-bars">
+    {bars.map(({ label, detail, value, p95 }) => (
+      <li>
+        <b>{logos.has(label) && <img src={logos.get(label)} alt="" width="22" height="22" />}<span>{label}{detail && <small>{detail}</small>}</span></b>
+        <div>
+          {p95 && <i class="slow" style={`width:${wide(p95.share)}`}></i>}
+          {value ? <i style={`width:${wide(value.share)}`}></i> : 'Not measured'}
+          {value && (p95
+            ? <><em class:list={{ inside: value.share > .16 }} style={value.share > .16 ? '' : `left:${wide(value.share)}`}>{value.text}</em><em style={`left:${wide(p95.share)}`}>{p95.text}</em></>
+            : <em style={`left:${wide(value.share)}`}>{value.text}</em>)}
+        </div>
+      </li>
+    ))}
+  </ul>
+  <p class="post-source">Figure {n}. {kicker}{figure.period && <>, {figure.period}</>}. {figure.sources!.map(({ label, href }, i) => <>{i > 0 && ' · '}<a href={href}>{label}</a></>)}</p>
+  <details><summary>The numbers</summary><Fragment set:html={figure.table} /></details>
+</figure>

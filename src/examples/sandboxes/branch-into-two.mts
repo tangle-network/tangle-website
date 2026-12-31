@@ -5,7 +5,7 @@ const client = new Sandbox({
   baseUrl: "https://sandbox.tangle.tools",
 });
 
-// Each child starts as a copy of the parent, files and memory included.
+// Each child starts with the parent's files.
 const parent = await client.create();
 try {
   await parent.exec("echo 'shared setup' > base.txt");

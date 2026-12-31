@@ -5,8 +5,7 @@ import logos from './hub-logos.json';
 
 const logoFiles: Record<string, string | undefined> = logos;
 export const hub = 'https://id.tangle.tools/app/integrations';
-const { apps, appCount } = hubApps(connectors);
-export { appCount };
+const { apps } = hubApps(connectors);
 export const catalog = apps.map(({ id, name }) => ({
   id, name,
   // The logo Hub shows for the app, stored with the site. Apps without one show their first letter.

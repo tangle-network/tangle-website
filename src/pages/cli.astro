@@ -1,225 +1,168 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import PageTitle from '../components/PageTitle.astro';
-import { Button } from '@tangle-network/ui/primitives';
-import { help, version } from '../data/cli-help.json';
+import InnerPage from '../layouts/InnerPage.astro';
+import CommandBuilder from '../components/inner/CommandBuilder';
+import CommandRow from '../components/code/CommandRow.astro';
+import CommandText from '../components/code/CommandText.astro';
+import Terminal from '../components/code/Terminal.astro';
+import Questions from '../components/site/Questions.astro';
+import { hourText, hourlyPrice } from '../components/home/price';
+import { groups, looks } from '../data/cli';
+import { loadHarnesses } from '../data/harnesses';
+import { fetchRates } from '../data/llms-full.mjs';
+import { formatUsdCents } from '../data/plans.mjs';
+import { fetchPlanLimits, payGoLimits } from '../data/plan-limits.mjs';
+import { shapes } from '../data/sandbox-sizes.mjs';
+
+const [rates, limits, harnesses] = await Promise.all([fetchRates(), fetchPlanLimits(), loadHarnesses()]);
+const { name, capacity, run } = payGoLimits(limits);
+const firstTopup = formatUsdCents(Math.round(rates.firstTopupMinUsd * 100));
+const agents = ['claude-code', 'codex', 'opencode', 'pi'].map((id) => harnesses.find((agent) => agent.id === id)!).map(({ id, name, logo }) => ({ id, name, logo }));
+const sizes = shapes.map((shape) => ({ ...shape, hour: hourText(hourlyPrice(rates, shape.cpu, shape.memory, shape.diskGB)) }));
 
 const installer = 'https://sandbox.tangle.tools/install.sh';
-const install = `curl -fsSL ${installer} | sh`;
-const setup = [
-  { id: 'install', label: 'Install', command: install, hint: '' },
-  { id: 'sign-in', label: 'Sign in', command: 'tangle auth login', hint: 'Open a new terminal and sign in through your browser.' },
-  { id: 'check-account', label: 'Check your account', command: 'tangle auth status', hint: 'Confirm which account the CLI is using.' },
+const questions = [
+  { q: 'How many sandboxes can I run?', a: `The ${name} plan runs ${capacity} at once. ${!run || /^no limit$/i.test(run) ? 'A coding agent can work for as long as its sandbox runs.' : `A coding agent can work for ${run}.`}`, href: '/guides/claude-code-codex-cloud-spend-cap/', link: 'Set a spending limit' },
+  { q: 'Do I pay for models too?', a: 'Model calls through the Tangle Router are billed separately. With your own Claude or ChatGPT plan, model use goes to that plan and is not charged to your Tangle credit.', href: '/pricing/', link: 'See prices' },
 ];
-// The CLI indents wrapped descriptions to their second column. Keep them with the flag on narrow screens.
-const helpRows = (body: string) => body.trimEnd().replace(/\n {4,}/g, ' ').split('\n').map((line) => {
-  const option = /^  (\S.*?) {2,}(.+)$/.exec(line);
-  return option ? { text: option[1], description: option[2] } : { text: line };
-});
-const topics = Object.entries(help).map(([topic, body]) => ({
-  id: topic.replaceAll(' ', '-') || 'all',
-  command: ['tangle', topic, '--help'].filter(Boolean).join(' '),
-  rows: helpRows(body),
-}));
 ---
-
-<BaseLayout
+<InnerPage
   title="Install the Tangle CLI"
-  description="Download the Tangle CLI for macOS or Linux. Read the commands for running sandboxes and coding agents before you sign in."
+  description="Install the Tangle CLI, put together the command that starts your sandbox and see what it costs an hour. Check prices before you sign in."
 >
-  <div class="site-wrap cli">
-    <PageTitle title="Install the Tangle CLI" summary="Run Claude Code or Codex in a cloud sandbox from your terminal on macOS or Linux." />
-
-    <section class="setup" aria-label="Set up your terminal">
-      {setup.map(({ id, label, command, hint }) => (
-        <div class="step">
-          <div>
-            <h2>{label}</h2>
-            <p>{id === 'install' ? <Fragment>The <a href={installer} data-track="cli-download">installer</a> includes Node.js.</Fragment> : hint}</p>
-          </div>
-          <div class="command">
-            <code id={id}>{command}</code>
-            <Button type="button" variant={id === 'install' ? undefined : 'ghost'} data-cli-copy={id} data-track={`cli-${id}`} data-cta={`copy-cli-${id}`} aria-label={`Copy ${command}`}>
-              <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                <rect x="6" y="6" width="10" height="10" rx="2" />
-                <path d="M11.5 4V3.5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2H4" />
-              </svg>
-              <span aria-live="polite">Copy</span>
-            </Button>
-          </div>
-        </div>
-      ))}
-      <p>Running a sandbox uses <a href="/pricing/">prepaid credit</a>. Model calls through the Tangle Router are billed separately. With your own key, Claude plan or ChatGPT plan for Codex, Tangle adds no model charge.</p>
-      <div class="paths">
-        <a href="https://docs.tangle.tools/sandbox/cli/sandboxes" data-track="cli-guide">Run your first command →</a>
-        <a href="/agent/" data-track="cli-agent">Try Claude Code or Codex →</a>
+  <section class="inner-open" aria-labelledby="cli-title">
+    <div class="site-wrap site-grid">
+      <div><h1 id="cli-title">Run Tangle from your terminal.</h1><p class="inner-copy">Start a computer in the cloud and put an agent on it.</p></div>
+      <div class="get">
+        <div><CommandRow command="npm install -g @tangle-network/sandbox-cli" label="the npm command" track="cli-install" cta="copy-cli-install" /><p>With Node.js 22.19 or newer.</p></div>
+        <div><CommandRow command={`curl -fsSL ${installer} | sh`} label="the installer command" track="cli-standalone" /><p>Without Node.js, on macOS or Linux. You can <a href={installer} data-track="cli-download">read the script</a> first.</p></div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section aria-labelledby="help-heading" class="reference">
-      <h2 id="help-heading">Command help</h2>
-      <p>Read the help for CLI {version} before you sign in.</p>
-      <div class="terminal">
-        <div class="bar">
-          <details id="cli-topic">
-            <summary title="Choose a command"><code>{topics[0].command}</code></summary>
-            <nav aria-label="Command help">
-              {topics.map(({ id, command }) => <a href={'#' + id}>{command}</a>)}
-            </nav>
-          </details>
-          <Button type="button" variant="ghost" data-cli-copy="cli-topic"><span aria-live="polite">Copy command</span></Button>
-        </div>
-        {topics.map(({ id, command, rows }, i) => (
-          <pre tabindex="0" aria-label={command} data-help={id} hidden={i !== 0}><code>{rows.map(({ text, description }) =>
-            description
-              ? <span class="option"><span>{text}</span> <span>{description}</span></span>
-              : <span class="line">{text}</span>
-          )}</code></pre>
+  <section class="inner-sheet build-sheet" aria-labelledby="build-title">
+    <div class="site-wrap"><CommandBuilder client:load agents={agents} sizes={sizes} /></div>
+  </section>
+
+  <section aria-labelledby="look-title">
+    <div class="site-wrap site-grid inner-split look">
+      <h2 id="look-title">Look around before you sign in.</h2>
+      <ul class="looks" role="tablist" aria-label="Commands that need no account" aria-orientation="vertical">
+        {looks.map(({ id, name, text }, i) => <li role="presentation"><button type="button" role="tab" id={`look-${id}`} aria-controls={`prints-${id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i ? -1 : 0}><b>{name}</b><span>{text}</span></button></li>)}
+      </ul>
+      <div class="prints">
+        {looks.map(({ id, command, prints }, i) => (
+          <div role="tabpanel" id={`prints-${id}`} aria-labelledby={`look-${id}`} hidden={i > 0}>
+            <Terminal command={command} track={`cli-${id}`}><pre class="code-out" tabindex="0" aria-label={`What ${command} prints`}>{prints.map((row) => <span class="code-out-line">{row}</span>)}</pre></Terminal>
+          </div>
         ))}
       </div>
-      <p class="source">
-        <a href="/cli.txt">Plain text</a>
-        <a href={`https://www.npmjs.com/package/@tangle-network/sandbox-cli/v/${version}`}>CLI {version}</a>
-        <a href="https://docs.tangle.tools/sandbox/cli#log-in" data-track="cli-options">Sign-in options →</a>
-      </p>
-      <p role="status" id="cli-status"></p>
-    </section>
-  </div>
-</BaseLayout>
+    </div>
+  </section>
+
+  <section id="first-run" data-tint aria-labelledby="first-title">
+    <div class="site-wrap">
+      <h2 id="first-title">Then run your first command.</h2>
+      <ol class="site-points steps">
+        <li><h3>Sign in</h3><CommandRow command="tangle auth login" track="cli-sign-in" /><p>Use a shell with no API key set. <code>tangle auth status</code> tells you which account will pay. There are <a href="https://docs.tangle.tools/sandbox/cli#log-in" data-track="cli-options">other ways to sign in</a>.</p></li>
+        <li><h3>Run the test</h3><CommandRow command="tangle sandbox try --run" track="cli-paid-run" /><p>It starts a sandbox, runs one command there and removes it. You pay for the seconds it runs. If you <a href="https://id.tangle.tools/app/billing" data-track="cli-billing">need credit</a>, the smallest top-up is {firstTopup}.</p></li>
+        <li><h3>Or let your agent do it</h3><CommandRow command="tangle signup sandbox --budget-usd 1 --json" label="the Sandbox approval command" track="cli-agent-key" /><p>Paste <a href="/agent/" data-track="cli-agent">the agent prompt</a> into Claude Code, Codex or Cursor. It asks you with this command. You approve $1 of your credit, and its key stops working once that is spent.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section aria-labelledby="help-title">
+    <div class="site-wrap">
+      <div class="site-grid help-head"><h2 id="help-title">What else it does.</h2><p class="inner-copy">Open a command to read its help. All of it is also <a href="/cli.txt">plain text</a>, in <a href="https://docs.tangle.tools/sandbox/cli/sandboxes" data-track="cli-guide">the command reference</a> and <a href="https://www.npmjs.com/package/@tangle-network/sandbox-cli">on npm</a>.</p></div>
+      {groups.map(({ name, topics }) => <><h3 class="help-group">{name}</h3><div class="helps">
+        {topics.map(({ id, command, line, rows }) => (
+          <details id={id}>
+            <summary><CommandText command={command} /><span>{line}</span></summary>
+            <div class="code-terminal code-ink" data-code-scheme="dark"><div class="code-terminal-body"><pre class="code-out" tabindex="0" aria-label={`Help for ${command}`}>{rows.map(({ text, description }) => description
+              ? <span class="code-out-pair"><span>{text}</span> <span>{description}</span></span>
+              : <span class="code-out-line">{text}</span>)}</pre></div></div>
+          </details>
+        ))}
+      </div></>)}
+    </div>
+  </section>
+
+  <section class="more-questions" aria-labelledby="questions-title">
+    <div class="site-wrap site-grid site-head"><h2 id="questions-title">Questions.</h2></div>
+    <Questions items={questions} />
+  </section>
+</InnerPage>
 
 <script>
-  const topic = document.querySelector<HTMLDetailsElement>('#cli-topic')!;
-  const summary = topic.querySelector('summary')!;
-  const label = summary.querySelector('code')!;
-  const status = document.querySelector<HTMLElement>('#cli-status')!;
-  const panels = [...document.querySelectorAll<HTMLPreElement>('pre[data-help]')];
-  const buttons = [...document.querySelectorAll<HTMLButtonElement>('button[data-cli-copy]')];
-  let revision = 0;
-  function reset() {
-    ++revision;
-    status.textContent = '';
-    for (const button of buttons) {
-      button.querySelector('span')!.textContent = button.dataset.cliCopy === 'cli-topic' ? 'Copy command' : 'Copy';
-    }
-  }
-  function fromLocation() {
-    const id = location.hash.slice(1);
-    const selected = panels.find(p => p.dataset.help === id) ?? panels[0];
-    reset();
-    for (const panel of panels) panel.hidden = panel !== selected;
-    selected.scrollTop = 0;
-    label.textContent = selected.getAttribute('aria-label');
-    for (const link of topic.querySelectorAll('a')) {
-      if (link.hash === '#' + selected.dataset.help) link.setAttribute('aria-current', 'true');
-      else link.removeAttribute('aria-current');
-    }
-  }
-  topic.addEventListener('click', event => {
-    if (!(event.target instanceof Element) || !event.target.closest('a')) return;
-    topic.open = false;
-    summary.focus({ preventScroll: true });
+  // One row of the list is chosen; the terminal beside it shows what that command prints.
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.looks [role=tab]')];
+  const choose = (tab: HTMLButtonElement) => tabs.forEach((other) => {
+    const on = other === tab;
+    other.setAttribute('aria-selected', String(on));
+    other.tabIndex = on ? 0 : -1;
+    document.getElementById(other.getAttribute('aria-controls')!)!.hidden = !on;
   });
-  topic.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && topic.open) {
-      topic.open = false;
-      summary.focus();
-    }
-  });
-  document.addEventListener('click', event => {
-    if (event.target instanceof Node && !topic.contains(event.target)) topic.open = false;
-  });
-  fromLocation();
-  window.addEventListener('hashchange', fromLocation);
-  for (const button of buttons) {
-    button.addEventListener('click', async () => {
-      reset();
-      const current = revision;
-      const id = button.dataset.cliCopy!;
-      const command = (id === 'cli-topic' ? label : document.getElementById(id)!).textContent!;
-      try {
-        await navigator.clipboard.writeText(command);
-        if (current !== revision) return;
-        button.querySelector('span')!.textContent = 'Copied';
-        setTimeout(() => { if (current === revision) reset(); }, 2200);
-      } catch {
-        if (current !== revision) return;
-        status.textContent = 'Copy this command manually';
-        const code = document.createElement('code');
-        code.textContent = command;
-        status.append(' ', code);
-        (button.closest('.command') ?? button).after(status);
-        const range = document.createRange();
-        range.selectNodeContents(code);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-      }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => choose(tab));
+    tab.addEventListener('keydown', ({ key }) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[key];
+      if (!step) return;
+      const next = tabs[(i + step + tabs.length) % tabs.length];
+      choose(next);
+      next.focus();
     });
-  }
+  });
+  // A link such as /cli/#sandbox-try opens that command's help.
+  const open = () => { const topic = document.getElementById(location.hash.slice(1)); if (topic instanceof HTMLDetailsElement) { topic.open = true; topic.scrollIntoView(); } };
+  open();
+  window.addEventListener('hashchange', open);
 </script>
 
 <style>
-  .cli { padding-bottom: clamp(3rem, 7vw, 6rem); }
-  .cli section { max-width: 66rem; }
-  .cli code, .bar summary { font-family: var(--font-mono); }
-  .cli code { overflow-wrap: anywhere; }
-  .cli section > p { margin: 1rem 0 0; max-width: 44rem; color: var(--text-secondary); line-height: 1.6; }
-  .cli a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2em; }
-  .cli :global(button) { min-height: 44px; cursor: pointer; }
-  .reference :global(button) { min-width: 9.5rem; }
-  .reference { margin-top: clamp(2.5rem, 5vw, 4rem); }
-  .cli h2 { margin: 0; font-size: var(--font-size-2xl); line-height: 1.2; letter-spacing: -.025em; font-weight: 600; }
-  .terminal { margin-top: 1.25rem; background: var(--bg-card); border-radius: 1rem; overflow: hidden; border: 1px solid var(--border-hover); }
-  .bar { position: relative; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: .75rem 1.25rem; border-bottom: 1px solid var(--border-hover); }
-  .bar details { min-width: 0; max-width: 100%; }
-  .bar nav { display: grid; position: absolute; z-index: 1; top: 100%; left: .75rem; right: .75rem; max-width: 25rem; max-height: 17rem; overflow: auto; background: var(--bg-root); border: 1px solid var(--border-hover); border-radius: .75rem; box-shadow: 0 .75rem 2.5rem color-mix(in srgb, var(--text-primary) 13%, transparent); }
-  .bar a { display: flex; align-items: center; min-height: 44px; padding: .5rem 1rem; color: var(--text-primary); font-family: var(--font-mono); text-decoration: none; }
-  .bar a:hover, .bar a[aria-current], .bar a:focus-visible { color: var(--accent-text); background: var(--bg-card); text-decoration: underline; }
-  .bar summary { max-width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--border-hover); border-radius: .5rem; background: var(--bg-root); color: var(--text-primary); cursor: pointer; }
-  .terminal pre { margin: 0; padding: 1.25rem; overflow: auto; height: clamp(19rem, 55vh, 31rem); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: var(--font-size-sm); }
-  .terminal pre:focus-visible { outline-offset: -4px; }
-  .line { display: block; min-height: 1lh; }
-  .option { display: grid; grid-template-columns: 2fr 3fr; column-gap: 1.5rem; padding-block: 0.25rem; }
-  .option span + span { color: var(--text-secondary); }
-  .cli .source { display: flex; flex-wrap: wrap; gap: .625rem 1.5rem; align-items: center; }
-  #cli-status { flex-basis: 100%; }
-  #cli-status:empty { display: none; }
-  @media (max-width: 44rem) {
-    .option { grid-template-columns: 1fr; padding-block: 0.5rem; }
-    .bar { padding: 1rem; }
-    .bar details, .bar summary, .reference :global(button) { width: 100%; }
-    .terminal pre { padding: 1rem; }
+  .inner-open > .site-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 40rem); column-gap: 32px; align-items: center; }
+  .inner-open > .site-grid > div { grid-column: auto; }
+  .inner-open .inner-copy { margin-top: 14px; }
+  .inner-open .get { display: grid; gap: 14px; }
+  .get p { margin-top: 6px; color: var(--grey); font-size: var(--font-size-base); }
+  .build-sheet { padding-block: 16px 20px; }
+
+  .look { row-gap: clamp(20px, 2.4vw, 36px); }
+  .look h2 { grid-column: 1 / -1; }
+  .looks { grid-column: 1 / 7; display: grid; gap: 4px; margin-inline: -16px; }
+  .looks button { display: block; width: 100%; padding: 14px 16px; border-radius: 12px; text-align: left; cursor: pointer; }
+  .looks b { display: block; font-size: var(--font-size-xl); font-weight: 640; letter-spacing: -.03em; line-height: 1.3; }
+  .looks span { display: block; margin-top: 2px; color: var(--grey); font-size: var(--font-size-base); line-height: 1.45; text-wrap: pretty; }
+  .looks button:hover { background: var(--wash); }
+  .looks [aria-selected='true'] { background: var(--tint); }
+  .prints { align-self: stretch; }
+  .prints > :not([hidden]), .prints :global(.code-terminal) { height: 100%; }
+
+  .steps { margin-top: clamp(28px, 3.4vw, 48px); grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px clamp(20px, 2.4vw, 36px); }
+  .steps > li { grid-row: span 3; grid-template-rows: subgrid; gap: 12px; }
+
+  .help-head { row-gap: 18px; align-items: end; }
+  .help-group { margin-top: clamp(28px, 3.4vw, 48px); padding-bottom: 12px; font-size: var(--font-size-2xl); font-weight: 640; letter-spacing: -.035em; line-height: 1.2; }
+  .help-head h2 { grid-column: 1 / 8; }
+  .help-head p { grid-column: 8 / -1; display: block; }
+  .helps { border-bottom: 2px solid var(--black); }
+  .helps details { border-top: 1px solid var(--rule); scroll-margin-top: calc(var(--site-header-height) + 12px); }
+  .helps details:first-child { border-top: 2px solid var(--black); }
+  .helps summary { display: grid; grid-template-columns: 17rem minmax(0, 1fr) 24px; align-items: center; gap: 2px 24px; min-height: 60px; padding-block: 10px; cursor: pointer; list-style: none; font-size: var(--font-size-lg); line-height: 1.4; }
+  .helps summary::-webkit-details-marker { display: none; }
+  .helps summary::after { content: ''; width: 11px; height: 11px; margin: -6px 5px 0 auto; border: solid var(--violet); border-width: 0 2.5px 2.5px 0; rotate: 45deg; transition: rotate .15s; }
+  .helps [open] > summary::after { rotate: 225deg; margin-top: 6px; }
+  .helps summary > :global(.code-command-text) { color: var(--black); font-weight: 600; }
+  .helps summary:hover > :global(.code-command-text) { color: var(--violet); }
+  .helps .code-terminal { margin-bottom: 22px; }
+  .more-questions { padding-top: 0; }
+
+  @media (max-width: 1000px) {
+    .inner-open > .site-grid { grid-template-columns: minmax(0, 1fr); }
+    .steps { grid-template-columns: minmax(0, 1fr); }
+    .steps > li { grid-row: auto; grid-template-rows: auto; }
   }
-  .command {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.375rem 0.5rem 0.375rem 1rem;
-    background: var(--bg-card);
-    border: 1px solid var(--border-hover);
-    border-radius: 0.75rem;
-    font-size: var(--font-size-sm);
-  }
-  .command :global(button) { gap: 0.5rem; flex: none; margin-left: auto; }
-  .command :global(button:not([data-cli-copy="install"])) { color: var(--text-primary); }
-  .paths { display: flex; flex-wrap: wrap; gap: 0.625rem 1.5rem; margin-top: 1rem; font-weight: 500; }
-  @media (max-width: 32rem) {
-    .command { padding-left: 0.75rem; }
-    .command code { font-size: var(--font-size-xs); }
-    .command:has(#install) { flex-wrap: wrap; padding-top: 0.75rem; }
-  }
-  .step {
-    display: grid;
-    align-items: center;
-    gap: 0.75rem 2rem;
-    grid-template-columns: minmax(15rem, 1fr) minmax(0, 2.1fr);
-    padding: 1.375rem 0;
-    border-top: 1px solid var(--border-default);
-  }
-  .step p { margin: 0.25rem 0 0; color: var(--text-secondary); line-height: 1.5; }
-  .cli .step h2 { font-size: var(--font-size-lg); }
-  @media (max-width: 64rem) {
-    .step { grid-template-columns: 1fr; padding: 1rem 0; gap: 0.5rem; }
+  @media (max-width: 860px) {
+    .looks, .help-head > :is(h2, p) { grid-column: 1 / -1; }
+    .helps summary { grid-template-columns: minmax(0, 1fr) 24px; }
+    .helps summary > span { grid-row: 2; grid-column: 1; color: var(--grey); font-size: var(--font-size-base); }
   }
 </style>

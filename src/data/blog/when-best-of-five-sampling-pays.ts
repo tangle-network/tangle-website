@@ -4,7 +4,7 @@
 // and src/data/runs/fleets/cancel-on-cap.json): event timestamps and per-agent costs, copied without rounding beyond one
 // decimal (seconds) or three (dollars). Figure 5 is worked arithmetic from the pass@k and pass^k definitions in Anthropic's
 // "Demystifying evals for AI agents".
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 type Provenance = {
   status: 'measured' | 'captured' | 'illustrative';
@@ -157,7 +157,7 @@ export const passK = provenance(
   5,
   {
     status: 'illustrative',
-    period: 'Definitions as published; read 17 Nov 2026',
+    period: 'definitions read 17 Nov 2026',
     unit: 'percent probability',
     source: { label: 'Anthropic: Demystifying evals for AI agents', href: 'https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents' },
     method:

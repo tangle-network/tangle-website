@@ -11,11 +11,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLANS, PLANS_URL, RATE_CARD_URL, firstTopupFrom, firstTopupSentence, planPrice, formatUsdCents, shownFeatures } from './plans.mjs';
+import { DISAMBIGUATION, DISCO_SUMMARY } from './organization.mjs';
+import { rateLabel, sandboxPriceSentence } from './sandbox-hour.mjs';
+import { routerCatalogSentence } from './router-catalog.mjs';
+import { e2bBill } from './e2b-bill.mjs';
 import { limitsLine } from './plan-limits.mjs';
 import { uploadLimitsText } from './sandbox-limits.mjs';
 import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { recordDates, timing } from './benchmarks/timing.mjs';
+import { NEW_SANDBOX, newSandboxMeasures } from './benchmarks/measures.mjs';
 import { startNowMarkdown } from './start-now.mjs';
+import { ANSWER_PAGES } from './answer-pages.mjs';
 
 export { RATE_CARD_URL };
 const SITE = 'https://tangle.tools';
@@ -38,22 +44,24 @@ export function demote(markdown) {
 }
 
 /** The figures in llms.txt's "Evaluating Tangle" section, one bullet per fact. */
-export function factLines({ rates, benchmarks, limits }) {
+export function factLines({ rates, benchmarks, limits, router }) {
   const plans = PLANS.map((plan) => {
     const credit = plan.creditsPerMonth ? ` including ${formatUsdCents(plan.creditsPerMonth)} of usage` : '';
     return `${plan.name} ${planPrice(plan)} a month${credit} (${shownFeatures(plan).map((f) => f.text).join('; ')})`;
   });
-  const hour = (n) => `$${n.toFixed(4)}`;
-  const timings = benchmarks.headline.slice(0, 3).map((h) => `${h.label} had ${timing(h)}.`);
+  // Each timing carries what /benchmarks says beside it, so a model quoting the number quotes what it counts.
+  const timings = benchmarks.headline.slice(0, 3).map((h) => `${h.label} had ${timing(h)}.${h.label === NEW_SANDBOX ? ` ${newSandboxMeasures}` : ''}`);
   const { samples, runs, runtime, cells } = benchmarks.window;
   if (!cells.length || !runs || !samples) throw new Error('llms: incomplete benchmark window');
   return [
     `- Plans: ${plans.join('. ')}. Plan list: https://tangle.tools/pricing/`,
     limitsLine(limits),
-    `- Sandbox rates: ${hour(rates.cpuCoreHourUsd)} per vCPU-hour, ${hour(rates.memoryGBHourUsd)} per GB-hour of memory and ${hour(rates.diskGBHourUsd)} per GB-hour of disk, charged per second while a sandbox runs and never below $${rates.minChargeHourUsd.toFixed(2)} an hour.`,
+    `- Sandbox rates: ${rateLabel(rates.cpuCoreHourUsd)} per vCPU-hour, ${rateLabel(rates.memoryGBHourUsd)} per GB-hour of memory and ${rateLabel(rates.diskGBHourUsd)} per GB-hour of disk, charged per second while a sandbox runs and never below $${rates.minChargeHourUsd.toFixed(2)} an hour.`,
+    `- ${sandboxPriceSentence(rates)} Choose your own machine at https://tangle.tools/pricing/.`,
+    ...(router ? [`- ${routerCatalogSentence(router)}`] : []),
     [
       `- Production benchmarks (${recordDates(benchmarks.window, 'iso')}).`,
-      `${samples.toLocaleString('en-US')} measurements from ${runs} test-suite ${runs === 1 ? 'run' : 'runs'} on ${runtime === 'firecracker' ? 'Firecracker microVMs, the default runtime' : 'Docker containers'}.`,
+      `${samples.toLocaleString('en-US')} measurements from ${runs} test-suite ${runs === 1 ? 'run' : 'runs'} on ${runtime === 'firecracker' ? 'Firecracker microVMs' : 'Docker containers'}.`,
       ...timings,
       `First replies used ${benchmarks.reply_models.join(' and ')} to simulate a model reply.`,
       `Regions measured include ${cells.join(' and ')}. See https://tangle.tools/benchmarks/`,
@@ -92,15 +100,30 @@ export function otherAppsLine(catalog) {
   return `- [Other Tangle apps](${SITE}/.well-known/tangle-products.json): apps built on the same infrastructure, not needed to set up an agent: ${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
 }
 
+/** One line per /compare/<rival>/ page, from src/data/compare.json, the list that page route is built from. */
+export function compareLines(compare) {
+  return compare.rivals.map((rival) => `- [Tangle vs ${rival.name}](${SITE}/compare/${rival.slug}/): ${rival.sell.headline}`);
+}
+
+/** One line per /answers/ page, from src/data/answer-pages.mjs, the list that page route is built from. */
+export function answerLines() {
+  return ANSWER_PAGES.map((page) => `- [${page.title}](${SITE}/answers/${page.slug}/): Markdown copy ${SITE}/answers/${page.slug}.md`);
+}
+
 /**
- * The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines, {{FIRST_TOPUP}} by the rate card's first
+ * The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines, {{COMPARE}} and {{ANSWERS}} by every
+ * comparison and answer page, {{FIRST_TOPUP}} by the rate card's first
  * top-up, {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs, and the repo and app lists ({{REPOS:<pillar>}},
  * {{OPEN_SOURCE}}, {{OTHER_APPS}}) by the product catalog, closed by the tagged Start now block (left off when
  * llms-full.txt embeds it, which closes with its own).
  */
-export function renderLlms({ root = process.cwd(), rates, limits, startNow = true }) {
+export function renderLlms({ root = process.cwd(), rates, limits, router, startNow = true }) {
   const template = read(root, 'src/data/llms.md');
+  if (!router) throw new Error('renderLlms requires the Router catalog counts');
   if (!template.includes('{{FACTS}}\n')) throw new Error('src/data/llms.md has no {{FACTS}} line');
+  for (const token of ['{{DISAMBIGUATION}}', '{{ROUTER_CATALOG}}', '{{DISCO_SUMMARY}}', '{{COMPARE}}', '{{ANSWERS}}']) {
+    if (!template.includes(token)) throw new Error(`src/data/llms.md has no ${token}`);
+  }
   if (!template.includes('{{FIRST_TOPUP}}')) throw new Error('src/data/llms.md has no {{FIRST_TOPUP}}');
   const benchmarks = JSON.parse(read(root, 'src/data/benchmarks/sandbox.json'));
   if (!template.includes('{{UPLOAD_LIMITS}}')) throw new Error('src/data/llms.md has no {{UPLOAD_LIMITS}}');
@@ -109,7 +132,13 @@ export function renderLlms({ root = process.cwd(), rates, limits, startNow = tru
     if (!template.includes(name)) throw new Error(`src/data/llms.md has no ${name}`);
   }
   const text = template
-    .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks, limits }).join('\n')}\n`)
+    .replace('{{FACTS}}\n', `${factLines({ rates, benchmarks, limits, router }).join('\n')}\n`)
+    .replaceAll('{{DISAMBIGUATION}}', DISAMBIGUATION)
+    .replaceAll('{{ROUTER_CATALOG}}', () => routerCatalogSentence(router))
+    .replaceAll('{{DISCO_SUMMARY}}', DISCO_SUMMARY)
+    .replace('{{E2B_BILL}}', () => e2bBill(rates, rates.firstTopupMinUsd).summary)
+    .replace('{{COMPARE}}', () => compareLines(JSON.parse(read(root, 'src/data/compare.json'))).join('\n'))
+    .replace('{{ANSWERS}}', () => answerLines().join('\n'))
     .replace('{{FIRST_TOPUP}}', firstTopupSentence(rates.firstTopupMinUsd))
     .replace('{{UPLOAD_LIMITS}}', uploadLimitsText())
     .replace('{{OPEN_SOURCE}}', openSourceLines(catalog).join('\n'))
@@ -152,16 +181,10 @@ function productSection(catalog) {
     out.push(`- ${product.name} (${product.status}): ${product.does} ${product.url}${product.agent_setup ? ` Setup: ${product.agent_setup}` : ''}`);
   }
   out.push('');
-  for (const project of catalog.separate_projects ?? []) {
-    out.push(`### ${project.name} (separate project)`, '', project.does, '', `- Posts: ${project.url}`);
-    for (const app of project.apps ?? []) out.push(`- App: ${app}`);
-    out.push('');
-  }
   return out;
 }
 
 function pricingSection(rates, limits) {
-  const hour = (n) => `$${n.toFixed(4)}`;
   const out = ['## Plans and pricing', '', `Plans from src/data/plans.mjs, which the deploy checks against ${PLANS_URL}. The same plans are on ${SITE}/pricing/.`, ''];
   for (const plan of PLANS) {
     out.push(`### ${plan.name} (id \`${plan.id}\`): ${planPrice(plan)} a month`, '');
@@ -179,9 +202,9 @@ function pricingSection(rates, limits) {
     `From ${RATE_CARD_URL} when this file was built; read that URL for the current values.`,
     'A running sandbox accrues per second: vCPU x CPU rate + memory GB x memory rate + disk GB x disk rate, never below the minimum hourly charge.',
     '',
-    `- CPU: ${hour(rates.cpuCoreHourUsd)} per vCPU-hour`,
-    `- Memory: ${hour(rates.memoryGBHourUsd)} per GB-hour`,
-    `- Disk: ${hour(rates.diskGBHourUsd)} per GB-hour`,
+    `- CPU: ${rateLabel(rates.cpuCoreHourUsd)} per vCPU-hour`,
+    `- Memory: ${rateLabel(rates.memoryGBHourUsd)} per GB-hour`,
+    `- Disk: ${rateLabel(rates.diskGBHourUsd)} per GB-hour`,
     `- Minimum: $${rates.minChargeHourUsd.toFixed(2)} an hour`,
     '',
     '### Model usage',
@@ -221,7 +244,7 @@ function seriesWithPosts(root) {
 function seriesSection(series, published) {
   const out = ['## Blog series', '', `From src/data/blogSeries.json. All posts: ${SITE}/blog/`, ''];
   for (const [slug, details] of Object.entries(series)) {
-    if (details.network || !published.has(slug)) continue;
+    if (!published.has(slug)) continue;
     out.push(`- [${details.title}](${SITE}/blog/series/${slug}/): ${details.description}`);
   }
   out.push('');
@@ -229,8 +252,8 @@ function seriesSection(series, published) {
 }
 
 /** The whole llms-full.txt text. `root` is the repository root; `rates` is the Sandbox rate card's general pool. */
-export function buildLlmsFull({ root = process.cwd(), rates, limits }) {
-  const llms = renderLlms({ root, rates, limits, startNow: false });
+export function buildLlmsFull({ root = process.cwd(), rates, limits, router }) {
+  const llms = renderLlms({ root, rates, limits, router, startNow: false });
   const [, title, rest] = /^(# [^\n]+)\n+([\s\S]*)$/.exec(llms) ?? [];
   if (!title) throw new Error('src/data/llms.md must start with an H1');
   const catalog = JSON.parse(read(root, 'public/.well-known/tangle-products.json'));

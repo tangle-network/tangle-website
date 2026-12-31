@@ -39,7 +39,10 @@ prepare_branch() {
   if git ls-remote --exit-code --heads origin "refs/heads/${UPDATE_BRANCH}" >/dev/null 2>&1; then
     git fetch origin "${UPDATE_BRANCH}:refs/remotes/origin/${UPDATE_BRANCH}"
     git switch --create "$UPDATE_BRANCH" "origin/${UPDATE_BRANCH}"
-    git merge --no-edit "origin/${BASE_BRANCH}"
+    # This branch outlives its squash merges, so an edit of the file on the base branch would conflict here on every
+    # later run. The base branch holds the published history: take its copy, and add this run's checks to it.
+    git merge --no-edit -X theirs "origin/${BASE_BRANCH}"
+    git checkout "origin/${BASE_BRANCH}" -- "$HISTORY_PATH"
   else
     git switch --create "$UPDATE_BRANCH" "origin/${BASE_BRANCH}"
   fi

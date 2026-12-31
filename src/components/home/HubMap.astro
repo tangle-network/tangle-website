@@ -1,16 +1,17 @@
 ---
 // Selecting a template previews its steps. Selecting logos starts a separate Hub setup.
-import { Button, Input } from '@tangle-network/ui/primitives';
-import HubMark from './HubMark.astro';
-import { appCount, catalog, hub } from '../../data/hub';
+import { Button, Input, ProductMark } from '@tangle-network/ui/primitives';
+import { Wire } from '@tangle-network/ui/story';
+import { Check, FlaskConical, Palette, ShieldCheck } from 'lucide-react';
+import { catalog, hub } from '../../data/hub';
 import { editorHref, templates } from '../../data/templates';
 
 const marks = [
-  'figma', 'github', 'slack', 'google-drive', 'stripe',
-  'notion', 'linear', 'google-calendar', 'vercel', 'gmail',
-  'supabase', 'hubspot', 'google-sheets', 'jira', 'sentry',
+  'figma', 'google-calendar', 'gmail', 'google-drive', 'stripe',
+  'notion', 'linear', 'github', 'vercel', 'hubspot',
+  'supabase', 'x', 'google-sheets', 'jira', 'sentry',
   'cloudflare', 'airtable', 'zoom', 'youtube', 'trello',
-  'datadog', 'clickup', 'whatsapp', 'x', 'calendly',
+  'datadog', 'clickup', 'whatsapp', 'slack', 'calendly',
   'zapier', 'typeform', 'dropbox', 'asana', 'gitlab',
   'twilio', 'intercom', 'mailchimp', 'zendesk', 'telegram',
 ] as const;
@@ -20,9 +21,34 @@ const rings = [
   { count: 11, radius: 30.75, start: -73.18 },
   { count: 18, radius: 44, start: -95.5 },
 ];
-const positions = rings.flatMap(({ count, radius, start }) => Array.from({ length: count }, (_, i) => {
-  const angle = (start + 360 * i / count) * Math.PI / 180;
-  return { x: (50 + radius * Math.cos(angle)).toFixed(3), y: (50 + radius * Math.sin(angle)).toFixed(3) };
+function point(radius: number, angle: number) {
+  const a = angle * Math.PI / 180;
+  return [(50 + radius * Math.cos(a)).toFixed(3), (50 + radius * Math.sin(a)).toFixed(3)];
+}
+// Walk inwards from a logo, taking the nearest gap between pins on each inner ring.
+// Radial tangents at the gaps keep both directions of travel clear of the buttons.
+function route(ring: number, angle: number) {
+  const stops = [{ radius: rings[ring].radius - 4, angle }];
+  for (let i = ring - 1; i >= 0; i--) {
+    const { count, radius, start } = rings[i];
+    const step = 360 / count;
+    angle = start + (Math.floor((angle - start) / step) + .5) * step;
+    stops.unshift({ radius, angle });
+  }
+  let r = 7.5;
+  let path = `M${point(r, angle)}`;
+  for (const next of stops) {
+    const middle = (r + next.radius) / 2;
+    path += ` C${point(middle, angle)} ${point(middle, next.angle)} ${point(next.radius, next.angle)}`;
+    r = next.radius;
+    angle = next.angle;
+  }
+  return path;
+}
+const positions = rings.flatMap(({ count, radius, start }, ring) => Array.from({ length: count }, (_, i) => {
+  const angle = start + 360 * i / count;
+  const [x, y] = point(radius, angle);
+  return { x, y, path: route(ring, angle) };
 }));
 if (positions.length !== marks.length) throw new Error('The Hub map needs one position per logo.');
 const pins = marks.map((mark, i) => {
@@ -38,34 +64,42 @@ const markFor = (id: string) => {
 const KIND = { trigger: 'Trigger', agent: 'Agent', script: 'Script', approval: 'Approval', delivery: 'Delivers' } as const;
 const picks = templates.map((template) => ({ ...template, tools: template.apps.map(markFor) }));
 const first = picks[0];
+const TEAM: Record<string, typeof Check> = { Correctness: Check, Security: ShieldCheck, Tests: FlaskConical, Design: Palette };
+// A team stands in the gaps between the logos of the inner ring, which a logo's own wire on that side leaves free.
+const teams = picks.flatMap(({ id, team = [] }) => team.map((name, i) => {
+  const angle = 30 + 60 * i, [x, y] = point(20.6, angle);
+  return { id, name, x, y, Mark: TEAM[name], path: `M${point(7.5, angle)} L${point(18.4, angle)}` };
+}));
 ---
-<section class="sect" id="integrations" aria-labelledby="hub-title" data-cta-placement="integrations">
+<section class="hub-map" id="integrations" aria-labelledby="hub-title" data-cta-placement="integrations" data-tint>
   <div class="hub-inner" data-templates>
     <div class="hub-head">
-      <h2 class="display" id="hub-title">Build on the apps your customers use.</h2>
-      <p class="lead">Your customers connect their own accounts. You decide what each agent can read and change.</p>
+      <h2 id="hub-title">Build on the apps your customers use.</h2>
+      <p>Your customers connect their own accounts. You decide what each agent can read and change.</p>
       <p class="logins">Logins are stored encrypted and used only for the actions you, or an app you authorized, ask for (<a href="/privacy-policy/#connected-services">privacy policy</a>).</p>
     </div>
     <div class="orbits" role="group" aria-label="Choose apps" aria-describedby="hub-keys">
       <span id="hub-keys" class="sr-only">Move between apps with the arrow keys. Press Space to select or remove an app.</span>
-      <svg class="sky" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+      <svg class="sky" data-circuit viewBox="0 0 100 100" fill="none" aria-hidden="true">
         <g stroke="currentColor">
           {rings.map(({ radius }) => <circle cx="50" cy="50" r={radius} stroke-width=".21" />)}
           {[10, 23.5, 37.25, 49.8].map(radius => <circle cx="50" cy="50" r={radius} stroke-dasharray=".15 1.42" stroke-width=".23" />)}
         </g>
         <g class="rays">
-          {pins.map(({id,x,y}) => <line data-ray={id} class:list={{ on: first.apps.includes(id) }} x1="50" y1="50" x2={x} y2={y} />)}
+          {pins.map(({id, path}) => <Wire d={path} variant="orbit" data-ray={id} className={first.apps.includes(id) ? 'on' : undefined} />)}
+          {teams.map(({ id, name, path }) => <Wire d={path} variant="orbit" data-ray={`${id}:${name}`} />)}
         </g>
       </svg>
       <div class="sun">
-        <img src="/images/webflow/Tnt Logo.png" loading="lazy" width="112" height="112" alt="" />
+        <img src="/images/brand/tangle-mark.png" loading="lazy" width="112" height="112" alt="" />
       </div>
+      {teams.map(({ id, x, y, Mark }) => <span class="teammate" data-team={id} style={{ left: x + '%', top: y + '%' }} aria-hidden="true" hidden><Mark /></span>)}
       {pins.map((pin, i) => (
         <Button type="button" variant="ghost" aria-label={pin.name} aria-pressed="false"
           tabIndex={i === 0 ? 0 : -1} className="hub-pin" data-provider={pin.id} data-lit={first.apps.includes(pin.id) ? '' : undefined}
           data-edge={Number(pin.x) < 24 ? 'left' : Number(pin.x) > 76 ? 'right' : 'center'}
           style={{ left: pin.x + '%', top: pin.y + '%' }}>
-          <HubMark name={pin.mark} />
+          <ProductMark name={pin.mark} decorative size="var(--pin-mark-size)" />
         </Button>
       ))}
     </div>
@@ -74,41 +108,43 @@ const first = picks[0];
         <Button variant="ghost" type="button" className="tpl-item" aria-pressed={i === 0 ? 'true' : 'false'} data-template={pick.id}
           data-apps={pick.apps.join(',')} data-href={editorHref(pick.id)} data-cta={'template-' + pick.id} data-track={'template-' + pick.id}>
           <span class="logos" aria-hidden="true">
-            {pick.tools.map((app) => <span><HubMark name={app.mark} instance={'list-' + pick.id} /></span>)}
+            {pick.tools.map((app) => <span><ProductMark name={app.mark} decorative size="var(--list-mark-size)" /></span>)}
           </span>
-          <span>{pick.name}</span>
+          <span>{pick.name}{pick.team && <span class="team">{pick.team.map((name) => { const Mark = TEAM[name]; return <span><Mark aria-hidden="true" />{name}</span>; })}</span>}</span>
         </Button>
       ))}
       <Button type="button" variant="ghost" aria-haspopup="dialog" aria-controls="hub-picker"
         id="browse-hub" data-cta="hub-directory" data-track="hub-directory">
-        Browse all {appCount} apps
+        Browse all apps
       </Button>
+      <Button type="button" variant="ghost" id="hub-clear" hidden>Clear</Button>
       <noscript><a href={hub}>Open Hub</a></noscript>
     </div>
     <div class="tpl-card" data-preview>
       {picks.map((pick, i) => (
-        <ol class="flow" data-panel={pick.id} aria-label={pick.name + ': its steps'} hidden={i !== 0}>
-          {pick.steps.map((step, n) => (
+        <ol class:list={['flow', pick.steps.some(Array.isArray) && 'wide']} data-panel={pick.id} aria-label={pick.name + ': its steps'} hidden={i !== 0}>
+          {pick.steps.map((step) => Array.isArray(step) ? (
+            <li class="lanes"><ul>{step.map((lane) => <li class={'node ' + lane.kind}><span class="kind">{KIND[lane.kind]}</span><span class="name">{lane.label}</span></li>)}</ul></li>
+          ) : (
             <li class={'node ' + step.kind}>
               <span class="kind">{KIND[step.kind]}</span>
               <span class="name">{step.label}</span>
-              {step.app && <span class="app" role="img" aria-label={markFor(step.app).name}><HubMark name={markFor(step.app).mark} instance={'flow-' + pick.id + '-' + n} /></span>}
+              {step.app && <span class="app" role="img" aria-label={markFor(step.app).name}><ProductMark name={markFor(step.app).mark} decorative size={22} /></span>}
             </li>
           ))}
         </ol>
       ))}
-      <a class="btn tpl-go" id="tpl-go" href={editorHref(first.id)} data-cta="template-open" data-track="template-open">Open in the editor <span aria-hidden="true">→</span></a>
+      <a class="mk-btn mk-primary tpl-go" id="tpl-go" href={editorHref(first.id)} data-cta="template-open" data-track="template-open">Open in the editor <span aria-hidden="true">→</span></a>
     </div>
     <aside class="tpl-card selection" id="hub-chosen" aria-label="Your apps" hidden>
       <div class="choices">
         <div class="choices-top">
           <span id="hub-summary" role="status"></span>
-          <Button type="button" variant="ghost" id="hub-clear">Clear all</Button>
         </div>
         <div id="hub-chips" role="group" aria-label="Selected apps"></div>
       </div>
       <div class="setup-row">
-        <a class="btn setup" data-cta="hub-setup" data-track="hub-setup" hidden></a>
+        <a class="mk-btn mk-primary setup" data-cta="hub-setup" data-track="hub-setup" hidden></a>
         <span>Approve each connection in Hub.</span>
       </div>
     </aside>
@@ -128,30 +164,33 @@ const first = picks[0];
     <div id="hub-list" role="group" aria-label="Apps"></div>
     <div class="picker-actions">
       <Button type="button" variant="ghost" id="hub-done">Done</Button>
-      <a class="btn setup" data-cta="hub-setup" data-track="hub-setup" hidden></a>
+      <a class="mk-btn mk-primary setup" data-cta="hub-setup" data-track="hub-setup" hidden></a>
     </div>
   </dialog>
 </section>
 <script>
+  import '../../scripts/visible-circuits';
   import { wireHub } from './hub-picker';
-  const region = document.querySelector<HTMLElement>('#integrations');
+  const region = document.querySelector<HTMLElement>('.hub-map');
   if (region) wireHub(region);
 </script>
 <style>
-  #integrations { scroll-margin-top: 4rem; }
-  #integrations :global([hidden]) { display: none; }
+  .hub-map { --paper: var(--black); --soft: var(--grey); --line: var(--rule); --lilac: var(--violet); --ink: var(--black); --t1: .2s; }
+  .hub-map :global([hidden]) { display: none; }
   .hub-inner {
-    display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
-    grid-template-rows: auto 1fr auto; column-gap: 8%; row-gap: 32px;
-    width: min(var(--max), 100% - 2 * var(--edge)); margin-inline: auto;
+    display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto 1fr auto; column-gap: 5%; row-gap: 32px;
+    width: min(var(--site-max), 100% - 2 * var(--site-gutter)); margin-inline: auto;
   }
   .hub-head { grid-area: 1 / 1; align-self: start; }
-  .hub-head h2 { max-width: 17ch; }
-  .hub-head p { margin: 1.5rem 0 0; max-width: 35ch; }
-  .hub-head .logins { margin-top: 1rem; color: var(--soft); font-size: 16px; line-height: 1.5; max-width: 38ch; }
+  .hub-head h2 { max-width: 17ch; font-size: clamp(38px, 4.2vw, 58px); }
+  .hub-head p { margin: 1.5rem 0 0; max-width: 35ch; color: var(--grey); font-size: clamp(18px, 1.45vw, 21px); line-height: 1.45; }
+  .hub-head a { color: var(--violet); text-decoration: underline; text-underline-offset: .2em; }
+  .hub-head .logins { margin-top: 1rem; color: var(--soft); font-size: var(--font-size-base); line-height: 1.5; max-width: 38ch; }
 
   /* The template list: one row per template, the apps it uses beside its name. */
-  .tpl-list { grid-area: 2 / 1; display: grid; align-self: start; min-width: 0; }
+  .tpl-list { grid-area: 2 / 1; display: grid; grid-template-columns: 1fr auto; align-self: start; min-width: 0; }
+  .tpl-list :global(.tpl-item) { grid-column: 1 / -1; }
   .tpl-list :global(.tpl-item) {
     box-sizing: border-box; height: auto; width: 100%; white-space: normal; border-radius: 0;
     display: grid; grid-template-columns: auto minmax(0, 1fr) 1.5rem; align-items: center; gap: .875rem; min-height: 62px; padding: .6rem 0;
@@ -165,7 +204,7 @@ const first = picks[0];
   }
   .tpl-list :global(.tpl-item[aria-pressed="true"]::after) {
     content: '✓'; display: grid; place-items: center; font-size: var(--font-size-sm); line-height: 1;
-    background: var(--lilac); color: white;
+    background: var(--btn-primary-bg); color: white;
   }
   .logos { display: flex; align-items: center; }
   .logos > span {
@@ -173,12 +212,20 @@ const first = picks[0];
     border: 1px solid var(--line); border-radius: .625rem; color: var(--ink);
   }
   .logos > span + span { margin-left: -.35rem; }
-  .logos :global(svg) { width: 1.125rem; height: 1.125rem; }
+  .logos { --list-mark-size: 1.125rem; }
+  .team { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; color: var(--ink); font-size: var(--font-size-sm); }
+  .team > span { display: inline-flex; align-items: center; gap: 5px; }
+  .team :global(svg) { width: 14px; height: 14px; color: var(--violet); }
+  .teammate { position: absolute; z-index: 1; display: grid; place-items: center; width: 5.4%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: var(--violet); color: white; }
+  .teammate :global(svg) { width: 58%; height: 58%; }
 
   /* Preview rays and check marks have separate meanings. */
   .orbits {
     position: relative; isolation: isolate; grid-column: 2; grid-row: 1 / 3; align-self: start;
-    width: min(100%, 35rem); justify-self: center; aspect-ratio: 1; color: color-mix(in srgb, var(--iris-8) 36%, transparent); container-type: inline-size;
+    width: 100%; justify-self: start; aspect-ratio: 1; color: color-mix(in srgb, var(--iris-8) 36%, transparent); container-type: inline-size;
+  }
+  @media (min-width: 1340px) {
+    .orbits { width: min(48rem, 100% + (100vw - var(--site-max)) / 2 - var(--site-gutter)); }
   }
   .orbits::before {
     content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -186,12 +233,7 @@ const first = picks[0];
     background: radial-gradient(closest-side, color-mix(in srgb, var(--iris-11) 70%, white), var(--iris-12) 54%, transparent);
   }
   .sky { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .rays line { stroke: var(--btn-primary-bg); stroke-width: .45; opacity: 0; transition: opacity var(--t1); }
-  .rays line.on { opacity: 1; }
-  @media (prefers-reduced-motion: no-preference) {
-    .rays line.on { stroke-dasharray: 48; animation: join .38s var(--ease); }
-    @keyframes join { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
-  }
+  .rays :global([data-ray]:not(.on)) { display: none; }
   .sun, .orbits :global(.hub-pin) {
     position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center;
     height: auto; aspect-ratio: 1; min-width: 0; min-height: 0;
@@ -208,7 +250,7 @@ const first = picks[0];
     border: 1px solid var(--line); box-shadow: 0 .35cqw 0 color-mix(in srgb, var(--iris-10) 45%, white), 0 .75cqw 1.5cqw color-mix(in srgb, var(--iris-3) 10%, transparent);
     transition: transform var(--t1) var(--ease), box-shadow var(--t1), opacity var(--t1);
   }
-  .orbits :global(.hub-pin svg) { position: absolute; width: 56%; height: 56%; inset: 22%; }
+  .orbits :global(.hub-pin [data-product-mark]) { position: absolute; --pin-mark-size: 56%; inset: 22%; }
   .orbits :global(.hub-pin[data-lit]) {
     z-index: 1;
     background: white; border-color: white;
@@ -234,13 +276,12 @@ const first = picks[0];
     .orbits :global(.hub-pin:hover::after) { display: block; }
   }
   .orbits :global(.hub-pin:active) { transform: translate(-50%, -47%); }
-  .orbits:has(:global([data-lit])) :global(.hub-pin:not([data-lit], :hover, :focus-visible)) { opacity: .64; }
-  .tpl-list :global(#browse-hub) {
+  .tpl-list :global(:is(#browse-hub, #hub-clear)) {
     justify-self: start; background: transparent; min-height: 44px; padding: 0; color: var(--lilac);
     cursor: pointer; font: 550 var(--font-size-sm)/1.25 var(--sans); text-decoration: underline; text-underline-offset: .22em;
   }
 
-  /* The picked template: its three steps with the apps' logos on them, and the one button. */
+  /* The picked template: its steps with the apps' logos on them, and the one button. */
   .tpl-card {
     grid-area: 3 / 1 / 4 / 3; display: grid; justify-items: start; gap: 32px; min-width: 0; padding: 32px;
     border: 1px solid var(--line); border-radius: 16px; background: white;
@@ -262,33 +303,59 @@ const first = picks[0];
     position: absolute; right: 16px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center;
     border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--ink);
   }
-  .node .app :global(svg) { width: 22px; height: 22px; }
   .node + .node::before {
     content: ''; position: absolute; left: -64px; top: 50%; width: 64px; border-top: 2px solid color-mix(in srgb, var(--iris-9) 55%, white);
   }
   .node + .node::after {
     content: ''; position: absolute; left: -9px; top: calc(50% - 5px); border: 5px solid transparent; border-left: 8px solid color-mix(in srgb, var(--iris-9) 55%, white); border-right: 0;
   }
+  /* Reviewers side by side: each lane runs on its own between one start and one finish. */
+  .wide { align-items: center; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 48px; }
+  .lanes { position: relative; }
+  .lanes ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .lanes .node { min-height: 64px; padding: 10px 14px; }
+  .lanes .node::before, .lanes .node::after, .lanes::before, .lanes::after, .lanes ul::before, .wide > .lanes + .node::before, .wide > .lanes + .node::after { content: ''; position: absolute; }
+  .lanes .node::before { left: -24px; top: 50%; width: 24px; height: 0; border: 0; border-top: 2px solid var(--link); }
+  .lanes .node::after, .wide > .lanes + .node::after { left: -9px; top: calc(50% - 5px); border: 5px solid transparent; border-left: 8px solid var(--link); border-right: 0; }
+  .lanes::before { left: -48px; top: 50%; width: 24px; border-top: 2px solid var(--link); }
+  .lanes ul::before { left: -24px; top: 32px; bottom: 32px; border-left: 2px solid var(--link); }
+  .lanes::after { right: -24px; top: 32px; bottom: 32px; width: 24px; box-sizing: border-box; border: 2px solid var(--link); border-left: 0; }
+  .lanes .node + .node::after { left: -9px; }
+  .wide > .lanes + .node::before { left: -24px; top: 50%; width: 24px; border-top: 2px solid var(--link); }
+  @media (min-width: 881px) {
+    .lanes:has(+ .lanes)::after, .lanes + .lanes::before, .lanes + .lanes ul::before { display: none; }
+    .lanes + .lanes .node::before { left: -48px; width: 48px; }
+  }
+  .flow { --link: color-mix(in srgb, var(--iris-9) 55%, white); }
   @media (max-width: 880px) {
     .hub-inner { display: flex; flex-direction: column; row-gap: 0; }
     .hub-head { width: 100%; }
     .hub-head h2 { max-width: 22ch; }
     .hub-head p { margin-top: .75rem; }
     .hub-head .logins { margin-top: .75rem; }
-    .orbits { max-width: 26rem; align-self: center; margin: 1rem 0 0; width: 100%; order: 3; }
+    .orbits { max-width: 36rem; align-self: center; margin: 1.5rem 0 0; width: 100%; order: 3; }
     .tpl-list { order: 2; width: 100%; margin-top: 1.5rem; }
     .tpl-card { order: 4; width: 100%; margin-top: 1.5rem; padding: 24px; gap: 24px; box-sizing: border-box; }
     .tpl-list :global(.tpl-item) { min-height: 54px; font-size: var(--font-size-sm); gap: .625rem; }
     .logos > span { width: 1.8rem; height: 1.8rem; }
-    .logos :global(svg) { width: 1rem; height: 1rem; }
+    .logos { --list-mark-size: 1rem; }
     /* A vertical graph that fits the screen: the steps stack and the lines run down. */
     .flow { grid-template-columns: 1fr; gap: 40px; }
     .node { min-height: 80px; }
+    .wide { gap: 40px; }
+    .lanes { padding: 12px; border: 2px solid var(--link); border-radius: var(--radius-panel, 14px); }
+    .lanes ul { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+    .lanes .node { min-height: 72px; }
+    .lanes .node::before, .lanes .node::after, .lanes ul::before { display: none; }
+    .lanes::before { left: 22px; top: -42px; }
+    .lanes::before, .wide > .lanes + .node::before { left: 24px; top: -40px; bottom: auto; width: 0; height: 40px; border: 0; border-left: 2px solid var(--link); }
+    .lanes::after, .wide > .lanes + .node::after { left: 19px; right: auto; top: -9px; bottom: auto; width: 0; border: 5px solid transparent; border-top: 8px solid var(--link); border-bottom: 0; }
     .node + .node::before { left: 24px; top: -40px; width: 0; height: 40px; border-top: 0; border-left: 2px solid color-mix(in srgb, var(--iris-9) 55%, white); }
     .node + .node::after { left: 19px; top: -9px; border: 5px solid transparent; border-top: 8px solid color-mix(in srgb, var(--iris-9) 55%, white); border-bottom: 0; }
+    .lanes .node + .node::before, .lanes .node + .node::after { display: none; }
   }
   @media (max-width: 520px) {
-    .orbits :global(.hub-pin svg) { width: 63%; height: 63%; inset: 18.5%; }
+    .orbits :global(.hub-pin [data-product-mark]) { --pin-mark-size: 63%; inset: 18.5%; }
     .tpl-go { justify-self: stretch; justify-content: center; }
   }
   .selection .choices { min-width: 0; width: 100%; }
@@ -297,12 +364,6 @@ const first = picks[0];
     display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap;
   }
   .choices-top { gap: .25rem .75rem; font-size: var(--font-size-sm); font-weight: 550; color: var(--soft); }
-  .selection :global(#hub-clear) {
-    display: inline-flex; align-items: center; gap: .375rem; min-height: 44px; padding: 0; cursor: pointer;
-    border: none; background: transparent; color: var(--soft); font-size: var(--font-size-sm);
-    text-decoration: underline; text-underline-offset: .25em; text-decoration-color: var(--iris-10);
-  }
-  .selection :global(#hub-clear:hover) { color: var(--lilac); text-decoration-color: currentColor; }
   #hub-chips {
     display: flex; flex-wrap: wrap; gap: .5rem; max-height: 9rem; padding: 5px; margin: -5px;
     overflow-y: auto; overscroll-behavior: contain;
@@ -317,7 +378,7 @@ const first = picks[0];
   #hub-chips :global(button:hover) { background: white; }
   .picker-help { margin: 0 1.25rem 1rem; font-size: var(--font-size-sm); color: var(--soft); }
   .picker-help a { color: var(--lilac); text-decoration: underline; text-underline-offset: .16rem; }
-  #integrations .setup::after { content: '→'; }
+  .hub-map .setup::after { content: '→'; }
   :global(html:has(#hub-picker[open])) { overflow: hidden; }
   #hub-picker {
     --focus: var(--btn-primary-bg); width: min(calc(100% - 1.5rem), 35rem); height: min(calc(100dvh - 2rem), 40rem);
@@ -351,11 +412,11 @@ const first = picks[0];
   }
   #hub-list :global(input) { width: 1.25rem; height: 1.25rem; flex-shrink: 0; accent-color: var(--btn-primary-bg); cursor: pointer; }
   /* A white chip keeps dark and light logos visible on every row and chip ground. */
-  #integrations :global(.app-logo) {
+  .hub-map :global(.app-logo) {
     flex: none; box-sizing: border-box; width: 2rem; height: 2rem; padding: 3px; object-fit: contain;
     border: 1px solid color-mix(in srgb, var(--iris-12) 72%, var(--mauve-11)); border-radius: .5rem; background: white;
   }
-  #integrations :global(.app-logo.letter) {
+  .hub-map :global(.app-logo.letter) {
     display: grid; place-items: center; background: var(--mauve-12); color: var(--mauve-8); font: 650 .875rem/1 var(--sans);
   }
   #hub-chips :global(.app-logo) { width: 1.5rem; height: 1.5rem; padding: 2px; margin-left: -.25rem; border-radius: .375rem; }

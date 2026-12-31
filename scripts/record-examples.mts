@@ -1,23 +1,22 @@
 // Runs each home page example file for real and records what it did, so the editor's Play replays a real run.
 //
-//   record:  dotenvx get WEBSITE_EXAMPLE_RECORDER_API_KEY -f <vault> | node scripts/record-examples.mts [subject/idea ...]
+//   record:  dotenvx get WEBSITE_EXAMPLE_RECORDER_API_KEY -f <vault> | node scripts/record-examples.mts subject/idea [subject/idea ...]
 //            (an example that reads TANGLE_MODEL gets MODEL unless the environment names another)
-//   due:     ... | node scripts/record-examples.mts --due 14   (records missing, changed, failed or 14+ day old runs; the
-//            scheduled "record" job in collect-status.yml; a failed run never replaces a passing record)
 //   public: node scripts/record-examples.mts router/list-serving-models
-//   check:   node scripts/record-examples.mts --check   (pnpm check:runs; warns from WARN_DAYS, fails after MAX_AGE_DAYS)
+//   check:   node scripts/record-examples.mts --check   (pnpm check:runs validates source, success, original date and replay)
 //
-// Record from a host with open egress (a Beelink, the CI runner). Inside a Tangle sandbox under strict egress,
+// Use a separate authorized recording session outside CI. Inside a Tangle sandbox under strict egress,
 // id.tangle.tools (fleet keys), the Router's liveness path and preview URLs are refused, so the record holds the refusal.
 //
-// Every example needs a fresh, matching, successful run except the files NO_RUN lists with their reason; check mode
+// Every example needs a dated, matching, successful run except the files NO_RUN lists with their reason; check mode
 // prints that list, and a listed file with a record fails the gate so the list only shrinks.
 //
 // The key arrives on stdin and reaches each example only as TANGLE_API_KEY; it is never printed or written.
 // Each example runs byte for byte from a copy beside scripts/examples-typecheck/node_modules, under this same
 // file as an --import preload that wraps the SDK's methods, fetch and stdout. Every call carries the example
 // line it came from (V8 stack), so the replay lights the line that fired it; check mode verifies that the line
-// names the call, the source sha256 (comments and blank lines excluded) matches, the run exited 0 and the record is under 30 days old.
+// names the call, the source sha256 (comments and blank lines excluded) matches, the run exited 0 and the date is valid.
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { sourceDigest } from "./example-digest.mjs";
 import { runFailed } from "./run-failed.mjs";
@@ -31,9 +30,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const EXAMPLES = join(ROOT, "src/examples");
 const RUNS = join(ROOT, "src/data/runs");
 const HARNESS = join(ROOT, "scripts/examples-typecheck");
-const MAX_AGE_DAYS = 30;
-// From this age check mode names the record and the day it starts failing, so it is re-recorded before the limit.
-const WARN_DAYS = 21;
 // The model the recorder key allows (7192a52); the shown examples name it too.
 const MODEL = process.env.TANGLE_MODEL || "deepseek/deepseek-v4.1-flash";
 // Platform state that outlives a run. The same instance key and turn id return the stored review in under a second,
@@ -350,8 +346,7 @@ function collect(record: Event[]) {
 const UNREAD = /^(host(name)?|baseUrl|ids|traceIds|node|parent|args|on|requesterPrincipal|requesterBinding)$/, ID = /(?<!^(fleet|trace|agent))I[dD]s?$/;
 const scrub = (text: string) => text.replace(/(\n\S*Connection\S*\n\S*─+\S*)?\n\S*API URL:.*|\nPreview ID: .*/g, "").replaceAll(hostname(), "[redacted]").replace(/"account": \{(?:[^{}]|\{[^{}]*\})*\}/g, '"account": "…"')
   .replace(/\b(?:10(?:\.\d{1,3}){3}|(?:192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2}|\d+\.h\.tangle\.sh|edge-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|ses_\w{20,})\b/g, "[redacted]");
-function save(path: string, record: RunRecord, key?: string) {
-  const source = readFileSync(join(ROOT, record.source.path), "utf8");
+function serialize(source: string, record: RunRecord, key?: string) {
   const events = record.events.flatMap((e) => {
     if (e.kind !== "stream" || /^(agent|fleet)\.(started|finished)$/.test(String(e.type))) return [e];
     const part = e.type === "message.part.updated" ? (e.data as { part?: Record<string, any> } | undefined)?.part : undefined;
@@ -363,8 +358,13 @@ function save(path: string, record: RunRecord, key?: string) {
     .replace(/\b([A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*)=([^\s"\\]+)/g, "$1=[redacted]")
     .replace(/proxy-[a-z-]+-token\.[\w-]+/g, "[redacted]")
     .replace(/(approve\.html)#a=[\w.-]+/g, "$1#[redacted]"); // a Hub approval link carries its capability in the fragment
-  if ((key && json.includes(key)) || /sk-tan-[A-Za-z0-9]{8,}|eyJ[A-Za-z0-9_-]{20,}\./.test(json)) throw new Error(`${path}: the record holds a credential; not written.`);
-  writeFileSync(path, json + "\n");
+  if ((key && json.includes(key)) || /sk-tan-[A-Za-z0-9]{8,}|eyJ[A-Za-z0-9_-]{20,}\./.test(json)) throw new Error(`${record.source.path}: the record holds a credential; not written.`);
+  return json;
+}
+
+function save(path: string, record: RunRecord, key?: string) {
+  const source = readFileSync(join(ROOT, record.source.path), "utf8");
+  writeFileSync(path, serialize(source, record, key) + "\n");
 }
 
 async function runOnce(key: string, dir: string, idea: string, args: string[]) {
@@ -379,7 +379,7 @@ async function runOnce(key: string, dir: string, idea: string, args: string[]) {
   return { exitCode, raw };
 }
 
-async function record(key: string, target: string, writeFailed = true) {
+async function record(key: string, target: string) {
   const [subject, idea] = target.split("/");
   await FRESH[target]?.(key);
   const sourcePath = `src/examples/${target}.mts`;
@@ -418,8 +418,8 @@ async function record(key: string, target: string, writeFailed = true) {
     run: { id, recordedAt, exitCode, costUsd, sdk: versions },
     events,
   };
-  if (!writeFailed && exitCode !== 0) {
-    console.error(`not written ${target}: exit ${exitCode}; its existing record stays and check:runs keeps counting its age`);
+  if (exitCode !== 0) {
+    console.error(`not written ${target}: exit ${exitCode}; kept any existing recording`);
     return exitCode;
   }
   mkdirSync(join(RUNS, subject), { recursive: true });
@@ -429,22 +429,9 @@ async function record(key: string, target: string, writeFailed = true) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Check: every example has a fresh, matching, successful record whose call lines name their calls.
-const ageDays = (record: RunRecord) => (Date.now() - Date.parse(record.run.recordedAt)) / 86_400_000;
-// The examples a scheduled re-record should run: no record, a record of other bytes, a failed one, or one this old.
-function due(days: number) {
-  return examples().filter((target) => {
-    if (target in NO_RUN) return false;
-    const path = join(RUNS, `${target}.json`);
-    if (!existsSync(path)) return true;
-    const record = JSON.parse(readFileSync(path, "utf8")) as RunRecord;
-    return record.source.sha256 !== sourceDigest(readFileSync(join(EXAMPLES, `${target}.mts`), "utf8")) ||
-      record.run.exitCode !== 0 || !(ageDays(record) < days);
-  });
-}
-
+// Only the recorded source, outcome and date matter. Time alone never requires a new recording.
 function check() {
-  const failures: string[] = [], warnings: string[] = [];
+  const failures: string[] = [];
   const files = new Set(examples());
   for (const [target, reason] of Object.entries(NO_RUN)) {
     if (!files.has(target)) failures.push(`${target}: listed in NO_RUN (${reason}) but has no example file`);
@@ -458,12 +445,8 @@ function check() {
     const source = readFileSync(join(EXAMPLES, `${target}.mts`), "utf8"), lines = source.split("\n");
     if (record.source.sha256 !== sourceDigest(source)) failures.push(`${target}: the record is for another version of the file; re-record it`);
     if (record.run.exitCode !== 0) failures.push(`${target}: the recorded run exited ${record.run.exitCode}`);
-    const age = ageDays(record);
-    if (!(age <= MAX_AGE_DAYS)) failures.push(`${target}: recorded ${record.run.recordedAt}, over ${MAX_AGE_DAYS} days ago`);
-    else if (age > WARN_DAYS) {
-      const fails = new Date(Date.parse(record.run.recordedAt) + MAX_AGE_DAYS * 86_400_000).toISOString().slice(0, 16);
-      warnings.push(`${target}: recorded ${record.run.recordedAt}, ${Math.floor(age)} days ago; this check fails from ${fails}Z unless it is re-recorded`);
-    }
+    const recordedAt = Date.parse(record.run.recordedAt);
+    if (!Number.isFinite(recordedAt) || recordedAt > Date.now()) failures.push(`${target}: invalid recording date`);
     for (const event of record.events) {
       // A delegated call (openaiTools' handler running the model's tool calls) maps to the line that called the helper.
       const text = lines[(event.line ?? 0) - 1] ?? "";
@@ -479,17 +462,56 @@ function check() {
   for (const subject of existsSync(RUNS) ? readdirSync(RUNS) : []) {
     for (const f of readdirSync(join(RUNS, subject))) if (!files.has(`${subject}/${f.replace(/\.json$/, "")}`)) failures.push(`${subject}/${f}: a record with no example file`);
   }
-  for (const warning of warnings) console.error(`check:runs: warning: ${warning} (scripts/record-examples.mts --due ${WARN_DAYS})`);
   for (const failure of failures) console.error(`check:runs: ${failure}`);
   if (failures.length) process.exit(1);
   const exempt = Object.entries(NO_RUN).map(([target, reason]) => `${target} (${reason})`);
-  console.log(`check:runs: ${files.size - exempt.length} examples have fresh, matching, successful recorded runs; no run, by exemption: ${exempt.join(", ") || "none"}`);
+  console.log(`check:runs: ${files.size - exempt.length} examples have dated, matching, successful recorded runs; no run, by exemption: ${exempt.join(", ") || "none"}`);
+}
+
+// Exercise the same stream reduction, failure detection and publication
+// projection as a genuine capture. This path never imports an example, reads
+// its credentials, or writes a file. In particular it cannot refresh recordedAt.
+function replaySynthetic() {
+  const source = "const team = await fleet.runAll();";
+  const delta = (atMs: number, id: string, text: string): Event => ({
+    kind: "stream", atMs, parent: 1, type: "message.part.updated",
+    data: { part: { id, type: "text", text } },
+  });
+  const complete = { agentId: "one", status: "completed" };
+  const events = compact(fold([source], [
+    { kind: "call", atMs: 1, line: 1, id: 1, name: "runAll" },
+    delta(2, "a", "First"), delta(3, "b", "Other"), delta(4, "a", "First answer"),
+    { kind: "stream", atMs: 5, parent: 1, type: "done", data: { totalCostUsd: 0 } },
+    { kind: "return", atMs: 6, id: 1, result: [complete] },
+  ]));
+  const [call] = events;
+  assert.equal(call.label, "fleet.runAll");
+  assert.equal(call.durationMs, 5);
+  assert.equal(call.assign, "team");
+  assert.equal(failed(call), false);
+  assert.equal(failed({ ...call, result: [complete, { agentId: "two", status: "failed" }] }), true);
+  assert.equal(collect(events).costUsd, 0);
+  const record = {
+    source: { path: "synthetic", sha256: sourceDigest(source) },
+    run: { recordedAt: "2000-01-01T00:00:00.000Z", exitCode: 0 }, events,
+  };
+  const output = JSON.parse(serialize(source, record));
+  assert.deepEqual(output.events.slice(1).map((e: any) => [e.data.part.text, e.count ?? 1]), [
+    ["First answer", 2], ["Other", 1],
+  ]);
+  assert.throws(() => serialize(source, record, "First answer"), /credential/);
 }
 
 const preload = process.env.TANGLE_RECORD_EVENTS;
+const automation = ["CI", "GITHUB_ACTIONS", "BEELINK_GATE_RUN", "BUILDKITE", "JENKINS_URL"].some(k => k in process.env);
+if (automation && (preload || process.argv.length !== 3 || process.argv[2] !== "--check" ||
+    resolve(process.argv[1] ?? "") !== fileURLToPath(import.meta.url))) {
+  throw new Error("CI can only replay examples with --check. Live recording is disabled.");
+}
 if (preload && process.argv[1] !== fileURLToPath(import.meta.url)) {
   await instrument(preload, process.env.TANGLE_RECORD_FILE!);
 } else if (process.argv.includes("--check")) {
+  replaySynthetic();
   check();
 } else if (process.argv.includes("--resave")) { // publish every record again through save(), as after a change to it
   for (const target of examples().filter((t) => existsSync(join(RUNS, `${t}.json`)))) {
@@ -497,12 +519,11 @@ if (preload && process.argv[1] !== fileURLToPath(import.meta.url)) {
     save(path, { source, run: { id, recordedAt, exitCode, costUsd, sdk }, events });
   }
 } else {
-  const dueAt = process.argv.indexOf("--due");
-  const dueDays = dueAt < 0 ? undefined : Number(process.argv[dueAt + 1]);
-  if (dueAt >= 0 && !(dueDays! > 0)) throw new Error("--due takes a number of days, like --due 14.");
-  const targets = dueDays ? due(dueDays) : process.argv.slice(2).length ? process.argv.slice(2) : examples().filter((target) => !(target in NO_RUN));
-  if (dueDays) console.error(`due (no record, changed, failed or ${dueDays}+ days old): ${targets.join(" ") || "none"}`);
-  if (!targets.length) process.exit(0);
+  const targets = [...new Set(process.argv.slice(2))];
+  const available = new Set(examples().filter((name) => !(name in NO_RUN)));
+  if (!targets.length || targets.some((name) => !available.has(name))) {
+    throw new Error("Name the specific example to record, for example sandboxes/worker.");
+  }
   const publicRead = targets.every(target => target === "router/list-serving-models");
   const key = publicRead ? "" : readFileSync(0, "utf8").trim();
   if (!publicRead && !key) throw new Error("Pipe the production key on stdin.");
@@ -511,7 +532,7 @@ if (preload && process.argv[1] !== fileURLToPath(import.meta.url)) {
   const codes: Record<string, number> = {};
   await Promise.all(Array.from({ length: concurrency }, async () => {
     for (let target = queue.shift(); target; target = queue.shift()) {
-      codes[target] = await record(key, target, !dueDays).catch((error) => { console.error(`${target}: ${error.message}`); return 1; });
+      codes[target] = await record(key, target).catch((error) => { console.error(`${target}: ${error.message}`); return 1; });
     }
   }));
   console.error(JSON.stringify(codes));

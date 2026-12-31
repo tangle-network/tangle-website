@@ -1,0 +1,21 @@
+--- a/tests/harness/scripts/head-to-head/h2h_arms.py
++++ b/tests/harness/scripts/head-to-head/h2h_arms.py
+@@ -169,6 +169,18 @@
+         box["sb"].terminate()
+ 
+ 
++if not SWEEPING and sys.argv[3:] in (["customer-check"], ["customer-preflight"]):
++    # Only this opt-in path uses the customer's dedicated client environment.
++    import importlib.util
++    from pathlib import Path
++    spec = importlib.util.spec_from_file_location("rivals", Path(__file__).with_name("rivals.py"))
++    rivals = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(rivals)
++    live = sys.argv[3] == "customer-preflight"
++    result = rivals.run(PROVIDER, PLAN.get("customer", {}), live)
++    emit(result)
++    sys.exit(int(live and not result["ok"]))
++
+ try:
+     auth = None
+     if os.environ.get("H2H_CLIENT_AUTH_FD") == "3":

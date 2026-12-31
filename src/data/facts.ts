@@ -8,16 +8,16 @@ import cap from '../components/home/runs/cap-receipt.json';
 import fleet from '../components/home/runs/fleet-12.json';
 import { sandboxRates, standardHour } from '../components/home/price';
 import { PLANS, planPrice } from './plans.mjs';
+import { rateLabel } from './sandbox-hour.mjs';
+import { fetchPlanLimits, payGoLimits } from './plan-limits.mjs';
 
 // The same explanation accompanies the cap on pricing and in every sandbox comparison.
-export const SANDBOX_CAP_BEHAVIOR = 'Set maxSpendUsd when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops, usually within 2 to 4 minutes, and keeps its workspace.';
+export const SANDBOX_CAP_BEHAVIOR = 'Set maxSpendUsd when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops and keeps its workspace.';
 export const SANDBOX_SPEND_CAP = `${SANDBOX_CAP_BEHAVIOR} Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way.`;
 
 export const PRICE_LIST = 'https://sandbox.tangle.tools/v1/pricing/sandboxes';
 
 export const usd = (n: number, digits = 4) => `$${n.toFixed(digits)}`;
-/** A sub-cent hourly rate in dollars to three significant digits, with no padded zeros: 0.0104454 is "$0.0104", 0.00070 is "$0.0007". */
-const rateUsd = (n: number) => `$${Number(n.toPrecision(3))}`;
 const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 const plan = (id: string) => {
@@ -37,7 +37,7 @@ const passed = (label: string) => {
 };
 
 export async function tangleFacts() {
-  const rate = await sandboxRates();
+  const [rate, limits] = await Promise.all([sandboxRates(), fetchPlanLimits()]);
   const payGo = plan('free'), pro = plan('pro'), team = plan('enterprise');
   const created = bench.headline.find((h) => h.label === 'New sandbox');
   if (!created) throw new Error('facts: /benchmarks headline has no "New sandbox"');
@@ -50,13 +50,14 @@ export async function tangleFacts() {
   const pct = (r: { rate: number }) => `${Math.round(r.rate * 100)}%`;
   return {
     rate,
-    cpu: rateUsd(rate.cpuCoreHourUsd),
-    memory: rateUsd(rate.memoryGBHourUsd),
-    disk: rateUsd(rate.diskGBHourUsd),
+    limits,
+    cpu: rateLabel(rate.cpuCoreHourUsd),
+    memory: rateLabel(rate.memoryGBHourUsd),
+    disk: rateLabel(rate.diskGBHourUsd),
     minimum: usd(rate.minChargeHourUsd, 2),
     standardHour: standardHour(rate),
     plans: {
-      payGo: { name: payGo.name, price: planPrice(payGo), concurrency: payGo.features[0] },
+      payGo: { ...payGoLimits(limits), price: planPrice(payGo) },
       pro: { name: pro.name, price: planPrice(pro), concurrency: pro.features[0], credit: planPrice({ monthlyPriceCents: pro.creditsPerMonth }) },
       team: { name: team.name, price: planPrice(team), concurrency: team.features[0], credit: planPrice({ monthlyPriceCents: team.creditsPerMonth }) },
     },
@@ -84,6 +85,7 @@ export async function tangleFacts() {
       machine: usd(machine, 4),
       model: usd(model, 3),
       perMachine: usd(machine / fleet.rows.length, 5),
+      perCustomer: usd((machine + model) / fleet.rows.length, 4),
       ledger: fleet.ledgerSource,
     },
   };

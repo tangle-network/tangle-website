@@ -1,6 +1,7 @@
 ---
 // One fact per row, one provider per column, each cell linked to the page it came from. Wide tables scroll inside
-// their own box with the row labels pinned, so the page never scrolls sideways on a phone.
+// their own box with the row labels pinned, so the page never scrolls sideways on a phone. With one or two columns a
+// phone shows each row under its own label instead, so nobody has to swipe.
 import { inlineHtml, where } from '../data/inline';
 import type { Cell } from '../data/rival-facts';
 
@@ -10,21 +11,22 @@ interface Props {
   caption: string;
 }
 const { rows, columns, caption } = Astro.props;
+const stacks = columns.length < 3;
 ---
 
 <div class="compare-scroll" role="region" aria-label={caption} tabindex="0">
-  <table class="compare-table" style={`--cols: ${columns.length}`}>
+  <table class:list={['compare-table', { stacks }]} role="table" style={`--cols: ${columns.length}`}>
     <caption>{caption}</caption>
-    <thead>
-      <tr><th scope="col"><span class="sr">Fact</span></th>{columns.map((c) => <th scope="col">{c.name}</th>)}</tr>
+    <thead role="rowgroup">
+      <tr role="row"><th scope="col" role="columnheader"><span class="sr">Fact</span></th>{columns.map((c) => <th scope="col" role="columnheader">{c.name}</th>)}</tr>
     </thead>
-    <tbody>
+    <tbody role="rowgroup">
       {rows.map(([id, label]) => (
-        <tr>
-          <th scope="row">{label}</th>
+        <tr role="row">
+          <th scope="row" role="rowheader">{label}</th>
           {columns.map((c) => {
             const cell = c.cells[id];
-            return <td><span set:html={inlineHtml(cell.v)} />{cell.src && <a class="src" href={cell.src}>{where(cell.src)}</a>}</td>;
+            return <td role="cell" data-column={c.name}><span set:html={inlineHtml(cell.v)} />{cell.src && <a class="src" href={cell.src}>{where(cell.src)}</a>}</td>;
           })}
         </tr>
       ))}
@@ -49,5 +51,13 @@ const { rows, columns, caption } = Astro.props;
     .compare-table { min-width: calc(8rem + var(--cols) * 13rem); font-size: 0.85rem; }
     tbody th { width: 8rem; }
     th, td { padding: 0.6rem 0.7rem; }
+    .stacks { display: block; min-width: 0; font-size: 0.95rem; }
+    .stacks thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .stacks tbody, .stacks tr, .stacks caption { display: block; }
+    .stacks tr { padding: 0.8rem 1rem; border-top: 1px solid var(--border-default); }
+    .stacks tbody th { display: block; position: static; width: auto; padding: 0 0 0.35rem; border: 0; background: none; }
+    .stacks td { display: grid; grid-template-columns: 6rem minmax(0, 1fr); padding: 0.2rem 0; border: 0; overflow-wrap: anywhere; }
+    .stacks td::before { content: attr(data-column); grid-row: 1 / span 2; color: var(--text-secondary); }
+    .stacks .src { grid-column: 2; margin-top: 0; }
   }
 </style>

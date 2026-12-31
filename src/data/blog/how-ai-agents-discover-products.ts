@@ -2,7 +2,7 @@
 // Figure 1 is our own run: two sets of six coding agents in fresh Tangle sandboxes, one task, counted per run, before and after a README in the box.
 // Figure 2 is Evil Martians' two months of agent traffic on their own site, evilmartians.com, copied from their post.
 // Figure 3 is Vercel's reported share of new signups referred by ChatGPT, copied from their post.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 type Provenance = {
   status: 'measured' | 'captured' | 'illustrative';
@@ -81,7 +81,7 @@ export const vercelSignups = provenance(metricBars([
 ], { measure: 'share of new signups referred by ChatGPT', unit: '%', domain: [0, 12], formatValue: (v) => `${v}%`, width: 720,
   id: 'vercel-chatgpt-signups' }), 3, {
   status: 'captured',
-  period: 'As reported by Vercel, 10 Jun 2025',
+  period: '10 Jun 2025',
   unit: 'percent of new Vercel signups',
   source: { label: 'Vercel: How we\'re adapting SEO for LLMs and AI search', href: 'https://vercel.com/blog/how-were-adapting-seo-for-llms-and-ai-search' },
   method: 'Copied from Vercel\'s post of 10 Jun 2025, read 17 Nov 2026: "ChatGPT now refers around 10% of new Vercel signups. ' +

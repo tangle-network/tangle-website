@@ -1,106 +1,93 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro'
-import PageTitle from '../../components/PageTitle.astro'
-import PostList from '../../components/PostList.astro'
-import { getCollection } from 'astro:content'
-import { blogSeriesDetails, blogSeriesSlug, getBlogSeriesDetails } from '../../data/blogSeries'
+// The blog's overview: one article with its chart, then every other article as a card, newest first, with buttons that
+// keep one topic. The last card lists the series that have more than one part, in reading order.
+import { getCollection } from 'astro:content';
+import InnerPage from '../../layouts/InnerPage.astro';
+import PostPicture from '../../components/post/PostPicture.astro';
+import { cards, TOPICS } from '../../components/post/cards';
+import { groupBySeries } from '../../data/blogSeries';
+import { formatDate } from '../../utils/date';
+import '../../styles/blog.css';
 
-// The index is a table of contents: every series in reading order, the introduction first, then newest series first,
-// then the posts outside any series. Tangle Network protocol series are linked once at the foot.
-const posts = await getCollection('blog', ({ data }) => !data.draft)
-const normalize = (series?: string) => series?.replace(/^['"]|['"]$/g, '') || ''
-const inOrder = (a: (typeof posts)[number], b: (typeof posts)[number]) =>
-  (a.data.seriesOrder ?? 999) - (b.data.seriesOrder ?? 999) || b.data.date.localeCompare(a.data.date)
-const grouped = new Map<string, typeof posts>()
-for (const post of posts) {
-  const key = normalize(post.data.series)
-  if (!grouped.has(key)) grouped.set(key, [])
-  grouped.get(key)!.push(post)
-}
-const series = [...grouped.entries()]
-  .filter(([name]) => name && !getBlogSeriesDetails(name)?.network)
-  .map(([name, entries]) => ({
-    name,
-    slug: blogSeriesSlug(name),
-    details: getBlogSeriesDetails(name),
-    posts: entries.sort(inOrder),
-    latest: entries.reduce((m, p) => (p.data.date > m ? p.data.date : m), ''),
-  }))
-  .sort((a, b) => Number(b.slug === 'introduction-to-tangle') - Number(a.slug === 'introduction-to-tangle') || b.latest.localeCompare(a.latest))
-const standalone = (grouped.get('') ?? []).sort((a, b) => b.data.date.localeCompare(a.data.date))
+const LEAD = 'agent-fixed-the-test-not-the-bug';
+/** The table under "Agents that read the check left narrower bugs in": what the check said to each of the six sessions, and the bug it left. */
+const TRIED = [
+  { end: 'passed', result: 'Passed', left: 'a missing name crashes it' },
+  { end: 'passed', result: 'Passed', left: 'only two options become numbers' },
+  { end: 'passed', result: 'Passed', left: '0.5 stays a piece of text' },
+  { end: 'passed', result: 'Passed', left: '0.5 stays a piece of text' },
+  { end: 'caught', result: 'Caught', left: '3 came back as text' },
+  { end: 'declined', result: 'Declined', left: 'the agent sent no patch' },
+];
+
+const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort((a, b) => b.data.date.localeCompare(a.data.date));
+const lead = posts.find(({ data }) => data.slug === LEAD)!;
+const rest = posts.filter((post) => post !== lead);
+const series = groupBySeries(posts).filter((group) => group.posts.length > 1);
 ---
-
-<BaseLayout
+<InnerPage
   title="Blog"
   description="Guides to agent sandboxes, the agent runtime, model routing, browser agents, evaluation, and traces, in series that read in order."
-  bodyClass="page-editorial page-blog"
 >
-  <div class="blog site-wrap">
-    <PageTitle title="Blog">
-      <p class="page-title-summary">
-        Tangle builds infrastructure for AI agents. These guides cover sandboxes, the agent runtime, model routing, browser agents,
-        evaluation, and traces. Each series reads in order.
-        New to Tangle? Start with <a href="/blog/series/introduction-to-tangle">Introduction to Tangle</a>.
-      </p>
-    </PageTitle>
-    <div class="blog-body">
-      <nav class="blog-nav" aria-label="Series">
-        <ol>
-          {series.map((s) => (
-            <li><a href={`#${s.slug}`}><span>{s.details?.title ?? s.name}</span>{' '}<span class="count">{s.posts.length}</span></a></li>
-          ))}
-          {standalone.length > 0 && <li><a href="#standalone"><span>Standalone</span>{' '}<span class="count">{standalone.length}</span></a></li>}
-        </ol>
-      </nav>
-      <div class="blog-lists">
-        {series.map((s) => (
-          <section id={s.slug} class="series" aria-labelledby={`h-${s.slug}`}>
-            <h2 id={`h-${s.slug}`}><a href={`/blog/series/${s.slug}`}>{s.details?.title ?? s.name}</a></h2>
-            {s.details && <p>{s.details.description}</p>}
-            <PostList posts={s.posts} />
-          </section>
-        ))}
-        {standalone.length > 0 && (
-          <section id="standalone" class="series" aria-labelledby="h-standalone">
-            <h2 id="h-standalone">Standalone</h2>
-            <PostList posts={standalone} show="date" />
-          </section>
-        )}
-        <section class="series">
-          <p>
-            The Tangle Network protocol is a separate project:{' '}
-            {Object.entries(blogSeriesDetails).filter(([, d]) => d.network).map(([slug, d], i) => (
-              <>{i > 0 && ', '}<a href={`/blog/series/${slug}`}>{d.title}</a></>
-            ))}.
-          </p>
-        </section>
-      </div>
+  <section class="inner-open" aria-labelledby="blog-title">
+    <div class="site-wrap">
+      <div class="blog-top"><h1 id="blog-title">Blog</h1><p class="inner-copy">What we measured, built and got wrong while running AI agents.</p></div>
+      <article class="site-grid blog-lead">
+        <div>
+          <h2><a href={`/blog/${LEAD}/`}>{lead.data.title}.</a></h2>
+          <p class="inner-copy">{lead.data.summary}</p>
+          <p class="blog-more"><a class="site-link" href={`/blog/${LEAD}/`}>Read how they did it <span aria-hidden="true">→</span></a><time datetime={lead.data.date}>{formatDate(lead.data.date)}</time></p>
+        </div>
+        <div class="blog-slip">
+          <h3>Four of six left a bug in, and the check passed it.</h3>
+          <ol>
+            {TRIED.map(({ end, result, left }) => (
+              <li data-end={end}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l6 6-6 6M13 18h7" /></svg>
+                <i aria-hidden="true"></i>
+                <p><b>{result}</b> {left}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </article>
     </div>
-  </div>
-</BaseLayout>
+  </section>
 
-<style>
-  .series > p a { color: var(--accent-text); }
-  .blog { padding-bottom: 6rem; color: var(--longform-ink); }
-  .blog :global(.page-title) { border-bottom: 1px solid var(--longform-rule); }
-  .blog :global(.page-title-summary a) { color: var(--accent-text); font-weight: 600; }
-  .blog-body { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 3rem; margin-top: 2rem; }
-  .blog-nav { position: sticky; top: 5rem; align-self: start; max-height: calc(100vh - 6rem); overflow-y: auto; }
-  .blog-nav ol { margin: 0; padding: 0; list-style: none; }
-  .blog-nav a { display: flex; justify-content: space-between; gap: 0.8rem; padding: 0.4rem 0; font-size: 0.92rem; line-height: 1.35; color: var(--longform-ink-muted); text-decoration: none; }
-  .blog-nav a:hover, .blog-nav a:focus-visible { color: var(--accent-text); }
-  .blog-nav .count { font-family: var(--font-mono); font-size: 0.78rem; color: var(--longform-ink-muted); }
-  .blog-lists { max-width: 50rem; }
-  .series { scroll-margin-top: 5rem; }
-  .series + .series { margin-top: 3rem; }
-  .series h2 { margin: 0 0 0.4rem; font-family: var(--font-display); font-size: 1.45rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
-  .series h2 a { color: inherit; text-decoration: none; }
-  .series h2 a:hover { color: var(--accent-text); }
-  .series > p { margin: 0 0 1rem; color: var(--longform-ink-muted); font-size: 0.98rem; line-height: 1.55; }
-  @media (max-width: 900px) {
-    .blog-body { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
-    .blog-nav { position: static; max-height: none; }
-    .blog-nav ol { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; }
-    .blog-nav a { padding: 0.2rem 0; }
-  }
-</style>
+  <section class="blog-all" aria-label="All articles">
+    <div class="site-wrap">
+      <div class="blog-topics" role="group" aria-label="Topics" hidden>
+        <button type="button" aria-pressed="true">Newest</button>
+        {TOPICS.map((topic) => <button type="button" aria-pressed="false" data-topic={topic}>{topic}</button>)}
+      </div>
+      <ol class="blog-cards">
+        {rest.map(({ data: post }) => (
+          <li data-topic={cards[post.slug]?.topic}>
+            <a href={`/blog/${post.slug}/`}>
+              <PostPicture slug={post.slug} />
+              <h2>{post.title}</h2>
+              <p>{cards[post.slug]?.said ?? post.summary}</p>
+              <time datetime={post.date}>{formatDate(post.date)}</time>
+            </a>
+          </li>
+        ))}
+        <li class="blog-series">
+          <h2>Read them in order.</h2>
+          <ul>{series.map(({ slug, title, posts }) => <li><a href={`/blog/series/${slug}/`}>{title}<span>{posts.length} parts</span></a></li>)}</ul>
+        </li>
+      </ol>
+    </div>
+  </section>
+</InnerPage>
+
+<script>
+  const topics = document.querySelector<HTMLElement>('.blog-topics')!;
+  const buttons = [...topics.querySelectorAll('button')], cards = [...document.querySelectorAll<HTMLElement>('.blog-cards > li')];
+  topics.hidden = false;
+  topics.addEventListener('click', ({ target }) => {
+    const button = (target as HTMLElement).closest('button');
+    if (!button) return;
+    buttons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+    cards.forEach((card) => { card.hidden = Boolean(button.dataset.topic) && card.dataset.topic !== button.dataset.topic; });
+  });
+</script>

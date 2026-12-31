@@ -45,7 +45,7 @@ const firstWords = body
   .slice(0, 150)
   .join(' ')
 
-const internalLinks = [...body.matchAll(/\]\((\/(?:blog|services|overview|developers|operators|stake|benchmarks|research|status|security)[^)#\s]*)/g)].map((match) => match[1])
+const internalLinks = [...body.matchAll(/\]\((\/(?:blog|guides|compare|answers|examples|pricing|benchmarks|research|status|security)[^)#\s]*)/g)].map((match) => match[1])
 const externalLinks = [...body.matchAll(/\]\((https?:\/\/[^)]+)\)/g)].map((match) => match[1])
 const codeBlocks = Math.floor((body.match(/```/g) ?? []).length / 2)
 const proofPatterns = [

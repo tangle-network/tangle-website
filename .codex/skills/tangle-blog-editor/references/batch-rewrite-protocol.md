@@ -93,7 +93,7 @@ Every rewritten post must pass the following reader test:
 - The primary query is answered naturally in the title, summary, or opening.
 - The first use of every native term defines it in plain language.
 - One continuing example carries the reader through the important decision.
-- Tangle's role is concrete: a public SDK, Sandbox, Router, Browser Agent, Blueprint, x402 payment path, TEE boundary, operator record, manifest, or observable result.
+- Tangle's role is concrete: a public SDK, Sandbox, Router, Browser Agent, manifest, or observable result.
 - At least one artifact supports the argument: code, command, request/response shape, table, diagram, trace, screenshot, or measured result.
 - The post distinguishes observed behavior, proposal, and illustrative toy code.
 - Failure and limits are explained before the ending.

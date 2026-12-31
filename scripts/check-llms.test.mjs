@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems, typedSizeProblems } from './check-llms.mjs';
+import { byteConstants, catalogProblems, extractUrls, headerProblems, llmsFormatProblems, promptProblems, signupProblems, sitemapProblems, typedSizeProblems } from './check-llms.mjs';
+import { ANSWER_PAGES } from '../src/data/answer-pages.mjs';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { demote, factLines, renderLlms } from '../src/data/llms-full.mjs';
+import { DISAMBIGUATION, DISCO_SUMMARY } from '../src/data/organization.mjs';
 import { recordDates, timing } from '../src/data/benchmarks/timing.mjs';
+import { e2bBill, e2bMarkdown } from '../src/data/e2b-bill.mjs';
+import { limitsLine } from '../src/data/plan-limits.mjs';
 
 const rates = { cpuCoreHourUsd: 0.01, memoryGBHourUsd: 0.007, diskGBHourUsd: 0.0007, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
+const router = { models: 2, providers: 3, url: 'https://router.tangle.tools/models' };
 const limits = [
-  { id: 'free', name: 'Pay as you go', cpuCores: 2, memoryGB: 2, diskGB: 50, maxAgentRunSeconds: 21600, concurrent: 1 },
-  { id: 'pro', name: 'Pro', cpuCores: 8, memoryGB: 16, diskGB: 256, maxAgentRunSeconds: 21600, concurrent: -1 },
-  { id: 'enterprise', name: 'Team', cpuCores: 12, memoryGB: 32, diskGB: 512, maxAgentRunSeconds: 21600, concurrent: -1 },
+  { id: 'free', name: 'Pay as you go', cpuCores: 2, memoryGB: 2, diskGB: 50, maxAgentRunSeconds: 172800, concurrent: 100 },
+  { id: 'pro', name: 'Pro', cpuCores: 8, memoryGB: 16, diskGB: 256, maxAgentRunSeconds: 172800, concurrent: -1 },
+  { id: 'enterprise', name: 'Team', cpuCores: 12, memoryGB: 32, diskGB: 512, maxAgentRunSeconds: 172800, concurrent: -1 },
 ];
-const llms = renderLlms({ root: '.', rates, limits });
+const llms = renderLlms({ root: '.', rates, limits, router });
 
 test('benchmark dates stay in UTC and collapse a single day', () => {
   const day = { from: '2026-01-10T00:02:00Z', to: '2026-01-10T23:58:00Z' };
@@ -44,8 +49,41 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
   assert.ok(!llms.includes('{{FIRST_TOPUP}}'));
   assert.match(llms, /refused until you add prepaid credit, from \$5\./);
   assert.match(llms, /Pro \$29\.99 a month/);
-  assert.match(llms, /\$0\.0100 per vCPU-hour/);
+  assert.match(llms, /On Pay as you go, you can run 100 sandboxes at once\. A coding-agent run stops when it finishes or at your dollar cap, with a platform ceiling of 48 hours on every plan\. One API key pays for the sandbox and its model calls\./);
+  const unlimited = limitsLine(limits.map((l) => ({ ...l, maxAgentRunSeconds: null })));
+  assert.match(unlimited, /A coding-agent run has no time limit: it stops when it finishes, at your dollar cap or when your balance runs out\./);
+  assert.match(llms, /\$0\.01 per vCPU-hour/);
   assert.match(llms, /never below \$0\.04 an hour/);
+  assert.match(llms, /A 2 vCPU, 4 GiB memory, 50 GiB disk machine is \$0\.0830 an hour on shared cores\. The minimum charge is \$0\.04 an hour\./);
+  assert.ok(llms.includes(DISAMBIGUATION));
+  assert.ok(llms.includes(DISCO_SUMMARY));
+  assert.match(llms, /lists 2 models from 3 providers/);
+  assert.ok(!llms.includes('{{DISAMBIGUATION}}'));
+  assert.ok(!llms.includes('{{ROUTER_CATALOG}}'));
+  assert.ok(!llms.includes('{{DISCO_SUMMARY}}'));
+  const disco = JSON.parse(readFileSync('public/.well-known/tangle-products.json', 'utf8')).products.find((product) => product.id === 'disco-agent');
+  assert.ok(disco.does.startsWith(DISCO_SUMMARY));
+  assert.ok(readFileSync('public/ai.txt', 'utf8').includes(DISAMBIGUATION));
+});
+
+test('the printed component rates multiply out to the printed machine price', () => {
+  // Disk at $0.08 per GiB for a 730-hour month. At four decimal places these print $0.0104, $0.0071 and $0.0001, which make $0.0542.
+  const card = { cpuCoreHourUsd: 0.010445613415710504, memoryGBHourUsd: 0.007050789055604591, diskGBHourUsd: 0.08 / 730, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
+  const text = renderLlms({ root: '.', rates: card, limits, router });
+  const [, cpu, memory, disk] = /Sandbox rates: \$([\d.]+) per vCPU-hour, \$([\d.]+) per GB-hour of memory and \$([\d.]+) per GB-hour of disk/.exec(text).map(Number);
+  const [, machine] = /2 vCPU, 4 GiB memory, 50 GiB disk machine is \$([\d.]+) an hour/.exec(text);
+  assert.equal(machine, '0.0546');
+  assert.equal((2 * cpu + 4 * memory + 50 * disk).toFixed(4), machine);
+});
+
+test('llms.txt names every comparison and answer page, and a sitemap page it leaves out fails', () => {
+  const compare = JSON.parse(readFileSync('src/data/compare.json', 'utf8'));
+  const page = (path) => `<url><loc>https://tangle.tools${path}</loc></url>`;
+  const paths = ['/compare/', '/compare/mcp/', '/answers/', ...compare.rivals.map((r) => `/compare/${r.slug}/`), ...ANSWER_PAGES.map((p) => `/answers/${p.slug}/`)];
+  const sitemap = `<urlset>${[...paths, '/pricing/'].map(page).join('')}</urlset>`;
+  assert.deepEqual(sitemapProblems([sitemap], llms), []);
+  assert.deepEqual(sitemapProblems([sitemap.replace('</urlset>', `${page('/compare/newco/')}</urlset>`)], llms), ['llms.txt does not name https://tangle.tools/compare/newco/, which the sitemap lists']);
+  assert.equal(sitemapProblems(['<urlset></urlset>'], llms).length, 1);
 });
 
 test('a summary that is not a blockquote, or a missing Optional section, fails', () => {
@@ -72,11 +110,11 @@ test('a pillar out of order, a demoted app inside a pillar, a missing repo or an
     products: [
       { id: 'sandbox', name: 'Sandbox', priority: 'primary', pillar: 'sandboxes', url: 'https://sandbox.tangle.tools/', agent_setup: 'https://sandbox.tangle.tools/agent-setup.md' },
       { id: 'router', name: 'Router', priority: 'primary', pillar: 'inference', url: 'https://router.tangle.tools/' },
-      { id: 'browser', name: 'Browser Agent', priority: 'other', url: 'https://browser.tangle.tools/' },
+      { id: 'browser', name: 'Browser Agent', priority: 'other', url: 'https://github.com/tangle-network/browser-agent-driver' },
     ],
     open_source: [{ name: 'agent-app', repo: 'https://github.com/tangle-network/agent-app' }],
   };
-  const page = (sandboxes, inference, optional = '- [Browser Agent](https://browser.tangle.tools/)') => [
+  const page = (sandboxes, inference, optional = '- [Browser Agent](https://github.com/tangle-network/browser-agent-driver)') => [
     '# T', '', '> s', '', '## Start here', '', '- [Setup](https://tangle.tools/agent-setup.md)', '',
     ...sandboxes, '', ...inference, '', '## Open source', '', '- [agent-app](https://github.com/tangle-network/agent-app): x', '', '## Optional', '', optional, '',
   ].join('\n');
@@ -85,7 +123,7 @@ test('a pillar out of order, a demoted app inside a pillar, a missing repo or an
   const setup = 'https://sandbox.tangle.tools/agent-setup.md';
   assert.deepEqual(catalogProblems(catalog, page(sandboxes, inference), setup), []);
   assert.ok(catalogProblems(catalog, page(inference, sandboxes), setup).some((p) => p.includes('catalog\'s pillars')));
-  assert.ok(catalogProblems(catalog, page(sandboxes, [...inference, '- [Browser Agent](https://browser.tangle.tools/)'], ''), setup).some((p) => p.includes('priority "other"')));
+  assert.ok(catalogProblems(catalog, page(sandboxes, [...inference, '- [Browser Agent](https://github.com/tangle-network/browser-agent-driver)'], ''), setup).some((p) => p.includes('priority "other"')));
   assert.ok(catalogProblems(catalog, page(sandboxes, inference, ''), setup).some((p) => p.includes('Browser Agent')));
   assert.ok(catalogProblems(catalog, page(sandboxes, inference).replace('- [agent-app]', '- [x]').replace('(https://github.com/tangle-network/agent-app)', '(https://github.com/x)'), setup).some((p) => p.includes('Open source')));
   assert.ok(catalogProblems(catalog, page(sandboxes, inference), '').some((p) => p.includes('agent-setup.md does not name')));
@@ -95,6 +133,16 @@ test('a pillar out of order, a demoted app inside a pillar, a missing repo or an
 test('a copy of the prompt that differs by one word fails', () => {
   assert.deepEqual(promptProblems({ ok: `x ${AGENT_PROMPT} y` }), []);
   assert.equal(promptProblems({ stale: AGENT_PROMPT.replace('Tangle', 'Tangl') }).length, 1);
+});
+
+test('the trial only requests Sandbox through the verified client', () => {
+  const setup = readFileSync('public/agent-setup.md', 'utf8');
+  const { signup } = JSON.parse(readFileSync('public/.well-known/tangle-agent.json', 'utf8'));
+  assert.deepEqual(signupProblems(signup, setup), []);
+  assert.ok(signupProblems(signup, setup.replaceAll('--products sandbox ', '')).length);
+  assert.ok(signupProblems(signup, setup.replaceAll('tangle signup sandbox ', 'tangle signup router ')).length);
+  assert.ok(signupProblems(signup, setup.replace(signup.client.sha256, '0'.repeat(64))).length);
+  assert.ok(signupProblems(signup, setup + '/cross-site/device/poll').length);
 });
 
 test('public/_headers serves the text files with their content types', () => {
@@ -146,4 +194,26 @@ test('the weekly read counts a tag only on verified assistants and Platform rows
   assert.equal(agentOf('Claude-User (claude-code/2.1.346; +https://support.anthropic.com/)', ''), 'Claude Code');
   const rows = [{ row: 'all', signups: 9 }, { row: 'assistant (all)', signups: 2 }, { row: 'assistant pricing', signups: 2 }, { row: 'utm:assistant', signups: 1 }];
   assert.deepEqual(signupsFromFunnel({ rows }), { total: 2, byTag: { pricing: 2 } });
+});
+
+test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and what the first top-up covers together', () => {
+  const bill = e2bBill(rates, rates.firstTopupMinUsd);
+  assert.equal(bill.price, '$8.30');
+  assert.equal(bill.hobby, '$16.56');
+  // E2B's own rate is per vCPU and per GiB; the machine's totals must not read as E2B's rate.
+  assert.equal(bill.e2bMath, "E2B's published rates (e2b.dev/pricing) are $0.000014 per vCPU and $0.0000045 per GiB of memory each second. For 2 vCPU and 4 GiB, that is $0.000028 for CPU and $0.000018 for memory each second, or $16.56 for 100 hours.");
+  for (const text of [llms, e2bMarkdown(bill).join('\n')]) {
+    assert.ok(text.includes(bill.lead));
+    assert.ok(text.includes(bill.credits));
+    assert.ok(text.includes('10 GiB'));
+    assert.ok(text.includes('50 GiB'));
+    assert.ok(text.includes(bill.diskNote));
+    assert.ok(text.includes(bill.terms));
+    assert.ok(!text.includes('{{E2B_BILL}}'));
+  }
+  const minimum = e2bBill({ ...rates, minChargeHourUsd: 0.10 }, rates.firstTopupMinUsd);
+  assert.equal(minimum.price, '$10.00');
+  assert.equal(minimum.credits, 'Your first $5 covers 50 of these hours.');
+  assert.equal(bill.credits, 'Your first $5 covers 60 of these hours.');
+  for (const text of [bill.summary, minimum.summary]) assert.doesNotMatch(text, /free credit|falls short|one-time|\$100 credit/);
 });

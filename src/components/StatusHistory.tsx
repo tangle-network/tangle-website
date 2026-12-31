@@ -95,7 +95,8 @@ function ServiceStrip({ service, rows, start, end }: { service: Service; rows: C
     .find(step => step / (end - start) * plot >= (step < DAY ? 100 : 72)) ?? 30 * DAY;
   const axis = [];
   for (let t = Math.ceil(timeAt(view.left) / tickStep) * tickStep; t <= Math.min(end, timeAt(view.left + view.width)); t += tickStep) {
-    axis.push(<span key={t} style={{ left: x(t) }}>{axisLabel.format(t)}{tickStep < DAY && ' ' + new Date(t).toISOString().slice(11, 16)}</span>);
+    // A label near the end of the period reads leftward, so its last letters are not cut off.
+    axis.push(<span key={t} className={plot - x(t) < (tickStep < DAY ? 100 : 72) ? 'at-end' : undefined} style={{ left: x(t) }}>{axisLabel.format(t)}{tickStep < DAY && ' ' + new Date(t).toISOString().slice(11, 16)}</span>);
   }
   return <article className="status-card" aria-labelledby={service.id}>
     <div className="status-card-head">

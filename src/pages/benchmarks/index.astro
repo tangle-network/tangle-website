@@ -1,10 +1,13 @@
 ---
-import { formatSpanDuration as time, latencyRange, timeSeries, type Figure as Chart, type Refusal } from '@tangle-network/charts';
+import { formatSpanDuration as time, latencyRange, type Figure as Chart, type Refusal } from '@tangle-network/charts';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import TimeFirstCommand from '../../components/TimeFirstCommand.astro';
 import BenchHead from '../../components/BenchHead.astro';
 import Figure from '../../components/Figure.astro';
+import BenchmarkHistory, { type Trend } from '../../components/BenchmarkHistory.astro';
 import BenchmarkBars from '../../components/BenchmarkBars.astro';
 import { drawnWidth } from '../../data/benchmarks/grid';
+import { NEW_SANDBOX, LIFECYCLE_NOTE_UNDER, newSandboxMeasures, lifecycleCreateMeasures, lifecycleCreateSlower } from '../../data/benchmarks/measures.mjs';
 import snapshot from '../../data/benchmarks/sandbox.json';
 import '@tangle-network/charts/figure.css';
 import '../../styles/bench.css';
@@ -16,7 +19,8 @@ type Cells = Record<string, number>;
 type Labels = { of: number; contended?: number; fleet_unread?: number; client_hold?: number };
 type Row = {
   label: string; n: number; p50: number; p50_band: number[] | null; p95: number | null; p95_band: number[] | null; p99?: number; max: number;
-  attempts: number; failed: number; cells?: Cells; logo?: string; labels?: Labels;
+  // `failed` is this step's own; `not_reached` counts runs that failed at an earlier step.
+  attempts: number; failed: number; not_reached?: number; cells?: Cells; logo?: string; labels?: Labels;
   // `busiest_run`: how many of the bursts the run that took the most took, from its first burst's start to its last one's end.
   // `client_held`: the bursts left out because the test client itself stalled, its longest hold, and the highest p90
   // within one burst with them counted.
@@ -26,9 +30,11 @@ type Row = {
   };
 };
 // `unplaced`: startup-script runs whose record does not say where their timer started (see the pull script), not drawn.
-type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[]; unplaced?: number; labels?: Labels };
-type Day = { day: string; n: number; p50: number; p95: number | null; max: number };
-type Trend = { title: string; lines: { label: string; days: Day[]; breaks: string[] }[]; labels?: Labels };
+type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[]; unplaced?: number; labels?: Labels;
+  // The whole test runs behind the chart: `shown` of the `failed` failed at a step it draws. The lifecycle charts add how
+  // many hit the stop fault, and the first step that failed in each of the others.
+  runs?: { attempts: number; failed: number; shown: number }; stop_fault?: { n: number; resumed: number }; other_failures?: { step: string; n: number }[];
+};
 type Snapshot = {
   // `hosts`: which hosts the number counts. `customer-placement` is the hosts a customer's create is placed on, with every
   // host's number in `all`; `all` (or absent, pulled before the feed named host groups) counts every host.
@@ -36,7 +42,7 @@ type Snapshot = {
     label: string; n: number; p50: number; p95: number | null; max: number; cells: Cells;
     hosts?: 'customer-placement' | 'all'; all?: { n: number; p50: number; p95: number | null; max: number } | null;
   }[];
-  panels: Panel[]; trends: Trend[]; memory: Row[]; memory_labels?: Labels; memory_empty: { n: number; p50: number }; memory_runtime?: string; memory_window?: { first: string; to: string };
+  panels: Panel[]; trends: Trend[]; history_window: { through: string; runtime: string }; memory: Row[]; memory_labels?: Labels; memory_empty: { n: number; p50: number }; memory_runtime?: string; memory_window?: { first: string; to: string };
   passed: { label: string; rate: number; passed: number; attempts: number; lower: number; upper: number; target?: number }[];
   passed_window?: { from: string; first?: string; to: string; target: number; runtime?: string };
   window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[]; host_groups?: Record<string, number>; labels?: Labels };
@@ -56,7 +62,25 @@ const runtime = runtimeOf(window);
 const memoryRuntime = data.memory_runtime ?? runtime;
 
 const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const marks = (rows: { label: string; logo?: string }[]) => Object.fromEntries(rows.flatMap((r) => (r.logo ? [[r.label, { model: { label: r.label, src: r.logo } }]] : [])));
+// Older measurements omit the marks for these harnesses.
+const extraLogos: Record<string, string> = {
+  'Hermes over ACP': '/images/harness/hermes.svg',
+  'Factory Droid': '/images/harness/factory-droids.svg',
+  Grok: '/images/harness/grok.svg',
+};
+const logoFor = (row: { label: string; logo?: string }) => row.logo ?? extraLogos[row.label];
+const marks = (rows: Row[]) => Object.fromEntries(rows.flatMap(row => {
+  const src = logoFor(row);
+  return src ? [[row.label, { model: { label: row.label, src } }]] : [];
+}));
+const plotLabels: Record<string, string> = {
+  'First text, in the sandbox': 'Sandbox first text',
+  'First text, at your client': 'Client first text',
+  'Outside the sandbox': 'Outside sandbox',
+  'Startup script, from registration': 'Register + start',
+  'Startup script, from create': 'Create + start',
+  'Round trip, client to host': 'Client–host RTT',
+};
 const count = (n: number) => n.toLocaleString('en-US');
 const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 // The one cell a row or panel was measured in, or null when it ran in more than one.
@@ -102,14 +126,15 @@ const range = ({ title, rows, span = 6 }: Panel) => {
   const figure = latencyRange(rows.map((r) => {
     const tail = allMax ? r.max : r.p95;
     return {
-      id: r.label, label: r.label, p50Ms: r.p50, p95Ms: tail, n: r.n,
+      id: r.label, label: plotLabels[r.label] ?? r.label, p50Ms: r.p50, p95Ms: tail, n: r.n,
       ...(r.p50_band ? { p50Band: [r.p50_band[0], r.p50_band[1]] as const } : {}),
       ...(r.p95_band && !allMax ? { p95Band: [r.p95_band[0], r.p95_band[1]] as const } : {}),
       facts: [
         ...(r.p99 ? [`p99: ${time(r.p99)}`] : []),
         ...(r.p95 !== null ? [`max: ${time(r.max)}`] : allMax ? [] : [`max of ${r.n}: ${time(r.max)}`]),
         ...(r.burst ? [`Highest p90 within one burst: ${time(r.burst.p90_max)}`, `Ran their command: ${r.burst.ok} of ${r.burst.asked}`] : []),
-        ...(r.failed ? [`Failed runs: ${r.failed} of ${r.attempts}`] : []),
+        ...(r.failed ? [`Failed: ${r.failed} of ${r.attempts}`] : []),
+        ...(r.not_reached ? [`Not reached: ${r.not_reached} of ${r.attempts}`] : []),
         ...(r.labels?.contended ? [`Other creates in the region: ${r.labels.contended} of ${r.labels.of}`] : []),
         ...(r.labels?.fleet_unread ? [`Region load not read: ${r.labels.fleet_unread} of ${r.labels.of}`] : []),
         ...(r.labels?.client_hold ? [`Test client paused, counted: ${r.labels.client_hold} of ${r.labels.of}`] : []),
@@ -123,9 +148,24 @@ const utc = (iso: string) => `${iso.slice(8, 10).replace(/^0/, '')} ${new Date(i
 // first_text_transit_ms: the client's wait no sandbox phase times (the pull script names the row).
 const OUTSIDE_SANDBOX = 'Outside the sandbox';
 const models = list(data.reply_models);
+// The whole-run failures, once above a lifecycle chart: each row below counts only its own step.
+const lead = ({ runs: r, stop_fault: fault, other_failures: others = [], rows }: Panel) => {
+  if (!r || !fault) return undefined;
+  const lines = [`${r.failed} of ${r.attempts} runs failed a check.`];
+  if (fault.n) lines.push(`${fault.n === r.failed ? `All ${fault.n}` : fault.n} had the same fault: after a stop, the sandbox reported “failed”${fault.resumed === fault.n ? ' until it was resumed' : ''}.`);
+  if (others.length) lines.push(`${others.map(({ step, n }, i) => `${i ? 'in' : 'In'} ${n}, the ${step.toLowerCase()} did not finish`).join(', and ')}.`);
+  const whole = (row: Row) => row.n === row.attempts && !row.failed;
+  const ends = rows.filter((row) => ['Create', 'Delete'].includes(row.label));
+  const rest = rows.filter((row) => !['Create', 'Delete', 'Stop'].includes(row.label));
+  if (ends.length === 2 && ends.every(whole)) lines.push(`Every sandbox create and delete finished, and every step other than the stop finished in at least ${Math.min(...rest.map((row) => row.n))} of ${r.attempts} runs.`);
+  return lines.join(' ');
+};
 // What a reader needs beside each chart to read it right, from the snapshot.
 const note = (p: Panel) => {
   const lines: string[] = [];
+  const chainCreate = p.title === LIFECYCLE_NOTE_UNDER ? p.rows.find((r) => r.label === 'Create') : undefined;
+  const single = headline.find((h) => h.label === NEW_SANDBOX);
+  if (chainCreate) lines.push(`${lifecycleCreateMeasures}${single && chainCreate.p50 > single.p50 ? `, ${lifecycleCreateSlower}` : ''}.`);
   const cells = [...new Set(p.rows.flatMap((r) => Object.keys(r.cells ?? {})))];
   if (cells.length === 1 && window.cells.length > 1) lines.push(`Measured in ${cells[0]} only.`);
   const thin = p.rows.filter((r) => r.p95 === null);
@@ -164,61 +204,17 @@ const note = (p: Panel) => {
     // Left out by the page's own rule (the test client's stall), and named with what counting them would print.
     const held = burst.client_held;
     if (held) {
-      lines.push(`Left out: ${held.n === 1 ? '1 burst' : `${held.n} bursts`} in which the test client itself stalled${held.hold_max_ms ? `, for up to ${time(held.hold_max_ms)}` : ''}.`);
+      lines.push(`Left out: ${held.n === 1 ? '1 burst' : `${held.n} bursts`} in which the test client itself stalled${held.hold_max_ms ? `, the longest for ${time(held.hold_max_ms)}` : ''}.`);
       lines.push(`With ${held.n === 1 ? 'it' : 'them'}, the highest p90 within one burst would be ${list(bursts.map((b) => `${time(b.client_held?.p90_max ?? b.p90_max)} for ${b.size} at once`))}.`);
     }
   }
+  if (p.runs && !p.stop_fault) lines.push(`${p.runs.failed} of the ${p.runs.attempts} runs behind this chart failed a check: ${p.runs.shown || 'none'} at a step shown here and ${p.runs.failed - p.runs.shown || 'none'} at another step.`);
   lines.push(...labelLines(p.labels, bursts.length ? 'bursts' : 'samples'));
   return lines.join(' ');
 };
 
-// A calendar axis: one unit per day, so a week with no runs reads as a week. A day under 20 samples plots its max on the
-// upper line and says so on hover.
-const DAY = 864e5;
-const dayOf = (day: string) => Math.round(Date.parse(day) / DAY);
-const dayName = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const daily = ({ title, lines }: Trend) => {
-  const all = lines.flatMap((l) => l.days);
-  const start = Math.min(...all.map((d) => dayOf(d.day))), last = Math.max(...all.map((d) => dayOf(d.day)));
-  const values = all.flatMap((d) => [d.p50, d.p95 ?? d.max]);
-  const series = lines.flatMap(({ label, days, breaks }, i) => {
-    const name = lines.length > 1 ? `${label}: ` : '';
-    const points = (y: (d: Day) => number, annotation?: (d: Day) => string) => [
-      ...days.map((d) => ({ x: dayOf(d.day) - start, y: y(d), observations: { count: d.n, label: 'samples' }, ...(annotation ? { annotation: annotation(d) } : {}) })),
-      ...breaks.map((b) => ({ x: dayOf(b) - start, y: null })),
-    ].sort((a, b) => a.x - b.x);
-    return [
-      { id: `${slug(label)}-p50`, label: `${name}p50`, colorIndex: i, points: points((d) => d.p50) },
-      { id: `${slug(label)}-tail`, label: `${name}p95 or max`, colorIndex: i, secondary: true, points: points((d) => d.p95 ?? d.max, (d) => (d.p95 !== null ? `p95 of ${d.n} samples` : `max of ${d.n} samples, too few for a p95`)) },
-    ];
-  });
-  return timeSeries(series, {
-    // The two-image chart needs a wrapping HTML key. Keep SVG labels for its tooltips and accessible table.
-    legend: lines.length === 1,
-    id: slug(title), width: drawnWidth(12), dense: true, crosshair: true, formatY: time,
-    formatX: (x) => dayName.format(new Date((start + x) * DAY)),
-    x: { label: 'Day', domain: [0, last - start] },
-    y: { label: 'Time', unit: '', scale: 'log', domain: [Math.min(...values) / 1.3, Math.max(...values) * 1.3] },
-  });
-};
-const trendNote = ({ title, lines, labels }: Trend) => {
-  const days = lines.flatMap((l) => l.days.map((d) => d.day)).sort();
-  return [
-    `Each day with 5 or more samples on ${RUNTIMES[runtime]}, ${dayName.format(new Date(days[0]))} to ${dayName.format(new Date(days.at(-1)!))}. A gap with no samples breaks the line.`,
-    'With fewer than 20 samples, the upper line shows the maximum.',
-    ...(lines.length > 1 ? ['New sandbox measures the base image. The desktop image has its own line.'] : []),
-    ...(title.startsWith('First reply') ? [`Every reply came from Tangle's synthetic model ${models}, which makes no model call.`] : []),
-    ...labelLines(labels, 'samples drawn'),
-  ].join(' ');
-};
-
-// The two harnesses without marks in the snapshot have local assets. ACP runs Hermes with Copilot CLI.
-const extraLogos: Record<string, string> = {
-  'Hermes over ACP': '/images/harness/hermes.png',
-  'Factory Droid': '/images/harness/factory-droids.svg',
-};
 const memoryRows = [...memory].sort((a, b) => a.p50 - b.p50).map((r) => ({
-  label: r.label, logo: r.logo ?? extraLogos[r.label],
+  label: r.label, logo: logoFor(r),
   value: r.p50, text: `${r.p50.toLocaleString('en-US')} MiB`,
   lower: r.p50_band![0], upper: r.p50_band![1],
   detail: `${r.n} runs · 95% interval ${r.p50_band!.join('–')} MiB · ${r.p95 !== null ? `p95 ${r.p95} MiB` : `max of ${r.n}: ${r.max} MiB`}`,
@@ -321,17 +317,15 @@ const method = [
   leftOutLine,
   ...(window.labels ? [...labelLines(window.labels, 'measurements kept'), 'Each chart’s note gives its own count.'] : []),
   'Bands are 95% confidence intervals. Under 20 samples a p95 would be the slowest sample, so the page shows the max of those samples instead; p99 is shown from 100 samples.',
-  'A run fails when any of its checks fails, and the times it recorded still count. First reply from create starts at the create call; with the sandbox running, it starts at the prompt.',
+  'A run fails when any of its checks fails, and the times of the steps that finished still count. A failure counts on the row of the step that failed. First reply from create starts at the create call; with the sandbox running, it starts at the prompt.',
 ].join(' ');
 ---
 
-<BaseLayout title="Sandbox benchmarks" description={summary}>
+<BaseLayout ground="light" title="Sandbox benchmarks" description={summary}>
   <article class="bench site-wrap">
     <BenchHead title="Sandbox benchmarks"
       status="Median times from separate production tests. First command and first reply include startup. A synthetic model supplied the replies.">
-      <a class="try-agent" href="/agent/" data-cta="bench-agent" data-track="bench-agent">
-        Get a setup prompt for Claude Code or Codex <span aria-hidden="true">→</span>
-      </a>
+      <TimeFirstCommand />
     </BenchHead>
 
     <dl class="bench-stats" aria-label="Median times and related charts">
@@ -346,40 +340,21 @@ const method = [
             </a>
           </dt>
           <dd>{time(h.p50)}</dd>
-          <dd>
+          <dd class="tail">
             {tailLabel(h)} · {hostsLabel(h)}
             {h.p95 !== null && <span class="samples">{count(h.n)} samples</span>}
           </dd>
+          {h.label === NEW_SANDBOX && <dd class="measures">{newSandboxMeasures}</dd>}
         </div>
       ))}
     </dl>
-    <p class="window">{runs}, {on}.</p>
+    <p class="window">{runs}, {on}. <a href="/benchmarks/sandbox/">See the first-command times and reproduce the median →</a></p>
 
     <div class="bench-grid">
-      {panels.slice(0, 6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
-      {trends.map((t) => (
-        <Figure title={t.title} span={12} figure={daily(t)} note={trendNote(t)}>
-          {t.lines.length > 1 && (
-            <div class="daily-key">
-              {t.lines.map(({ label }, i) => (
-                <div class={`tgc-checker-${i}`}>
-                  <span>{label}</span>
-                  {['p50', 'p95 or max'].map((stat, j) => (
-                    <span>
-                      <svg class:list={{ 'tgc-series-secondary': j === 1 }} width="24" height="12" viewBox="0 0 24 12" aria-hidden="true">
-                        <path class="tgc-series-line" d="M0 6h24" stroke-dasharray={i ? '4 3' : undefined} />
-                        {i ? <rect class="tgc-series-key" x="8" y="2" width="8" height="8" /> : <circle class="tgc-series-key" cx="12" cy="6" r="4" />}
-                      </svg>
-                      {stat}
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </div>
-          )}
-        </Figure>
-      ))}
-      {panels.slice(6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} note={note(p) || undefined} />)}
+      {panels.slice(0, 6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} lead={lead(p)} note={note(p) || undefined} />)}
+      <BenchmarkHistory trends={trends} runtime={RUNTIMES[data.history_window.runtime]}
+        through={data.history_window.through} labelLines={labelLines} />
+      {panels.slice(6).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} lead={lead(p)} note={note(p) || undefined} />)}
       <BenchmarkBars id="memory" title="Peak memory by coding agent" rows={memoryRows} total={memoryMax}>
         <p class="chart-note">
           From sandbox start to first reply, median of {memoryRuns} runs per agent, {period}.<br />
@@ -406,15 +381,13 @@ const method = [
 </BaseLayout>
 
 <style>
-  .bench .try-agent { font-size: var(--font-size-sm); font-weight: 600; text-wrap: balance; text-underline-offset: .22em; }
-  .bench .try-agent:hover { color: var(--text-primary); }
   .window { margin: 1rem 0; color: var(--text-muted); font-size: var(--font-size-sm); text-wrap: pretty; }
   .bench-stats {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1px; background: var(--border-default); border-block: 1px solid var(--border-default);
   }
   .bench-stats > div {
-    position: relative; display: grid; grid-template-rows: subgrid; grid-row: span 3;
+    position: relative; display: grid; grid-template-rows: subgrid; grid-row: span 4;
     row-gap: .25rem; padding: .875rem .75rem; background: var(--bg-card);
   }
   .bench-stats > div:has(a:hover, a:focus-visible) { background: var(--iris-4); }
@@ -426,16 +399,13 @@ const method = [
   .bench-stats a:focus-visible::after { outline: 2px solid currentColor; outline-offset: -2px; }
   .bench-stats svg { flex: none; }
   .bench-stats dd { margin: 0; font-variant-numeric: tabular-nums; }
-  .bench-stats dd:last-child { font-size: var(--font-size-xs); color: var(--text-secondary); }
+  .bench-stats .tail, .bench-stats .measures { font-size: var(--font-size-xs); color: var(--text-secondary); }
+  .bench-stats .measures { font-variant-numeric: normal; text-wrap: pretty; }
   .samples { display: block; }
   .bench-grid :global([id^="fig-"]) { scroll-margin-top: 5.25rem; }
   .bench-grid :global(.chart:has(:target)) { border-color: var(--accent-text); }
   @media (min-width: 40rem) { .bench-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (min-width: 72rem) { .bench-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-  .daily-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.25rem 2rem; font-size: var(--font-size-xs); }
-  .daily-key div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
-  .daily-key span { display: flex; align-items: center; gap: 0.25rem; }
-  .daily-key span:first-child { min-width: 7.5em; }
   .method { margin-top: 0.375rem; color: var(--text-secondary); font-size: var(--font-size-sm); }
   .method summary { width: fit-content; color: var(--accent-text); cursor: pointer; }
   .method summary:hover { text-decoration: underline; }

@@ -1,5 +1,5 @@
 // The site frame check: every route in the sitemap keeps home's header, starts its first heading on the logo's
-// left edge, never scrolls sideways, and sits on home's dark ground. Moving between two tangle.tools pages should
+// left edge, never scrolls sideways, and sits on the ground it declares (BaseLayout). Moving between two tangle.tools pages should
 // change only the content (Drew, 16 Dec: "when you click on benchmarks or some others it moves entirely to left").
 //
 //   node scripts/check-frame.mjs [base-url]          default http://127.0.0.1:4321 (astro preview)
@@ -18,10 +18,11 @@ const { chromium } = process.env.PLAYWRIGHT_MODULE
   : createRequire(new URL('./examples-typecheck/package.json', import.meta.url))('playwright');
 const base = new URL(process.argv[2] ?? 'http://127.0.0.1:4321').origin;
 const widths = (process.env.FRAME_WIDTHS ?? '1440,1280,1024,768,390').split(',').map(Number);
+const GROUNDS = { light: 'rgb(255, 255, 255)', dark: 'rgb(6, 7, 13)' };
 const HEADING_TOLERANCE = 2;
 const HEADER_TOLERANCE = 1;
 
-// The sitemap lists every indexable route (noindex pages are left out by astro.config.mjs). A local preview can
+// The sitemap lists every indexable route. A local preview can
 // still be starting, so the first read retries for 30 s.
 async function sitemapRoutes() {
   const read = async (url, deadline = 0) => {
@@ -73,6 +74,7 @@ function measure() {
     heading: heading ? { tag: heading.tagName.toLowerCase(), text: heading.textContent.trim().replace(/\s+/g, ' ').slice(0, 60), left: headingLeft,
       size: getComputedStyle(heading).fontSize, weight: getComputedStyle(heading).fontWeight } : null,
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    declared: document.documentElement.dataset.ground ?? null,
     body: getComputedStyle(document.body).backgroundColor,
     ground: ground ?? getComputedStyle(document.body).backgroundColor,
   };
@@ -81,30 +83,44 @@ function measure() {
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
 const results = [];
 const failures = [];
-for (const width of widths) {
-  const context = await browser.newContext({ viewport: { width, height: 900 }, ...(width <= 680 ? { isMobile: true, hasTouch: true } : {}) });
-  // A load that errors (a busy preview, a dropped connection) is tried once more before it counts as a failure.
-  const visit = async (route, attempt = 1) => {
-    const page = await context.newPage();
-    try {
-      const response = await page.goto(base + route, { waitUntil: 'load', timeout: 60000 });
-      if (!response?.ok()) return { route, width, error: `HTTP ${response?.status()}` };
-      await page.evaluate(() => document.fonts.ready);
+// Each page is opened once on a desktop and once on a phone, and resized to every width of that kind.
+// A load that errors (a busy preview, a dropped connection) is tried once more before it counts as a failure.
+async function visit({ route, sizes, context }, attempt = 1) {
+  const page = await context.newPage();
+  const seen = [];
+  try {
+    const response = await page.goto(base + route, { waitUntil: 'load', timeout: 60000 });
+    if (!response?.ok()) throw new Error(`HTTP ${response?.status()}`);
+    for (const width of sizes) {
+      await page.setViewportSize({ width, height: 900 });
+      // A meta refresh can replace the original document while its FontFaceSet is still pending.
+      // Wait in the active document so a redirect and a slow font both have a bounded outcome.
+      await page.waitForFunction(() => !document.querySelector('meta[http-equiv="refresh" i]') &&
+        document.readyState === 'complete' && document.fonts.status === 'loaded', null, { timeout: 15000 });
       await page.waitForTimeout(300);
-      return { route, width, ...(await page.evaluate(measure)), charts: await page.evaluate(measureCharts) };
-    } catch (error) {
-      if (attempt < 2) return visit(route, attempt + 1);
-      return { route, width, error: String(error).split('\n')[0] };
-    } finally {
-      await page.close();
+      seen.push({ route, width, ...(await page.evaluate(measure)), charts: await page.evaluate(measureCharts) });
     }
-  };
-  const home = await visit('/');
-  results.push(home);
-  const rest = routes.filter(route => route !== '/');
-  for (let index = 0; index < rest.length; index += 6) results.push(...(await Promise.all(rest.slice(index, index + 6).map(visit))));
-  await context.close();
+    return seen;
+  } catch (error) {
+    if (attempt < 2) return visit({ route, sizes, context }, attempt + 1);
+    return sizes.map(width => ({ route, width, error: String(error).split('\n')[0] }));
+  } finally {
+    await page.close();
+  }
+}
+const visits = [];
+for (const phone of [false, true]) {
+  const sizes = widths.filter(width => (width <= 680) === phone);
+  if (!sizes.length) continue;
+  const context = await browser.newContext({ viewport: { width: sizes[0], height: 900 }, isMobile: phone, hasTouch: phone });
+  visits.push(...routes.map(route => ({ route, sizes, context })));
+}
+await Promise.all(Array.from({ length: 6 }, async () => {
+  for (let next; (next = visits.shift());) results.push(...await visit(next));
+}));
 
+for (const width of widths) {
+  const home = results.find(result => result.route === '/' && result.width === width);
   for (const page of results.filter(result => result.width === width)) {
     const fail = message => failures.push({ route: page.route, width, message });
     if (page.error) { fail(page.error); continue; }
@@ -122,8 +138,9 @@ for (const width of widths) {
     }
     if (page.overflow > 1) fail(`scrolls sideways by ${page.overflow} px`);
     for (const message of chartFailures(page.charts)) fail(message);
-    if (page.body !== home.body) fail(`body background ${page.body}, home's dark ground is ${home.body}`);
-    else if (page.ground !== home.body) fail(`the first heading sits on ${page.ground}, home's dark ground is ${home.body}`);
+    const ground = GROUNDS[page.declared];
+    if (page.body !== ground) fail(`body background ${page.body}, its ${page.declared} ground is ${ground}`);
+    else if (page.ground !== ground) fail(`the first heading sits on ${page.ground}, its ${page.declared} ground is ${ground}`);
   }
 }
 await browser.close();

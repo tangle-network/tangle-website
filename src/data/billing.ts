@@ -14,7 +14,7 @@ export const stoppedFiles = 'Files stay until you delete the sandbox, your auto-
 type Storage = { usdPerGbMonth: number; pullsFree?: boolean };
 type EgressPlan = { scope: string; includedBytes: number; overage: 'refused' | 'billed'; usdPerGb: number };
 export type Billing = {
-  volumes: Storage;
+  volumes: Storage & { bytesPerGb: number; hoursPerMonth: number };
   images: Storage & { pullsFree: true };
   /** Egress by plan id, as the card keys them (free, pro, enterprise). */
   egress: Record<'free' | 'pro' | 'enterprise', EgressPlan>;
@@ -41,6 +41,9 @@ export function loadBilling(): Promise<Billing> {
     const volumes = sandboxes.volumeStorage;
     const images = sandboxes.imageStorage;
     if (!(volumes?.usdPerGbMonth > 0)) throw new Error(`${SANDBOX_CARD} serves no volumeStorage.usdPerGbMonth`);
+    if (!(volumes.hoursPerMonth > 0) || !(volumes.bytesPerGb > 0)) {
+      throw new Error(`${SANDBOX_CARD} is missing the volume meter's month or byte unit`);
+    }
     if (!(images?.usdPerGbMonth > 0)) throw new Error(`${SANDBOX_CARD} serves no imageStorage.usdPerGbMonth`);
     if (images.pullsFree !== true) throw new Error(`${SANDBOX_CARD} no longer says image pulls are free; /pricing says "pulls are free"`);
     if (egress?.metered !== 'outbound' || egress?.period !== 'calendar-month') throw new Error(`${EGRESS_CARD} is not an outbound, calendar-month meter, which is what /pricing says`);
@@ -60,9 +63,6 @@ export function allowance(bytes: number) {
   if (bytes % 2 ** 30 === 0) return `${bytes / 2 ** 30} GiB`;
   throw new Error(`billing: an egress allowance of ${bytes} bytes is neither whole TB nor whole GiB`);
 }
-
-/** 0.05 dollars per GB is "5¢/GB"; 0.04 is "4¢/GB". */
-export const perGb = (usd: number) => `${Number((usd * 100).toPrecision(3))}¢/GB`;
 
 /** The plan's egress line as the identity service words it, built from the card: the plan features must carry it word for word. */
 export const egressFeature = (plan: EgressPlan) =>

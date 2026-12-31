@@ -6,7 +6,7 @@
 // Source: Hub's own Integrations page (id.tangle.tools) picks each app's logo by rule, in agent-container
 // products/platform/web/src/client/components/HubProviderIcon.tsx (copied from origin/develop 82b06096ef8,
 // file last changed in 689e29c16b2). The rules below are Hub's, in Hub's order:
-//   1. an inline brand mark: Hub's provider-marks.ts, whose artwork this site keeps in src/data/hub-marks.json;
+//   1. an inline brand mark: the shared ProductMark registry;
 //   2. Hub's per-app logo addresses (PROVIDER_LOGO_URLS, GOOGLE_PROVIDER_LOGO_URLS, Google's favicon);
 //   3. apps Hub knows have no logo (NO_LOGO_IDS);
 //   4. otherwise the catalog's own logo, https://cdn.activepieces.com/pieces/<id>.png.
@@ -15,8 +15,9 @@
 // The logos are trademarks of the companies that own them, shown only to identify each integration, the
 // same use Hub makes of them. Each file is fetched here once and stored with the site, so a visitor's browser
 // never asks a third party for it. Raster and remote SVG logos become 48 px WebP files, which also strips
-// anything a remote SVG could run; Hub's inline marks are written as SVG from this site's own data. An app
+// anything a remote SVG could run; shared marks are served by the static hub-logos endpoint. An app
 // whose logo is missing or will not load gets no file, and the picker draws the first letter of its name.
+import { artwork } from './lib/product-artwork.mjs';
 import { execFile } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -28,13 +29,13 @@ const SIZE = 48;
 const root = new URL('..', import.meta.url).pathname;
 const outDir = join(root, 'public/hub-logos');
 const connectors = JSON.parse(await readFile(join(root, 'src/data/hub-connectors.json'), 'utf8'));
-const marks = JSON.parse(await readFile(join(root, 'src/data/hub-marks.json'), 'utf8'));
 
 // ---- Hub's rules, copied from HubProviderIcon.tsx ----
 const MARK_ALIASES = {
   'whatsapp-business': 'whatsapp', 'jira-cloud': 'jira', 'jira-data-center': 'jira', 'slack-inbound': 'slack',
   'notion-database': 'notion', 'twilio-sms': 'twilio', 'apple-messages': 'imessage', 'google-gmail': 'gmail',
-  googlecalendar: 'google-calendar', twitter: 'x',
+  'stripe-pack': 'stripe', 'meta-ads': 'meta', 'x-ads': 'x', 'amazon-ads': 'amazon', claude: 'anthropic',
+  googlecalendar: 'google-calendar', twitter: 'x', figjam: 'figma', 'hugging-face': 'huggingface',
 };
 const favicon = domain => 'https://www.google.com/s2/favicons?sz=64&domain_url=https://' + domain;
 const pieces = file => 'https://cdn.activepieces.com/pieces/' + file;
@@ -78,7 +79,7 @@ const NO_LOGO = new Set(('adobe-sign amazon-eventbridge amplemarket amplitude au
 
 function resolve(id) {
   const mark = MARK_ALIASES[id] ?? id;
-  if (marks[mark]) return { mark };
+  if (artwork.has(mark)) return { mark };
   if (NO_LOGO.has(id)) return { none: 'Hub lists no logo for it' };
   return {
     url: PROVIDER_LOGO_URLS[id] ?? GOOGLE_PROVIDER_LOGO_URLS[id]
@@ -88,16 +89,6 @@ function resolve(id) {
 }
 
 // ---- Files ----
-const attr = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-// The same drawing as HubMark.astro; single-ink marks (GitHub, X, Notion…) are black on the logo's white chip.
-function markSvg({ viewBox, gradients, paths }) {
-  const defs = gradients.length ? '<defs>' + gradients.map(({ id, stops }) => '<linearGradient id="' + attr(id) + '">'
-    + stops.map(([offset, color]) => '<stop offset="' + attr(offset) + '" stop-color="' + attr(color) + '"/>').join('')
-    + '</linearGradient>').join('') + '</defs>' : '';
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + attr(viewBox) + '" fill="#000">' + defs
-    + paths.map(({ d, fill }) => '<path d="' + attr(d) + '"' + (fill ? ' fill="' + attr(fill) + '"' : '') + '/>').join('') + '</svg>\n';
-}
-
 const scratch = await mkdtemp(join(tmpdir(), 'hub-logos-'));
 async function rasterize(url, name) {
   const response = await fetch(url, {
@@ -150,7 +141,6 @@ for (const { id, mark, none } of plan) {
   if (none) missing.push([id, none]);
   if (!mark) continue;
   const file = mark + '.svg';
-  await writeFile(join(outDir, file), markSvg(marks[mark]));
   logos[id] = file;
 }
 // One fetch per address: several apps share a logo (Facebook pages and leads, Google's favicon). Each file is

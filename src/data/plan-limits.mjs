@@ -27,7 +27,7 @@ async function getJson(url) {
 }
 
 /**
- * @typedef {{ id: string, name: string, cpuCores: number, memoryGB: number, diskGB: number, maxAgentRunSeconds: number, concurrent: number }} PlanLimit
+ * @typedef {{ id: string, name: string, cpuCores: number, memoryGB: number, diskGB: number, maxAgentRunSeconds: number | null, concurrent: number }} PlanLimit
  */
 
 /**
@@ -42,10 +42,13 @@ export function planLimits(sandbox, platform) {
     const served = Array.isArray(platform?.data) ? platform.data.find((p) => p.id === plan.id) : undefined;
     if (!box) throw new Error(`${LIMITS_URL} serves no limits for the plan "${plan.id}"`);
     if (typeof served?.limits?.concurrent !== 'number') throw new Error(`${PLANS_URL} serves no limits.concurrent for the plan "${plan.id}"`);
-    for (const key of ['cpuCores', 'memoryGB', 'diskGB', 'maxAgentRunSeconds']) {
+    for (const key of ['cpuCores', 'memoryGB', 'diskGB']) {
       if (typeof box[key] !== 'number') throw new Error(`${LIMITS_URL} plans.${plan.id}.${key} is not a number`);
     }
-    return { id: plan.id, name: plan.name, cpuCores: box.cpuCores, memoryGB: box.memoryGB, diskGB: box.diskGB, maxAgentRunSeconds: box.maxAgentRunSeconds, concurrent: served.limits.concurrent };
+    // An absent or null run ceiling means none: the run stops when it finishes, at its dollar cap or at zero balance.
+    const run = box.maxAgentRunSeconds ?? null;
+    if (run !== null && typeof run !== 'number') throw new Error(`${LIMITS_URL} plans.${plan.id}.maxAgentRunSeconds is neither a number nor null`);
+    return { id: plan.id, name: plan.name, cpuCores: box.cpuCores, memoryGB: box.memoryGB, diskGB: box.diskGB, maxAgentRunSeconds: run, concurrent: served.limits.concurrent };
   });
 }
 
@@ -57,8 +60,29 @@ export async function fetchPlanLimits() {
 
 /** @param {number} s */
 export const duration = (s) => (s % 3600 === 0 ? `${s / 3600} hours` : s % 60 === 0 ? `${s / 60} minutes` : `${s} seconds`);
+/** A plan's coding-agent run ceiling in words; null when the platform sets none.
+ * @param {number | null} s */
+export const runCeiling = (s) => (s === null ? null : duration(s));
+/** How a coding-agent run ends, led by the dollar cap, so no page sells a time limit (Drew, 18 Dec 2026).
+ * @param {PlanLimit[]} limits */
+export function runEnds(limits) {
+  const ceilings = [...new Set(limits.map((l) => runCeiling(l.maxAgentRunSeconds)))];
+  if (ceilings.length === 1 && ceilings[0] === null) return 'A coding-agent run has no time limit: it stops when it finishes, at your dollar cap or when your balance runs out.';
+  const ceiling = ceilings.length === 1 ? `${ceilings[0]} on every plan` : limits.map((l) => `${runCeiling(l.maxAgentRunSeconds) ?? 'none'} on ${l.name}`).join(', ');
+  return `A coding-agent run stops when it finishes or at your dollar cap, with a platform ceiling of ${ceiling}.`;
+}
 /** @param {number} n */
 const atOnce = (n) => (n < 0 ? 'No limit' : `${n}`);
+
+/** The two Pay as you go limits, for pages that describe a run alongside a sandbox count.
+ * @param {PlanLimit[]} limits
+ */
+export function payGoLimits(limits) {
+  const plan = limits.find((l) => l.id === 'free');
+  if (!plan || !Number.isInteger(plan.concurrent) || plan.concurrent < 1) throw new Error(`${PLANS_URL} must give Pay as you go a positive sandbox count`);
+  const capacity = plan.concurrent === 1 ? 'one sandbox' : `${plan.concurrent} sandboxes`;
+  return { name: plan.name, atOnce: plan.concurrent, capacity, run: runCeiling(plan.maxAgentRunSeconds) };
+}
 
 /**
  * The /pricing table: [row id, label, the cell text for one plan].
@@ -69,7 +93,7 @@ export const LIMIT_ROWS = [
   ['memory', 'Memory per sandbox', (l) => `${l.memoryGB} GiB`],
   ['disk', 'Disk per sandbox', (l) => `${l.diskGB} GiB`],
   ['concurrent', 'Sandboxes running at once', (l) => atOnce(l.concurrent)],
-  ['agent-run', 'Longest coding-agent run', (l) => duration(l.maxAgentRunSeconds)],
+  ['agent-run', 'Longest coding-agent run', (l) => runCeiling(l.maxAgentRunSeconds) ?? 'No limit'],
   ['lifetime', 'Sandbox lifetime', () => 'You set it'],
 ];
 
@@ -81,14 +105,21 @@ export const LIMIT_ROWS = [
  */
 export const SHARED_LIMIT_ROWS = LIMIT_ROWS.filter(([row]) => row === 'agent-run');
 
+/** Home and pricing show the run length once, only while it is common to every plan.
+ * @param {PlanLimit[]} limits
+ */
+export function sharedAgentRun(limits) {
+  const [[id, label, cell]] = SHARED_LIMIT_ROWS;
+  const values = [...new Set(limits.map(cell))];
+  if (values.length !== 1) throw new Error(`"${label}" differs between plans (${values.join(', ')}). Print it per plan.`);
+  return { id, text: values[0] };
+}
+
 /**
- * The one sentence llms.txt and llms-full.txt print. It names no machine size and no concurrency for a paid plan.
+ * The plan limits llms.txt and llms-full.txt print. It names no machine size and no concurrency for a paid plan.
  * @param {PlanLimit[]} limits
  */
 export function limitsLine(limits) {
-  const runs = [...new Set(limits.map((l) => duration(l.maxAgentRunSeconds)))];
-  const run = runs.length === 1
-    ? `coding-agent runs stop after ${runs[0]} on every plan`
-    : `coding-agent runs stop after ${limits.map((l) => `${duration(l.maxAgentRunSeconds)} on ${l.name}`).join(', ')}`;
-  return `- Plan limits: ${run}. A sandbox runs as long as the \`maxLifetimeSeconds\` you set; no plan caps it. Served at ${LIMITS_URL} and ${PLANS_URL}.`;
+  const { name, capacity } = payGoLimits(limits);
+  return `- On ${name}, you can run ${capacity} at once. ${runEnds(limits)} One API key pays for the sandbox and its model calls. You set the sandbox lifetime separately with \`maxLifetimeSeconds\`. No plan caps it. Served at ${LIMITS_URL} and ${PLANS_URL}.`;
 }

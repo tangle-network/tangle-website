@@ -13,9 +13,3 @@ export const drawnWidth = (span: number) => {
   }
   return width;
 };
-
-// The smallest clean axis top above a value, so ticks at fifths land on round numbers.
-export const niceMax = (value: number) => {
-  const scale = 10 ** Math.floor(Math.log10(value));
-  return [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10].find((step) => step * scale >= value)! * scale;
-};

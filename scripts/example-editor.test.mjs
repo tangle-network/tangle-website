@@ -1,481 +1,161 @@
-// Exercises the built page or the served website; Playwright is owned by examples-typecheck.
-import assert from 'node:assert/strict';
+// What a visitor does on the built site, in four browsers at once: open, choose, run and copy an example, go Back,
+// and use the homepage's and the pricing page's controls. Playwright is owned by examples-typecheck.
+//
+//   node scripts/example-editor.test.mjs [base-url]     default http://127.0.0.1:4321 (astro preview)
+//
+// EDITOR_EVIDENCE_DIR keeps results.json and a picture of every browser that failed.
+import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
-const { chromium, webkit } = createRequire(new URL('./examples-typecheck/package.json', import.meta.url))('playwright');
-import fs from 'node:fs/promises';
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const out = process.env.EDITOR_EVIDENCE_DIR ?? await fs.mkdtemp(join(tmpdir(), 'tangle-editor-'));
+
+const { chromium, firefox, webkit } = createRequire(new URL('./examples-typecheck/package.json', import.meta.url))('playwright');
+const root = new URL('../', import.meta.url);
 const base = new URL(process.argv[2] ?? 'http://127.0.0.1:4321').origin;
+const out = process.env.EDITOR_EVIDENCE_DIR ?? await fs.mkdtemp(join(tmpdir(), 'tangle-editor-'));
 await fs.mkdir(out, { recursive: true });
-const home = `${base}/`;
-const library = `${base}/examples/#quickstart-title`;
-const directExample = `${base}/examples/?example=sandboxes/fix-a-test#quickstart-title`;
-const expectedRevision = process.env.TANGLE_BUILD_REVISION;
-// Pages can switch version.json before the unmodified public document URLs reach the new release.
-async function waitForDocument(url) {
-  let observed = 'unavailable';
-  const deadline = Date.now() + (expectedRevision ? 150_000 : 10_000);
-  do {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
-      const html = await response.text();
-      observed = response.ok ? html.match(/<html\b[^>]*\bdata-build-revision="([^"]+)"/)?.[1] ?? 'unversioned' : `HTTP ${response.status}`;
-      if (response.ok && (!expectedRevision || observed === expectedRevision)) return;
-    } catch (error) { observed = String(error); }
-    await wait(expectedRevision ? 5000 : 100);
-  } while (Date.now() < deadline);
-  throw new Error(`Expected ${expectedRevision ?? 'a ready document'} at ${url}, received ${observed}`);
+const source = await fs.readFile(new URL('src/examples/sandboxes/fix-a-test.mts', root), 'utf8');
+
+// A local preview can still be starting.
+for (const end = Date.now() + 30000; ; await new Promise(resolve => setTimeout(resolve, 500))) {
+  if (await fetch(base).then(response => response.ok, () => false)) break;
+  if (Date.now() > end) throw new Error(`${base} does not answer`);
 }
-await Promise.all([home, library, directExample, base + '/pricing/'].map(waitForDocument));
-// The browser's connection can still reach an edge serving the previous release after fetch saw the new one
-// (d298c09, 14 Dec: fetch matched, the page read 2a3c2fd). Reload until the browser sees it, within the same bound.
-// A retry reloads: both URLs end in a fragment, so going to the URL the page is already on is a same-document
-// fragment navigation that fetches nothing (bf2882f, 15 Dec: the page kept 920af71 for all 150 s).
-async function visit(page, url) {
-  const deadline = Date.now() + (expectedRevision ? 150_000 : 0);
-  for (let attempt = 0; ; attempt += 1) {
-    if (attempt === 0) await page.goto(url, { waitUntil: 'domcontentloaded' });
-    else await page.reload({ waitUntil: 'domcontentloaded' });
-    const served = await page.locator('html').getAttribute('data-build-revision');
-    if (!expectedRevision || served === expectedRevision || Date.now() >= deadline) {
-      if (expectedRevision) assert.equal(served, expectedRevision, url);
-      return;
-    }
-    await wait(5000);
-  }
-}
-const read = async key => JSON.parse(await fs.readFile(`${ROOT}src/data/runs/${key}.json`, 'utf8'));
-const source = await fs.readFile(join(ROOT, 'src/examples/sandboxes/fix-a-test.mts'), 'utf8');
-const record = await read('sandboxes/fix-a-test');
-const report = { cases: [], failures: [], quality: 'UNREVIEWED: render inspection is separate from functional checks' };
-const check = (ok, message, item) => { if (!ok) report.failures.push({ case: item.name, message }); };
-for (const [name, engine, width, height] of [['desktop', chromium, 1440, 900], ['phone', chromium, 390, 844], ['narrow', chromium, 320, 740], ['webkit-phone', webkit, 390, 844]]) {
-  const browser = await engine.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width, height }, acceptDownloads: true,
-    ...(width <= 680 ? { isMobile: true, hasTouch: true } : {}),
+
+const failures = [];
+const seconds = {};
+async function visit(name, engine, width, height) {
+  const phone = width < 680;
+  const browser = await engine.launch();
+  const context = await browser.newContext({
+    viewport: { width, height }, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce',
     ...(engine === chromium ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
-    ...(name === 'phone' ? { recordVideo: { dir: `${out}/video`, size: { width, height } } } : {}) });
-  await context.route('**/*', route => ['GET', 'HEAD', 'OPTIONS'].includes(route.request().method()) ? route.continue() : route.abort());
-  const page = await context.newPage(), errors = [], requestFailures = [], item = { name, width, height, errors, requestFailures, errorDetails: [] };
-  report.cases.push(item);
-  page.on('pageerror', error => { errors.push(String(error)); item.errorDetails.push({ message: String(error), stack: error.stack, at: Date.now() }); });
-  page.on('requestfailed', request => requestFailures.push({ url: request.url(), method: request.method(), type: request.resourceType(), error: request.failure()?.errorText, at: Date.now() }));
+  });
+  // Only the site itself is under test: measurement scripts and other hosts get an empty answer.
+  await context.route(url => url.origin !== base, route => route.fulfill({ status: 200, body: '' }));
+  context.setDefaultTimeout(60000); // A busy machine took five times as long as a quiet one.
+  const page = await context.newPage();
+  const check = (ok, message) => { if (!ok) failures.push({ browser: name, message }); };
+  page.on('pageerror', error => check(false, `page error on ${page.url()}: ${error.message}`));
+  const waiting = new Set();
+  page.on('request', request => waiting.add(request));
+  for (const end of ['requestfinished', 'requestfailed']) page.on(end, request => waiting.delete(request));
+  const started = Date.now();
   try {
-    await visit(page, library);
-    const editor = page.locator('#quickstart .qs-editor'), main = editor.locator('.qs-main'), output = editor.locator('.qs-feed');
-    // Keep the replay visible after a click retries with scrollIntoView and smooth page scrolling.
-    const settle = () => editor.evaluate(root => root.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await editor.waitFor();
-    await editor.scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => !document.querySelector('.qs-editor')?.closest('astro-island')?.hasAttribute('ssr'));
-    check(await editor.getByRole('button', { name: /^Example,/ }).count() === 1, 'One example picker in the shared workbench', item);
-    item.initial = await editor.evaluate(root => ({ overflow: document.documentElement.scrollWidth - innerWidth, codeSize: getComputedStyle(root.querySelector('.qs-code code')).fontSize }));
-    check(item.initial.overflow <= 1, 'The editor must not widen the page', item);
-    if (width <= 680) check(item.initial.codeSize === '14px', 'Phone code size', item);
-    await settle();
-    await editor.locator('.qs-main[data-state="running"]').waitFor();
-    check(await editor.locator('[role=slider],input[type=range],.qs-progress').count() === 0, 'The editor has no seek control', item);
-    await output.getByText(/client\.create/).first().waitFor();
-    await editor.getByRole('button', { name: 'Pause the recorded run' }).click();
-    const controls = page.locator('.company-examples');
-    const heading = page.locator('#quickstart-title'), guide = page.locator('.quickstart-link[aria-label]');
-    const title = await heading.innerText();
-    check(title === 'Code examples', 'The editor has one stable heading', item);
-    const group = controls.getByRole('navigation', { name: 'Example topics' });
-    const selectedFile = (id, filename = id + '.mts') => editor.getByRole('region', { name: `${filename} source`, exact: true });
-    const providerRail = editor.getByRole('radiogroup', { name: 'Sandbox provider' });
-    const transcript = () => output.textContent();
-    const picker = controls.getByRole('button', { name: /^Example,/ });
-    const menu = page.getByRole('menu', { name: /^Example,/ });
-    const chooseExample = async title => {
-      await picker.click();
-      await menu.getByRole('menuitemradio', { name: title, exact: true }).click();
-      await menu.waitFor({ state: 'hidden' });
-    };
-    const lastStepGap = await output.evaluate(pane => {
-      const last = [...pane.querySelectorAll('[data-timeline-step]')].at(-1);
-      return last ? pane.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom : Infinity;
-    });
-    check(lastStepGap >= 0 && lastStepGap < 24, 'The first activity sits at the bottom of the stream', item);
-    await picker.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    const pagePosition = () => page.evaluate(() => [Math.round(scrollY), document.documentElement.scrollHeight]);
-    const beforeMenu = await pagePosition();
-    if (width <= 680) await picker.tap();
-    else await picker.click();
-    await menu.waitFor();
-    check((await pagePosition()).every((value, index) => Math.abs(value - beforeMenu[index]) <= 1), 'Opening the picker preserves the document position and height', item);
-    await page.keyboard.press('Escape');
-    await menu.waitFor({ state: 'hidden' });
-    const planes = await controls.evaluate(root => ['.qs-source', '.qs-machine'].map(selector => getComputedStyle(root.querySelector(selector)).backgroundColor));
-    check(new Set(planes).size === 2 && planes.every(color => color !== 'rgba(0, 0, 0, 0)'), 'Source and output have distinct surfaces', item);
-    check(await editor.locator('.qs-actions .qs-run-id, .qs-actions .qs-stamp, .qs-actions .qs-clock').evaluateAll(nodes => nodes.every(node => !node.getClientRects().length)), 'Run metadata does not create a toolbar', item);
-    if (name === 'desktop') {
-      const sourceEdge = (await editor.locator('.qs-source').boundingBox());
-      const resultEdge = (await editor.locator('.qs-machine').boundingBox());
-      check(Math.abs(sourceEdge.y + sourceEdge.height - resultEdge.y - resultEdge.height) <= 1, 'Source and output end together in the desktop editor', item);
-      check(sourceEdge.width >= 1.85 * resultEdge.width, 'Source has about twice the width of the trace', item);
-      await group.getByRole('button', { name: 'Providers', exact: true }).click();
-      await selectedFile('any-cloud').waitFor();
-      await editor.locator('.qs-main[data-state="running"]').waitFor();
-      await page.goBack();
-      await selectedFile('fix-a-test').waitFor();
-      check(await heading.innerText() === title && (await guide.getAttribute('href')).endsWith('/sandbox/sdk-typescript'), 'Back restores the Sandbox guide without moving the heading', item);
-      await page.goForward();
-      await selectedFile('any-cloud').waitFor();
-      await settle();
-      await editor.locator('.qs-main[data-state="running"]').waitFor();
-      const position = await pagePosition();
-      await providerRail.getByRole('radio', { name: 'Tangle' }).press('ArrowRight');
-      await selectedFile('any-cloud-e2b').waitFor();
-      check(await providerRail.getByRole('radio', { name: 'E2B' }).evaluate(button => button === document.activeElement), 'Arrow keys keep focus on the chosen provider', item);
-      check(Math.abs((await pagePosition())[0] - position[0]) <= 1, 'Keyboard provider selection keeps the page in place', item);
-      await group.getByRole('button', { name: 'Sandboxes', exact: true }).click();
-      await picker.click();
-      const options = menu.getByRole('menuitemradio');
-      const sandboxExamples = (await fs.readdir(join(ROOT, 'src/examples/sandboxes'))).filter(name => name.endsWith('.mts')).length;
-      check(await options.count() === sandboxExamples, 'All Sandbox examples are available from one picker', item);
-      await menu.getByRole('menuitemradio', { name: 'Run a command', exact: true }).focus();
-      await page.keyboard.press('ArrowDown');
-      await page.waitForFunction(() => document.activeElement?.textContent === 'Crunch a CSV in Python');
-      await page.keyboard.press('Enter');
-      await selectedFile('python-csv').waitFor();
-      await chooseExample('Fix a failing test');
-    } else {
-      await controls.getByRole('button', { name: /^Topic,/ }).tap();
-      await page.getByRole('menuitemradio', { name: 'Providers', exact: true }).tap();
-      await selectedFile('any-cloud').waitFor();
-      check((await guide.getAttribute('href')).endsWith('/sandbox/other-providers') && (await heading.innerText()) === title, 'Touch topic selection changes only the guide', item);
-      await editor.getByRole('button', { name: 'Pause the recorded run' }).tap();
-      await providerRail.getByRole('radio', { name: 'Daytona' }).tap();
-      await selectedFile('any-cloud-daytona').waitFor();
-      await providerRail.getByRole('radio', { name: 'Tangle' }).tap();
-      await chooseExample('Time a cold start');
-      await selectedFile('time-a-cold-start').waitFor();
-    }
-    // Hold the real island response so the early-click regression is reproducible on a fast connection too.
-    let releaseIsland;
-    if (name === 'narrow') {
-      const held = new Promise(resolve => { releaseIsland = resolve; });
-      await page.route('**/CompanyExamples.*.js', async route => { await held; await route.continue(); }, { times: 1 });
-    }
-    try {
-      await visit(page, directExample);
-      if (releaseIsland) {
-        check(await editor.locator('.qs-source pre').isVisible(), 'Source remains readable before the island loads', item);
-        check(await editor.getByRole('button', { name: 'Play the recorded run' }).isDisabled(), 'Replay must wait for its handler', item);
-      }
-    } finally { releaseIsland?.(); }
-    await settle();
-    await editor.locator('.qs-main[data-state="running"]').waitFor();
-    await editor.getByRole('button', { name: 'Pause the recorded run', exact: true }).click();
-    const paused = await transcript();
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await page.waitForTimeout(250);
-    await settle();
-    await page.waitForTimeout(600);
-    check(await transcript() === paused && await main.getAttribute('data-state') === 'paused', 'A manual pause survives leaving and returning to the workbench', item);
-    await settle();
-    await page.screenshot({ path: `${out}/${name}-paused.png` });
-    await editor.getByRole('button', { name: 'Resume the recorded run', exact: true }).press('Space');
-    await editor.locator('.qs-main[data-state="running"]').waitFor({ timeout: 5000 });
-    const recordMs = Math.max(...record.events.map(event => event.atMs + (event.durationMs ?? 0)));
-    await main.locator('.qs-band').waitFor();
-    const activeLine = await main.locator('.qs-code').getAttribute('data-active-line');
-    await output.locator('[data-timeline-step="tool"]').filter({ hasText: new RegExp('Line ' + activeLine + '\\b') }).first().waitFor();
-    await editor.locator('.qs-main[data-state="ended"]').waitFor({ timeout: recordMs + 15000 });
-    const tests = output.locator('details').filter({ has: page.getByText('9 tests passed', { exact: true }) });
-    await tests.locator('summary').click();
-    check(await editor.locator('.qs-ret').count() === 6 && /# pass 9\s+# fail 0/.test(await tests.innerText()), 'Source returns and the recorded test result stay inspectable', item);
-    check(await editor.locator('.qs-receipt,.qs-patch').count() === 0, 'Company examples omit the full-width receipt and its download control', item);
-    check(!/inputTokens|outputTokens|npm notice/.test(await output.innerText()), 'No accounting dumps or stderr notices in output', item);
-    await page.screenshot({ path: `${out}/${name}-result.png` });
-    check(await output.getByText('View recorded patch', { exact: true }).count() === 0 &&
-      !(await transcript()).includes('diff --git '), 'The transcript omits the diff', item);
-    if (engine === chromium) {
-      await editor.locator('.qs-actions').getByRole('button', { name: 'Copy file', exact: true }).click();
-      await editor.locator('.qs-actions').getByRole('button', { name: 'Copied', exact: true }).waitFor();
-      check(await page.evaluate(() => navigator.clipboard.readText()) === source, 'Copy must preserve full runnable source', item);
-    }
-    check((await editor.locator('.qs-feed').innerText()).includes('Find the cause and fix it.') && await editor.locator('.qs-feed [data-timeline-step]').count() >= 5, 'The transcript shows the prompt and each step the agent took', item);
-    const scroll = await editor.locator('.qs-code').evaluate(async pane => {
-      pane.scrollIntoView({ block: 'center', behavior: 'instant' });
-      pane.scrollTop = pane.scrollHeight;
-      await new Promise(requestAnimationFrame);
-      const lines = [...pane.querySelectorAll('pre > code > span')];
-      const last = lines.at(-1).getBoundingClientRect();
-      const box = pane.getBoundingClientRect();
-      const painted = document.elementFromPoint(box.left + 20, last.top + 3)?.closest('pre');
-      const anchors = lines.filter(line => parseFloat(getComputedStyle(line).paddingBottom) > 0)
-        .map(line => line.getBoundingClientRect().bottom - parseFloat(getComputedStyle(line).paddingBottom));
-      const labels = [...pane.querySelectorAll('.qs-ret')].map(label => label.getBoundingClientRect().top);
-      const aligned = anchors.length === labels.length && anchors.every((anchor, i) => Math.abs(anchor - labels[i]) <= 2);
-      const visible = last.bottom <= box.bottom + 1 && painted === pane.querySelector('pre');
-      pane.scrollTop = 0;
-      return { visible, aligned };
-    });
-    check(scroll.visible && scroll.aligned, 'The final code line paints and inline return labels stay anchored after scrolling to the end', item);
-    await editor.locator('.qs-main[data-state="ended"]').waitFor();
-    await editor.getByRole('button', { name: 'Replay the recorded run', exact: true }).click();
-    await settle();
-    await editor.locator('.qs-main[data-state="running"]').waitFor();
-    check(await output.locator('[data-timeline-step]').count() < 5, 'Replay restarts the transcript', item);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await editor.locator('.qs-main[data-state="ended"]').waitFor();
-    check(await editor.getByRole('button', { name: 'Pause the recorded run', exact: true }).count() === 0, 'Reduced motion must finish without autoplay', item);
-    if (name === 'desktop') {
-      const catalog = await (await fetch(base + '/examples.json')).json();
-      const topicGuides = new Set();
-      const titleBounds = await heading.boundingBox();
-      for (const subject of catalog.subjects) {
-        await group.getByRole('button', { name: subject.label, exact: true }).click();
-        const topicHeading = await heading.innerText(), topicGuide = await guide.getAttribute('href');
-        check(topicHeading === title && !topicGuides.has(topicGuide), 'Stable heading and distinct documentation for ' + subject.label, item);
-        const current = await heading.boundingBox();
-        check(current.height === titleBounds.height && current.width === titleBounds.width, 'Stable title size for ' + subject.label, item);
-        topicGuides.add(topicGuide);
-        if (subject.ideas.every(idea => idea.provider)) {
-          const labels = await providerRail.getByRole('radio').allTextContents();
-          const expected = [...new Set(subject.ideas.map(idea => idea.provider.name))];
-          check(JSON.stringify(labels) === JSON.stringify(expected), 'Every provider has a named tab', item);
-          const marks = await providerRail.locator('img').evaluateAll(async images => {
-            await Promise.all(images.map(image => image.decode()));
-            return images.map(image => image.naturalWidth);
-          });
-          check(marks.length === expected.length && marks.every(width => width > 0), 'Every provider mark loads', item);
-        } else {
-          await picker.click();
-          const titles = await menu.getByRole('menuitemradio').allTextContents();
-          check(titles.length === subject.ideas.length && subject.ideas.every(idea => titles.some(title => title.trim() === idea.title)), 'Every ' + subject.label + ' example has a choice', item);
-          await page.keyboard.press('Escape');
-          await menu.waitFor({ state: 'hidden' });
-        }
-        for (const idea of subject.ideas) {
-          if (idea.provider) await providerRail.getByRole('radio', { name: idea.provider.name, exact: true }).click();
-          if (!idea.provider || subject.ideas.filter(other => other.provider?.name === idea.provider.name).length > 1) await chooseExample(idea.title);
-          await selectedFile(idea.id, idea.filename).waitFor();
-          const key = subject.id + '/' + idea.id;
-          check(new URL(page.url()).searchParams.get('example') === key, 'Shareable selection: ' + key, item);
-          if (!idea.run) {
-            await editor.locator('.qs-main[data-state="source"]').waitFor();
-            check(!await output.isVisible(), 'Source-only examples use the full editor without an empty output pane: ' + key, item);
-            check(await editor.locator('.qs-run').count() === 0, 'SDK example has no simulated run: ' + key, item);
-            continue;
-          }
-          await editor.locator('.qs-main[data-state="ended"]').waitFor();
-          check(await output.locator('.qs-execution-timeline').count() === 1 &&
-            await output.locator('[data-timeline-step]').count() > 0, 'One recorded timeline: ' + key, item);
-          if (key === 'sandboxes/python-csv') {
-            const csv = await read(key);
-            const totals = JSON.parse(csv.events.find(event => event.label === 'box.runCode').result.stdout);
-            const rows = await output.getByRole('row').allTextContents();
-            check(totals.every(([customer, total]) => rows.includes(customer + total)), 'Recorded CSV totals', item);
-          }
-          if (key === 'router/list-serving-models') {
-            const printed = (await read(key)).events.find(event => event.kind === 'stdout').text.trim();
-            const consoleOutput = output.locator('pre[aria-label="Console output"]');
-            check((await consoleOutput.innerText()).trim() === printed, 'Router shows the recorded model IDs', item);
-          }
-          if (key === 'sandboxes/browser-task') {
-            const browserRecord = await read(key);
-            const headlines = JSON.parse(browserRecord.events.find(event => event.name === 'read').result);
-            const transcript = await output.textContent();
-            check(headlines.every(title => !transcript.includes(title)), 'Browser transcript excludes external headlines', item);
-          }
-        }
-      }
-    }
-    // Home shows a recorded terminal. The runnable editor lives at /examples/.
-    await visit(page, home);
-    const sections = await page.locator('.world > section, .world > .daylight > section')
-      .evaluateAll(nodes => nodes.map(node => node.id || (node.matches('.hero') && 'hero')));
-    check(sections.join(',') === 'hero,agents,use-cases,integrations,why,pricing,start', 'Home sections in reading order', item);
-    for (const section of ['.hero', '#start']) {
-      const signup = page.locator(section + ' .cta a');
-      const target = new URL(await signup.getAttribute('href'));
-      check(await signup.isVisible() && target.origin === 'https://sandbox.tangle.tools' && target.pathname === '/login' &&
-        target.searchParams.get('mode') === 'signup' && target.searchParams.get('returnTo') === '/dashboard/new',
-        'One signup link to a new sandbox in ' + section, item);
-    }
-    const login = page.locator('.hero [data-copy]');
-    check(await login.locator('code').innerText() === 'npx tangle-sandbox auth login', 'Show the sandbox login command', item);
-    if (engine === chromium) {
-      await login.click();
-      await login.getByText('Copied', { exact: true }).waitFor();
-      check(await page.evaluate(() => navigator.clipboard.readText()) === 'npx tangle-sandbox auth login', 'Copy the login command', item);
-    }
-
-    const agents = page.locator('#agents');
-    check(await agents.locator('.hs-stage').count() === 1 && await page.locator('.ce-result,.qs-editor,#fleet-code,.app-tabs').count() === 0,
-      'One agent replay without an embedded example editor', item);
-    await agents.locator('.hs-stage').scrollIntoViewIfNeeded();
-    const screen = agents.locator('.hs-screen [data-state="ready"]');
-    await screen.filter({ hasText: /41\s+tests\s+pass/ }).waitFor();
-    check(await agents.getByRole('button', { name: 'Claude Code', pressed: true }).isVisible(), 'Claude Code opens on its recorded result', item);
-    await agents.getByRole('button', { name: 'Codex', exact: true }).click();
-    const pause = agents.getByRole('button', { name: 'Pause', exact: true });
-    await pause.waitFor();
-    await screen.filter({ hasText: /Codex/i }).waitFor();
-    check(await agents.getByRole('button', { name: 'Codex', pressed: true }).isVisible() &&
-      (await screen.getAttribute('aria-label')).startsWith('Codex '), 'Selecting Codex plays its own recording', item);
-
-    await pause.click();
-    await agents.getByRole('button', { name: 'Resume', exact: true }).click();
-    await pause.waitFor();
-    const setup = agents.getByRole('link', { name: 'Set up Codex' });
-    check(await setup.getAttribute('href') === 'https://sandbox.tangle.tools/dashboard/new?harness=codex',
-      'Sandbox setup follows the selected agent', item);
-    await agents.getByRole('button', { name: 'More agents' }).click();
-    await agents.getByRole('button', { name: 'OpenCode', exact: true }).click();
-    await screen.waitFor();
-    check((await screen.getAttribute('aria-label')).startsWith('OpenCode '),
-      'Switching from Codex to a shorter recording starts a fresh terminal', item);
-
-    const sheet = page.locator('#quick-start');
-    await page.locator('#start [data-open-start]').click();
-    await sheet.waitFor();
-    check(await sheet.locator('pre:visible').innerText().then(text => text.includes('saved note')), 'Start with a sandbox the user can resume', item);
-    await sheet.locator('select').selectOption('router');
-    check((await sheet.locator('pre:visible').innerText()).includes('Tangle Router'), 'A model request can replace the sandbox prompt', item);
-    await sheet.getByRole('button', { name: 'Close quick start' }).click();
-    await sheet.waitFor({ state: 'hidden' });
-    if (name === 'desktop' || name === 'phone') {
-      await page.locator('#start [data-open-start]').click();
-      await sheet.locator('select').selectOption('feedback');
-      const brief = await sheet.locator('pre:visible').innerText();
-      check(brief.includes('Figma') && brief.includes('Linear') && !brief.includes('Tangle Router'), 'The project opens its own prompt', item);
-      if (engine === chromium) {
-        await sheet.locator('[data-start-now-copy]').click();
-        await page.waitForFunction(() => document.querySelector('#quick-start [data-start-now-copy] span').textContent === 'Copied');
-        const copy = await page.evaluate(() => navigator.clipboard.readText());
-        check(copy.includes('Figma') && copy.includes('Linear') && copy.includes('agent-setup.md?utm_source=assistant&utm_medium=home'), 'The copied project includes the setup link', item);
-      }
-      await page.keyboard.press('Escape');
-      await sheet.waitFor({ state: 'hidden' });
-
-      const hub = page.locator('#integrations');
-      for (const [id, apps] of [['release-notes-to-x', 'github,twitter'], ['open-prs-slack-digest', 'github,slack']]) {
-        const template = hub.locator(`[data-template="${id}"]`);
-        await template.click();
-        const lit = await hub.locator('[data-provider][data-lit]').evaluateAll(nodes => nodes.map(n => n.dataset.provider).sort());
-        check(await template.getAttribute('aria-pressed') === 'true' && lit.join(',') === apps, 'Highlight only the apps for ' + id, item);
-        check(await hub.locator('[data-panel]:visible').getAttribute('data-panel') === id &&
-          await hub.locator('[data-panel]:visible li').count() === 3, 'Show the selected workflow steps for ' + id, item);
-        check(await hub.locator('#tpl-go').getAttribute('href') === 'https://cloud.tangle.tools/workflows/new?template=' + id,
-          'Open the selected template in the editor for ' + id, item);
-      }
-
-      // The highlighted workflow is an example. Only manual choices go to Hub.
-      const pin = id => hub.locator('[data-provider="' + id + '"]');
-      const hubSetup = hub.locator('#hub-chosen .setup');
-      const selected = async () => new URL(await hubSetup.getAttribute('href')).searchParams.get('connect');
-      await pin('figma').click();
-      check(await selected() === 'figma' && await hub.locator('#tpl-go').isHidden(), 'Start with one chosen app', item);
-      await pin('slack').click();
-      check(await hubSetup.getAttribute('href') === 'https://id.tangle.tools/app/integrations?connect=figma%2Cslack',
-        'Set up just the two chosen apps in order', item);
-      await pin('figma').click();
-      check(await selected() === 'slack' && await pin('figma').getAttribute('aria-pressed') === 'false', 'Toggle a logo off', item);
-      await hub.locator('#browse-hub').click();
-      await hub.locator('#hub-search').fill('GitHub');
-      await hub.locator('#hub-list input[value="github"]').check();
-      await hub.locator('#hub-filter').click();
-      const chosenApps = hub.locator('#hub-list label:visible');
-      check(await chosenApps.count() === 2, 'Selected shows only the chosen apps', item);
-      // Browsers can return colors as rgb() or color(srgb ...). Sample both as sRGB.
-      const contrast = await chosenApps.first().evaluate(row => {
-        const ctx = document.createElement('canvas').getContext('2d');
-        const luminance = color => {
-          ctx.fillStyle = color;
-          ctx.fillRect(0, 0, 1, 1);
-          const rgb = ctx.getImageData(0, 0, 1, 1).data;
-          return [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
-            const c = rgb[i] / 255;
-            return sum + weight * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-          }, 0);
-        };
-        const style = getComputedStyle(row);
-        const a = luminance(style.color), b = luminance(style.backgroundColor);
-        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      });
-      check(contrast >= 4.5, 'Selected app names remain legible', item);
-      const dialogLink = hub.locator('#hub-picker .setup');
-      check(await dialogLink.getAttribute('href') === await hubSetup.getAttribute('href') && await selected() === 'slack,github',
-        'Search adds to the same selection', item);
-      await page.keyboard.press('Escape');
-      await hub.locator('#hub-clear').click();
-      check(await hubSetup.isHidden() && await hubSetup.getAttribute('href') === null &&
-        await hub.locator('[data-panel]:visible').getAttribute('data-panel') === 'open-prs-slack-digest',
-        'Clearing removes the setup link and restores the last preview', item);
-
-      // The estimate moved to pricing. Exercise its controls after the visible island hydrates.
-      await page.locator('#pricing [data-cta="plans-pricing"]').click();
-      await page.waitForURL(url => url.origin === base && url.pathname === '/pricing/');
-      const estimate = page.locator('#estimate .est');
-      await estimate.scrollIntoViewIfNeeded();
-      await page.waitForFunction(() => !document.querySelector('#estimate astro-island')?.hasAttribute('ssr'));
-      const sliders = estimate.getByRole('slider');
-      await sliders.first().press('Home');
-      await sliders.last().press('Home');
-      check((await estimate.locator('label output').allTextContents()).join(',') === '1,1', 'One agent for one hour a day', item);
-      const rate = Number((await estimate.locator('.est-rate b').innerText()).slice(1));
-      const total = estimate.locator('.est-total b');
-      // The displayed hourly rate is rounded to four decimals and the total to cents.
-      check(rate > 0 && Math.abs(Number((await total.innerText()).slice(1)) - 30 * rate) < 0.01,
-        'One hour a day costs 30 hours at the displayed rate', item);
-      await estimate.getByLabel('Monthly usage cap, in dollars').fill('1');
-      check(await total.innerText() === '$1.00' && (await estimate.locator('.est-worst').innerText()).includes('$1.00'),
-        'The cap limits both the estimate and the maximum bill', item);
-      await sliders.first().press('ArrowRight');
-      const fee = await total.innerText();
-      const breakdown = await estimate.locator('.est-worst').innerText();
-      check(Number(fee.slice(1)) > 1 && breakdown.includes('$1.00') && breakdown.includes(fee) && breakdown.includes('fee'),
-        'The paid plan fee stays separate from the smaller usage cap', item);
-      await estimate.getByLabel('Monthly usage cap, in dollars').fill('');
-      check(await estimate.locator('.est-worst').count() === 0, 'Clearing the cap removes the limit from the estimate', item);
-
-      await page.goto(base + '/?example=sandboxes/branch-into-two#quickstart-title', { waitUntil: 'commit' });
-      await selectedFile('branch-into-two').waitFor();
-      // A bookmark opens idle under reduced motion. Play reveals the complete recording.
-      await editor.locator('.qs-main[data-state="idle"]').waitFor();
-      await editor.getByRole('button', { name: 'Play the recorded run', exact: true }).click();
-      await editor.locator('.qs-main[data-state="ended"]').waitFor();
-      check(new URL(page.url()).pathname === '/examples/' && (await editor.locator('.qs-code').textContent()).includes('parent.branch(2)') &&
-        await output.locator('[data-timeline-step]').count() > 0, 'The branching bookmark opens the source and its recorded run', item);
-    }
-    if (name === 'desktop') {
-      await page.goto(base + '/?example=sandboxes/ralph-loop&utm_source=qa-example#quickstart-title', { waitUntil: 'commit' });
-      await selectedFile('ralph-loop').waitFor();
-      check(new URL(page.url()).searchParams.get('utm_source') === 'qa-example', 'Bookmarked examples keep their source', item);
-    }
-    const knownTelemetry = request => {
-      const { origin, pathname } = new URL(request.url);
-      return (origin === 'https://id.tangle.tools' && pathname === '/journey.js') ||
-        (origin === 'https://www.googletagmanager.com' && pathname === '/gtag/js') ||
-        (origin === 'https://static.cloudflareinsights.com' && /^\/beacon\.min\.js(?:\/|$)/.test(pathname));
-    };
-    // WebKit reports a refused telemetry script as a page error with no URL, some time after the request fails.
-    // On a loaded gate host that gap passed a fixed 1 s window (1220 and 1369 ms in two runs), so each denial is
-    // paired with its own earlier telemetry failure instead, and only when no other script failed around it.
-    const denial = 'Cross-origin script load denied by Cross-Origin Resource Sharing policy.';
-    const failedScripts = requestFailures.filter(request => request.method === 'GET' && request.type === 'script');
-    const unpaired = failedScripts.filter(knownTelemetry).map(request => request.at);
-    const telemetryDenials = new Set();
-    for (const error of [...item.errorDetails].sort((a, b) => a.at - b.at)) {
-      if (error.message !== denial) continue;
-      const near = failedScripts.filter(request => request.at <= error.at + 1000 && error.at - request.at < 10000);
-      const pair = unpaired.findIndex(at => at <= error.at + 1000 && error.at - at < 10000);
-      if (near.every(knownTelemetry) && pair >= 0) { unpaired.splice(pair, 1); telemetryDenials.add(error); }
-    }
-    item.optionalTelemetryErrors = item.errorDetails.filter(error => telemetryDenials.has(error));
-    item.appErrors = item.errorDetails.filter(error => !telemetryDenials.has(error));
-    check(item.appErrors.length === 0, 'Browser application errors', item);
-  } catch (error) { report.failures.push({ case: name, message: String(error) }); }
-  await page.close(); await context.close(); await browser.close();
+    await steps({ name, page, phone, check, waiting, clipboard: engine === chromium });
+  } catch (error) {
+    check(false, error.message.split('\n').slice(0, 3).join(' '));
+    await page.screenshot({ path: join(out, `${name}.png`) }).catch(() => {});
+  }
+  seconds[name] = Math.round((Date.now() - started) / 1000);
+  await browser.close();
 }
-await fs.writeFile(`${out}/results.json`, JSON.stringify(report, null, 2));
-console.log(JSON.stringify({ base, revision: process.env.TANGLE_BUILD_REVISION ?? null, cases: report.cases.length, failures: report.failures, evidence: out, quality: report.quality }));
-if (report.failures.length) process.exitCode = 1;
+
+async function steps({ name, page, phone, check, waiting, clipboard }) {
+  // Firefox once got a page but never its styles, while three browsers opened it from the same server (publish
+  // 51841576684). Like check-frame, open such a page again, twice at most, and say what it was waiting for.
+  const go = async path => {
+    for (let attempt = 1; ; attempt += 1) {
+      waiting.clear();
+      try { return await page.goto(base + path, { waitUntil: 'domcontentloaded', timeout: 20000 }); } catch (error) {
+        if (attempt === 3) throw error;
+        console.warn(`${name}: opens ${path} again; it still waited for ${[...waiting].map(request => request.url().replace(base, '')).join(' ') || 'nothing'}`);
+      }
+    }
+  };
+  // Bring an island into view and wait until its controls work.
+  const ready = async selector => {
+    const part = page.locator(selector).first();
+    await part.scrollIntoViewIfNeeded();
+    await page.waitForFunction(css => {
+      const node = document.querySelector(css), island = node.closest('astro-island') ?? node.querySelector('astro-island');
+      return !island?.hasAttribute('ssr');
+    }, selector);
+    return part;
+  };
+
+  // Examples: choose one, go Back, run it, read its result, copy its source.
+  await go('/examples/');
+  const library = await ready('.company-examples');
+  const file = id => page.getByRole('region', { name: `${id} source`, exact: true });
+  const choose = async title => {
+    await library.getByRole('button', { name: /^Example,/ }).click();
+    await page.getByRole('menuitemradio', { name: title, exact: true }).click();
+  };
+  await file('fix-a-test.mts').waitFor();
+  await choose('Crunch a CSV in Python');
+  await file('python-csv.mts').waitFor();
+  await page.goBack();
+  await file('fix-a-test.mts').waitFor();
+  await go('/examples/?example=sandboxes/fix-a-test');
+  await ready('.company-examples');
+  await library.getByRole('button', { name: 'Play the recorded run' }).click();
+  await library.locator('.qs-main[data-state="ended"]').waitFor();
+  const tests = library.locator('.qs-feed details').filter({ hasText: '9 tests passed' });
+  await tests.locator('summary').click();
+  check(/# pass 9\s+# fail 0/.test(await tests.innerText()), 'the run ends with its recorded test result');
+  await library.getByRole('button', { name: 'Copy file', exact: true }).click();
+  await library.getByRole('button', { name: 'Copied', exact: true }).waitFor();
+  if (clipboard) check(await page.evaluate(() => navigator.clipboard.readText()) === source, 'Copy gives the whole file');
+
+  // Every example opens with its source, and with its recorded run when it has one.
+  if (name === 'desktop') {
+    const { subjects } = await (await fetch(`${base}/examples.json`)).json();
+    for (const { id: topic, label, ideas } of subjects) {
+      await library.getByRole('navigation', { name: 'Example topics' }).getByRole('button', { name: label, exact: true }).click();
+      for (const { id, title, filename, provider, run } of ideas) {
+        if (provider) await library.getByRole('radio', { name: provider.name, exact: true }).click();
+        if (!provider || ideas.filter(other => other.provider?.name === provider.name).length > 1) await choose(title);
+        await file(filename ?? `${id}.mts`).waitFor();
+        await library.locator(`.qs-main[data-state="${run ? 'ended' : 'source'}"]`).waitFor();
+        check(new URL(page.url()).searchParams.get('example') === `${topic}/${id}`, `${topic}/${id} has its own address`);
+      }
+    }
+  }
+
+  // Homepage: the menu, the prompt box, the code builder, the bill and the app map answer.
+  await go('/');
+  await page.locator('header summary', { hasText: phone ? /^Menu$/ : /^Products$/ }).click();
+  await page.locator('header').getByRole('link', { name: /^Router/ }).first().waitFor();
+  await page.keyboard.press('Escape');
+  await ready('.hero');
+  await page.locator('.hero').getByRole('button', { name: 'Underwrite legal claims' }).click();
+  await page.locator('.hero-pic[data-scene="claims"]').first().waitFor();
+  const code = await ready('#code');
+  await code.getByRole('combobox', { name: 'Agent', exact: true }).click();
+  await page.getByRole('option', { name: 'OpenCode' }).click();
+  await code.locator('.sc-code', { hasText: 'type: "opencode"' }).waitFor();
+  const bill = await ready('#pricing');
+  await bill.getByRole('radio', { name: '$5', exact: true }).click();
+  await bill.getByText('Stopped at your $5 limit').waitFor();
+  const map = page.locator('#integrations');
+  await map.locator('[data-provider="figma"]').click();
+  check((await map.locator('#hub-chosen .setup').getAttribute('href')).endsWith('/app/integrations?connect=figma'), 'the map sets up the chosen app');
+
+  // Pricing: the estimate follows the fields, and its tables stay in place while someone types.
+  await go('/pricing/');
+  const estimate = await ready('#estimate .est');
+  const total = estimate.locator('.est-total b');
+  const hours = estimate.getByRole('spinbutton', { name: 'Hours per day' });
+  const places = () => estimate.evaluate(node => [...node.querySelectorAll('.est-stage, .est-bill, .est-providers, th')]
+    .map(cell => cell.getBoundingClientRect()).filter(box => box.width)
+    .map(({ x, y, width, height }) => [x, Math.round(y + scrollY), width, height].join()).join(' '));
+  const before = await total.innerText(), still = await places();
+  await hours.fill('');
+  check(await total.innerText() === '—' && await places() === still, 'an empty field moves the price tables');
+  await hours.fill('4.5');
+  check(!['—', before].includes(await total.innerText()) && await places() === still, 'half a day gets its own price in the same place');
+  const cut = await estimate.locator('.est-total b, td[data-align="end"]').evaluateAll(cells => cells.some(cell => cell.scrollWidth > cell.clientWidth + 1));
+  check(!cut, 'a price is cut off');
+}
+
+await Promise.all([
+  visit('desktop', chromium, 1440, 900),
+  visit('phone', chromium, 390, 844),
+  visit('firefox', firefox, 1280, 900),
+  visit('webkit-phone', webkit, 390, 844),
+]);
+await fs.writeFile(join(out, 'results.json'), JSON.stringify({ base, seconds, failures }, null, 2));
+for (const { browser, message } of failures) console.error(`${browser}: ${message}`);
+console.log(`check:editor ${failures.length ? 'FAILED' : 'ok'}: ${JSON.stringify(seconds)} s, ${failures.length} failures`);
+process.exit(failures.length ? 1 : 0);

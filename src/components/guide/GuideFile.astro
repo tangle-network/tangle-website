@@ -1,0 +1,125 @@
+---
+// The guide's file on a violet panel, with what it printed under it. When the guide has a trial, a list of what the code
+// did stands beside it: the open row marks its line in the file, and its button takes that line out. Without a script
+// every row still opens, and both languages show one after the other.
+import { CopyChip } from '@tangle-network/ui/primitives';
+import { buttonVariants } from '@tangle-network/ui/presentation';
+import CodeFence from '../code/CodeFence.astro';
+import type { Guide } from '../../data/guides';
+import { inlineHtml } from '../../data/inline';
+
+interface Props { code: Guide['code']; steps: Guide['steps'] }
+const { code, steps: { text: lead, rows: steps } } = Astro.props;
+const { python } = code;
+const ran = steps.some(({ printed }) => printed);
+const rows = code.text.split('\n').map((line) => line.trim());
+const at = (line?: string) => {
+  if (!line) return '';
+  const found = rows.flatMap((row, i) => row === line ? [i] : []);
+  if (found.length !== 1) throw new Error(`The guide's file has "${line}" ${found.length} times; a step marks exactly one line.`);
+  return String(found[0]);
+};
+const runs = `$ node ${code.name}`;
+const language = code.lang === 'ts' ? 'typescript' : 'bash';
+---
+<div class="guide-try">
+  <div class="guide-say">
+    <slot />
+    <div class="guide-steps">
+      <p>{lead}</p>
+      {steps.map(({ title, result, text, line, printed, without }, i) => (
+        <details name="guide-step" open={i === 0} data-line={at(line)}>
+          <summary><h2>{title}</h2><b data-with>{result}</b>{without && <b data-without>{without.result}</b>}</summary>
+          <div>
+            <p data-with set:html={inlineHtml(text)} />
+            {without && <p data-without>{without.text}</p>}
+            <div class="guide-small">
+              {line && <CodeFence source={line} language={language} scheme="light" />}
+              {printed && <div class="code-terminal code-ink" data-code-scheme="dark"><div class="code-terminal-body">
+                <pre class="code-out" data-with>{printed.map((row) => <span class="code-out-line">{row}</span>)}</pre>
+                {without && <pre class="code-out" data-without>{without.printed.map((row) => <span class="code-out-line">{row}</span>)}</pre>}
+              </div></div>}
+            </div>
+            {without && <button type="button" class={buttonVariants({ variant: 'outline' })} data-take-out hidden><span data-with>Take this line out</span><span data-without>Put the line back</span></button>}
+          </div>
+        </details>
+      ))}
+    </div>
+  </div>
+  <div class="guide-panel">
+    {python && (
+      <div class="guide-langs" role="tablist" aria-label="Language" hidden>
+        <button type="button" role="tab" id="guide-tab-ts" aria-controls="guide-ts" aria-selected="true">TypeScript</button>
+        <button type="button" role="tab" id="guide-tab-py" aria-controls="guide-py" aria-selected="false" tabindex="-1">Python</button>
+      </div>
+    )}
+    <div class="guide-lang" id="guide-ts" role={python && 'tabpanel'} aria-labelledby={python && 'guide-tab-ts'}>
+      <div class="guide-bar"><span>{code.name}</span><CopyChip client:visible text={code.text} label="Copy the file" /></div>
+      <CodeFence source={code.text} language={language} scheme="light" />
+      {ran && (
+        <div class="code-terminal code-ink guide-prints" data-code-scheme="dark" aria-live="polite">
+          {steps.map(({ printed, without }, i) => (
+            <div class="code-terminal-body" data-print={i} data-on={i === 0}>
+              <pre class="code-out" data-with>{[runs, ...(printed ?? [])].map((row) => <span class="code-out-line">{row}</span>)}</pre>
+              {without && <pre class="code-out" data-without>{[runs, ...without.printed].map((row) => <span class="code-out-line">{row}</span>)}</pre>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+    {python && (
+      <div class="guide-lang" id="guide-py" role="tabpanel" aria-labelledby="guide-tab-py">
+        <div class="guide-bar"><span>{python.name}</span><CopyChip client:visible text={python.text} label="Copy the Python file" /></div>
+        <CodeFence source={python.text} language="python" scheme="light" />
+        <div class="code-terminal code-ink guide-prints" data-code-scheme="dark"><div class="code-terminal-body" data-on><pre class="code-out">{python.printed.map((row) => <span class="code-out-line">{row}</span>)}</pre></div></div>
+        <p set:html={inlineHtml(python.setup)} />
+        <p set:html={inlineHtml(python.note)} />
+      </div>
+    )}
+  </div>
+</div>
+
+<script>
+  const root = document.querySelector<HTMLElement>('.guide-try')!;
+  const steps = [...root.querySelectorAll<HTMLDetailsElement>('.guide-steps details')];
+  const lines = [...root.querySelectorAll<HTMLElement>('#guide-ts > .code-fence .code-line')];
+  const prints = [...root.querySelectorAll<HTMLElement>('[data-print]')];
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>('.guide-langs [role=tab]')];
+
+  /** Mark the open row's line in the file and show what that run printed. */
+  const show = (step: HTMLDetailsElement) => {
+    const out = step.dataset.out !== undefined, i = steps.indexOf(step);
+    lines.forEach((line, n) => { if (step.dataset.line !== '' && n === Number(step.dataset.line)) line.dataset.mark = out ? 'out' : 'on'; else delete line.dataset.mark; });
+    prints.forEach((print, n) => { print.toggleAttribute('data-on', n === i); print.toggleAttribute('data-out', n === i && out); });
+    step.querySelectorAll<HTMLElement>('.guide-small .code-line').forEach((line) => { line.dataset.mark = out ? 'out' : 'on'; });
+  };
+  const speak = (tab: HTMLButtonElement) => tabs.forEach((other) => {
+    const on = other === tab;
+    other.setAttribute('aria-selected', String(on));
+    other.tabIndex = on ? 0 : -1;
+    document.getElementById(other.getAttribute('aria-controls')!)!.hidden = !on;
+  });
+
+  if (tabs.length) {
+    tabs[0].parentElement!.hidden = false;
+    speak(tabs[0]);
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => speak(tab));
+      tab.addEventListener('keydown', ({ key }) => {
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight') return;
+        const other = tabs[1 - i];
+        speak(other);
+        other.focus();
+      });
+    });
+  }
+  steps.forEach((step) => {
+    step.addEventListener('toggle', () => { if (step.open) { if (tabs.length) speak(tabs[0]); show(step); } });
+    const button = step.querySelector<HTMLButtonElement>('[data-take-out]');
+    if (!button) return;
+    button.hidden = false;
+    button.addEventListener('click', () => { step.toggleAttribute('data-out'); if (tabs.length) speak(tabs[0]); show(step); });
+  });
+  const first = steps.find((step) => step.open);
+  if (first) show(first);
+</script>

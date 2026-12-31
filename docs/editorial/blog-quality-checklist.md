@@ -74,15 +74,12 @@ Review in this order so polish does not hide a broken article:
 
 Define these in the article when they appear:
 
-- **Blueprint:** a reusable service definition that tells an operator which jobs exist and how to run them.
-- **Operator:** the person or service that supplies the machine and runs a Blueprint.
 - **Service instance:** one running copy of a service that can receive work.
 - **Agent runtime:** the software that gives a model tools, state, limits, and records.
 - **Sandbox:** an isolated workspace where an agent can edit files and run processes under policy.
 - **Evaluation:** a repeatable test used to compare an agent against a stated outcome.
 - **Knowledge:** the documents, records, or retrieved information an agent is allowed to use.
 - **Trace:** a time-ordered record of messages, tool calls, files, and results from one run.
-- **x402:** an HTTP payment flow where a server asks a programmatic caller to pay before retrying the request.
 
 The definition must connect the term to the reader’s task.
 
@@ -133,13 +130,11 @@ Use the row that matches the post’s subject.
 | Surface | Minimum useful demonstration | Evidence to preserve |
 | --- | --- | --- |
 | Sandbox | Install the scoped package, create or select a workspace, run one safe task, and show the returned artifact or status | Package version, endpoint or API source, expected result, cleanup behavior |
-| Blueprint SDK | Define one job, run it locally, reject one invalid input, and describe the operator deployment boundary | SDK source, generated project or public example, network and version |
 | Agent runtime | Create one agent with a tool or state boundary, run one task, and show the recorded result | Public package API, model and tool configuration, run output |
 | Agent evaluation | Define one case, run a baseline and candidate, and report the measured outcome with its denominator | Case data, scoring rule, run command, raw result, uncertainty |
 | Agent knowledge | Load one public source, retrieve one relevant passage, and show what happens when the source is stale or missing | Source URL and date, retrieval configuration, returned passage, freshness rule |
 | Browser Agent | Run one non-destructive browser task and preserve the screenshot, page state, and final check | Public URL, command or package version, evidence artifact, stopping rule |
 | Router | Send one model request through the public route and show the response and usage record | Endpoint, model, auth boundary, request limits, response record |
-| x402 | Show request, payment-required response, payment, retry, and paid result without implying payment proves result quality | Protocol source, network and token, amounts if measured, failure behavior |
 
 Do not force every surface into every article.
 
@@ -297,7 +292,7 @@ Track:
 
 Attach a clear event to each article’s next action.
 
-Examples include a product-page click, package documentation visit, Sandbox start, Blueprint repository visit, demo request, signup, or qualified lead.
+Examples include a product-page click, package documentation visit, Sandbox start, demo request, signup, or qualified lead.
 
 Report the event count and rate against page sessions or search clicks.
 
@@ -329,7 +324,7 @@ Planned series that do not yet have a post are not counted.
 - The reader audit finds fenced code blocks in 63 posts; that structural count does not prove that every example runs.
 - The sandbox rewrite now contains a public `@tangle-network/sandbox` install and import example; public examples for `@tangle-network/agent-runtime`, `@tangle-network/agent-eval`, and `@tangle-network/agent-knowledge` remain follow-up work.
 - The self-improving series has a median of 2,420 words by the deterministic audit; it needs concrete experiments and product walkthroughs alongside its theory.
-- The Blueprint Agent, Tangle Protocol, Browser Agent, and Code Auditor series have medians of 735, 745, 719, and 755 words respectively and still need full teaching rewrites.
+- The Browser Agent and Code Auditor series have medians of 719 and 755 words respectively and still need full teaching rewrites.
 
 These findings mean the next work is editorial depth and product proof, not another metadata-only pass.
 

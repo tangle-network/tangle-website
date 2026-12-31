@@ -6,7 +6,7 @@ const read = (...args) => execFileSync('tangle', args, {
   env: { ...process.env, NO_COLOR: '1' },
   encoding: 'utf8',
 });
-const topics = ['', 'login', 'sandbox', 'exec', 'lane run', 'supervise', 'fleet', 'agent', 'batch'];
+const topics = ['', 'explore', 'signup', 'login', 'sandbox', 'sandbox try', 'usage', 'exec', 'lane run', 'supervise', 'fleet', 'agent', 'batch'];
 const version = read('--version').trim();
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Expected a release version');
 const help = Object.fromEntries(topics.map(topic => {

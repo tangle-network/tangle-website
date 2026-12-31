@@ -5,7 +5,8 @@
 // by default, not skipped, and marked CLEAN. The feed marks a record DISTURBED when something other than the product could
 // have moved it (a release job or a version change in production, a lagging customer guard, the test client's own stall)
 // and UNVERIFIED when it could not verify the release state; both are left out, and the page prints how many of each and
-// why, from each record's own tags. Failed attempts that recorded a time stay in. A CLEAN record can carry labels that
+// why, from each record's own tags. Failed attempts that recorded a time stay in, but a failed fork, create by size or
+// first call can hold a time that is not the step's (`timeOf` in benchmark-steps.mjs). A CLEAN record can carry labels that
 // keep it in the numbers (`LABELS`): other creates shared the region; the region's load was not read; the test client
 // paused without taking a material share of the timed call. Each chart counts its labelled samples
 // and the page says how many. A new chart is one entry in `panels`; the page draws whatever is here. The headline's new
@@ -18,6 +19,8 @@
 // so a published snapshot can be pulled again from a later feed.
 // SANDBOX_OUT=<path> writes the snapshot there instead of over the committed one, which stays the previous pull.
 import { createHash } from 'node:crypto';
+import { history } from './benchmark-history.mjs';
+import { failedHere, stepResult, stopFault, timeOf } from './benchmark-steps.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const FACTS_URL = 'https://facts.tangle.tools/sandbox.json';
@@ -94,7 +97,7 @@ for (const run of members(field(members(field(top, 'daily_matrix')[1]), 'runs')[
       if (!seen.has(key)) { seen.add(key); both.push(r); }
     } else if (r.host_agent_runtime_backend === RUNTIME) {
       const own = r.tags?.filter((t) => t.startsWith('sample')) ?? [];
-      const key = measurement(r), copy = { timestamp: r.timestamp, tags: marked ? [...own.filter((t) => t !== 'sample:CLEAN'), HELD] : own };
+      const key = measurement(r), copy = { journey: r.journey, sandbox_profile: r.sandbox_profile, benchmark_preset: r.benchmark_preset, timestamp: r.timestamp, tags: marked ? [...own.filter((t) => t !== 'sample:CLEAN'), HELD] : own };
       const had = leftOut.get(key);
       if (!had || finality(copy.tags) > finality(had.tags)) leftOut.set(key, copy);
       const whole = marked && JSON.stringify(r);
@@ -152,7 +155,7 @@ const reasons = Object.entries(Object.groupBy(unclean, (r) => r.tags.find((t) =>
 const suiteRuns = new Set(recent.map((r) => r.full_scorecard_id?.replace(/-\d+$/, '') ?? r.run_id)).size;
 const cells = [...new Set(recent.map((r) => r.cell).filter(Boolean))].sort();
 // How many of a row's samples each cell holds, so the page can name a row measured in one cell alone.
-const cellsOf = (records, field) => Object.fromEntries(cells.map((c) => [c, records.filter((r) => r.cell === c && r[field] > 0).length]).filter(([, n]) => n));
+const cellsOf = (records, field) => Object.fromEntries(cells.map((c) => [c, records.filter((r) => r.cell === c && timeOf(r, field) > 0).length]).filter(([, n]) => n));
 
 // Nearest rank, as the feed computes it, with the distribution-free 95% interval from the binomial ranks.
 const pick = (sorted, rank) => sorted[Math.min(sorted.length - 1, Math.max(0, rank))];
@@ -186,12 +189,25 @@ const withLabels = (records) => { const labels = labelsOf(records); return label
 // The records behind each drawn row or trend line, so a chart counts its labelled samples once across its rows.
 const drawn = new WeakMap();
 const chartLabels = (parts) => withLabels([...new Set(parts.flatMap((p) => drawn.get(p) ?? []))]);
+// A row's `failed` counts its own step; `not_reached` counts runs that failed at an earlier one. A chart's `runs` counts
+// the whole test runs behind it once: how many failed any check, and how many of those failed at a step it draws.
+const attempted = new WeakMap();
+const chartRuns = (rows) => {
+  const all = new Map();
+  for (const { records, field } of rows.map((r) => attempted.get(r)).filter(Boolean)) {
+    for (const r of records) all.set(r, all.get(r) || failedHere(r, field));
+  }
+  const failed = [...all].filter(([r]) => !r.pass);
+  return failed.length ? { runs: { attempts: all.size, failed: failed.length, shown: failed.filter(([, here]) => here).length } } : {};
+};
 const row = (label, records, field, extra = {}) => {
-  const s = stats(records.map((r) => r[field]));
+  const s = stats(records.map((r) => timeOf(r, field)));
   if (!s) return null;
-  const sampled = records.filter((r) => r[field] > 0);
-  const out = { label, ...s, attempts: records.length, failed: records.filter((r) => !r.pass).length, cells: cellsOf(records, field), ...extra, ...withLabels(sampled) };
+  const sampled = records.filter((r) => timeOf(r, field) > 0);
+  const before = records.filter((r) => stepResult(r, field) === 'before').length;
+  const out = { label, ...s, attempts: records.length, failed: records.filter((r) => failedHere(r, field)).length, ...(before ? { not_reached: before } : {}), cells: cellsOf(records, field), ...extra, ...withLabels(sampled) };
   drawn.set(out, sampled);
+  attempted.set(out, { records, field });
   return out;
 };
 const present = (rows) => rows.filter(Boolean);
@@ -199,15 +215,25 @@ const journey = (name, where = () => true) => recent.filter((r) => r.journey ===
 const steps = (records, fields) => present(fields.map(([label, field]) => row(label, records, field)));
 
 const AGENTS = {
-  codex: ['Codex', '/images/harness/codex.png'], prime: ['Prime Agent', '/images/harness/prime-agent.png'], 'claude-code': ['Claude Code', '/images/harness/claude-code.svg'],
-  pi: ['Pi', '/images/harness/pi.svg'], 'factory-droids': ['Factory Droid'], opencode: ['OpenCode', '/images/harness/opencode.svg'], 'kimi-code': ['Kimi Code', '/images/harness/kimi-code.png'],
-  hermes: ['Hermes', '/images/harness/hermes.png'], acp: ['Hermes over ACP'], openclaw: ['OpenClaw', '/images/harness/openclaw.png'],
+  codex: ['Codex', '/images/harness/codex.svg'], prime: ['Prime Agent', '/images/harness/prime-agent.svg'], 'claude-code': ['Claude Code', '/images/harness/claude-code.svg'],
+  pi: ['Pi', '/images/harness/pi.svg'], 'factory-droids': ['Factory Droid'], opencode: ['OpenCode', '/images/harness/opencode.svg'], 'kimi-code': ['Kimi Code', '/images/harness/kimi-code.svg'],
+  hermes: ['Hermes', '/images/harness/hermes.svg'], acp: ['Hermes over ACP'], openclaw: ['OpenClaw', '/images/harness/openclaw.svg'],
   exo: ['Exo', '/images/harness/exo.svg'], nanocode: ['Nanocode', '/images/harness/nanocode.svg'], grok: ['Grok'],
 };
 const byAgent = (records, field) => present(Object.entries(AGENTS).map(([id, [label, logo]]) => row(label, records.filter((r) => r.backend_type === id), field, logo ? { logo } : {}))).sort((a, b) => a.p50 - b.p50);
 
 const LIFECYCLE = [['Create', 'create_ms'], ['Snapshot', 'snapshot_create_ms'], ['Stop', 'stop_ms'], ['Resume', 'resume_ms'], ['Restore', 'restore_ms'], ['Branch', 'branch_ms'], ['Delete child', 'delete_child_ms'], ['Delete snapshot', 'snapshot_delete_ms'], ['Delete', 'delete_ms']];
 const lifecycle = (profile) => journey('lifecycle_waterfall', (r) => r.sandbox_profile === profile);
+// Why a lifecycle chart's runs failed: how many hit the stop fault, how many of those then resumed, and the first step
+// that failed in each of the others.
+const lifecycleFailures = (profile) => {
+  const failed = lifecycle(profile).filter((r) => !r.pass);
+  if (!failed.length) return {};
+  const fault = failed.filter(stopFault);
+  const others = Object.groupBy(failed.filter((r) => !stopFault(r)), (r) => LIFECYCLE.find(([, field]) => failedHere(r, field))?.[0] ?? 'Another check');
+  return { stop_fault: { n: fault.length, resumed: fault.filter((r) => r.resume_ms > 0).length },
+    other_failures: Object.entries(others).map(([step, rows]) => ({ step, n: rows.length })).sort((a, b) => b.n - a.n) };
+};
 const replies = journey('sandbox_run_stream');
 const firstText = replies.filter((r) => r.benchmark_preset === 'first-text');
 const firstCommand = journey('create_first_command');
@@ -288,8 +314,8 @@ const unsplit = CREATE_STAGES.filter(([label, field]) => !row(label, created, fi
 
 const firstReplies = byAgent(firstText, 'create_to_first_text_ms');
 const panels = [
-  { title: 'Lifecycle, base image', rows: steps(lifecycle('plain'), LIFECYCLE) },
-  { title: 'Lifecycle, desktop image', rows: steps(lifecycle('desktop'), LIFECYCLE) },
+  { title: 'Lifecycle, base image', rows: steps(lifecycle('plain'), LIFECYCLE), ...lifecycleFailures('plain') },
+  { title: 'Lifecycle, desktop image', rows: steps(lifecycle('desktop'), LIFECYCLE), ...lifecycleFailures('desktop') },
   { title: 'By region', rows: regionRows.filter((r) => r.n >= REGION_MIN), thin: regionRows.filter((r) => r.n < REGION_MIN).map(({ label, n, p50 }) => ({ label, n, p50 })) },
   { title: 'First reply, from create', rows: firstReplies },
   // first_token_ms is the client's first text, counted from the prompt: the sandbox's own first-text stamp plus the
@@ -317,7 +343,7 @@ const panels = [
   { title: 'Create by size', rows: present(['nano', 'small', 'medium', 'large'].map(size)) },
   { title: 'Branching', rows: present([1, 4, 16].flatMap((k) => row(`${k} ${k === 1 ? 'child' : 'children'}`, fanout, `branch_n${k}_first_command_ms`))) },
   { title: 'Many at once', rows: [...bursts, ...(hundred ? [{ label: '100 at once', ...hundred, attempts: hundred.n, failed: 0 }] : [])] },
-].filter((p) => p.rows.length).map((p) => ({ ...p, ...chartLabels(p.rows) }));
+].filter((p) => p.rows.length).map((p) => ({ ...p, ...chartRuns(p.rows), ...chartLabels(p.rows) }));
 
 // The client's network distance to each cell, from the same PING, so the method note can name it.
 const rtt = cells.flatMap((cell) => {
@@ -353,26 +379,17 @@ const passed = fromFeed
 const suiteFirst = suiteRows.map((r) => r.timestamp).filter((t) => t >= suiteFrom).sort()[0];
 const passedWindow = { ...(fromFeed ? { from: published.from, to: published.to } : { from: suiteFrom, first: suiteFirst, to: suiteTo }), target: floor, runtime: RUNTIME };
 
-// Daily trends: every day with at least 5 samples since the runtime's first record, under 20 a day's max in place of its p95.
-// A line breaks at the first day with no sample at all between two drawn days; a day with 1 to 4 samples does not break it.
-const days = [...new Set(clean.map((r) => r.timestamp.slice(0, 10)))].sort();
-const DAY_MIN = 5;
-const calendar = (a, b) => { const out = []; for (let t = Date.parse(a) + 864e5; t < Date.parse(b); t += 864e5) out.push(new Date(t).toISOString().slice(0, 10)); return out; };
-const line = (label, records, field) => {
-  const byDay = Object.groupBy(records.filter((r) => r[field] > 0), (r) => r.timestamp.slice(0, 10));
-  const points = days.flatMap((day) => { const s = stats((byDay[day] ?? []).map((r) => r[field])); return s && s.n >= DAY_MIN ? [{ day, n: s.n, p50: s.p50, p95: s.p95, max: s.max }] : []; });
-  const breaks = points.slice(1).flatMap((p, i) => { const empty = calendar(points[i].day, p.day).find((day) => !byDay[day]); return empty ? [empty] : []; });
-  const out = { label, days: points, breaks };
-  drawn.set(out, points.flatMap((p) => byDay[p.day]));
-  return out;
-};
-const trend = (title, lines) => ({ title, lines, ...chartLabels(lines) });
-const everyDay = (name, where = () => true) => clean.filter((r) => r.journey === name && where(r));
+// A shortfall in an unrelated headline or the memory floor must not freeze any trend.
+// A checkpoint that also has a final, kept timing is a single measurement.
+const measured = new Set(clean.map(measurement));
+const excluded = [...leftOut].filter(([key]) => !measured.has(key)).map(([, r]) => r);
+const through = end && end < facts.published_at ? end : facts.published_at;
+const trends = history({ clean, excluded, through, stats, withLabels });
 
 const rateCard = facts.rate_card.find((r) => r.route === '/v1/pricing/sandboxes');
 if (rateCard?.status !== 200) throw new Error('facts feed carries no sandbox rate card');
 
-// Pass rates carry their own window and refresh on every pull. The latency block (headline, panels, memory, trends) needs
+// Pass rates carry their own window and refresh on every pull. The weekly block (headline, panels and memory) needs
 // each headline row and the empty-sandbox memory row measured in this window; when one is not, the latency block stays
 // as last published, under its own window, instead of the whole pull failing: on 16 Dec 2026 one missing row (First
 // command, 1 sample in 7 days) had kept the pass rates 13 days old.
@@ -418,7 +435,7 @@ const previous = JSON.parse(readFileSync(OUT, 'utf8'));
 // Panel rows the last pull printed that this one leaves out for want of 3 samples, so a refresh says what the page lost.
 const dropped = previous.panels.flatMap((p) => p.rows.filter((r) => !panels.find((q) => q.title === p.title)?.rows.some((x) => x.label === r.label)).map((r) => `${p.title}: ${r.label}`));
 const latency = unmeasured.length
-  ? (({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window, trends }) => ({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window, trends }))(previous)
+  ? (({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window }) => ({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window }))(previous)
   : {
       window: { from, first: recent.map((r) => r.timestamp).sort()[0], to, samples: recent.length, runs: suiteRuns, cells, runtime: RUNTIME, host_groups: hostGroups, ...(end ? { end } : {}), ...withLabels(recent) },
       left_out: { measurements: kept.size + unclean.length, reasons },
@@ -431,17 +448,14 @@ const latency = unmeasured.length
       memory_empty: { n: emptyMemory.n, p50: emptyMemory.p50 },
       memory_runtime: memoryRuntime,
       memory_window: { first: memoryTimes[0], to: memoryTimes.at(-1) },
-      trends: [
-        trend('New sandbox, daily', [line('New sandbox', everyDay('sandbox_create'), 'provision_ms'), line('Desktop image', everyDay('lifecycle_waterfall', (r) => r.sandbox_profile === 'desktop'), 'create_ms')]),
-        trend('First reply, daily', [line('First reply, all agents', everyDay('sandbox_run_stream', (r) => r.benchmark_preset === 'first-text'), 'create_to_first_text_ms')]),
-        trend('Fork a snapshot, daily', [line('Fork a snapshot', everyDay('snapshot_fork'), 'provision_ms')]),
-      ],
     };
 
 const out = {
   rate_card: { ...rateCard.body.pools.general, source: rateCard.url, fetched_at: rateCard.fetched_at },
   source: FACTS_URL,
   ...latency,
+  trends,
+  history_window: { through, runtime: RUNTIME },
   passed,
   passed_window: passedWindow,
 };

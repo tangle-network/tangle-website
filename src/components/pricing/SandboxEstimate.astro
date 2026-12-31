@@ -1,0 +1,22 @@
+---
+import Estimate from './Estimate';
+import { sandboxRates } from '../home/price';
+import { loadBilling } from '../../data/billing';
+import type { fetchPlanLimits } from '../../data/plan-limits.mjs';
+
+interface Props { limits: Awaited<ReturnType<typeof fetchPlanLimits>> }
+
+const { limits } = Astro.props;
+const [rates, billing] = await Promise.all([sandboxRates(), loadBilling()]);
+const [common] = limits;
+if (!common || limits.some(l => l.cpuCores !== common.cpuCores || l.memoryGB !== common.memoryGB || l.diskGB !== common.diskGB)) {
+  throw new Error('Sandbox sizes now differ by plan. Select a plan before estimating usage.');
+}
+const { cpuCores, memoryGB, diskGB } = common;
+---
+<Estimate client:visible rates={{ ...rates, volumeStorage: billing.volumes }}
+  limits={{ cpuCores, memoryGB, diskGB }} />
+
+<script>
+  import '../shell/pull-wire';
+</script>

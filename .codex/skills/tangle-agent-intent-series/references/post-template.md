@@ -48,12 +48,9 @@ imageAlt: '<literal description of the cover image>'
 
 Use relevant current links from:
 
-- `/services/sandbox`
-- `/services/browser-agent`
-- `/services/blueprint-agent`
-- `/blog/how-blueprints-work`
-- `/blog/how-tangle-verifies-work`
-- `/blog/trusted-execution-on-tangle`
-- `/blog/blueprint-sdk-x402-payments-runnable-jobs`
-- `/blog/decentralizing-x402-facilitator`
-- `/blog/blueprint-tee-x402-production-gating`
+- `/pricing/`
+- `/examples/`
+- `/guides/`
+- `/compare/`
+- `/blog/ai-agent-sandbox/`
+- `/blog/openai-compatible-routers-for-agents/`

@@ -1,119 +1,127 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import { SIGN_UP } from '../components/home/price';
-import { TRUST_CENTER_URL } from '../data/compliance';
-import { appCount, hub } from '../data/hub';
-import sandbox from '../data/benchmarks/sandbox.json';
-import Harnesses from '../components/harnesses/Harnesses.astro';
-import UseCases from '../components/home/UseCases.astro';
+import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
+import SitePage from '../layouts/SitePage.astro';
+import ProductScreen from '../components/site/ProductScreen.astro';
+import Questions from '../components/site/Questions.astro';
+import Sheet from '../components/case-study/Sheet.astro';
+import Hero from '../components/home/hero/Hero';
+import RealRun from '../components/home/RealRun';
+import SandboxOptions from '../components/home/SandboxOptions';
+import { optionCode } from '../components/home/option-code';
+import Programs from '../components/home/Programs';
 import HubMap from '../components/home/HubMap.astro';
-import WhyTangle from '../components/home/WhyTangle.astro';
-import PlanSection from '../components/home/PlanSection.astro';
-import Closer from '../components/home/Closer.astro';
-import '../components/world/world.css';
+import CostReceipt from '../components/home/CostReceipt';
+import StartBox from '../components/home/StartBox';
+import '../components/home/as-it-was.css';
+import { SIGN_UP, hourText, sandboxRates } from '../components/home/price';
+import { SOC2, TRUST_CENTER_URL } from '../data/compliance';
+import { FIRST_TOPUP_MIN_USD } from '../data/first-topup.mjs';
+import { loadHarnesses } from '../data/harnesses';
+import { PLANS, formatUsdCents, runningDiskGiB, sandboxesAtOnce } from '../data/plans.mjs';
+import { hourlyPrice } from '../data/sandbox-hour.mjs';
+import { shapes } from '../data/sandbox-sizes.mjs';
+import { faqNode } from '../data/schema.mjs';
+import { prettierJob as watch } from '../data/watch';
 
-const pageTitle = 'Cloud sandboxes for AI agents';
-const pageDescription = 'Run Claude Code, Codex or your own agent in an isolated Linux sandbox. Start a fresh machine for each task or keep a workspace for each customer.';
-const canonicalUrl = 'https://tangle.tools/';
-const organizationJsonLd = {
-  '@context': 'https://schema.org',
-  '@graph': [
-    {
-      '@type': 'Organization',
-      '@id': `${canonicalUrl}#organization`,
-      name: 'Tangle',
-      legalName: 'Tangle Technologies, Inc.',
-      url: canonicalUrl,
-      logo: 'https://tangle.tools/icons/tangle-icon-512.png',
-      description: 'Tangle provides isolated runtimes, model routing, browser automation, and evaluation tools for AI agents.',
-      sameAs: ['https://twitter.com/tangle_network', 'https://github.com/tangle-network', 'https://www.youtube.com/@TangleNetwork', 'https://discord.com/invite/cv8EfJu3Tn'],
-    },
-    { '@type': 'WebSite', '@id': `${canonicalUrl}#website`, name: 'Tangle', url: canonicalUrl, publisher: { '@id': `${canonicalUrl}#organization` }, inLanguage: 'en-US' },
-    { '@type': 'WebPage', '@id': `${canonicalUrl}#webpage`, url: canonicalUrl, name: pageTitle, description: pageDescription, isPartOf: { '@id': `${canonicalUrl}#website` }, about: { '@id': `${canonicalUrl}#organization` }, inLanguage: 'en-US' },
-  ],
-};
-const CLI = 'npx tangle-sandbox auth login';
-// Every number the hero states is read, not typed: the median new-sandbox start (the benchmark file the /benchmarks page
-// draws) and the apps the Hub catalog lists.
-const start = sandbox.headline.find((row) => row.label === 'New sandbox');
-if (!start) throw new Error('src/data/benchmarks/sandbox.json has no "New sandbox" headline row');
-const startSeconds = `${(start.p50 / 1000).toFixed(1)} s`;
+const DOCS = 'https://docs.tangle.tools/sandbox';
+const rates = await sandboxRates();
+const agents = (await loadHarnesses()).filter(({ id }) => id !== 'acp').map(({ id, name, logo }) => ({ id, name, logo })); // ACP connects agents; it is not one
+const main = ['claude-code', 'codex', 'opencode', 'pi'].map((id) => agents.find((agent) => agent.id === id)!);
+const named = ['claude-code', 'codex', 'opencode', 'pi', 'prime', 'kimi-code'].flatMap((id) => agents.find((agent) => agent.id === id) ?? []);
+const payAsYouGo = PLANS.find((plan) => plan.id === 'free')!.features[0];
+const atOnce = sandboxesAtOnce(payAsYouGo)!, sharedDisk = runningDiskGiB(payAsYouGo)!;
+
+const wide = { width: 1428, height: 1188, crop: { ratio: '1416/1188', width: '100.85%', margin: '0 0 0 -0.42%' } }, tall = { width: 1126, height: 1244, crop: { ratio: '1112/1244', width: '101.26%' } };
+const screens = [ // Desktop: an agent compares routes across Rome in a browser. The rest are one job: it finds which of Git's source files needed the most bug fixes, and builds a page about it
+  { name: 'Desktop', text: 'Watch the agent use a browser, or take the mouse yourself.', src: '/images/home/desktop.webp', clip: '/images/home/desktop.mp4', full: true, width: 1740, height: 1000, crop: { ratio: '1740/1000', width: '100%' }, phoneCrop: { ratio: '1005/1000', width: '173.1%', margin: '0 0 0 -55.5%' }, alt: 'A sandbox’s own screen, with a route across Rome open in its browser' },
+  { name: 'Terminal', text: 'Ask the agent for a change and read along while it works.', src: '/images/home/terminal.webp', clip: '/images/home/terminal.mp4', panel: 'terminal', ...wide, phoneCrop: { ratio: '857/1188', width: '166.7%', margin: '0' }, alt: 'OpenCode in a sandbox’s terminal, waiting for the next request about a page it built' },
+  { name: 'Files', text: 'Open any file it wrote, and see exactly what it changed.', src: '/images/home/files.webp', clip: '/images/home/files.mp4', panel: 'files', ...tall, phoneCrop: { ratio: '878/1244', width: '128.2%' }, alt: 'The change to index.html, with the old line in red and the new one in green' },
+  { name: 'Preview link', text: 'The page it built, served from the sandbox on a public link.', src: '/images/home/preview.webp', clip: '/images/home/preview.mp4', panel: 'preview', ...wide, phoneCrop: { ratio: '1000/1188', width: '142.8%', margin: '0' }, alt: 'A map of Git’s most changed source files, coloured by the share of changes that were bug fixes' },
+  { name: 'Network rules', text: 'Choose which sites it can reach. The rest are refused.', src: '/images/home/network.webp', clip: '/images/home/network.mp4', ...tall, alt: 'Network rules with github.com allowed and git-scm.com refused' },
+];
+
+const early = { rootMargin: '600px' }; // ready before the reader's hand arrives
+const small = hourText(hourlyPrice(rates, 2, 4, 50));
+const questions = [
+  { q: 'What does it cost?', a: `A computer with 2 vCPU, 4 GiB of memory and 50 GB of disk is ${small} an hour, billed by the second. You add ${formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100))} or more to start, and there is no monthly fee.`, href: '/pricing/', link: 'Pricing' },
+  { q: 'And when it is stopped?', a: 'Nothing. Its files stay until you delete it, or for 7 days after your balance runs out.', href: `${DOCS}/cost`, link: 'What is billed' },
+  { q: 'Can I use my Claude or ChatGPT plan?', a: 'Yes. The agent’s model use counts against that plan, and you pay Tangle only for the computer.', href: `${DOCS}/cloud-agents`, link: 'Use your plan' },
+  { q: 'How long can an agent run?', a: 'As long as the job takes. You set the time limit and the most it may spend.', href: `${DOCS}/limits`, link: 'Limits' },
+  { q: 'How many can run at once?', a: `On pay as you go, ${atOnce} at once. Running sandboxes share ${sharedDisk.toLocaleString('en-US')} GB of disk, so a bigger disk means fewer of them: ${Math.min(atOnce, sharedDisk / 10)} with 10 GB each, ${sharedDisk / 50} with 50 GB each.`, href: '/pricing/', link: 'Plans' },
+  { q: 'What can it reach online?', a: 'You choose: every site, a short list, or nothing at all.', href: `${DOCS}/egress`, link: 'Network rules' },
+];
 ---
-
-<BaseLayout title={pageTitle} bodyClass="company-home" description={pageDescription}>
-  <script is:inline slot="head">
-  {
-    // Preserve bookmarks and campaign parameters on links to the old embedded demos.
-    const deepLink = new URL(location.href);
-    const params = deepLink.searchParams;
-    if (params.has('example')) {
-      deepLink.pathname = '/examples/';
-      deepLink.hash = 'quickstart-title';
-      location.replace(deepLink.href);
-    } else if (deepLink.hash === '#fleet-code' || ['studio', 'shop', 'review'].includes(params.get('app'))) {
-      deepLink.pathname = '/examples/apps/';
-      deepLink.hash = 'build';
-      location.replace(deepLink.href);
+<SitePage
+  title="Cloud sandboxes for AI agents"
+  description="Run a fleet of coding agents on any problem. Claude Code, Codex or your own agent, each in its own cloud sandbox, billed by the second."
+  image="/images/share-home-2.png"
+  imageAlt="Run a fleet of agents on any problem, beside a gold rocket engine cut open"
+  jsonLd={[faqNode(questions.map(({ q, a }) => [q, a]))]}
+>
+  <Fragment slot="head">
+    <link rel="preload" as="font" type="font/woff2" href={inter} crossorigin />
+    <script is:inline>
+    {
+      // Links to demos that moved off this page keep working, with their campaign parameters.
+      const link = new URL(location.href), app = link.searchParams.get('app');
+      if (link.searchParams.has('example')) { link.pathname = '/examples/'; link.hash = 'quickstart-title'; location.replace(link.href); }
+      else if (link.hash === '#fleet-code' || ['studio', 'shop', 'review'].includes(app)) { link.pathname = '/examples/apps/'; link.hash = 'build'; location.replace(link.href); }
     }
-  }
-  </script>
-  <script type="application/ld+json" set:html={JSON.stringify(organizationJsonLd)} />
+    </script>
+    <Sheet under />
+  </Fragment>
 
-  <div class="world">
-    <section class="hero" aria-labelledby="hero-title" data-cta-placement="hero">
-      <div class="copyblock">
-        <h1 id="hero-title" class="display">A computer for every agent.</h1>
-        <p class="lead">Run Claude Code, Codex or your own agent on its own cloud computer, for <a href="/pricing/#compare" data-cta="hero-price-basis" data-track="hero-price-basis">about a third of what E2B and Daytona charge</a>.</p>
-        <div class="cta">
-          <a class="btn" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">Create account <span aria-hidden="true">→</span></a>
-          <button class="cmd" type="button" data-copy={CLI} aria-label="Copy the sandbox login command">
-            <code>{CLI}</code><span class="copy-state" data-copy-state role="status">Copy</span>
-          </button>
+  <section class="home-top" aria-labelledby="home-title" data-cta-placement="hero">
+    <Hero client:load>
+      <h1 id="home-title"><span>Run a fleet </span><span>of agents on </span><span>any problem.</span></h1>
+      <div class="hero-intro">
+        <p>{named.map(({ name, logo }) => <span class="hero-agent"><img src={logo} alt="" width="18" height="18" fetchpriority="low" />{name}</span>)}<span class="hero-agent">or your own</span></p>
+        <div class="site-actions">
+          <a class="mk-btn mk-primary" href={SIGN_UP} data-cta="hero-create-account" data-track="hero-create-account">Create account <span aria-hidden="true">→</span></a>
+          <a class="site-link" href="#run" data-cta="hero-run" data-track="hero-run">Watch a real run</a>
         </div>
-        <a class="prompt-link" href="/agent/" data-cta="hero-prompt" data-track="hero-prompt">
-          Get a setup prompt for Claude Code or Codex <span aria-hidden="true">→</span>
-        </a>
-        <ul class="proof" aria-label="Facts about Tangle">
-          <li><a href="/benchmarks/" data-cta="hero-proof-start" data-track="hero-proof-start"><b>Starts in {startSeconds}</b></a></li>
-          <li><a href={TRUST_CENTER_URL} rel="noopener" data-cta="hero-proof-soc2" data-track="hero-proof-soc2"><b>SOC 2 Type II</b></a></li>
-          <li><a href={hub} data-cta="hero-proof-apps" data-track="hero-proof-apps"><b>Connects to {appCount} apps</b></a></li>
-        </ul>
       </div>
-      <picture class="painting">
-        <source media="(max-width: 719px)" srcset="/images/company-switchyard-mobile.webp" width="760" height="597" />
-        <img src="/images/company-switchyard.webp" width="1654" height="923" alt="" fetchpriority="high" />
-      </picture>
-    </section>
-    <Harnesses />
-    <div class="daylight">
-      <UseCases />
-      <HubMap />
-      <WhyTangle />
-      <PlanSection />
-    </div>
-    <Closer />
-  </div>
-</BaseLayout>
+    </Hero>
+  </section>
 
-<script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.world [data-copy]')) {
-    let clear: number;
-    const state = button.querySelector<HTMLElement>('[data-copy-state]')!;
-    const idleText = state.textContent;
-    button.addEventListener('click', async () => {
-      window.clearTimeout(clear);
-      try {
-        await navigator.clipboard.writeText(button.dataset.copy!);
-        state.textContent = 'Copied';
-      } catch {
-        const range = document.createRange();
-        range.selectNodeContents(button.querySelector('code')!);
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
-        state.textContent = 'Selected';
-      }
-      clear = window.setTimeout(() => { state.textContent = idleText; }, 2000);
-    });
-  }
-</script>
+  <section id="run" aria-labelledby="run-title" data-cta-placement="run">
+    <div class="site-wrap site-grid site-head"><h2 id="run-title">{watch.title}.</h2><p>Prettier had broken one of Bootstrap’s own files. The {watch.usd} is the computer. The model ran on our own {watch.run.agent.plan}, and Tangle charged nothing for it.</p></div>
+    <div class="site-wrap">
+      <RealRun client:visible agent={watch.agent} sandboxId={watch.run.sandbox.id} task={watch.run.task.text} endMs={watch.run.ms} steps={watch.steps} tests={watch.tests}
+        hourly={watch.run.bill.computer.publicUsdPerHour} onBeforeMs={watch.onBeforeMs} before={watch.snippets[1].source} after={watch.snippets[2].source} knownFailure={watch.knownFailure} />
+      <a class="site-link" href={`/watch/${watch.job}/`} data-cta="run-open" data-track="run-open">See the code, the tests and the bill <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <section id="sandbox" aria-labelledby="sandbox-title" data-tint>
+    <div class="site-wrap site-grid site-head"><h2 id="sandbox-title">Give every agent its own computer.</h2><p>Choose the agent, the runtime, the size and what it can reach.</p></div>
+    <div class="site-wrap"><SandboxOptions client:visible sizes={shapes} rates={rates} agents={main} code={await optionCode(main, shapes)} /></div>
+  </section>
+
+  <section id="screens" aria-labelledby="screens-title">
+    <div class="site-wrap site-grid site-head"><h2 id="screens-title">Open any sandbox and see the work.</h2></div>
+    <div class="site-wrap site-screens">{screens.map((screen) => <ProductScreen {...screen} />)}</div>
+  </section>
+
+  <section id="code" aria-labelledby="code-title" data-tint>
+    <div class="site-wrap site-grid site-head"><h2 id="code-title">Start them all from your code.</h2></div>
+    <div class="site-wrap"><Programs client:visible={early} agents={agents} /></div>
+  </section>
+
+  <HubMap />
+
+  <section id="pricing" aria-labelledby="pricing-title" data-cta-placement="pricing">
+    <div class="site-wrap site-grid site-head"><h2 id="pricing-title">Pay by the second, up to a limit you set.</h2></div>
+    <div class="site-wrap"><CostReceipt client:visible={early} rates={rates} sizes={shapes} atOnce={atOnce} diskGB={sharedDisk} /></div>
+  </section>
+
+  <section id="start" aria-labelledby="start-title" data-tint data-cta-placement="start">
+    <div class="site-wrap site-grid site-close"><h2 id="start-title">Give your agent a computer.</h2><div><StartBox client:visible={early} agents={main} /></div></div>
+  </section>
+
+  <section id="questions" aria-labelledby="questions-title">
+    <div class="site-wrap site-grid site-head"><h2 id="questions-title">Questions.</h2></div>
+    <Questions items={questions} />
+    <p class="site-wrap site-statement" id="security">{SOC2} <a class="site-link" href={TRUST_CENTER_URL}>Trust Center <span aria-hidden="true">→</span></a></p>
+  </section>
+</SitePage>

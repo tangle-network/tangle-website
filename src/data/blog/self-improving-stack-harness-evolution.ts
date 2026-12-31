@@ -1,7 +1,7 @@
 // The figures in /blog/self-improving-stack-harness-evolution. Both are captured, not re-run: the numbers are copied
 // from agent-eval's archived 2026-09-13 self-improvement evidence audit, which recomputed some arms from the committed
 // CodeTraceBench result files of August 2026 and reports the rest as documented. No paid calls ran for this post.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 const AUDIT = 'https://github.com/tangle-network/agent-eval/blob/main/archive/2026-09-13-self-improvement-evidence-audit.md';
 
@@ -34,7 +34,7 @@ export const proofCost = provenance(
   ),
   2,
   {
-    period: 'GEPA campaigns of 1 and 2 Aug 2026, audited 13 Sep 2026',
+    period: '1 and 2 Aug 2026, audited 13 Sep 2026',
     unit: 'US dollars of documented model spend',
     method:
       'Copied from the audit\'s model-backed evidence table, rows "August 1, CodeTraceBench analyst" and "August 2, CodeTraceBench transfer". ' +

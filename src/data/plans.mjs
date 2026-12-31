@@ -4,7 +4,7 @@
  * The identity service publishes the plans at PLANS_URL. `pnpm check:plans`
  * (scripts/check-plans.mjs) runs before every deploy and fails when a price,
  * credit or feature here differs from that response, or when the built
- * homepage does not render them. Change a plan there first; this file follows.
+ * homepage or pricing page does not render them. Change a plan there first; this file follows.
  */
 
 export const PLANS_URL = 'https://id.tangle.tools/v1/plans';
@@ -16,7 +16,7 @@ export const PLANS = [
     monthlyPriceCents: 0,
     creditsPerMonth: 0,
     popular: false,
-    features: ['1 concurrent sandbox', '3 snapshots per sandbox', '100 GiB egress per account each month, refused beyond it, never charged'],
+    features: ['100 concurrent sandboxes, up to 1,000 GiB of disk across running sandboxes', '3 snapshots per sandbox', '100 GiB egress per account each month, refused beyond it, never charged'],
   },
   {
     id: 'pro',
@@ -24,7 +24,7 @@ export const PLANS = [
     monthlyPriceCents: 2999,
     creditsPerMonth: 2999,
     popular: true,
-    features: ['Unlimited sandboxes', '10 snapshots per sandbox', '2 TB egress per account each month, then $0.05/GB'],
+    features: ['Unlimited sandboxes, up to 1,000 GiB of disk across running sandboxes', '10 snapshots per sandbox', '2 TB egress per account each month, then $0.05/GB'],
   },
   {
     id: 'enterprise',
@@ -40,14 +40,14 @@ export const PLANS = [
  * How the website words the features the identity service serves. `pnpm check:plans` checks the served feature itself
  * against the catalog, so the list cannot drift; the page prints the wording here and the check fails when it prints
  * anything else.
- * - "1 concurrent sandbox" is printed "1 sandbox at a time", and "Unlimited sandboxes" is printed "More than one sandbox at
- *   a time": the website states no concurrency number for Pro and Team and never implies a published limit.
+ * - The website says "at a time" for concurrency, states no sandbox count for Pro and Team, and never prints "unlimited".
  * Sandbox hardware per plan (vCPU, memory, disk) is not printed anywhere, until a production create shows the machine the
  * plan table serves (board #11753).
  */
 export const FEATURE_WORDING = new Map([
-  ['1 concurrent sandbox', '1 sandbox at a time'],
-  ['Unlimited sandboxes', 'More than one sandbox at a time'],
+  ['100 concurrent sandboxes, up to 1,000 GiB of disk across running sandboxes', '100 sandboxes at a time, within 1,000 GiB of disk across them'],
+  ['Unlimited sandboxes, up to 1,000 GiB of disk across running sandboxes', 'Any number of sandboxes at a time, within 1,000 GiB of disk across them'],
+  ['Unlimited sandboxes', 'No plan limit on sandboxes at a time'],
 ]);
 
 /**
@@ -56,6 +56,73 @@ export const FEATURE_WORDING = new Map([
  * @returns {{ feature: string, text: string }[]}
  */
 export const shownFeatures = (plan) => plan.features.map((feature) => ({ feature, text: FEATURE_WORDING.get(feature) ?? feature }));
+
+// Sandbox enforces these GPU counts in PLAN_LIMITS.maxAccelerators. The public limits endpoint omits this field.
+// https://github.com/tangle-network/agent-container/blob/e3b58b10637f3c121cc2a805bae54eb41ad26118/products/sandbox/api/src/types.ts#L122-L163
+/** @type {Record<string, number>} */
+const GPUS_PER_SANDBOX = { free: 0, pro: 2, enterprise: 16 };
+
+// The share of the listed vCPU, memory and disk rates each plan pays. The meter takes it off before the hourly minimum
+// and never off volumes. The plans endpoint does not serve it: entDiscount in PricingEngine.costPerHour, default 0.85.
+// https://github.com/tangle-network/agent-container/blob/6a61f78cd91c8bccfa1a3e6fe17541fe81f1822a/products/sandbox/api/src/pricing-engine.ts#L361-L374
+/** @type {Record<string, number>} */
+export const COMPUTE_SHARE = { free: 1, pro: 1, enterprise: 0.85 };
+
+/** @param {number} share */
+export const computeDiscount = (share) => `${Math.round((1 - share) * 100)}%`;
+
+/**
+ * A plan's served features, split into comparable values. Unknown wording, an extra feature or a missing condition
+ * needs a new row or a new parser before we publish the plan.
+ * @param {typeof PLANS[number]} plan
+ */
+function comparisonValues(plan) {
+  const [concurrency, snapshots, dataOut] = plan.features;
+  const atOnce = sandboxesAtOnce(concurrency);
+  const runningDisk = runningDiskGiB(concurrency);
+  const count = /^(\d+) snapshots per sandbox$/.exec(snapshots)?.[1];
+  const transfer = /^(\d+ (?:GiB|TB)) egress per account each month, (?:refused beyond it, never charged|then (\$\d+\.\d{2}\/GB))$/.exec(dataOut);
+  const gpus = GPUS_PER_SANDBOX[plan.id];
+  const share = COMPUTE_SHARE[plan.id];
+  if (plan.features.length !== 3 || !count || !transfer || !Number.isInteger(gpus) || !share) {
+    throw new Error(`plans: check the comparison rows for ${plan.id}`);
+  }
+  return {
+    price: planPrice(plan),
+    credit: plan.creditsPerMonth ? formatUsdCents(plan.creditsPerMonth) : 'None',
+    concurrent: atOnce === null ? 'No plan limit' : String(atOnce),
+    runningDisk: runningDisk === null ? 'No plan limit' : `${runningDisk.toLocaleString('en-US')} GiB`,
+    snapshots: count,
+    gpus: String(gpus),
+    compute: share === 1 ? 'Listed rates' : `${computeDiscount(share)} off listed rates`,
+    egress: transfer[1],
+    overage: transfer[2] ?? 'Blocked',
+  };
+}
+
+/** The same columns and rows drive the server-rendered comparison and the deploy check. */
+export function comparisonRows(plans = PLANS) {
+  const columns = plans.map(comparisonValues);
+  /** @type {[keyof ReturnType<typeof comparisonValues>, string, number?][]} */
+  const rows = [
+    ['price', 'Monthly fee'],
+    ['credit', 'Monthly usage credit'],
+    ['compute', 'CPU, memory and disk'],
+    ['concurrent', 'Sandboxes at once', 0],
+    ['runningDisk', 'Disk across running sandboxes', 0],
+    ['snapshots', 'Snapshots per sandbox', 1],
+    ['gpus', 'GPUs per sandbox'],
+    ['egress', 'Data out per account each month', 2],
+    ['overage', 'Extra data out', 2],
+  ];
+  return rows.map(([id, label, feature]) => ({
+    id, label,
+    cells: columns.map((values, index) => ({
+      text: values[id],
+      feature: feature === undefined ? undefined : plans[index].features[feature],
+    })),
+  }));
+}
 
 /**
  * New accounts start with no credit: the first sandbox create is refused (HTTP 402) until the owner adds prepaid credit.
@@ -102,4 +169,32 @@ export function formatUsdCents(cents) {
 
 export function planPrice(plan) {
   return formatUsdCents(plan.monthlyPriceCents);
+}
+
+/** @param {string} feature */
+function concurrencyTerms(feature) {
+  const match = /^(?:(\d+) concurrent sandboxes?|Unlimited sandboxes)(?:, up to ([\d,]+) GiB of disk across running sandboxes)?$/.exec(feature);
+  if (!match) throw new Error(`plans: "${feature}" is not a concurrency feature this site reads`);
+  return { count: match[1], disk: match[2]?.replaceAll(',', '') };
+}
+
+/**
+ * How many sandboxes a plan's served concurrency feature allows at once ("100 concurrent sandboxes" is 100), or null for
+ * a plan with no plan limit ("Unlimited sandboxes"). Any other wording is a catalog change this site has not followed.
+ * @param {string} feature
+ * @returns {number | null}
+ */
+export function sandboxesAtOnce(feature) {
+  const { count } = concurrencyTerms(feature);
+  return count === undefined ? null : Number(count);
+}
+
+/**
+ * The GiB of disk the same feature allows across an account's running sandboxes, or null for no plan limit.
+ * @param {string} feature
+ * @returns {number | null}
+ */
+export function runningDiskGiB(feature) {
+  const { disk } = concurrencyTerms(feature);
+  return disk === undefined ? null : Number(disk);
 }

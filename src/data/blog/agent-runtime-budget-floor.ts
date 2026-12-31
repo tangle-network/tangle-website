@@ -3,10 +3,10 @@
 // runs authored the four child budgets below; one child overran its budget after writing a correct artifact.
 // Nothing here is estimated or rounded. The runtime floor built from these numbers was removed on 4 Aug 2026 (#736);
 // the figures show the measurement, not a runtime rule.
-import { metricBars, type Figure, type Refusal } from '@tangle-network/charts';
+import { metricBars, type Figure, type Refusal } from './bars';
 
 const COMMIT = 'https://github.com/tangle-network/agent-runtime/commit/012762f00b012507d924edd6f060e5f7edec9b3a';
-const PERIOD = 'August 2026 (recorded 1 Aug 2026)';
+const PERIOD = 'recorded 1 Aug 2026';
 
 const SCOPE =
   'One coding agent (pi) and one model (tangle-router/glm-5.2), measured once in August 2026. ' +

@@ -1,6 +1,7 @@
 // Typechecks every ```ts fence in the blog against the published SDK packages, with the same harness that checks the
 // home page's examples (scripts/examples-typecheck). A post's code is product usage or it is not code: a fence that
-// does not compile against the packages a reader installs fails the gate. Pass post paths to check a few; none checks all.
+// does not compile against the packages a reader installs fails the gate. A fence whose first line starts with
+// "// Illustration:" tells the reader its names are not a library's, so it is skipped. Pass post paths to check a few; none checks all.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -20,6 +21,7 @@ for (const post of posts) {
   let n = 0;
   mkdirSync(join(out, slug), { recursive: true });
   for (const match of text.matchAll(/^(```|~~~)(?:ts|typescript)\b([^\n]*)\n([\s\S]*?)^\1/gm)) {
+    if (match[3].startsWith('// Illustration:')) continue;
     n += 1;
     // A fence titled with a file name is written under that name, so a later fence can import it as the post shows.
     const name = `${slug}/${/\btitle="([\w.-]+\.m?ts)"/.exec(match[2])?.[1] ?? `${n}.mts`}`;

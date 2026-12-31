@@ -1,12 +1,10 @@
 ---
 import '../styles/global.css';
 import Header from '../components/Header.astro';
-import { PRODUCT_LINKS } from '../data/nav.mjs';
 import Footer from '../components/Footer.astro';
-import { SiteFooter } from '@tangle-network/ui/marketing';
-import { COMPLIANCE_BADGES } from '../data/compliance';
-import { ORGANIZATION } from '../data/organization.mjs';
-import statusHistory from '../../public/status/history.json';
+import { sandboxRates } from '../components/home/price';
+import { fetchRouterCatalog } from '../data/router-catalog.mjs';
+import { entityGraph } from '../data/schema.mjs';
 import { socialMetadata, type SocialVideo } from '@tangle-network/brand/social';
 
 interface Props {
@@ -19,57 +17,41 @@ interface Props {
   ogType?: 'website' | 'article';
   contentType?: 'page' | 'blog';
   bodyClass?: string;
-  /** Render the page body as paper: the Brand website theme without .dark, on a full-bleed surface. */
-  paper?: boolean;
-  /** The robots meta; a page that says noindex is also left out of the sitemap (astro.config.mjs). */
-  robots?: string;
+  /** The page's ground, which its header and footer share. Pages are light. */
+  ground?: 'dark' | 'light';
+  /** False on a page that search engines should leave out. */
+  index?: boolean;
+  /** Extra schema.org nodes (FAQPage, Article, BreadcrumbList) merged into the page graph. */
+  jsonLd?: object[];
 }
 
 const {
   title,
   description = 'Tangle is an infrastructure company for AI agents, with a product lab and a research lab.',
-  image = '/images/og-tangle.png',
-  imageAlt = image === '/images/og-tangle.png' ? 'Tangle logo beside an indigo knot' : `${title} | Tangle`,
+  image = '/images/share-tangle.png',
+  imageAlt = image === '/images/share-tangle.png' ? 'Tangle logo' : `${title} | Tangle`,
   imageSize = { width: 1200, height: 630 },
   video,
   ogType = 'website',
   contentType = 'page',
   bodyClass = '',
-  paper = false,
-  robots = 'index,follow',
+  ground = 'light',
+  index = true,
+  jsonLd = [],
 } = Astro.props;
 
-const companyHome = Astro.url.pathname === '/';
-// The home page, /pricing and the run page they link to are one marketing site, so they share one footer (components/Footer.astro).
-const ownFooter = companyHome || /^\/(pricing|runs\/five-agents)\/?$/.test(Astro.url.pathname);
+// A page that fills the title slot keeps its title in the shared container and gives the rest the full width (.site-paper).
+const titled = Astro.slots.has('title');
 const buildRevision = import.meta.env.TANGLE_BUILD_REVISION?.trim().toLowerCase() || undefined;
 const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
-const footerColumns = [
-  { heading: 'Products', links: PRODUCT_LINKS },
-  { heading: 'Developers', links: [
-    { label: 'Docs', href: 'https://docs.tangle.tools' },
-    { label: 'SDK reference', href: 'https://docs.tangle.tools/sandbox/sdk-typescript' },
-    { label: 'Benchmarks', href: '/benchmarks/' },
-    { label: 'GitHub', href: 'https://github.com/tangle-network' },
-    { label: 'llms.txt', href: '/llms.txt' },
-  ] },
-  { heading: 'Company', links: [
-    { label: 'Blog', href: '/blog/' }, { label: 'Compare', href: '/compare/' }, { label: 'Guides', href: '/guides/' },
-    { label: 'Security', href: '/security/' }, { label: 'Status', href: '/status/' },
-    { label: 'Release notes', href: '/releases/' }, { label: 'Brand kit', href: '/brand-kit' },
-  ] },
-];
-const legal = [
-  { label: 'Privacy', href: '/privacy-policy' },
-  { label: 'Terms', href: '/terms-of-service' },
-  { label: 'Sub-processors', href: '/sub-processors' },
-  // Gate 5 preserves the current public claim. The compliance owner must
-  // reconcile the record before this is rendered through the shared badge.
-  ...COMPLIANCE_BADGES.filter(badge => badge.product === 'soc2').map(badge => ({
-    label: 'SOC 2 Type II · Trust Center', href: badge.href,
-  })),
-];
-const badges = COMPLIANCE_BADGES.filter(badge => badge.product !== 'soc2');
+const rates = await sandboxRates();
+const router = await fetchRouterCatalog();
+const graph = entityGraph({
+  rates,
+  router,
+  page: { url: canonicalUrl.href, title, description },
+  extra: jsonLd,
+});
 const imageUrl = new URL(image, Astro.site);
 const imageType = image.toLowerCase().endsWith('.webp') ? 'image/webp' : image.toLowerCase().endsWith('.jpg') || image.toLowerCase().endsWith('.jpeg') ? 'image/jpeg' : 'image/png';
 const social = socialMetadata({
@@ -83,7 +65,7 @@ const social = socialMetadata({
 ---
 
 <!doctype html>
-<html lang="en" class="dark" data-theme="website" data-build-revision={buildRevision}>
+<html lang="en" class={ground === 'dark' ? 'dark' : undefined} data-theme="website" data-ground={ground} data-build-revision={buildRevision}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -91,24 +73,20 @@ const social = socialMetadata({
 
     <title>{title} | Tangle</title>
     <meta name="description" content={description} />
-    <meta name="robots" content={robots} />
+    <meta name="robots" content={index ? 'index,follow' : 'noindex'} />
     <meta name="author" content="Drew Stone" />
     <meta name="application-name" content="Tangle" />
     <meta name="facebook-domain-verification" content="ez837aoe1ezrmngr1xr34ojadpzbvs" />
-    <meta name="theme-color" content="#06070D" />
+    <meta name="theme-color" content={ground === 'dark' ? '#06070D' : '#FFFFFF'} />
     <link rel="canonical" href={social.canonicalUrl} />
     <link rel="alternate" type="text/markdown" href="/agent-setup.md" title="Agent setup skill" />
     <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLMs.txt" />
     <link rel="alternate" type="text/plain" href="/llms-full.txt" title="LLMs full text" />
-    {!companyHome && <script type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', ...ORGANIZATION })} />}
+    <script type="application/ld+json" set:html={JSON.stringify(graph).replace(/</g, '\\u003c')} />
     <link rel="alternate" type="text/plain" href="/ai.txt" title="AI agent instructions" />
     <link rel="agent-manifest" type="application/json" href="/.well-known/tangle-agent.json" />
     <link rel="product-catalog" type="application/json" href="/.well-known/tangle-products.json" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Brand's UI faces: Inter (UI and headings), JetBrains Mono (code and data) and Geist Mono (the shared recorded editor). Long-form pages add the reading face through the head slot. -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" />
     <slot name="head" />
 
     {social.tags.map((tag) => <meta {...tag} />)}
@@ -132,13 +110,20 @@ const social = socialMetadata({
   </head>
   <body class:list={['bg-bg-dark text-text-primary min-h-screen flex flex-col', bodyClass]} data-content-type={contentType}>
     <Header />
-    <main class="flex-1" data-theme={paper ? 'website' : undefined}>
-      <slot />
+    <main class:list={['flex-1', titled && 'flex flex-col']}>
+      {titled ? (
+        <Fragment>
+          <div class="site-wrap"><slot name="title" /></div>
+          <div class="site-paper" data-theme="website"><slot /></div>
+        </Fragment>
+      ) : <slot />}
     </main>
-    {ownFooter ? <Footer statusUp={statusHistory.services.every(service => service.current.status === 'operational')} /> : <SiteFooter status={{ up: statusHistory.services.every(service => service.current.status === 'operational'), href: '/status/' }} email="hello@tangle.tools" columns={footerColumns} legal={legal} badges={badges} github="https://github.com/tangle-network" />}
+    <Footer />
     <script>
       import '../scripts/cta-observability.mjs'
       import { bindCopyButton, highlightCode } from '@tangle-network/ui/code-presentation';
+      import { bindCodeSurfaces } from '../scripts/code-surfaces';
+      bindCodeSurfaces();
       document.querySelectorAll<HTMLButtonElement>('[data-marketing-copy]').forEach(button => {
         const status = button.nextElementSibling as HTMLElement;
         bindCopyButton(button, status, () => button.dataset.marketingCopy ?? '');

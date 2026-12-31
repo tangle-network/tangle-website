@@ -4,21 +4,24 @@
 //   node scripts/check-llms.mjs        after `astro build`: fails on a broken link, a wrong content type, an
 //                                      llms.txt that breaks the llmstxt.org shape, a stale llms-full.txt, an
 //                                      llms.txt whose four setup sections or Open source list disagree with the
-//                                      product catalog (catalogProblems), or a copy of the agent prompt that
-//                                      differs from src/data/agent-prompt.mjs
+//                                      product catalog (catalogProblems), an llms.txt that leaves out a /compare/
+//                                      or /answers/ page the sitemap lists (sitemapProblems), or a copy of the
+//                                      agent prompt that differs from src/data/agent-prompt.mjs
 //   node scripts/check-llms.mjs live   after a deploy: the served files answer 200 with the right content type
 //                                      and match this checkout's build
 //
 // A link is broken when it answers 404 or 410 or its host does not resolve, or when a .txt, .md or .json link
 // answers with an HTML page. A 5xx or a timeout is printed and does not fail, so a product's outage does not
 // block this site's deploy.
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { AGENT_PROMPT } from '../src/data/agent-prompt.mjs';
 import { PLANS } from '../src/data/plans.mjs';
 import { SANDBOX_SDK, UPLOAD_LIMITS } from '../src/data/sandbox-limits.mjs';
 import { buildLlmsFull, fetchRates, renderLlms } from '../src/data/llms-full.mjs';
+import { fetchRouterCatalog } from '../src/data/router-catalog.mjs';
+import { jsonLdProblems } from '../src/data/schema.mjs';
 import { fetchPlanLimits } from '../src/data/plan-limits.mjs';
 import { startNowMarkdown } from '../src/data/start-now.mjs';
 
@@ -145,6 +148,38 @@ export function catalogProblems(catalog, llms, setup) {
   return problems;
 }
 
+/** Sitemap sections whose every page llms.txt must name, so an engine reading llms.txt finds each one. */
+export const LISTED_IN_LLMS = ['/compare/', '/answers/'];
+
+/** Each sitemap page under LISTED_IN_LLMS that llms.txt does not name as a URL. */
+export function sitemapProblems(sitemaps, llms) {
+  const named = new Set(extractUrls(llms));
+  const pages = sitemaps.flatMap((xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]));
+  const listed = pages.filter((url) => LISTED_IN_LLMS.some((prefix) => new URL(url).pathname.startsWith(prefix)));
+  if (!listed.length) return [`the sitemap has no page under ${LISTED_IN_LLMS.join(' or ')}`];
+  return listed.filter((url) => !named.has(url)).map((url) => `llms.txt does not name ${url}, which the sitemap lists`);
+}
+
+/** The setup guide and manifest must recommend the same narrow request as the copy button. */
+export function signupProblems(signup, setup) {
+  const problems = [];
+  const { url, sha256 } = signup?.client ?? {};
+  const { products, budget_usd: cap } = signup?.recommended_request ?? {};
+  if (!/^[a-f0-9]{64}$/.test(sha256) || url !== `https://id.tangle.tools/agent/tangle-signup.${sha256}.mjs`
+      || !setup.includes(`](${url})`) || !setup.includes(`!=="${sha256}"`)) {
+    problems.push('The signup download and its SHA-256 must match the Tangle ID client in the manifest.');
+  }
+  const command = setup.split('\n').find(line => line.startsWith('node tangle-signup.mjs start '));
+  const flags = `--products ${Array.isArray(products) ? products.join(',') : ''} --budget-usd ${cap}`;
+  const cliCommand = 'tangle signup sandbox --budget-usd 1 --json';
+  if (!Array.isArray(products) || products.length !== 1 || products[0] !== 'sandbox' || cap !== 1
+      || !command?.endsWith(flags) || !AGENT_PROMPT.includes(cliCommand) || !setup.split('\n').includes(cliCommand)) {
+    problems.push('The trial prompt, command and manifest must all request Sandbox alone with a $1 lifetime cap.');
+  }
+  if (setup.includes('/cross-site/device/poll')) problems.push('Link to the Tangle ID client instead of embedding a polling script.');
+  return problems;
+}
+
 /** Each copy of the agent prompt must be src/data/agent-prompt.mjs word for word. */
 export function promptProblems(files) {
   return Object.entries(files).filter(([, text]) => !text.includes(AGENT_PROMPT)).map(([name]) => `${name} does not quote the agent prompt in src/data/agent-prompt.mjs word for word`);
@@ -165,7 +200,8 @@ export function headerProblems(headers) {
 /** /pricing's SoftwareApplication data offers each plan at the price plans.mjs states. */
 export function offerProblems(html) {
   const blocks = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
-  const app = blocks.find((b) => b['@type'] === 'SoftwareApplication');
+  const nodes = blocks.flatMap((block) => block['@graph'] ?? [block]);
+  const app = nodes.find((node) => node['@type'] === 'SoftwareApplication' && node['@id'] === 'https://tangle.tools/#sandbox-sdk');
   if (!app) return ['/pricing/ has no SoftwareApplication structured data'];
   return PLANS.flatMap((plan) => {
     const offer = app.offers.find((o) => o.name === plan.name);
@@ -286,8 +322,8 @@ async function distMode() {
   for (const file of FILES) if (!existsSync(join(DIST, file.path))) problems.push(`${file.path} is not in the build`);
   if (problems.length) return fail(problems);
 
-  const [rates, limits] = await Promise.all([fetchRates(), fetchPlanLimits()]);
-  const generated = { '/llms.txt': renderLlms({ root: '.', rates, limits }), '/llms-full.txt': buildLlmsFull({ root: '.', rates, limits }) };
+  const [rates, limits, router] = await Promise.all([fetchRates(), fetchPlanLimits(), fetchRouterCatalog()]);
+  const generated = { '/llms.txt': renderLlms({ root: '.', rates, limits, router }), '/llms-full.txt': buildLlmsFull({ root: '.', rates, limits, router }) };
   const text = (path) => generated[path] ?? source(path);
   const llms = generated['/llms.txt'];
   const setup = source('agent-setup.md');
@@ -298,6 +334,21 @@ async function distMode() {
   }
   problems.push(...llmsFormatProblems(llms).map((p) => `llms.txt: ${p}`));
   problems.push(...catalogProblems(catalog, llms, setup));
+  problems.push(...sitemapProblems(readdirSync(DIST).filter((name) => /^sitemap-\d+\.xml$/.test(name)).map((name) => built(name)), llms));
+  const { signup, cli }= JSON.parse(source('.well-known/tangle-agent.json'));
+  problems.push(...signupProblems(signup, setup));
+  for (const command of [cli.install, cli.discover, cli.public_research, cli.sandbox_access, cli.sandbox_estimate, cli.personal_credit, cli.sandbox_paid_test?.command]) {
+    if (!setup.includes(command) || !llms.includes(command)) problems.push('The manifest and both agent guides must agree on ' + command);
+  }
+  const topics = JSON.parse(readFileSync('src/data/cli-help.json', 'utf8')).help;
+  if (!topics?.['sandbox try']?.includes('--run') || !topics.usage?.includes('--balance')
+      || cli.sandbox_paid_test?.requires_owner_approval !== true) {
+    problems.push('Use released help for the personal credit check and approved Sandbox test.');
+  }
+  const help = built('cli.txt');
+  for (const verb of ['explore', 'signup']) {
+    if (!help.split('\n').some(line => line.trimStart().startsWith(verb + ' '))) problems.push('The published CLI help must include ' + verb);
+  }
   problems.push(...headerProblems(source('_headers')));
   const agentPage = join(DIST, 'agent/index.html');
   problems.push(...promptProblems({
@@ -311,6 +362,23 @@ async function distMode() {
   problems.push(...offerProblems(readFileSync(join(DIST, 'pricing/index.html'), 'utf8')));
   problems.push(...typedSizeProblems(readFileSync('src/data/llms.md', 'utf8')));
   problems.push(...await sdkLimitProblems());
+  const htmlFiles = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (name.endsWith('.html')) htmlFiles.push(path);
+    }
+  };
+  walk(DIST);
+  let jsonLdPages = 0;
+  for (const path of htmlFiles) {
+    const html = readFileSync(path, 'utf8');
+    if (!html.includes('site-header')) continue;
+    jsonLdPages += 1;
+    for (const problem of jsonLdProblems(html)) problems.push(`${path.slice(DIST.length)}: ${problem}`);
+  }
+  if (!jsonLdPages) problems.push('the build has no page with JSON-LD to check');
 
   const links = await linkProblems(Object.fromEntries(FILES.map((f) => [f.path, extractUrls(text(f.path))])));
   problems.push(...links.problems);

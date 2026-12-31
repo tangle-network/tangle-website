@@ -1,35 +1,65 @@
 // One page per question, each served at /guides/<slug>/ and as /guides/<slug>.md.
-// Every guide opens with the answer, gives numbers, one short code sample and a dated alternative.
-// Tangle numbers come from facts.ts and rival numbers from rival-facts.ts, so no figure is typed twice.
-import { inlineText, mdCell } from './inline';
+// The HTML and Markdown copies share the same rate card, examples and limits.
+import { inlineText, mdCell, where } from './inline';
 import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { MODEL_BILLING, STANDARD, STANDARD_LABEL } from '../components/home/price';
+import { dependencies } from '../../scripts/examples-typecheck/package.json';
+import sandboxUntrusted from '../../scripts/examples-typecheck/guides/sandbox-untrusted.mts?raw';
 import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
-import { duration, fetchPlanLimits, LIMITS_URL } from './plan-limits.mjs';
+import installFirst from '../../scripts/examples-typecheck/guides/install-first.mts?raw';
+import sandboxUntrustedPy from '../../scripts/examples-typecheck/guides/sandbox-untrusted.py?raw';
+import { runCeiling, LIMITS_URL } from './plan-limits.mjs';
 import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
-import { rivalCell } from './price-chart';
 import { firstReplyTiming, tangleFacts, usd, PRICE_LIST, SANDBOX_CAP_BEHAVIOR, type TangleFacts } from './facts';
-import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tableMarkdown, tangleRouterCells, checkedLine } from './compare-table';
-import { CHECKED, ROUTER_RIVALS, SANDBOX_RIVALS } from './rival-facts';
+import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOCS, ROUTER_ROWS, tangleRouterCells } from './compare-table';
 import { PROVIDER_KEY } from './router-billing.mjs';
-import { NO_FREE_CREDIT } from './first-topup.mjs';
+import { formatUsdCents } from './plans.mjs';
+import { FIRST_TOPUP_MIN_USD, NO_FREE_CREDIT } from './first-topup.mjs';
+import { hourLabel } from './sandbox-hour.mjs';
+import { MACHINE_LABEL, sandboxPrices } from './sandbox-prices';
 
 export type Block =
   | { h2: string }
   | { p: string }
   | { list: string[] }
   | { table: { head: string[]; rows: string[][] } }
-  | { md: string; html: 'router-table' };
+  /** A file, and what it printed: a line that starts with "$ " is a command. */
+  | { code: string; printed: string[] };
+
+
+/** One row of the list beside a file: a line of it and what the line gets you, or what came of it in a recorded run, with
+ *  the file as it stands and with `line` taken out. */
+export interface Step {
+  title: string;
+  result: string;
+  text: string;
+  /** The line as it stands in the file, without its indent. */
+  line?: string;
+  printed?: string[];
+  without?: { result: string; text: string; printed: string[] };
+}
+
+/** One way to keep code apart, as layers from the machine up. `answers` is the layer whose kernel takes the code's calls. */
+export interface Boundary { name: string; href?: string; text: string; layers: string[]; answers: number }
 
 export interface Guide {
   slug: string;
   /** The question as a buyer types it; the page's H1. */
   title: string;
+  /** Its row on /guides/: the job, the line that does it, and what came of it. */
+  card: { job: string; line: string; result: string; text: string };
   /** The answer, first. Inline marks allowed. */
   answer: string;
-  code: { lang: 'ts' | 'bash'; text: string; setup?: string[]; note: string };
+  /** For a question a table answers: the table under the answer, a sentence on how to read it, and the heading its file then gets. */
+  opening?: { table: { head: string[]; rows: string[][] }; note: string; file: string };
+  /** `python` is the same task in the Python SDK; the page offers it beside the TypeScript. */
+  code: { lang: 'ts' | 'bash'; name: string; text: string; note: string; python?: { name: string; text: string; setup: string; printed: string[]; note: string } };
+  /** The list beside the file, after a sentence that says how to read it. */
+  steps: { text: string; rows: Step[] };
+  /** The steps to run the file yourself: a command for the terminal, or a call to write in your own code. */
+  run: ({ title: string; text: string } & ({ command: string } | { call: string }))[];
+  boundary?: { title: string; text: string; ways: Boundary[]; after: string };
   blocks: Block[];
-  alternatives: string[];
   faq: { q: string; a: string }[];
 }
 
@@ -44,31 +74,50 @@ export const GUIDE_SLUGS = [
 const CAP_DETAILS = `${SANDBOX_CAP_BEHAVIOR} A key budget and an empty paid balance stop running sandboxes the same way.`;
 const PRICING = '/pricing/';
 const BENCH = '/benchmarks/';
+const topup = formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100));
+const getKey = { title: 'Get a key', text: `Add ${topup} of credit and [make a key](https://id.tangle.tools/app/keys). One key pays for sandboxes and for model calls.`, command: 'export TANGLE_API_KEY=your-key' };
+const install = { title: 'Install the SDK', text: 'Do it in a new folder, with Node.js 24 on your machine.', command: `npm install @tangle-network/sandbox@${dependencies['@tangle-network/sandbox']}` };
+const budgetKey = 'Sign in to the [CLI](https://docs.tangle.tools/sandbox/cli/account) with an API key. Put the new key it prints in `TANGLE_API_KEY`.';
 const src = (label: string, url?: string) => (url ? `[${label}](${url})` : label);
 
-function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLimits>>): Guide {
-  const times = limits.map((plan) => duration(plan.maxAgentRunSeconds));
+function longJobs(f: TangleFacts): Guide {
+  const { limits } = f;
+  const times = limits.map((plan) => runCeiling(plan.maxAgentRunSeconds));
+  const unlimited = times.every((t) => t === null);
   const runLimit = new Set(times).size === 1
-    ? times[0]
-    : limits.map((plan, i) => `${times[i]} on ${plan.name}`).join(', ');
+    ? times[0] ?? 'no time limit'
+    : limits.map((plan, i) => `${times[i] ?? 'no time limit'} on ${plan.name}`).join(', ');
   const sessions = 'https://docs.tangle.tools/sandbox/sessions';
   return {
     slug: GUIDE_SLUGS[0],
     title: 'Run Claude Code or Codex in the cloud with a spending cap',
     answer: [
-      `One coding-agent run can last up to ${runLimit}. For longer work, give the agent one task at a time in the same session.`,
-      'A key budget covers compute and Tangle Router calls across all sandboxes using that key. To cap one sandbox, set `maxSpendUsd` when you create it.',
+      'Give the run a budget. At the cap its sandbox stops and keeps its files.',
+      unlimited ? 'It can work as long as you set with `ttlMs`, and stops after one hour if you don’t.' : `Set \`ttlMs\` to give it ${runLimit}. It stops after one hour if you don’t.`,
+      'For long work, give the agent one task at a time.',
     ].join(' '),
+    card: { job: 'Cap what an agent can spend', line: '--budget-usd 1', result: f.cap.charged, text: `Charged of a ${f.cap.cap} budget. Then everything stopped.` },
+    steps: {
+      text: 'What each line gets you.',
+      rows: [
+        { title: 'Give it a budget', result: '$10 at most', line: 'apiKey: process.env.TANGLE_API_KEY!,', text: 'The key can spend $10. That pays for the sandbox and for model calls through Tangle Router.' },
+        { title: 'Pick the agent', result: 'Claude Code or Codex', line: 'backend: { type: "claude-code" }, // or "codex"', text: 'It starts in a sandbox of its own, with your repository in it.' },
+        { title: 'One task at a time', result: 'It keeps a plan', line: '"Follow PLAN.md. Fix the source and run the tests again.",', text: 'The first task writes a plan into a file. The second one reads it, in the same conversation.' },
+        { title: 'Close your laptop', result: 'It goes on', line: 'const { executionId } = await box.dispatchPrompt(step, { sessionId });', text: 'The agent works in the sandbox, not on your machine. Keep both IDs and collect its answer from anywhere.' },
+        { title: 'It is done', result: 'Costs nothing', line: 'await box.stop();', text: `${stoppedCompute} Its files are still there when you come back.` },
+      ],
+    },
     code: {
       lang: 'ts',
-      setup: [
-        'Sign in to the [CLI](https://docs.tangle.tools/sandbox/cli/account) with an API key. Create a key with a $10 budget for both runs.',
-        '`tangle keys create coding --product sandbox --budget-usd 10`',
-        'Set `TANGLE_API_KEY` to the new key.',
-      ],
+      name: 'fix-tests.mts',
       note: 'Save the sandbox ID. The example stops the sandbox after the last step or on error so you can resume it later.',
       text: continueSession.trim(),
     },
+    run: [
+      { title: 'Make a key with a budget', text: budgetKey, command: 'tangle keys create coding --product sandbox --budget-usd 10' },
+      install,
+      { title: 'Run the file', text: 'Save it as `fix-tests.mts`. It works on our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours.', command: 'node fix-tests.mts' },
+    ],
     blocks: [
       { h2: 'Continue a longer task' },
       { p: [
@@ -77,8 +126,8 @@ function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLim
       ].join(' ') },
       { p: [
         `A ${src('coding-agent run', 'https://docs.tangle.tools/sandbox/limits#coding-agent-runs')} defaults to one hour.`,
-        `Set \`ttlMs\` to request more time, up to ${runLimit}. The sandbox has its own lifetime, set with \`maxLifetimeSeconds\`.`,
-        'A blocking `prompt()` waits up to one hour. With `dispatchPrompt()`, you can save the sandbox ID and execution ID and collect the result from another process.',
+        unlimited ? 'Set `ttlMs` to request more time. The sandbox has its own lifetime, set with `maxLifetimeSeconds`.' : `Set \`ttlMs\` to give a run ${runLimit}. The sandbox has its own lifetime, set with \`maxLifetimeSeconds\`.`,
+        'A blocking `prompt()` waits one hour at most. With `dispatchPrompt()`, you can save the sandbox ID and execution ID and collect the result from another process.',
       ].join(' ') },
       { p: [
         `To ${src('continue after a stop', sessions + '#continue-after-a-stop')}, call \`client.get(sandboxId)\` and check that the sandbox still exists.`,
@@ -108,97 +157,129 @@ function longJobs(f: TangleFacts, limits: Awaited<ReturnType<typeof fetchPlanLim
         `The machines stopped and the final charge was ${f.cap.charged}.`,
       ].join(' ') },
       { h2: 'How fast it starts' },
-      { p: 'Tangle defaults to a Firecracker microVM with Docker as the fallback. Request `runtime: "firecracker"` to rule out the fallback.' },
+      { p: 'Tangle supports Firecracker microVMs and Docker containers. For untrusted code, create with `runtime: "firecracker"`.' },
       { p: [
         `We timed the ${src('first reply', BENCH)} from sandbox creation (${f.bench.window}). The test used ${f.bench.replyModels} to simulate a model reply.`,
         `Claude Code had ${firstReplyTiming('Claude Code')}. Codex had ${firstReplyTiming('Codex')}.`,
       ].join(' ') },
     ],
-    alternatives: [
-      `${src('E2B', rivalCell('e2b', 'isolation').src)} runs every sandbox on a Firecracker microVM.`,
-    ],
     faq: [
-      { q: 'How long can one agent run?', a: `Up to ${runLimit}. The sandbox lifetime is separate. See the ${src('plan limits', LIMITS_URL)}.` },
-      { q: 'Does a spend cap stop a running sandbox?', a: `Yes. ${SANDBOX_CAP_BEHAVIOR}` },
+      { q: 'How long can one agent run?', a: `${unlimited ? 'As long as you set with `ttlMs`, until your dollar cap or your balance stops it. Without `ttlMs` it stops after one hour.' : `Until your dollar cap stops it, with a platform ceiling of ${runLimit}.`} The sandbox lifetime is separate. See the ${src('plan limits', LIMITS_URL)}.` },
+      { q: 'Does a spend cap stop a running sandbox?', a: 'Yes. It stops at the cap with its workspace kept, and billing stops with it.' },
       { q: 'Does my budget cover model calls?', a: 'Yes, for calls through Tangle Router. With your own key or subscription, the provider handles model billing.' },
       { q: 'Is there free credit?', a: `${NO_FREE_CREDIT}.` },
     ],
   };
 }
 
-function untrusted(f: TangleFacts): Guide {
+function untrusted(): Guide {
+  const isolation = 'https://docs.tangle.tools/sandbox/security#isolated-sandboxes';
   return {
     slug: GUIDE_SLUGS[1],
-    title: 'Run untrusted AI-generated code in a sandbox with a network policy',
-    answer: [
-      'Set `runtime: "firecracker"` to require a microVM with its own kernel and rule out the Docker fallback.',
-      'Install reviewed dependencies under a strict allowlist. Switch egress to blocked before running untrusted code.',
-    ].join(' '),
+    title: 'How to sandbox AI agents running untrusted code',
+    answer: 'Run each task in a fresh Firecracker microVM on Tangle. Keep the agent and its keys outside, block outbound connections and verify the output on the host.',
+    card: { job: 'Run code you don’t trust', line: 'egressPolicy: { mode: "blocked" }', result: '403', text: 'It called out and was refused.' },
     code: {
       lang: 'ts',
-      setup: ['Pass your pinned requirements and hashes in `reviewedRequirements` and the Python source in `generatedCode`.'],
-      note: '`egress.update` changes the policy on the running sandbox. `egress.activity` returns every host the sandbox reached, and says whether that record is complete.',
-      text: `import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({
-  runtime: "firecracker", // a microVM with its own kernel
-  egressPolicy: { mode: "strict", allowDomains: ["pypi.org", "files.pythonhosted.org"] },
-  maxLifetimeSeconds: 900,
-});
-try {
-  // Use your own reviewed, pinned requirements with hashes.
-  await box.write("requirements.txt", reviewedRequirements);
-  const install = await box.exec(
-    "pip install --require-hashes --only-binary :all: -r requirements.txt"
-  );
-  if (install.exitCode !== 0) throw new Error("Install failed");
-  await box.egress.update({ mode: "blocked" });
-  await box.write("main.py", generatedCode);
-  const run = await box.exec("python3 main.py", { timeoutMs: 60_000 });
-  console.log(run.exitCode, run.stdout);
-  const reached = await box.egress.activity({ limit: 500 });
-  console.log(reached.complete, reached.destinations);
-} finally {
-  await box.delete();
-}`,
+      name: 'check.mts',
+      text: sandboxUntrusted.trim(),
+      note: 'The file expects `42`, and it asks for deletion even when a check fails. To see what a sandbox tried to reach, use the [blocked request example](https://docs.tangle.tools/sandbox/egress#prove-what-a-sandbox-reached).',
+      python: {
+        name: 'check.py',
+        text: sandboxUntrustedPy.trim(),
+        setup: 'In Python 3.10 or later, run `pip install tangle-sandbox`, save the example as `check.py` and run `python check.py` with the same key.',
+        printed: ['$ python check.py', '42'],
+        note: 'In Python an agent starts in the sandbox too, with keys of its own. The list of what bad code does belongs to the TypeScript file.',
+      },
+    },
+    steps: {
+      text: 'We ran bad code in one. Take a line out of the file and see what gets through.',
+      rows: [
+        {
+          title: 'It looks for your keys.', result: 'Finds nothing', line: 'agent: false,',
+          text: 'Nothing of yours is in there. Your agent and its keys stay on your side.',
+          printed: ["FileNotFoundError: [Errno 2] No such file or directory: '/home/agent/.ssh/id_ed25519'"],
+          without: { result: 'Finds the agent’s keys', text: 'Without that line an agent starts in there too, with keys made for this one sandbox. They aren’t yours, but once the network is open they spend your credit.', printed: ['found OPENAI_API_KEY', 'found HERMES_API_KEY', 'found ANTHROPIC_AUTH_TOKEN', 'found OPENCODE_MODEL_API_KEY'] },
+        },
+        {
+          title: 'It looks at the machine.', result: 'A kernel of its own', line: 'runtime: "firecracker",',
+          text: 'It finds a small machine with a Linux kernel of its own.',
+          printed: ['Linux 6.1.193', '3938 MB of memory'],
+          without: { result: 'A shared machine', text: 'Now Tangle may pick a container, and our run landed in one. It shares the kernel of a much bigger machine.', printed: ['128722 MB of memory'] },
+        },
+        {
+          title: 'It calls out.', result: 'Refused', line: 'egressPolicy: { mode: "blocked" },',
+          text: 'It asks for example.com and is refused. So is everything else.',
+          printed: ['urllib.error.HTTPError: HTTP Error 403: Forbidden'],
+          without: { result: 'Gets through', text: 'Now the site answers with 200, which means OK. The code could have sent it your files.', printed: ['200'] },
+        },
+        {
+          title: 'It never stops.', result: 'Cut off at 10 seconds', line: 'timeoutMs: 10_000,',
+          text: 'After ten seconds it is cut off, and your script goes on.',
+          printed: ['TimeoutError: Process timed out after 10000ms'],
+          without: { result: 'You wait 30 seconds', text: 'You wait for the default instead, three times as long.', printed: ['TimeoutError: Process timed out after 30000ms'] },
+        },
+        {
+          title: 'It lies about the answer.', result: 'Caught', line: 'assert.equal(run.stdout.trim(), "42");',
+          text: 'It skips the work and prints a happy ending. Keep the answer you expect on your side, where the code can’t read it, and compare.',
+          printed: ['AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:', "+ 'All tests passed'", "- '42'"],
+          without: { result: 'Believed', text: 'No error. Your script carries on as if it were true.', printed: ['All tests passed'] },
+        },
+        {
+          title: 'It leaves something behind.', result: 'Not there', line: 'await box.delete();',
+          text: 'The next task gets a new computer, and finds nothing on it.',
+          printed: ['nothing here'],
+          without: { result: 'Still there', text: 'The next task finds the file, because it runs on the same computer.', printed: ['left by the last task'] },
+        },
+        {
+          title: 'It does what you asked.', result: '42',
+          text: 'Good code runs through the same file, and you get its answer. Ours was `print(6 * 7)`.',
+          printed: ['42'],
+        },
+      ],
+    },
+    run: [
+      getKey,
+      install,
+      { title: 'Run the file', text: 'Save it as `check.mts`, and the code you don’t trust as `task.py`.', command: 'node check.mts' },
+    ],
+    boundary: {
+      title: 'A container, gVisor or Firecracker?',
+      text: 'Every program asks a kernel for files, memory and the network. The three differ in whose kernel answers.',
+      ways: [
+        { name: 'A container', layers: ['the host’s kernel', 'your code'], answers: 0, text: 'The machine’s own kernel answers, and everything else on that machine uses the same one.' },
+        { name: 'gVisor', href: 'https://gvisor.dev/docs/architecture_guide/intro/', layers: ['the host’s kernel', 'gVisor', 'your code'], answers: 1, text: 'A kernel written as an ordinary program answers, and makes a restricted set of calls to the host. Check which Linux interfaces your code needs.' },
+        { name: 'A Firecracker microVM', href: 'https://firecracker-microvm.github.io/', layers: ['the host’s kernel', 'Firecracker', 'its own kernel', 'your code'], answers: 2, text: 'A Linux kernel of its own answers, inside a small virtual machine. Ask for this when the code comes from outside your team.' },
+      ],
+      after: 'On Tangle, `runtime: "firecracker"` always gives you a microVM, or the create fails. If you run the machines yourself, you also [restrict the monitor and patch the host and guest](https://github.com/firecracker-microvm/firecracker/blob/main/docs/prod-host-setup.md).',
     },
     blocks: [
-      { h2: 'Defaults, and what you can ask for' },
-      {
-        table: {
-          head: ['', 'Default', 'On request', 'Source'],
-          rows: [
-            ['Isolation', 'A Firecracker microVM with its own kernel, falling back to a Docker container', 'Name the runtime (`runtime: "firecracker"` or `"docker"`) and it never falls back to the other', src('docs', RUNTIME_DOCS)],
-            ['Egress', DEFAULT_EGRESS, 'Choose `open`, `strict` with `allowDomains`, or `blocked`. You can change the policy while the sandbox runs.', src('docs', EGRESS_DOCS)],
-            ['Secrets', 'None in the sandbox', 'A proxy secret: the sandbox sees a placeholder, and the proxy adds the value only on requests to the hosts you name', src('docs', EGRESS_DOCS)],
-            ['Evidence', '`egress.denials()`, best effort', '`egress.activity()`: allowed and refused hosts, with `complete: true` when the record is whole', src('docs', EGRESS_DOCS)],
-          ],
-        },
-      },
-      { h2: 'What blocked mode allows' },
-      { p: `${BLOCKED_EGRESS} See the ${src('egress guide', EGRESS_DOCS)} for the hosts each mode allows.` },
-      { h2: 'Upload and run limits' },
-      {
-        list: [
-          '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts, and resumes an interrupted upload. Uploads travel inbound, so they work under every egress mode.',
-          '`maxLifetimeSeconds` ends the sandbox at a fixed time, and `exec` takes a `timeoutMs`, so runaway code stops on your schedule.',
-          `On shared cores, ${STANDARD_LABEL} costs ${usd(f.standardHour)} an hour, billed by the second (${src('live price list', PRICE_LIST)}).`,
-        ],
-      },
-    ],
-    alternatives: [
-      `${src('Cloudflare Sandbox', rivalCell('cloudflare', 'egress').src)} starts with internet access off. On Tangle, set the policy to \`blocked\` for that behavior.`,
+      { h2: 'What belongs outside the sandbox?' },
+      { p: [
+        'Give your agent a tool that accepts source code and runs a fixed command in the sandbox. Disable access to the host shell and file system.',
+        'Keep credentials and expected answers in your trusted process. Send only the source and input files needed for this task.',
+      ].join(' ') },
+      { p: 'Treat stdout, logs and patches as untrusted data. Limit how much you collect, check the format and test changes against cases the agent cannot edit. Require a separate approval before publishing or deploying anything.' },
+      { h2: 'What does each setting protect?' },
+      { p: `A normal sandbox can inherit your startup scripts, stored credentials and Hub access. [An isolated workspace](${isolation}) excludes those and disables SSH. It requires a fresh personal sandbox. The creation receipt reports the owner context and which secrets the service injected. It cannot establish VM isolation.` },
+      { p: `Tangle supports [Firecracker microVMs and Docker containers](${RUNTIME_DOCS}). Containers share the host kernel, so name \`runtime: "firecracker"\` for hostile code. If you leave the runtime out, you can get either one. If creation fails, stop and check runtime availability.` },
+      { p: `${DEFAULT_EGRESS} ${BLOCKED_EGRESS} The TypeScript SDK pinned above omits this optional setting. Keep preview ports closed and check which user owns a sandbox before accepting commands for its ID.` },
+      { h2: 'When the job needs dependencies' },
+      { p: 'Prefer reviewed dependencies prepared before the run. If a download is necessary, use `strict` and put only the registry in `allowDomains`. Tangle’s control plane and provisioned model endpoints remain reachable. Verify pinned artifacts against trusted hashes. Keep untrusted package scripts and source out of this step.' },
+      { p: `Then shut the door before you add untrusted files, and stop if that update fails. It starts a new window of [network activity](${EGRESS_DOCS}), so read the old one first.` },
+      { code: installFirst.trim(), printed: [
+        '$ npm install left-pad@1.3.0 --ignore-scripts --no-audit --no-fund', 'added 1 package in 754ms',
+        '$ npm view left-pad version --fetch-retries=0', 'npm error code E403', 'npm error 403 403 registry.npmjs.org is not on this sandbox\'s egress allowlist …',
+      ] },
+      { h2: 'Limit the run and confirm cleanup' },
+      { p: 'The example allows ten seconds for the command and requests a five-minute sandbox lifetime. A timeout can leave work running. `delete()` can return before the sandbox is gone, and the deletion can still fail. Save `box.id` and check the [dashboard](https://sandbox.tangle.tools/) when you need to be sure.' },
+      { p: `Choose the CPU, memory and disk for your own workload in the ${src('sandbox estimator', PRICING)}.` },
     ],
     faq: [
-      { q: 'Is a Tangle sandbox a microVM by default?', a: 'Yes. Since 16 Dec 2026 a new sandbox is a Firecracker microVM with its own kernel, and Docker is the fallback. Name `runtime: "firecracker"` to rule out the fallback, or `runtime: "docker"` for a container.' },
-      { q: 'Can code in a blocked sandbox reach the internet?', a: `No. ${BLOCKED_EGRESS} See the ${src('egress guide', EGRESS_DOCS)}.` },
-      { q: 'Can the generated code read my API keys?', a: 'Not if you store them as proxy secrets: the sandbox gets a placeholder, and the proxy adds the real value only on HTTPS requests to the hosts you name.' },
-      { q: 'How do I prove what the code reached?', a: '`box.egress.activity()` lists every allowed and refused host. An empty list with `complete: true` is evidence the sandbox reached nothing.' },
+      { q: 'Is gVisor a microVM?', a: 'gVisor provides a user-space application kernel. Even when it uses KVM, the Sentry handles application system calls. A Firecracker microVM boots a separate guest kernel.' },
+      { q: 'Can I put the agent in the sandbox too?', a: 'A fully blocked sandbox cannot call Router. The [control plane exception](https://docs.tangle.tools/sandbox/egress) requires a client that supports `allowControlPlane`. Use a separate blocked sandbox for untrusted execution when an agent needs those services.' },
+      { q: 'What does an empty network log tell me?', a: 'Check `complete` in `box.egress.activity()`. An empty list with `complete: true` is evidence of no outbound requests in that window. An incomplete record is inconclusive.' },
+      { q: 'Is there free credit?', a: `${NO_FREE_CREDIT}.` },
     ],
   };
 }
@@ -206,16 +287,39 @@ try {
 function cheapest(f: TangleFacts): Guide {
   const jobHour = f.standardHour;
   const thousand = usd((jobHour * 1000 * 5) / 60, 2);
+  const part = (hourly: number) => usd((hourly * 1000 * 5) / 60, 2);
+  const size = `resources: { cpuCores: ${STANDARD.cpu}, memoryMB: ${STANDARD.memoryGB * 1024}, diskGB: ${STANDARD.diskGB} },`;
+  const prices = sandboxPrices(f.rate), at = prices.findIndex(({ id }) => id === 'tangle'), tangle = prices[at]!, lowest = prices[0]!;
   const smallest = f.rate.cpuCoreHourUsd + f.rate.memoryGBHourUsd + STANDARD.diskGB * f.rate.diskGBHourUsd;
   return {
     slug: GUIDE_SLUGS[2],
-    title: 'How much does a batch of sandbox jobs cost?',
+    title: 'What is the cheapest sandbox for running AI agents?',
     answer: [
-      `Compute for 1,000 five-minute jobs comes to about ${thousand} on shared cores with ${STANDARD_LABEL} per job.`,
-      `The hourly rate is ${usd(jobHour)}, billed by the second. Model calls and any network overages are separate.`,
+      `${lowest.name} has the lowest price of the ${prices.length} providers we checked: ${hourLabel(lowest.hourly)} an hour for 4 vCPU and 8 GiB of memory.`,
+      `Tangle, which publishes this page, is number ${at + 1} at ${hourLabel(tangle.hourly)}.`,
     ].join(' '),
+    opening: {
+      table: {
+        head: ['Provider', 'One busy hour', 'What it covers', 'Source'],
+        rows: prices.map((row) => [row.name, hourLabel(row.hourly), row.covers, `${src(where(row.src), row.src)}, ${row.read ? `read ${row.read}` : 'the live rate card'}`]),
+      },
+      note: `The machine is ${MACHINE_LABEL}, with its processors busy for the whole hour. We multiplied each provider’s published rates by it, and one physical core counts as two vCPUs. Plan fees, taxes, network traffic, credits and model calls are left out. The same numbers are [plain data](/sandbox-prices.json), free to quote.`,
+      file: 'What do 1,000 jobs cost on Tangle?',
+    },
+    card: { job: 'Price a batch of jobs', line: `cpuCores: ${STANDARD.cpu}, memoryMB: ${STANDARD.memoryGB * 1024}, diskGB: ${STANDARD.diskGB}`, result: thousand, text: 'For 1,000 jobs of five minutes.' },
+    steps: {
+      text: `Compute for 1,000 five-minute jobs costs ${thousand} on shared cores with ${STANDARD_LABEL} per job. The hourly rate is ${usd(jobHour)}, billed by the second.`,
+      rows: [
+        { title: `${STANDARD.cpu} processors`, result: part(STANDARD.cpu * f.rate.cpuCoreHourUsd), line: size, text: `Each vCPU is ${f.cpu} an hour.` },
+        { title: `${STANDARD.memoryGB} GiB of memory`, result: part(STANDARD.memoryGB * f.rate.memoryGBHourUsd), line: size, text: `Each GiB is ${f.memory} an hour.` },
+        { title: `${STANDARD.diskGB} GB of disk`, result: part(STANDARD.diskGB * f.rate.diskGBHourUsd), line: size, text: `Each GB is ${f.disk} an hour.` },
+        { title: 'A job hangs', result: 'Nine minutes at most', line: 'return await box.exec(`python3 /home/agent/job.py ${id}`, { timeoutMs: 540_000 });', text: 'After nine minutes the command is cut off, and the sandbox is deleted.' },
+        { title: 'A job ends early', result: 'You pay less', line: 'await box.delete();', text: 'You pay by the second, so the bill ends with the sandbox.' },
+      ],
+    },
     code: {
       lang: 'ts',
+      name: 'batch.mts',
       note: `Each job runs in its own sandbox. The example deletes it when the job ends. Keep the number in flight at what your plan allows.`,
       text: `import { Sandbox } from "@tangle-network/sandbox";
 
@@ -241,18 +345,14 @@ async function runJob(id: number) {
 const result = await runJob(0);
 console.log(result.stdout);`,
     },
+    run: [
+      getKey,
+      install,
+      { title: 'Run one job', text: 'Save it as `batch.mts`, and the work of one job as `job.py`.', command: 'node batch.mts' },
+    ],
     blocks: [
-      { h2: 'Rates, side by side' },
-      {
-        table: {
-          head: ['Provider', 'Per vCPU-hour', 'Memory', 'Source'],
-          rows: [
-            ['Tangle', `${f.cpu}, by the second, never below ${f.minimum} an hour per sandbox`, `${f.memory} per GiB-hour`, src('live price list', PRICE_LIST)],
-            ...SANDBOX_RIVALS.map((r) => [r.name, r.cells.cpu.v, r.cells.memory.v, src(new URL(r.cells.cpu.src!).host.replace(/^www\./, ''), r.cells.cpu.src)]),
-          ],
-        },
-      },
-      { p: `Tangle divides \`memoryMB\` by 1,024 in its [billing formula](https://sandbox.tangle.tools/docs/cost). Modal prices a physical core, which it counts as 2 vCPU. Fly.io Sprites, Vercel Sandbox and Cloudflare Sandbox bill CPU only while it is busy, so for jobs that mostly wait on the network their bill can come out lower than the rate suggests. Checked ${CHECKED}.` },
+      { h2: 'What goes into the hourly rate' },
+      { p: `Tangle adds ${f.cpu} per shared core, ${f.memory} per GB of memory and ${f.disk} per GB of disk each hour. The [billing formula](https://sandbox.tangle.tools/docs/cost) divides \`memoryMB\` by 1,024. Compute is billed by the second with a prorated minimum of ${f.minimum} per sandbox-hour (${src('live price list', PRICE_LIST)}).` },
       { h2: 'What a burst costs' },
       {
         table: {
@@ -260,7 +360,7 @@ console.log(result.stdout);`,
           rows: [
             [`Five minutes on ${STANDARD_LABEL}`, usd(jobHour / 12, 4), `${usd(jobHour)} an hour, including disk`],
             ['1,000 five-minute jobs', thousand, 'Total running time at the unrounded rate, before any model calls'],
-            [`1 vCPU, 1 GiB memory, ${STANDARD.diskGB} GB disk`, `${usd(Math.max(smallest, f.rate.minChargeHourUsd))} an hour`,
+            [`1 vCPU, 1 GiB memory, ${STANDARD.diskGB} GiB disk`, `${usd(Math.max(smallest, f.rate.minChargeHourUsd))} an hour`,
               `Billed at the higher of the resource rate (${usd(smallest)}) and the hourly minimum (${f.minimum})`],
           ],
         },
@@ -268,21 +368,19 @@ console.log(result.stdout);`,
       { h2: 'Limits to plan around' },
       {
         list: [
-          `${f.plans.payGo.name} runs ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')} sandbox at a time; ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time (${src('pricing', PRICING)}).`,
+          `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit (${src('pricing', PRICING)}).`,
           `Sandbox creation succeeded in ${f.bench.createRate.rate} of our ${src('benchmark runs', BENCH)} (${f.bench.passWindow}).`,
-          '`box.fs.upload` takes up to 2 GiB per file, in 1 MiB parts.',
+          '`box.fs.upload` takes 2 GiB per file, in 1 MiB parts.',
           `Sandbox creation had ${f.bench.create} (${src('benchmarks', BENCH)}, ${f.bench.window}).`,
         ],
       },
     ],
-    alternatives: [
-      `If jobs spend most of their time waiting, compare ${src('Cloudflare', rivalCell('cloudflare', 'cpu').src)}. It bills only active CPU time, with memory and disk billed as provisioned.`,
-    ],
     faq: [
+      { q: 'Does an agent that mostly waits cost less?', a: 'At some providers. Fly.io Sprites, Cloudflare and Vercel Sandbox bill the processor time used, so an agent waiting for a model costs less there than the table shows. Tangle bills by the second until the sandbox stops.' },
       { q: 'Is the hourly minimum a minimum billed time?', a: `No. It is a floor on the hourly rate: a sandbox bills by the second at the larger of its resource rate and ${f.minimum} an hour.` },
       { q: 'Does a stopped sandbox cost anything?', a: `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}` },
-      { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.name}: ${f.plans.payGo.concurrency.replace(' concurrent sandbox', '')}. ${f.plans.pro.name} and ${f.plans.team.name}: more than one at a time.` },
-      { q: 'How big a file can I upload?', a: 'Up to 2 GiB per file, sent in 1 MiB parts.' },
+      { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.atOnce} on ${f.plans.payGo.name}. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.` },
+      { q: 'How big a file can I upload?', a: '2 GiB per file, sent in 1 MiB parts.' },
     ],
   };
 }
@@ -292,12 +390,24 @@ function perCustomer(f: TangleFacts): Guide {
     slug: GUIDE_SLUGS[3],
     title: 'One sandbox per customer, with a spend cap and a bill for each',
     answer: [
-      'Give each customer a named sandbox with `client.instances.ensure({ key: "customer:42" })` and a separate API key with a budget.',
-      'The next request can resume the same sandbox. Tangle bills your account. Use the ledger entries for each sandbox to invoice your customers.',
+      'Name a sandbox after each customer, and give each one a key with a budget. Every message then finds the same sandbox.',
+      'Tangle bills you, and every charge names its sandbox, so you can bill your customers.',
     ].join(' '),
+    card: { job: 'Give each customer a sandbox', line: 'instances.ensure({ key: "customer:42" })', result: f.fleet.perCustomer, text: `For one customer’s sandbox and model calls, on average over ${f.fleet.customers}.` },
+    steps: {
+      text: 'What each line gets you.',
+      rows: [
+        { title: 'Name it after them', result: 'Always the same one', line: 'key: `customer:${customerId}`,', text: 'The first message makes the sandbox. The next one finds it, wakes it if it stopped, and replaces it if somebody deleted it.' },
+        { title: 'Give them a budget', result: 'Their own money', line: 'const client = new Sandbox({ apiKey: key, baseUrl: "https://sandbox.tangle.tools" });', text: 'Make one key for each customer. Its budget covers their sandbox and its model calls through Tangle Router.' },
+        { title: 'Send their message', result: 'Same conversation', line: 'return instance.turn(text, { thread: "main", turnId: messageId });', text: 'The agent answers in the conversation it already has with this customer.' },
+        { title: 'They go quiet', result: 'Stops after 15 minutes', line: 'idleTimeoutSeconds: 900,', text: `${stoppedCompute} Its files stay.` },
+        { title: 'Read what they cost', result: f.fleet.perCustomer, text: `Every charge names its sandbox. In our run the agents of ${f.fleet.customers} customers each fixed a task, and one customer came to ${f.fleet.perCustomer} on average.` },
+      ],
+    },
     code: {
       lang: 'ts',
-      note: 'Create one budgeted key per customer, for example `tangle keys create customer-42 --budget-usd 20`, and keep it in your own store.',
+      name: 'reply.mts',
+      note: 'Make one key with a budget for each customer, and keep it in your own store.',
       text: `import { Sandbox } from "@tangle-network/sandbox";
 
 export async function reply(customerId: string, key: string, text: string, messageId: string) {
@@ -306,13 +416,18 @@ export async function reply(customerId: string, key: string, text: string, messa
     key: \`customer:\${customerId}\`,
     profile: { version: "v1", backend: { type: "claude-code" } },
     create: {
-      resources: { cpuCores: 1, memoryMB: 2048, diskGB: 10 },
+      resources: { cpuCores: ${STANDARD.cpu}, memoryMB: ${STANDARD.memoryGB * 1024}, diskGB: ${STANDARD.diskGB} },
       idleTimeoutSeconds: 900,
     },
   });
   return instance.turn(text, { thread: "main", turnId: messageId });
 }`,
     },
+    run: [
+      { title: 'Make a key for one customer', text: budgetKey, command: 'tangle keys create customer-42 --budget-usd 20' },
+      install,
+      { title: 'Answer a message', text: 'Save the file as `reply.mts` and call it with that customer’s key.', call: 'await reply("42", key, "Hello", "message-1");' },
+    ],
     blocks: [
       { h2: 'What one customer cost in a real run' },
       { p: `On ${f.fleet.when}, ${f.fleet.customers} customers' agents each fixed a task in their own sandbox. The sandboxes came to ${f.fleet.machine} in all, ${f.fleet.perMachine} each on average, and the model calls to ${f.fleet.model}. Every amount came from the ledger grouped by sandbox (\`${f.fleet.ledger}\`), the same lines you would bill from (${src('pricing', PRICING)}).` },
@@ -334,12 +449,9 @@ export async function reply(customerId: string, key: string, text: string, messa
         list: [
           'Invoicing your customers: Tangle does not send them bills. You read the ledger lines per sandbox and charge them in your own billing.',
           '`client.usage()` gives today’s totals for your account; per-customer totals come from the ledger, grouped by sandbox.',
-          `${f.plans.pro.name} and ${f.plans.team.name} support more than one sandbox at a time. ${f.plans.payGo.name} runs one at a time.`,
+          `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.`,
         ],
       },
-    ],
-    alternatives: [
-      `For sandboxes in your own cloud account, ${src('E2B Enterprise', rivalCell('e2b', 'byoc').src)} supports AWS, Google Cloud and Azure.`,
     ],
     faq: [
       { q: 'How do I get one sandbox per customer without storing sandbox ids?', a: '`client.instances.ensure({ key })` returns the same sandbox for the same key: it creates the first one, resumes a stopped one and replaces a deleted one. The platform records which sandbox serves each key.' },
@@ -352,16 +464,27 @@ export async function reply(customerId: string, key: string, text: string, messa
 
 function router(f: TangleFacts): Guide {
   const cells = tangleRouterCells(f);
-  const columns = [{ name: 'Tangle Router', cells }, ...ROUTER_RIVALS.map((r) => ({ name: r.name, cells: r.cells }))];
   return {
     slug: GUIDE_SLUGS[4],
     title: 'Check the cost of a model call with Tangle Router',
     answer: [
-      'Point your OpenAI client at `https://router.tangle.tools/v1` with a Tangle key. Read the exact dollar charge in `usage.cost` when available.',
-      'Set a dollar budget on the key to refuse calls that would exceed it.',
+      'Keep your OpenAI client and change one line. The answer then carries the exact charge in `usage.cost`, whenever it is known.',
+      'With a budget on the key, a call that could go past it is refused.',
     ].join(' '),
+    card: { job: 'See what one model call cost', line: 'response.usage.cost', result: '$0.000135778', text: 'For 38 tokens in and 62 out.' },
+    steps: {
+      text: 'What each line gets you.',
+      rows: [
+        { title: 'Point it at the Router', result: 'One line', line: 'baseURL: "https://router.tangle.tools/v1",', text: 'Your OpenAI client stays the same. It uses a Tangle key.' },
+        { title: 'Pick a model', result: 'By name', line: 'model: "google/gemini-3.8-flash",', text: 'Change the name and nothing else. Each answer carries its price per token in two headers.' },
+        { title: 'Read what it cost', result: '$0.000135778', line: 'console.log("charged USD", response.usage.cost);', text: 'This is what was taken from your balance. In our test, a DeepSeek call of 38 tokens in and 62 out cost this much.' },
+        { title: 'The cost isn’t known', result: 'Left out, never 0', line: 'usage: OpenAI.CompletionUsage & { cost?: number };', text: 'An estimated charge, or a call on your own provider key, has no `usage.cost`.' },
+        { title: 'Set a limit', result: `${f.cap.over} over`, line: 'apiKey: process.env.TANGLE_API_KEY,', text: `Give the key a budget, and a call that could go past it is refused before it runs. In our test, nothing was charged past a ${f.cap.cap} cap.` },
+      ],
+    },
     code: {
       lang: 'ts',
+      name: 'ask.mts',
       note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, and on a refused call. ' + PROVIDER_KEY + ' A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
       text: `import OpenAI from "openai";
 
@@ -376,22 +499,23 @@ type Charged = OpenAI.ChatCompletion & {
 };
 
 const response = (await client.chat.completions.create({
-  model: "openai/gpt-4o-mini",
+  model: "google/gemini-3.8-flash",
   messages: [{ role: "user", content: "One sentence on sandboxes." }],
 })) as Charged;
 
 console.log(response.choices[0].message.content);
 console.log("charged USD", response.usage.cost);`,
     },
+    run: [
+      getKey,
+      { title: 'Install OpenAI’s client', text: install.text, command: `npm install openai@${dependencies.openai}` },
+      { title: 'Run the file', text: 'Save it as `ask.mts`.', command: 'node ask.mts' },
+    ],
     blocks: [
       { h2: 'What the cost looks like' },
       { p: `In our published test of the Router, a non-streamed \`deepseek/deepseek-v4.1-flash\` call of 38 input tokens and 62 output tokens returned \`usage.cost: 0.000135778\`, the rounded sum of 38 × \`x-tangle-price-input\` and 62 × \`x-tangle-price-output\`. Its \`x-tangle-cost-usd\` header matched. A streamed call's last usage chunk carried \`usage.cost\` the same way (${src('the test', ROUTER_RECORD)}).` },
-      { h2: 'Tangle Router, OpenRouter and LiteLLM' },
-      { md: tableMarkdown(ROUTER_ROWS, columns), html: 'router-table' },
-      { p: checkedLine },
-    ],
-    alternatives: [
-      `If you need a gateway inside your network, you can ${src('host LiteLLM yourself', 'https://docs.litellm.ai/docs/data_security')}.`,
+      { h2: 'What Tangle Router bills and reports' },
+      { table: { head: ['Tangle Router', 'What it does', 'Source'], rows: ROUTER_ROWS.map(([id, label]) => [label, cells[id].v, cells[id].src ? src(where(cells[id].src), cells[id].src) : '']) } },
     ],
     faq: [
       { q: 'How do I see what one request cost?', a: 'Read `usage.cost` in the response: in the body of a non-streamed answer, or in the last usage chunk of a stream. It is there on chat completions, the Responses API and Messages alike, and is omitted, never 0, when any amount is estimated or unknown. A non-streamed answer also sends the same amount in the `X-Tangle-Cost-USD` header.' },
@@ -405,8 +529,8 @@ console.log("charged USD", response.usage.cost);`,
 let guides: Promise<Guide[]> | undefined;
 
 export function loadGuides(): Promise<Guide[]> {
-  guides ??= Promise.all([tangleFacts(), fetchPlanLimits()]).then(([f, limits]) => [
-    longJobs(f, limits), untrusted(f), cheapest(f), perCustomer(f), router(f),
+  guides ??= tangleFacts().then((f) => [
+    longJobs(f), untrusted(), cheapest(f), perCustomer(f), router(f),
   ]);
   return guides;
 }
@@ -422,17 +546,38 @@ export const guideMdPath = (slug: string) => `/guides/${slug}.md`;
 
 /** The guide as Markdown, for agents that fetch the .md copy. Same copy as the page, block for block. */
 export function guideMarkdown(g: Guide): string {
-  const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)} · Rival sources checked ${CHECKED}`, ''];
-  for (const step of g.code.setup ?? []) out.push(step, '');
-  out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '', g.code.note, '');
+  const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)}`, ''];
+  const table = ({ head, rows }: { head: string[]; rows: string[][] }) => [`| ${head.map(mdCell).join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(mdCell).join(' | ')} |`), ''];
+  if (g.opening) out.push(...table(g.opening.table), g.opening.note, '', `## ${g.opening.file}`, '');
+  for (const step of g.run) out.push(`${step.title}: ${step.text}`, '', ...('command' in step ? ['```sh', step.command] : ['```ts', step.call]), '```', '');
+  out.push(`\`${g.code.name}\`:`, '');
+  out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '');
+  out.push(g.code.note, '');
+  const { text: lead, rows } = g.steps;
+  out.push(lead, '');
+  if (!rows.some(({ printed }) => printed)) out.push(...rows.map(({ title, result, text, line }) => `- ${title}: ${result}. ${text}${line ? ` Its line is \`\` ${line} \`\`.` : ''}`), '');
+  else {
+    const cell = (result: string, text: string, printed: string[] = []) => mdCell(`${result}. ${text} It printed \`${printed.join(' ')}\`.`);
+    out.push('| What the code does | With the file as it stands | With one line taken out |', '|---|---|---|');
+    for (const { title, result, text, line, printed, without } of rows) {
+      out.push(`| ${title} | ${cell(result, text, printed)} | ${without ? `Without \`${mdCell(line!)}\`: ${cell(without.result, without.text, without.printed)}` : ''} |`);
+    }
+    out.push('');
+  }
+  if (g.code.python) out.push(g.code.python.setup, '', '```python', g.code.python.text, '```', '', g.code.python.note, '');
+  if (g.boundary) {
+    out.push(`## ${g.boundary.title}`, '', g.boundary.text, '');
+    for (const { name, href, text } of g.boundary.ways) out.push(`- ${href ? `[${name}](${href})` : name}: ${text}`);
+    out.push('', g.boundary.after, '');
+  }
   for (const b of g.blocks) {
     if ('h2' in b) out.push(`## ${b.h2}`, '');
     else if ('p' in b) out.push(b.p, '');
     else if ('list' in b) out.push(...b.list.map((l) => `- ${l}`), '');
-    else if ('table' in b) out.push(`| ${b.table.head.map(mdCell).join(' | ')} |`, `|${b.table.head.map(() => '---').join('|')}|`, ...b.table.rows.map((r) => `| ${r.map(mdCell).join(' | ')} |`), '');
-    else out.push(b.md, '');
+    else if ('table' in b) out.push(...table(b.table));
+    else out.push('```ts', b.code, '```', '', 'It printed:', '', '```text', ...b.printed, '```', '');
   }
-  out.push(`## Alternatives as of ${CHECKED}`, '', ...g.alternatives.map((a) => `- ${a}`), '', '[Compare providers](https://tangle.tools/compare/)', '');
+  out.push('[Compare sandboxes](https://tangle.tools/compare/)', '');
   out.push('## Questions', '');
   for (const { q, a } of g.faq) out.push(`### ${q}`, '', a, '');
   out.push(startNowMarkdown(startNowTag(guideMdPath(g.slug))));
@@ -446,7 +591,6 @@ export const markdownRoute = (slug: (typeof GUIDE_SLUGS)[number]) => async () =>
 /** FAQPage structured data, from the same questions the page prints. */
 export function faqJsonLd(g: Guide) {
   return {
-    '@context': 'https://schema.org',
     '@type': 'FAQPage',
     mainEntity: g.faq.map(({ q, a }) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: inlineText(a) } })),
   };

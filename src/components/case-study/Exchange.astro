@@ -1,0 +1,41 @@
+---
+// One moment from a published record: who said what, when, and a way into the record at that point. The words are checked
+// against the record while the site builds, so a quote can never drift from what was said.
+import { readFileSync } from 'node:fs';
+import { ASKER, clock, type Team } from './team';
+import type { Line } from '../../data/case-studies/rocket-engine/findings';
+interface Props { /** The published record's folder, under public/. */ record: string; team: Team; lines: Line[]; open: number }
+const { record, team, lines, open } = Astro.props;
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : value && typeof value === 'object' ? Object.values(value).map(text).join('\n') : '');
+const { messages } = JSON.parse(readFileSync(`./public${record}/${team.key}/messages.json`, 'utf8')) as { messages: { from: string; to: string[]; at: string; text: string; summary?: string }[] };
+const name = (id: string) => (id === 'lead' ? 'the lead' : id === ASKER ? 'Tangle' : team.agents.find((a) => a.id === id)!.name);
+const said = lines.map(({ agent, seq, quote }) => {
+  const rows = JSON.parse(readFileSync(`./public${record}/${team.key}/${agent}.json`, 'utf8')).events as { seq: number; at: string; event: { kind: string } }[];
+  const row = rows.find((r) => r.seq === seq);
+  if (!row || !text(row.event).includes(quote)) throw new Error(`Not in the ${team.key} record at ${agent} ${seq}: ${quote}`);
+  // Where the words went: to another agent, or nowhere. A line an agent was given, or got back from a tool, says so.
+  const sent = messages.find((m) => m.from === agent && Math.abs(Date.parse(m.at) - Date.parse(row.at)) < 5000 && `${m.summary ?? ''}\n${m.text}`.includes(quote));
+  const how = sent ? `to ${name(sent.to[0])}` : { user: 'was told', 'tool-result': 'got back', text: 'in its own notes', notice: 'thought' }[row.event.kind] ?? 'wrote';
+  return { agent, quote, at: row.at, name: team.agents.find((a) => a.id === agent)!.name, how };
+});
+const here = said[open], link = `#record/${team.key}/${here.agent}/${here.at.slice(11, 19).replaceAll(':', '')}`;
+---
+<figure class="cs-exchange">
+  <ol>
+    {said.map(({ quote, at, name, how }) => <li><p><b>{name}</b>{how && ` ${how}`} <time datetime={at}>{clock(at)}</time></p><blockquote>{quote}</blockquote></li>)}
+  </ol>
+  <figcaption>From the {team.name.toLowerCase()} team. <a class="site-link" href={link} data-words={here.quote}>See it in the record</a></figcaption>
+</figure>
+
+<style is:global>
+  .cs-exchange ol { display: grid; }
+  .cs-exchange li { position: relative; padding: 0 0 26px 30px; }
+  .cs-exchange li::before { content: ''; position: absolute; left: 0; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--black); }
+  .cs-exchange li:not(:last-child)::after { content: ''; position: absolute; left: 5px; top: 24px; bottom: 0; width: 2px; background: color-mix(in srgb, var(--grey) 34%, white); }
+  .cs-exchange li p { color: var(--grey); font-size: 15px; line-height: 1.5; }
+  .cs-exchange b { color: var(--black); font-weight: 640; }
+  .cs-exchange time { margin-left: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cs-exchange blockquote { margin: 4px 0 0; font-size: 19px; line-height: 1.42; letter-spacing: -.012em; text-wrap: pretty; overflow-wrap: anywhere; }
+  .cs-exchange figcaption { padding-left: 30px; color: var(--grey); font-size: 15px; }
+</style>
