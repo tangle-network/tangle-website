@@ -43,7 +43,7 @@ function sandbox(facts: TangleFacts): Answer {
     ...answerPage('what-is-an-ai-agent-sandbox'),
     description: 'An AI agent sandbox is an isolated Linux computer where an agent runs code, with its own files and terminal, apart from the machine that holds your keys.',
     paragraphs: [
-      { heading: 'What Tangle runs', text: `Tangle Sandbox starts a Firecracker microVM by default, and it can fall back to a Docker container unless you set \`runtime\` to \`firecracker\`. ${price} Both figures are read from the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes) and shown on [pricing](/pricing/).` },
+      { heading: 'What Tangle runs', text: `Tangle Sandbox supports Firecracker microVMs and Docker containers. Set \`runtime\` to \`firecracker\` or \`docker\` when you create one. ${price} Both figures are read from the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes) and shown on [pricing](/pricing/).` },
       { text: 'The longer account of isolation, egress and measured start times is the [sandbox post](/blog/ai-agent-sandbox/). A task that runs untrusted code is the [untrusted-code guide](/guides/sandbox-for-untrusted-ai-code/). The [security docs](https://docs.tangle.tools/sandbox/security) name the boundary, and the [quickstart](https://docs.tangle.tools/sandbox/quickstart) creates the first machine.' },
     ],
     table: {

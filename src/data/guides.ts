@@ -157,7 +157,7 @@ function longJobs(f: TangleFacts): Guide {
         `The machines stopped and the final charge was ${f.cap.charged}.`,
       ].join(' ') },
       { h2: 'How fast it starts' },
-      { p: 'Tangle defaults to a Firecracker microVM with Docker as the fallback. Request `runtime: "firecracker"` to rule out the fallback.' },
+      { p: 'Tangle supports Firecracker microVMs and Docker containers. For untrusted code, create with `runtime: "firecracker"`.' },
       { p: [
         `We timed the ${src('first reply', BENCH)} from sandbox creation (${f.bench.window}). The test used ${f.bench.replyModels} to simulate a model reply.`,
         `Claude Code had ${firstReplyTiming('Claude Code')}. Codex had ${firstReplyTiming('Codex')}.`,
@@ -251,7 +251,7 @@ function untrusted(): Guide {
         { name: 'gVisor', href: 'https://gvisor.dev/docs/architecture_guide/intro/', layers: ['the host’s kernel', 'gVisor', 'your code'], answers: 1, text: 'A kernel written as an ordinary program answers, and makes a restricted set of calls to the host. Check which Linux interfaces your code needs.' },
         { name: 'A Firecracker microVM', href: 'https://firecracker-microvm.github.io/', layers: ['the host’s kernel', 'Firecracker', 'its own kernel', 'your code'], answers: 2, text: 'A Linux kernel of its own answers, inside a small virtual machine. Ask for this when the code comes from outside your team.' },
       ],
-      after: 'On Tangle, `runtime: "firecracker"` rules out a Docker fallback. If you run the machines yourself, you also [restrict the monitor and patch the host and guest](https://github.com/firecracker-microvm/firecracker/blob/main/docs/prod-host-setup.md).',
+      after: 'On Tangle, `runtime: "firecracker"` always gives you a microVM, or the create fails. If you run the machines yourself, you also [restrict the monitor and patch the host and guest](https://github.com/firecracker-microvm/firecracker/blob/main/docs/prod-host-setup.md).',
     },
     blocks: [
       { h2: 'What belongs outside the sandbox?' },
@@ -262,7 +262,7 @@ function untrusted(): Guide {
       { p: 'Treat stdout, logs and patches as untrusted data. Limit how much you collect, check the format and test changes against cases the agent cannot edit. Require a separate approval before publishing or deploying anything.' },
       { h2: 'What does each setting protect?' },
       { p: `A normal sandbox can inherit your startup scripts, stored credentials and Hub access. [An isolated workspace](${isolation}) excludes those and disables SSH. It requires a fresh personal sandbox. The creation receipt reports the owner context and which secrets the service injected. It cannot establish VM isolation.` },
-      { p: `If you omit the runtime, Tangle checks team and account defaults before using the platform default, a [Firecracker microVM](${RUNTIME_DOCS}) with Docker as the fallback. Docker containers share the host kernel. Naming the runtime explicitly prevents fallback. If creation fails, stop and check runtime availability.` },
+      { p: `Tangle supports [Firecracker microVMs and Docker containers](${RUNTIME_DOCS}). Containers share the host kernel, so name `runtime: "firecracker"` for hostile code. If you leave the runtime out, you can get either one. If creation fails, stop and check runtime availability.` },
       { p: `${DEFAULT_EGRESS} ${BLOCKED_EGRESS} The TypeScript SDK pinned above omits this optional setting. Keep preview ports closed and check which user owns a sandbox before accepting commands for its ID.` },
       { h2: 'When the job needs dependencies' },
       { p: 'Prefer reviewed dependencies prepared before the run. If a download is necessary, use `strict` and put only the registry in `allowDomains`. Tangle’s control plane and provisioned model endpoints remain reachable. Verify pinned artifacts against trusted hashes. Keep untrusted package scripts and source out of this step.' },
