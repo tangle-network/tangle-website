@@ -59,3 +59,13 @@ jobs:
             if git push origin HEAD:refs/heads/status-data; then exit 0; fi
           done
           exit 1
+
+      # The page is sent with this snapshot, and an agent reads nothing else. From 18 to 31 December 2026 it stood still unseen.
+      - name: Fail while the snapshot in the page is older than a day
+        if: always()
+        run: |
+          curl -fsS --retry 3 https://tangle.tools/status/history.json | node --input-type=module -e "
+            let text = ''; for await (const part of process.stdin) text += part;
+            const { generatedAt } = JSON.parse(text), hours = (Date.now() - Date.parse(generatedAt)) / 3_600_000;
+            console.log('The page is sent with checks of ' + generatedAt + ', ' + hours.toFixed(1) + ' hours old.');
+            if (!(hours < 24)) { console.log('::error::The status page is sent with old checks. Look at the workflow Collect status history.'); process.exit(1); }"
