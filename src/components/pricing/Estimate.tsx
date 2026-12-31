@@ -90,7 +90,8 @@ export default function Estimate({ rates, limits }: Props) {
 
   function update(key: Key, value: string) {
     setDraft({ ...draft, [key]: value });
-    if (key === 'cpu' || key === 'memory') setShape('Custom');
+    // A size's name stands for its disk as well, on every page.
+    if (key === 'cpu' || key === 'memory' || key === 'diskGB') setShape('Custom');
   }
 
   function input(key: Key) {
