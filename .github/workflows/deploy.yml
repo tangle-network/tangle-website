@@ -19,6 +19,7 @@ jobs:
     permissions:
       contents: read
       deployments: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
 
@@ -83,3 +84,18 @@ jobs:
           name: browsers
           path: ${{ runner.temp }}/browsers
           if-no-files-found: ignore
+
+      # On 31 December 2026 a merge broke the build and nobody heard for 85 minutes. This leaves an open finding on the pull
+      # request that was merged, and our sweep takes open findings to whoever wrote it.
+      - name: Tell the author that this change is not live
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          read -r number head < <(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '.[0] | "\(.number) \(.head.sha)"')
+          gh api "$api/pulls/$number/comments" -f commit_id="$head" -f subject_type=file \
+            -f path="$(gh api "$api/pulls/$number/files" --jq '.[0].filename')" \
+            -f body="**The website did not deploy, so this change is not live**
+
+          Until a later deploy passes, tangle.tools serves an older version and no other merge reaches it either. The failed step and its log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. If the cause is not in this change, say so here." --jq .html_url
