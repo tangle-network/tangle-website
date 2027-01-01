@@ -22,6 +22,7 @@ import { recordDates, timing } from './benchmarks/timing.mjs';
 import { NEW_SANDBOX, newSandboxMeasures } from './benchmarks/measures.mjs';
 import { startNowMarkdown } from './start-now.mjs';
 import { ANSWER_PAGES } from './answer-pages.mjs';
+import { checkedRates } from './rate-check.mjs';
 
 export { RATE_CARD_URL };
 const SITE = 'https://tangle.tools';
@@ -31,7 +32,7 @@ export async function fetchRates() {
   const response = await fetch(RATE_CARD_URL, { headers: { accept: 'application/json' } });
   if (!response.ok) throw new Error(`${RATE_CARD_URL} returned ${response.status}`);
   const card = await response.json();
-  return { ...card.pools.general, firstTopupMinUsd: firstTopupFrom(card) };
+  return { ...checkedRates(card.pools.general), firstTopupMinUsd: firstTopupFrom(card) };
 }
 
 /** Demote every Markdown heading outside fenced code by one level, so a whole file nests under one section. */
