@@ -205,7 +205,7 @@ Each answer has a plain Markdown copy (.md) with the same numbers, code and sour
 - [Run coding agents in parallel, each in its own sandbox](https://tangle.tools/guides/run-coding-agents-in-parallel/): a recorded run of twelve agents with the time and cost of each. Markdown copy https://tangle.tools/guides/run-coding-agents-in-parallel.md, the same numbers as data https://tangle.tools/parallel-agents.json
 - [How to sandbox AI agents running untrusted code](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/) — gVisor, Firecracker microVMs and hosted sandboxes. Check credential isolation and blocked egress in TypeScript. Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
 - [What does a sandbox for an AI agent cost?](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md, the same prices as data https://tangle.tools/sandbox-prices.json
-- [One sandbox per customer, with a spend cap and a bill for each](https://tangle.tools/guides/sandbox-per-customer-billing/): Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md
+- [Run AI agents for your users: one sandbox, budget and bill each](https://tangle.tools/guides/sandbox-per-customer-billing/): one TypeScript file, and what twelve agents cost. Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md, the same numbers as data https://tangle.tools/customer-agents.json
 - [Check the cost of a model call with Tangle Router](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md
 
 ## Comparisons
