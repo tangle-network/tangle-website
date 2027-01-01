@@ -206,7 +206,7 @@ Each answer has a plain Markdown copy (.md) with the same numbers, code and sour
 - [How to sandbox AI agents running untrusted code](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/) — gVisor, Firecracker microVMs and hosted sandboxes. Check credential isolation and blocked egress in TypeScript. Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
 - [What does a sandbox for an AI agent cost?](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md, the same prices as data https://tangle.tools/sandbox-prices.json
 - [Run AI agents for your users: one sandbox, budget and bill each](https://tangle.tools/guides/sandbox-per-customer-billing/): one TypeScript file, and what twelve agents cost. Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md, the same numbers as data https://tangle.tools/customer-agents.json
-- [Check the cost of a model call with Tangle Router](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md
+- [Cap LLM spend per API key: a hard dollar limit that holds](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): a $1 budget tested with 50 calls at once, one TypeScript file, and how to read what a model call cost. Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md, the same numbers as data https://tangle.tools/key-budget.json
 
 ## Comparisons
 

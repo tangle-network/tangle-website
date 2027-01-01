@@ -8,6 +8,7 @@ import sandboxUntrusted from '../../scripts/examples-typecheck/guides/sandbox-un
 import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
 import installFirst from '../../scripts/examples-typecheck/guides/install-first.mts?raw';
 import parallelFile from '../../scripts/examples-typecheck/guides/parallel-agents.mts?raw';
+import keyBudgetFile from '../../scripts/examples-typecheck/guides/key-budget.mts?raw';
 import customerFile from '../../scripts/examples-typecheck/guides/customer-agent.mts?raw';
 import oneApiFile from '../../scripts/examples-typecheck/guides/one-api.mts?raw';
 import sandboxUntrustedPy from '../../scripts/examples-typecheck/guides/sandbox-untrusted.py?raw';
@@ -20,6 +21,7 @@ import { formatUsdCents } from './plans.mjs';
 import { FIRST_TOPUP_MIN_USD, PREPAID } from './first-topup.mjs';
 import { diskSince, hourLabel, hourlyPrice } from './sandbox-hour.mjs';
 import { COUNTED, START_DATES, oneApiAgents } from './one-api';
+import { KEY_BUDGET, ONE_CALL } from './key-budget';
 import { RUN } from './parallel-run';
 import { CUSTOMERS } from './customer-agents';
 import { MACHINE, MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
@@ -447,7 +449,7 @@ function perCustomer(f: TangleFacts): Guide {
       text: customerFile.trim(),
     },
     run: [
-      { title: 'Make a key for one customer', text: `${firstKey}. Set its limit to what all your customers together may spend a month. Put it in \`TANGLE_API_KEY\` and install the [CLI](${docs}/cli#install). It then makes a key for each customer.`, command: 'tangle keys create customer-42 --budget-usd 20' },
+      { title: 'Make a key for one customer', text: `${firstKey}. Set its limit to what all your customers together may spend a month. Put it in \`TANGLE_API_KEY\` and install the [CLI](${docs}/cli#install). It then makes a key for each customer. \`--budget-usd\` holds for the key’s whole life. For a limit that starts again each month, send \`monthlyBudgetUsd\` [through the API](https://docs.tangle.tools/sandbox/authentication#create-a-key-from-your-own-code).`, command: 'tangle keys create customer-42 --budget-usd 20' },
       install,
       { title: 'Run the file', text: 'Save it as `reply.mts` and put in the key you just made. It sends two messages, and the second one asks about the first.', command: 'CUSTOMER_KEY=their-key node reply.mts' },
     ],
@@ -476,65 +478,87 @@ function perCustomer(f: TangleFacts): Guide {
   };
 }
 
+/** /guides/openai-compatible-router-per-request-cost/. The budget test and the priced call are in key-budget.ts. */
 function router(f: TangleFacts): Guide {
+  const docs = 'https://docs.tangle.tools';
   const cells = tangleRouterCells(f);
+  const test = KEY_BUDGET, call = ONE_CALL;
+  const budget = usd(test.capUsd, 0), charged = usd(test.chargedUsd, 6), machines = test.machines === 10 ? 'ten' : String(test.machines);
+  const page = guidePath(GUIDE_SLUGS[4]);
   return {
     slug: GUIDE_SLUGS[4],
-    title: 'Check the cost of a model call with Tangle Router',
+    title: 'Cap LLM spend per API key: a hard dollar limit that holds',
     answer: [
-      'Keep your OpenAI client and change one line. The answer then carries the exact charge in `usage.cost`, whenever it is known.',
-      'With a budget on the key, a call that could go past it is refused.',
+      'Give the key a dollar budget.',
+      'Before each call, Tangle Router sets aside the most that call could cost, and refuses the call if the budget can’t cover it.',
+      `In our test, one key with a ${budget} budget paid for ${machines} sandboxes and got ${test.modelCalls} model calls at the same moment: ${test.answered} were answered, ${test.refused} were refused, and ${charged} was charged in all.`,
+      `An answered call also [tells you what it cost](${page}#what-the-cost-looks-like).`,
     ].join(' '),
-    card: { job: 'See what one model call cost', line: 'response.usage.cost', result: '$0.000135778', text: 'For 38 tokens in and 62 out.' },
+    opening: {
+      title: 'What the budget does',
+      table: {
+        head: ['What you need', 'On Tangle', 'What we measured'],
+        rows: [
+          ['A limit that holds', 'A dollar budget on the key', `${budget} budget: ${charged} charged, ${usd(test.overshootUsd, 2)} over, on ${test.day}`],
+          ['No overshoot when calls arrive together', 'Each call sets aside its highest cost before it runs', `${test.modelCalls} calls sent within ${test.sentWithin} seconds: ${test.answered} answered, ${test.refused} refused`],
+          ['A refusal your code can read', 'HTTP 402 with the code `key_budget_exhausted`', `All ${test.refused} refused calls got it, and none was charged`],
+          ['One limit for models and machines', 'The same key pays for Tangle Router calls and sandboxes', `${usd(test.byType.inference.usd, 3)} for model calls and ${usd(test.byType.compute.usd, 3)} for ${test.machines} sandboxes`],
+          ['The cost of each call', '`usage.cost` in the answer', `$${call.usd} for ${call.inputTokens} tokens in and ${call.outputTokens} out, on ${call.model}`],
+        ],
+      },
+      more: 'Model calls on your own provider key or your own plan don’t count against the budget, because that provider bills you.',
+      note: `The budget test was our own, on one key, with calls to ${test.model}. The amounts are from our billing record. The cost of a single call comes from a second test. The same numbers are [plain data](/key-budget.json), free to quote.`,
+      file: 'The file that handles the limit',
+    },
+    card: { job: 'Cap an API key and see what each call cost', line: '--budget-usd 25', result: `${usd(test.overshootUsd, 2)} over`, text: `One key with a ${budget} budget got ${test.modelCalls} calls at once.` },
     steps: {
-      text: 'What each line gets you.',
+      text: 'The lines that matter.',
       rows: [
-        { title: 'Point it at the Router', result: 'One line', line: 'baseURL: "https://router.tangle.tools/v1",', text: 'Your OpenAI client stays the same. It uses a Tangle key.' },
-        { title: 'Pick a model', result: 'By name', line: 'model: "google/gemini-3.8-flash",', text: 'Change the name and nothing else. Each answer carries its price per token in two headers.' },
-        { title: 'Read what it cost', result: '$0.000135778', line: 'console.log("charged USD", response.usage.cost);', text: 'This is what was taken from your balance. In our test, a DeepSeek call of 38 tokens in and 62 out cost this much.' },
-        { title: 'The cost isn’t known', result: 'Left out, never 0', line: 'usage: OpenAI.CompletionUsage & { cost?: number };', text: 'An estimated charge, or a call on your own provider key, has no `usage.cost`.' },
-        { title: 'Set a limit', result: `${f.cap.over} over`, line: 'apiKey: process.env.TANGLE_API_KEY,', text: `Give the key a budget, and a call that could go past it is refused before it runs. In our test, nothing was charged past a ${f.cap.cap} cap.` },
+        { title: 'Use the key with the budget', result: 'Nothing else to set', line: 'apiKey: process.env.TANGLE_API_KEY,', text: 'The limit belongs to the key, so every program that uses it shares one budget.' },
+        { title: 'Point it at the Router', result: 'One line', line: 'baseURL: "https://router.tangle.tools/v1",', text: 'Your OpenAI client stays the same. Put in any model name from the [catalog](https://router.tangle.tools/models).' },
+        { title: 'Limit the answer', result: 'Less set aside', line: 'max_tokens: 2000,', text: 'A shorter answer can cost less, so more calls fit into the budget at once. Without this line, the Router may pick a lower limit that fits what is left.' },
+        { title: 'Read what it cost', result: `$${call.usd}`, line: 'console.log("charged USD", response.usage.cost);', text: `This is what was taken from your balance. A ${call.model} call cost this much in our test.` },
+        { title: 'Catch the refusal', result: 'HTTP 402', line: 'if (!(error instanceof OpenAI.APIError) || error.status !== 402) throw error;', text: 'Tell your user the limit is reached, or stop the job. Sending the same call again doesn’t help until the key has more budget.' },
       ],
     },
     code: {
       lang: 'ts',
       name: 'ask.mts',
-      note: '`usage.cost` is the amount taken from your balance for that call. It is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, and on a refused call. ' + PROVIDER_KEY + ' A stream carries it on its last data frame, and a non-streamed answer also sends it in the `X-Tangle-Cost-USD` header.',
-      text: `import OpenAI from "openai";
-
-const client = new OpenAI({
-  apiKey: process.env.TANGLE_API_KEY,
-  baseURL: "https://router.tangle.tools/v1",
-});
-
-// OpenAI's types omit usage.cost, OpenRouter's field for the charge.
-type Charged = OpenAI.ChatCompletion & {
-  usage: OpenAI.CompletionUsage & { cost?: number };
-};
-
-const response = (await client.chat.completions.create({
-  model: "google/gemini-3.8-flash",
-  messages: [{ role: "user", content: "One sentence on sandboxes." }],
-})) as Charged;
-
-console.log(response.choices[0].message.content);
-console.log("charged USD", response.usage.cost);`,
+      note: '`usage.cost` is left out, never sent as 0, when the charge is estimated or unknown, when you bring your own provider key, and on a refused call. ' + PROVIDER_KEY,
+      text: keyBudgetFile.trim(),
     },
     run: [
-      getKey,
+      { title: 'Make a key with a budget', text: `Add credit, from ${topup}, and [make a key](https://id.tangle.tools/app/keys/new?for=model). Under “other limits”, set “Most in its whole life” to $25.`, command: getKey.command },
       { title: 'Install OpenAI’s client', text: install.text, command: `npm install openai@${dependencies.openai}` },
       { title: 'Run the file', text: 'Save it as `ask.mts`.', command: 'node ask.mts' },
     ],
     blocks: [
+      { h2: 'One limit for good, or one each month' },
+      { table: { head: ['The limit', 'For the key’s whole life', 'For each month'], rows: [
+        ['On the keys page', '“Most in its whole life”', '“Most it may spend” a month'],
+        ['With a command', `\`tangle keys create my-app --budget-usd 25\`, [in the terminal](${docs}/sandbox/authentication#limit-what-a-key-can-do)`, `\`"monthlyBudgetUsd": 25\`, [through the API](${docs}/sandbox/authentication#create-a-key-from-your-own-code)`],
+        ['When it starts again', 'Never', 'On the first of the month, UTC'],
+        ['What a used-up key gets', 'HTTP 402, `key_budget_exhausted`', 'HTTP 402, `key_budget_exhausted`'],
+      ] } },
+      { p: 'Our test used a budget for the key’s whole life. A key that was made with another key also counts against the budget of that one.' },
+      { h2: 'What a refused call says' },
+      { p: 'Each of these is an HTTP 402, sent before the call reaches a model.' },
+      { table: { head: ['Code', 'What it means', 'What to do'], rows: [
+        ['`key_budget_exhausted`', 'The budget is used up, or this call could cost more than is left', 'Give the key more budget, or use another key'],
+        ['`balance_below_useful_answer`', 'What is left would cut the answer too short to be useful', 'Read the amount in the message, or set a lower `max_tokens`'],
+        ['`payment_required`', 'The account has too little credit', `[Add credit](https://id.tangle.tools/app/billing)`],
+      ] } },
       { h2: 'What the cost looks like' },
-      { p: `In our published test of the Router, a non-streamed \`deepseek/deepseek-v4.1-flash\` call of 38 input tokens and 62 output tokens returned \`usage.cost: 0.000135778\`, the rounded sum of 38 × \`x-tangle-price-input\` and 62 × \`x-tangle-price-output\`. Its \`x-tangle-cost-usd\` header matched. A streamed call's last usage chunk carried \`usage.cost\` the same way (${src('the test', ROUTER_RECORD)}).` },
+      { p: `In our published test of the Router, a non-streamed \`${call.modelId}\` call of ${call.inputTokens} input tokens and ${call.outputTokens} output tokens returned \`usage.cost: ${call.usd}\`, the rounded sum of ${call.inputTokens} × \`x-tangle-price-input\` and ${call.outputTokens} × \`x-tangle-price-output\`. Its \`x-tangle-cost-usd\` header matched. A streamed call's last usage chunk carried \`usage.cost\` the same way (${src('the test', ROUTER_RECORD)}).` },
       { h2: 'What Tangle Router bills and reports' },
       { table: { head: ['Tangle Router', 'What it does', 'Source'], rows: ROUTER_ROWS.map(([id, label]) => [label, cells[id].v, cells[id].src ? src(where(cells[id].src), cells[id].src) : '']) } },
     ],
     faq: [
-      { q: 'How do I see what one request cost?', a: 'Read `usage.cost` in the response: in the body of a non-streamed answer, or in the last usage chunk of a stream. It is there on chat completions, the Responses API and Messages alike, and is omitted, never 0, when any amount is estimated or unknown. A non-streamed answer also sends the same amount in the `X-Tangle-Cost-USD` header.' },
+      { q: 'How do I cap LLM spend per API key?', a: `With Tangle Router, give the key a dollar budget: each call has its highest possible cost set aside before it runs, and is refused with HTTP 402 if the budget can’t cover it. In our test, a key with a ${budget} budget got ${test.modelCalls} calls at the same moment, was charged ${charged} and never went over.` },
+      { q: 'Can each of my users have a limit?', a: `Yes, with a key for each user. The guide to [running agents for your users](${guidePath(GUIDE_SLUGS[3])}) shows it.` },
+      { q: 'Can one limit cover sandboxes too?', a: 'Yes, when the key may use both. Its one budget then pays for the sandboxes and for calls through Tangle Router.' },
+      { q: 'How do I see what one request cost?', a: 'Read `usage.cost` in the response: in the body of a non-streamed answer, or in the last usage chunk of a stream. It is there on chat completions, the Responses API and Messages alike. A non-streamed answer also sends the same amount in the `X-Tangle-Cost-USD` header.' },
       { q: 'Is it OpenAI-compatible?', a: 'Yes: `/v1/chat/completions`, with `/v1/messages` for Anthropic clients and `/v1/responses` for the OpenAI Responses API.' },
-      { q: 'Can I cap spend per key?', a: `Yes. A key's dollar budget refuses calls past it with 402, and each call reserves its worst-case cost first, so calls sent together cannot overshoot. In the ${f.cap.when} production test, ${f.cap.over} was charged past a ${f.cap.cap} cap.` },
       { q: 'How do I pay?', a: 'Calls draw on your prepaid Tangle balance. The same balance pays for sandboxes.' },
     ],
   };
