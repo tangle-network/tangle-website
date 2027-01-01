@@ -404,7 +404,7 @@ function perCustomer(f: TangleFacts): Guide {
       'Name a sandbox after each customer, and give each one a key with a budget. Every message then finds the same sandbox.',
       'Tangle bills you, and every charge names its sandbox, so you can bill your customers.',
     ].join(' '),
-    card: { job: 'Give each customer a sandbox', line: 'instances.ensure({ key: "customer:42" })', result: f.fleet.perCustomer, text: `For one customer’s sandbox and model calls, on average over ${f.fleet.customers}.` },
+    card: { job: 'Give each customer a sandbox', line: 'instances.ensure({ key: "customer:42" })', result: f.fleet.perCustomer, text: `For one agent’s task, sandbox and model calls together, on average over ${f.fleet.customers}.` },
     steps: {
       text: 'What each line gets you.',
       rows: [
@@ -412,7 +412,7 @@ function perCustomer(f: TangleFacts): Guide {
         { title: 'Give them a budget', result: 'Their own money', line: 'const client = new Sandbox({ apiKey: key, baseUrl: "https://sandbox.tangle.tools" });', text: 'Make one key for each customer. Its budget covers their sandbox and its model calls through Tangle Router.' },
         { title: 'Send their message', result: 'Same conversation', line: 'return instance.turn(text, { thread: "main", turnId: messageId });', text: 'The agent answers in the conversation it already has with this customer.' },
         { title: 'They go quiet', result: 'Stops after 15 minutes', line: 'idleTimeoutSeconds: 900,', text: `${stoppedCompute} Its files stay.` },
-        { title: 'Read what they cost', result: f.fleet.perCustomer, text: `Every charge names its sandbox. In our run the agents of ${f.fleet.customers} customers each fixed a task, and one customer came to ${f.fleet.perCustomer} on average.` },
+        { title: 'Read what they cost', result: f.fleet.perCustomer, text: `Every charge names its sandbox. In our test ${f.fleet.customers} agents worked at the same time, each in its own sandbox, and one agent’s task came to ${f.fleet.perCustomer} on average.` },
       ],
     },
     code: {
@@ -440,8 +440,8 @@ export async function reply(customerId: string, key: string, text: string, messa
       { title: 'Answer a message', text: 'Save the file as `reply.mts` and call it with that customer’s key.', call: 'await reply("42", key, "Hello", "message-1");' },
     ],
     blocks: [
-      { h2: 'What one customer cost in a real run' },
-      { p: `On ${f.fleet.when}, ${f.fleet.customers} customers' agents each fixed a task in their own sandbox. The sandboxes came to ${f.fleet.machine} in all, ${f.fleet.perMachine} each on average, and the model calls to ${f.fleet.model}. Every amount came from the ledger grouped by sandbox (\`${f.fleet.ledger}\`), the same lines you would bill from (${src('pricing', PRICING)}).` },
+      { h2: `What ${f.fleet.customers} agents cost` },
+      { p: `On ${f.fleet.when}, ${f.fleet.customers} agents each finished a task in their own sandbox. The sandboxes came to ${f.fleet.machine} in all, ${f.fleet.perMachine} each on average, and the model calls to ${f.fleet.model}. Every amount came from the ledger grouped by sandbox (\`${f.fleet.ledger}\`), the same lines you would bill from (${src('pricing', PRICING)}).` },
       {
         table: {
           head: ['Piece', 'What it does', 'Source'],
