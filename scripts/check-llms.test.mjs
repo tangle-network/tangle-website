@@ -51,7 +51,7 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
   assert.match(llms, /Pro \$29\.99 a month/);
   assert.match(llms, /On Pay as you go, you can run 100 sandboxes at once\. A coding-agent run stops when it finishes or at your dollar cap, with a platform ceiling of 48 hours on every plan\. One API key pays for the sandbox and its model calls\./);
   const unlimited = limitsLine(limits.map((l) => ({ ...l, maxAgentRunSeconds: null })));
-  assert.match(unlimited, /A coding-agent run stops after 1 hour unless you set ttlMs longer, and there is no upper limit\. It also stops when it finishes, at your dollar cap or when your balance runs out\./);
+  assert.match(unlimited, /A coding-agent run goes on as long as your budget lasts; 1 hour unless you set ttlMs\./);
   assert.match(llms, /\$0\.01 per vCPU-hour/);
   assert.match(llms, /never below \$0\.04 an hour/);
   assert.match(llms, /A 2 vCPU, 4 GiB memory, 20 GiB disk machine is \$0\.0620 an hour on shared cores\. The minimum charge is \$0\.04 an hour\./);
