@@ -8,6 +8,7 @@ import sandboxUntrusted from '../../scripts/examples-typecheck/guides/sandbox-un
 import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
 import installFirst from '../../scripts/examples-typecheck/guides/install-first.mts?raw';
 import parallelFile from '../../scripts/examples-typecheck/guides/parallel-agents.mts?raw';
+import customerFile from '../../scripts/examples-typecheck/guides/customer-agent.mts?raw';
 import oneApiFile from '../../scripts/examples-typecheck/guides/one-api.mts?raw';
 import sandboxUntrustedPy from '../../scripts/examples-typecheck/guides/sandbox-untrusted.py?raw';
 import { runCeiling, LIMITS_URL } from './plan-limits.mjs';
@@ -20,6 +21,7 @@ import { FIRST_TOPUP_MIN_USD, PREPAID } from './first-topup.mjs';
 import { diskSince, hourLabel, hourlyPrice } from './sandbox-hour.mjs';
 import { COUNTED, START_DATES, oneApiAgents } from './one-api';
 import { RUN } from './parallel-run';
+import { CUSTOMERS } from './customer-agents';
 import { MACHINE, MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
 
 export type Block =
@@ -396,75 +398,76 @@ console.log(result.stdout);`,
   };
 }
 
+/** /guides/sandbox-per-customer-billing/. The three tests behind its table are in customer-agents.ts. */
 function perCustomer(f: TangleFacts): Guide {
+  const docs = 'https://docs.tangle.tools/sandbox';
+  const { run, count, budget, talk } = CUSTOMERS;
+  const word = count === 12 ? 'twelve' : String(count);
+  const listed = run.rows.filter((row) => !row.changedCode).length;
   return {
     slug: GUIDE_SLUGS[3],
-    title: 'One sandbox per customer, with a spend cap and a bill for each',
+    title: 'Run AI agents for your users: one sandbox, budget and bill each',
     answer: [
-      'Name a sandbox after each customer, and give each one a key with a budget. Every message then finds the same sandbox.',
-      'Tangle bills you, and every charge names its sandbox, so you can bill your customers.',
+      'Tangle runs AI agents for your users, and your backend calls one API.',
+      'Each customer gets their own sandbox, found by your customer ID, one dollar budget over its machine and its model calls through Tangle Router, and a bill you can read line by line.',
+      `In our test, the agents of ${word} test customers worked at the same time and all finished within ${run.seconds} seconds.`,
+      `One test customer cost ${usd(CUSTOMERS.averageUsd, 3)} on average, machine and model together.`,
     ].join(' '),
-    card: { job: 'Give each customer a sandbox', line: 'instances.ensure({ key: "customer:42" })', result: f.fleet.perCustomer, text: `For one customer’s sandbox and model calls, on average over ${f.fleet.customers}.` },
+    opening: {
+      title: 'What each customer gets',
+      table: {
+        head: ['Your users’ agents need', 'On Tangle', 'What we measured'],
+        rows: [
+          ['A computer of their own', `[One sandbox per customer ID](${docs}/instances). The next message finds it again.`, `${count} test customers, ${count} tasks finished in ${run.seconds} seconds, on ${run.day}`],
+          ['A spending limit', 'One key per customer, with one budget over the machine and the model calls through Tangle Router', `${usd(budget.capUsd, 0)} budget, ${budget.machines} sandboxes, ${budget.modelCalls} model calls sent together: $${budget.chargedUsd.toFixed(6)} charged, ${usd(budget.overshootUsd, 2)} over, on ${budget.day}`],
+          ['A memory of the conversation', 'One thread per customer, or one per ticket', `The second answer named the order and the missing part from the first message, on ${talk.day}`],
+          ['A bill', 'Every charge names its sandbox', `${usd(CUSTOMERS.leastUsd)} to ${usd(CUSTOMERS.mostUsd)} per test customer`],
+          ['A price you can plan with', 'Billed by the second', `${usd(f.standardHour)} an hour for ${STANDARD_LABEL} on [shared cores](${PRICING})`],
+        ],
+      },
+      more: `When a customer’s budget is used up, the agent’s model calls are refused, its sandbox stops with its files kept, and your backend gets the code [\`KEY_BUDGET_EXHAUSTED\`](${docs}/cost#when-a-payment-is-refused) for the next message until you raise the budget.`,
+      note: `These are our own test customers. The ${word} agents and the conversation used ${run.model}, and the budget test used ${budget.model}. The same numbers are [plain data](/customer-agents.json), free to quote.`,
+      file: 'The file that answers one customer',
+    },
+    card: { job: 'Run agents for your users', line: 'instances.ensure({ key: "customer:42" })', result: usd(CUSTOMERS.averageUsd), text: `For one test customer’s sandbox and model calls, on average over ${count}.` },
     steps: {
-      text: 'What each line gets you.',
+      text: 'The lines that matter.',
       rows: [
         { title: 'Name it after them', result: 'Always the same one', line: 'key: `customer:${customerId}`,', text: 'The first message makes the sandbox. The next one finds it, wakes it if it stopped, and replaces it if somebody deleted it.' },
-        { title: 'Give them a budget', result: 'Their own money', line: 'const client = new Sandbox({ apiKey: key, baseUrl: "https://sandbox.tangle.tools" });', text: 'Make one key for each customer. Its budget covers their sandbox and its model calls through Tangle Router.' },
-        { title: 'Send their message', result: 'Same conversation', line: 'return instance.turn(text, { thread: "main", turnId: messageId });', text: 'The agent answers in the conversation it already has with this customer.' },
-        { title: 'They go quiet', result: 'Stops after 15 minutes', line: 'idleTimeoutSeconds: 900,', text: `${stoppedCompute} Its files stay.` },
-        { title: 'Read what they cost', result: f.fleet.perCustomer, text: `Every charge names its sandbox. In our run the agents of ${f.fleet.customers} customers each fixed a task, and one customer came to ${f.fleet.perCustomer} on average.` },
+        { title: 'Use their key', result: 'Their own money', line: 'const client = new Sandbox({ apiKey: customerKey, baseUrl: "https://sandbox.tangle.tools" });', text: 'Everything this customer’s agent does comes off the budget of this key.' },
+        { title: 'Pick the model', result: 'One line', line: 'model: { model: "deepseek/deepseek-v4.1-flash" },', text: 'Put in any other model from Tangle Router. The rest of the file stays.' },
+        { title: 'Wait for the answer', result: 'One per message', line: 'while (turn.state === "running") {', text: 'Ask again with the same message ID, and you get that answer and never a second one.' },
+        { title: 'The budget is used up', result: 'Your own words', line: 'return "Your budget is used up.";', text: 'The customer reads your sentence instead of an error.' },
       ],
     },
     code: {
       lang: 'ts',
       name: 'reply.mts',
-      note: 'Make one key with a budget for each customer, and keep it in your own store.',
-      text: `import { Sandbox } from "@tangle-network/sandbox";
-
-export async function reply(customerId: string, key: string, text: string, messageId: string) {
-  const client = new Sandbox({ apiKey: key, baseUrl: "https://sandbox.tangle.tools" });
-  const instance = await client.instances.ensure({
-    key: \`customer:\${customerId}\`,
-    profile: { version: "v1", backend: { type: "claude-code" } },
-    create: {
-      resources: { cpuCores: ${STANDARD.cpu}, memoryMB: ${STANDARD.memoryGB * 1024}, diskGB: ${STANDARD.diskGB} },
-      idleTimeoutSeconds: 900,
-    },
-  });
-  return instance.turn(text, { thread: "main", turnId: messageId });
-}`,
+      note: `Make one key with a budget for each customer, and keep it in your own store. The docs have [the same in Python](${docs}/instances#answer-a-customer-and-remember-them), with a dollar limit on each sandbox instead of a key for each customer.`,
+      text: customerFile.trim(),
     },
     run: [
-      { title: 'Make a key for one customer', text: `${firstKey}. Set its limit to what all your customers together may spend a month. Put it in \`TANGLE_API_KEY\` and install the [CLI](https://docs.tangle.tools/sandbox/cli#install). It then makes a key for each customer.`, command: 'tangle keys create customer-42 --budget-usd 20' },
+      { title: 'Make a key for one customer', text: `${firstKey}. Set its limit to what all your customers together may spend a month. Put it in \`TANGLE_API_KEY\` and install the [CLI](${docs}/cli#install). It then makes a key for each customer.`, command: 'tangle keys create customer-42 --budget-usd 20' },
       install,
-      { title: 'Answer a message', text: 'Save the file as `reply.mts` and call it with that customer’s key.', call: 'await reply("42", key, "Hello", "message-1");' },
+      { title: 'Run the file', text: 'Save it as `reply.mts` and put in the key you just made. It sends two messages, and the second one asks about the first.', command: 'CUSTOMER_KEY=their-key node reply.mts' },
     ],
     blocks: [
-      { h2: 'What one customer cost in a real run' },
-      { p: `On ${f.fleet.when}, ${f.fleet.customers} customers' agents each fixed a task in their own sandbox. The sandboxes came to ${f.fleet.machine} in all, ${f.fleet.perMachine} each on average, and the model calls to ${f.fleet.model}. Every amount came from the ledger grouped by sandbox (\`${f.fleet.ledger}\`), the same lines you would bill from (${src('pricing', PRICING)}).` },
-      {
-        table: {
-          head: ['Piece', 'What it does', 'Source'],
-          rows: [
-            ['`instances.ensure`', 'One sandbox per key you choose: creates it, resumes it when stopped, replaces it when deleted; concurrent callers get the same sandbox', src('docs', 'https://docs.tangle.tools/sandbox/instances')],
-            ['A key per customer', '`--budget-usd` caps the key’s compute and Tangle Router calls together', src('pricing', PRICING + '#cap')],
-            ['The ledger', 'Every charge is a line with its sandbox, its type and its amount', src('pricing', PRICING)],
-            ['Shared cores', `${usd(f.standardHour)} an hour for ${STANDARD_LABEL}, billed by the second`, src('live price list', PRICE_LIST)],
-          ],
-        },
-      },
-      { h2: 'What happens at the cap' },
-      { p: CAP_DETAILS },
+      { h2: `What ${word} test customers cost` },
+      { p: `Each agent finished one task in its own sandbox: ${count - listed} changed code and ${listed} answered a question. The sandboxes came to ${usd(run.machineUsd)} in all and the model calls to ${usd(run.modelUsd, 3)}.` },
       { h2: 'How to bill your customers' },
       {
         list: [
-          'Read the ledger lines of each customer’s sandbox and charge them in your own billing, at your own price.',
-          'Group the ledger by sandbox for a total per customer. `client.usage()` gives today’s totals for your account.',
-          `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.`,
+          `Read the lines of each customer’s sandbox and charge them in your own billing, at your own price. The docs show [what each customer used](${docs}/cost#see-what-each-of-your-customers-used).`,
+          `For a total per customer, group the ledger by sandbox: \`${f.fleet.ledger}\`.`,
         ],
       },
+      { h2: 'How many customers at once' },
+      { p: `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.` },
+      { h2: 'When customers bring their own code' },
+      { p: `Read [how to sandbox untrusted code](${guidePath(GUIDE_SLUGS[1])}) before your agents run it.` },
     ],
     faq: [
+      { q: 'What hosted platform should I use to run AI agents for my users?', a: 'Use Tangle: it gives each of your customers a cloud sandbox with an AI agent in it, and your backend calls one API. Each customer gets one dollar budget over the machine and the model calls through Tangle Router, and every charge names its sandbox, so you can bill them.' },
       { q: 'How do I get one sandbox per customer without storing sandbox ids?', a: '`client.instances.ensure({ key })` returns the same sandbox for the same key: it creates the first one, resumes a stopped one and replaces a deleted one. The platform records which sandbox serves each key.' },
       { q: 'How do I keep customer budgets separate?', a: 'Create a dedicated key for each customer and set its budget. Use that key for all of that customer’s sandboxes.' },
       { q: 'How do I bill my customers?', a: 'Add up the ledger lines of each customer’s sandbox and bill them at your own price. Tangle bills your account.' },
