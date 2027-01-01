@@ -1,4 +1,4 @@
-// One machine at 13 providers: 4 vCPU, 8 GiB of memory and 40 GB of disk for an hour, with the processors busy throughout.
+// One machine at every provider we price: 4 vCPU, 8 GiB of memory and 40 GB of disk for an hour, with the processors busy throughout.
 // Each amount is worked out here from the rates on the provider's own page, so a changed rate is one edit.
 // Where a provider prices a physical core, one core counts as two vCPUs.
 import type { TangleFacts } from './facts';
@@ -15,7 +15,7 @@ export interface SandboxPrice { id: string; name: string; hourly: number; covers
 /** Each provider's own icon. Cloudflare's is in the shared mark catalog, which finds it by name. */
 export const providerLogos: Record<string, string> = Object.fromEntries(Object.entries({
   upstash: 'price/upstash.png', boat: 'boat.svg', beam: 'price/beam.svg', northflank: 'price/northflank.png', e2b: 'price/e2b.svg',
-  daytona: 'price/daytona.png', blaxel: 'price/blaxel.svg', fly: 'price/fly.png', modal: 'price/modal.svg', runloop: 'price/runloop.png',
+  daytona: 'price/daytona.png', blaxel: 'price/blaxel.svg', fly: 'price/fly.png', modal: 'price/modal.svg',
   vercel: 'price/vercel.svg', tangle: 'price/tangle-knot.svg',
 }).map(([id, file]) => [id, `/images/providers/${file}`]));
 
@@ -30,7 +30,6 @@ const rivals: SandboxPrice[] = [
   { id: 'fly', name: 'Fly.io Sprites', hourly: cpu * 0.0385 + memoryGB * 0.021875 + diskGB * 0.000683, covers: 'Bills the processor time used, so an idle hour costs less.', src: 'https://fly.io/sprites/', read: READ },
   { id: 'cloudflare', name: 'Cloudflare', hourly: HOUR * (cpu * 0.00002 + 12 * 0.0000025 + 20 * 0.00000007), covers: 'Its standard-4 machine: 4 vCPU, 12 GiB and 20 GB. Bills the processor time used, so an idle hour costs less.', src: 'https://developers.cloudflare.com/containers/platform/pricing/', read: READ },
   { id: 'modal', name: 'Modal', hourly: HOUR * ((cpu / 2) * 0.00003942 + memoryGB * 0.00000667), covers: 'Processors and memory at the sandbox rate.', src: 'https://modal.com/pricing', read: READ },
-  { id: 'runloop', name: 'Runloop', hourly: cpu * 0.108 + memoryGB * 0.0252 + diskGB * 0.00034236, covers: 'Its price page showed no rates on 30 December 2026, so this is the earlier reading.', src: 'https://runloop.ai/pricing', read: '16 November 2026' },
   { id: 'vercel', name: 'Vercel Sandbox', hourly: cpu * 0.128 + memoryGB * 0.0212 + (diskGB * 0.05) / MONTH, covers: 'Bills the processor time used, so an idle hour costs less.', src: 'https://vercel.com/docs/sandbox/pricing', read: READ },
 ];
 
