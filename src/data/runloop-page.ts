@@ -13,7 +13,7 @@ import afterPython from '../../scripts/examples-typecheck/compare/from-runloop.p
 
 export const SCAN = 'curl -fsSO https://tangle.tools/compare/runloop/scan.mjs && node scan.mjs .';
 export const TITLE = 'Runloop alternative: the calls to change, side by side';
-export const DESCRIPTION = 'Runloop’s SDK stops with “Connection error.” because api.runloop.ai is gone. See what replaces each call on Tangle, and run a script that lists the changes in your project.';
+export const DESCRIPTION = 'Runloop’s SDK stops with “Connection error.” because api.runloop.ai is gone. See what replaces the calls on Tangle, and run a script that lists the changes in your project.';
 export const H1 = 'Runloop’s API is gone. Here is what to change.';
 /** What one common machine cost there and costs here. */
 export const priceLine = (page: Awaited<ReturnType<typeof runloopPage>>) => {
@@ -29,7 +29,7 @@ export const STATUS = [
 export const SCAN_TEXT = 'The script reads your project, lists the Runloop calls it finds by file and line, and prints what to write in place of each. It changes nothing and sends nothing. You need Node 20 or later. Add `--json` if an agent reads it.';
 export const PROMPT = 'Read https://tangle.tools/compare/runloop.md. Run its script on this project and show me the list. Tell me first which parts I set up differently on Tangle. Then change one file, and wait for my yes before the rest.';
 export const PLAN_TITLE = 'Set these up first';
-export const PLAN_TEXT = 'These parts of a Runloop project have their own place on Tangle. Settle the ones you use before you change any code.';
+export const PLAN_TEXT = 'These parts of a Runloop project are set up differently with Tangle. Settle the ones you use before you change any code.';
 export const PROGRAMS = { ts: [before, after], py: [beforePython, afterPython] } as const;
 
 export async function runloopLimits() {
@@ -76,7 +76,7 @@ export async function runloopMarkdown() {
     '## Sizes and prices', '',
     '| Runloop size | It was | Runloop an hour | On Tangle | Tangle an hour |', '|---|---|---|---|---|',
     ...page.sizes.map((s) => `| ${[`\`${s.name}\``, s.was, s.usd, s.now, s.price].map(mdCell).join(' | ')} |`), '',
-    `Runloop’s prices are from [its size list](${page.sizesSrc}). Tangle’s are for shared cores, from [its price list](https://sandbox.tangle.tools/v1/pricing/sandboxes).`, '',
+    `Runloop’s prices are from [its size list](${page.sizesSrc}). Tangle’s are for shared cores, from [its price list](https://sandbox.tangle.tools/v1/pricing/sandboxes). See also [Tangle beside 14 other providers](https://tangle.tools/compare/ai-agent-sandbox-providers/).`, '',
     '## One whole program', '',
     ...fence('ts', after), ...fence('python', afterPython),
     startNowMarkdown('compare-runloop-md'),

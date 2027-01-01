@@ -1,9 +1,9 @@
 // Category answers for the queries buyers and answer engines ask.
 // Prices, session limits and provider facts come from the records the rest of the site already prints.
 import { tangleFacts, type TangleFacts } from './facts';
-import { hourLabel, sandboxPriceSentence } from './sandbox-hour.mjs';
+import { hourLabel, hourlyPrice, sandboxPriceSentence } from './sandbox-hour.mjs';
 import { E2B_PRICING } from './e2b-bill.mjs';
-import { MACHINE_LABEL, sandboxPrices } from './sandbox-prices';
+import { MACHINE, MACHINE_LABEL, sandboxPrices } from './sandbox-prices';
 import { E2B_SESSION, DAYTONA_SESSION } from './rival-facts';
 import compare from './compare.json';
 import { inlineText, mdCell } from './inline';
@@ -36,7 +36,7 @@ const comparisons = compare.rivals.map((rival) => `[${rival.name}](/compare/${ri
 const cell = (v: string, src?: string) => (src ? { v, src } : { v });
 const tangleRun = (facts: TangleFacts) => facts.plans.payGo.run
   ? `Dollar cap, with a ${facts.plans.payGo.run} ceiling on ${facts.plans.payGo.name}`
-  : `Dollar cap, with no time limit on ${facts.plans.payGo.name}`;
+  : 'As long as your budget lasts; 1 hour unless you set it';
 
 function sandbox(facts: TangleFacts): Answer {
   const price = sandboxPriceSentence(facts.rate);
@@ -82,11 +82,12 @@ function sandbox(facts: TangleFacts): Answer {
 function best(facts: TangleFacts): Answer {
   const prices = sandboxPrices(facts.rate);
   const hour = (id: string) => hourLabel(prices.find((row) => row.id === id)!.hourly);
+  const dedicated = hourLabel(hourlyPrice(facts.rate, MACHINE.cpu, MACHINE.memoryGB, MACHINE.diskGB, true));
   return {
     ...answerPage('best-ai-agent-sandboxes'),
-    description: 'Tangle gives each agent its own computer, with Claude Code, Codex and OpenCode installed and one dollar cap for compute and model calls. See its price beside E2B, Modal and Daytona.',
+    description: 'Tangle gives each agent its own computer, with Claude Code, Codex and OpenCode installed and one dollar cap over its machine and its model calls through Tangle Router. See its price beside E2B, Modal and Daytona.',
     paragraphs: [
-      { text: `On Tangle your agent needs no model key: its calls and its computer draw on one balance, and \`maxSpendUsd\` caps both together. An hour on ${MACHINE_LABEL} costs ${hour('tangle')} on shared cores. The same processors and memory cost ${hour('e2b')} at E2B, ${hour('daytona')} at Daytona and ${hour('modal')} at Modal.` },
+      { text: `On Tangle your agent needs no model key: its calls and its computer draw on one balance, and \`maxSpendUsd\` is one dollar cap over its machine and its model calls through Tangle Router. An hour on ${MACHINE_LABEL} costs ${hour('tangle')} on shared cores and ${dedicated} on dedicated ones. 4 vCPU and 8 GiB cost ${hour('e2b')} at E2B, ${hour('daytona')} at Daytona and ${hour('modal')} at Modal.` },
       { text: 'The [price guide](/guides/cheapest-sandbox-per-vcpu-hour/) shows each provider’s rates and their source. Tangle’s come from the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes).' },
     ],
     table: {
@@ -96,13 +97,13 @@ function best(facts: TangleFacts): Answer {
         ['session', 'Longest coding-agent run or session'],
       ],
       columns: [
-        { name: 'Tangle', cells: { session: cell(tangleRun(facts), '/pricing/'), price: cell(hour('tangle'), '/pricing/') } },
+        { name: 'Tangle', cells: { session: cell(tangleRun(facts), '/pricing/'), price: cell(`${hour('tangle')} shared, ${dedicated} dedicated`, '/pricing/') } },
         { name: 'E2B', cells: { session: cell(E2B_SESSION, E2B_PRICING), price: cell(hour('e2b'), E2B_PRICING) } },
         { name: 'Daytona', cells: { session: cell(DAYTONA_SESSION, 'https://www.daytona.com/pricing'), price: cell(hour('daytona'), 'https://www.daytona.com/pricing') } },
       ],
     },
     faq: [
-      { q: 'Which page has every provider?', a: `Each provider has its own comparison: ${comparisons.slice(0, -1).join(', ')} and ${comparisons.at(-1)}. The [comparison index](/compare/) lists them all.` },
+      { q: 'Which page has every provider?', a: `Each provider has its own comparison: ${comparisons.slice(0, -1).join(', ')} and ${comparisons.at(-1)}. [Compare 15 on one page](/compare/ai-agent-sandbox-providers/).` },
       { q: 'What stops a long run on Tangle?', a: 'The time and the dollar cap you set. The [spend-cap guide](/guides/claude-code-codex-cloud-spend-cap/) shows both in one file.' },
       { q: 'Where is the hourly rate for a Tangle machine?', a: 'Choose the CPU, memory and disk in the [pricing calculator](/pricing/). The receipt updates the hourly rate for your sandbox.' },
     ],
@@ -114,7 +115,7 @@ function improving(): Answer {
     ...answerPage('self-improving-agents-infrastructure'),
     description: 'Self-improving agent infrastructure records a run, checks a proposed change and keeps a way to undo it. Tangle\'s series covers prompts, model weights and the loop around them.',
     paragraphs: [
-      { text: 'The series is [the self-improving stack](/blog/series/the-self-improving-stack/). Each proposed change is tested against the version you run, and a person approves it before production.' },
+      { text: 'The series is [the self-improving stack](/blog/series/the-self-improving-stack/). In it, each proposed change is tested against the version you run, and a person approves it before production.' },
       { text: 'The computer is [Sandbox](https://tangle.tools/sandbox/), the model call is [Router](https://tangle.tools/router/), and the trace store is [Intelligence](https://intelligence.tangle.tools/). [Agent Eval](https://github.com/tangle-network/agent-eval) scores traces and compares a candidate on the same cases.' },
     ],
     table: {

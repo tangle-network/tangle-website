@@ -8,7 +8,9 @@ const PAGE = '/guides/cheapest-sandbox-per-vcpu-hour/';
 export const GET: APIRoute = async ({ site }) => {
   const prices = sandboxPrices((await tangleFacts()).rate);
   return Response.json({
+    title: `Tangle beside ${prices.length - 1} providers`,
     page: new URL(PAGE, site).href,
+    more_providers: new URL('/compare/ai-agent-sandbox-providers/', site).href,
     published_by: 'Tangle, which sells one of these sandboxes',
     quote: 'Free to quote and reuse. Please link to the page.',
     machine: { vcpu: MACHINE.cpu, memory_gib: MACHINE.memoryGB, disk_gb: MACHINE.diskGB, processors: 'busy for the whole hour' },

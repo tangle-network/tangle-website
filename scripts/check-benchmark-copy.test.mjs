@@ -30,6 +30,9 @@ const table = `${creation} (${dates}). ${created} (${passed}).`;
 const expected = new Map([
   ['compare.md', [table]],
 ]);
+for (const ext of ['.md', '/index.html']) {
+  expected.set(`compare/ai-agent-sandbox-providers${ext}`, [result(create).replace(/^a m/, 'M')]);
+}
 for (const file of ['llms.txt', 'llms-full.txt']) {
   expected.set(file, [
     `Production benchmarks (${recordDates(bench.window, 'iso')}). ${bench.window.samples.toLocaleString('en-US')} measurements from ${bench.window.runs} test-suite`,
@@ -49,7 +52,7 @@ for (const ext of ['.md', '/index.html']) {
 for (const { slug, sell } of [{ slug: '', sell: compare.index }, ...compare.rivals]) {
   const agent = sell.code.agent;
   if (agent) expected.set(`compare/${slug ? slug + '/' : ''}index.html`, [
-    `${agent}’s first reply, we measured ${reply(agent)} (${dates}).`,
+    `${agent} starts in a median of ${time(agents.find(r => r.label === agent).p50)} (${dates}), before the model’s own time.`,
   ]);
 }
 

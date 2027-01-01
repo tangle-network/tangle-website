@@ -6,6 +6,7 @@ readonly BASE_BRANCH="${STATUS_BASE_BRANCH:-master}"
 readonly UPDATE_BRANCH="${STATUS_UPDATE_BRANCH:-automation/status-history}"
 readonly HISTORY_PATH='public/status/history.json'
 readonly PR_TITLE='chore(status): update public status history'
+readonly VERSION_URL="${STATUS_VERSION_URL:-https://tangle.tools/version.json}"
 readonly REPOSITORY="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 readonly OUTPUT_FILE="${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
 readonly APPROVAL_TIMEOUT_SECONDS="${STATUS_APPROVAL_TIMEOUT_SECONDS:-300}"
@@ -140,6 +141,26 @@ prepare_update() {
   echo "Published ${HISTORY_PATH} at ${pr_url} (${head_sha})"
 }
 
+# Leaves the tree at the version the site serves, with this run's history file in it.
+check_out_published() {
+  local head_sha="${STATUS_HEAD_SHA:?STATUS_HEAD_SHA is required}"
+  local revision
+  revision="$(
+    node --input-type=module -e '
+      const response = await fetch(process.argv[1], { signal: AbortSignal.timeout(20000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      console.log((await response.json()).revision);
+    ' "$VERSION_URL"
+  )" || die "cannot read the published version from ${VERSION_URL}"
+  [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || die "${VERSION_URL} names no commit: ${revision}"
+  git merge-base --is-ancestor "$revision" "origin/${BASE_BRANCH}" || die "the published version ${revision} is not on ${BASE_BRANCH}"
+
+  git switch --detach "$revision"
+  git checkout "$head_sha" -- "$HISTORY_PATH"
+  echo "sha=${revision}" >> "$OUTPUT_FILE"
+  echo "Building the published version ${revision} with the history from ${head_sha}"
+}
+
 wait_for_approval_and_merge() {
   local pr_number="${STATUS_PR_NUMBER:?STATUS_PR_NUMBER is required}"
   local expected_head="${STATUS_HEAD_SHA:?STATUS_HEAD_SHA is required}"
@@ -224,11 +245,14 @@ main() {
     prepare)
       prepare_update
       ;;
+    published)
+      check_out_published
+      ;;
     merge)
       wait_for_approval_and_merge
       ;;
     *)
-      die 'usage: publish-status-history.sh prepare|merge'
+      die 'usage: publish-status-history.sh prepare|published|merge'
       ;;
   esac
 }

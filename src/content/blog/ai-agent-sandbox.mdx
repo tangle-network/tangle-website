@@ -19,9 +19,9 @@ import Figure from '../../components/post/Figure.astro'
 import FigureNotes from '../../components/post/FigureNotes.astro'
 import { firstReply, lifecycle, sandboxFigures } from '../../data/blog/ai-agent-sandbox'
 
-We run Claude Code, Codex and OpenCode inside Tangle's hosted sandbox. If you give each customer one sandbox, you can set a dollar cap per sandbox and per customer, covering compute and model calls. Use a Tangle API key and set `maxSpendUsd` in `client.create()`. The cap covers the sandbox's compute and Tangle Router calls over its lifetime. Calls billed directly by a model provider fall outside it.
+We run Claude Code, Codex and OpenCode inside Tangle's hosted sandbox. If you give each customer one sandbox, you can set a dollar cap per sandbox and per customer, covering its machine and its model calls through Tangle Router. Use a Tangle API key and set `maxSpendUsd` in `client.create()`. The cap covers the sandbox's compute and Tangle Router calls over its lifetime. Calls billed directly by a model provider fall outside it.
 
-In our December benchmark, a new sandbox was ready in 540 ms at the median and 2.6 s at p95, and Claude Code sent its first reply 2.1 s after the create call at the median. All 58 runs of our create test passed, and all 250 sandboxes we asked for 25 at a time came up. Each sandbox keeps its agent's files through stop and resume, limits the network by policy, and runs in a Firecracker microVM by default. Name the runtime when the code is hostile, and a microVM is guaranteed.
+In our December benchmark, a new sandbox was ready in 540 ms at the median and 2.6 s at p95 (34 runs), and Claude Code's first reply came 2.1 s after the create call at the median, with a synthetic model answering. All 58 runs of our create test passed, and all 250 sandboxes we asked for 25 at a time came up. Each sandbox keeps its agent's files through stop and resume, limits the network by policy, and runs in a Firecracker microVM by default. Name the runtime when the code is hostile, and you get a microVM or an error.
 
 ## A hosted sandbox moves the blast radius off your machine
 
@@ -33,7 +33,7 @@ The threat is runaway or prompt-injected code. One agent deletes the wrong direc
 
 The SDK helps with the credentials. Application secrets you inject can carry a lifetime, after which the runtime removes them. The same call refuses platform-managed credentials such as your Tangle API key.[^creds]
 
-A hosted sandbox also brings what a local container library leaves to you: a disk that outlives your process, a network policy the platform enforces, caps on a fleet, and a machine that holds none of your secrets.
+A hosted sandbox also brings what a local container library leaves to you: a disk that outlives your process, a network policy the platform enforces, caps on a fleet, and a machine that holds none of your secrets. Hosted ones differ most in price, so check [15 of them side by side](/compare/ai-agent-sandbox-providers/).
 
 ## Your agent gets a microVM with its own kernel
 
@@ -42,7 +42,7 @@ A hosted sandbox also brings what a local container library leaves to you: a dis
 
 We think the no-fallback rule is right, because a silent downgrade is the bug you would never notice.
 
-Is a container enough? Anthropic's guidance on securing source code with LLMs draws the line where we would. Containers are fine for an agent reading code, but the target and its exploit code belong in a microVM or full VM with egress locked down.[^anthropic] So an agent editing your own repository is fine on the default. An agent running code from strangers gets a named Firecracker runtime and a blocked network.
+Is a container enough? Anthropic's guidance on securing source code with LLMs draws the line where we would. Containers are fine for an agent reading code, but the target and its exploit code belong in a microVM or full VM with egress locked down.[^anthropic] So an agent editing your own repository is fine on the default. An agent running code from strangers gets a named Firecracker runtime and `egressPolicy: { mode: "blocked", allowControlPlane: true }`, which leaves only Tangle's own services reachable, its model calls included.
 
 ## Lock egress to an allowlist before the agent reads anything untrusted
 
@@ -70,7 +70,7 @@ Run the same two lines against your own list before you let an agent loose.
 
 From our production benchmark of 15 to 17 December 2026, on Firecracker:[^window]
 
-- A new sandbox was ready in 540 ms at the median and 2.6 s at p95.
+- A new sandbox was ready in 540 ms at the median and 2.6 s at p95 (34 runs).
 - Measured from the create call, Codex, OpenCode and Claude Code each sent a first reply in 2.0 to 2.1 s at the median, with a synthetic model answering.
 - 250 of 250 sandboxes came up when we asked for 25 at once. The median burst of 25 was ready in 3.2 s.
 
@@ -159,7 +159,7 @@ Any call over a network needs a retry path. The SDK gives you one:
 - Pass an idempotency key on create, and reuse it only when retrying the same logical request.
 - Let the SDK pace its own retries from the platform's retry-after value.
 - Set create timeouts from the p95, not the median.
-- For one sandbox per customer, call `client.instances.ensure()`. It creates, resumes or replaces that customer's sandbox. While it replaces one (after 60 s by default), it throws a restarting error with a retry delay.
+- For one sandbox per customer, call `client.instances.ensure()`. It creates or resumes that customer's sandbox, and replaces one that was deleted or has failed to start for 60 s. Until then it throws a restarting error with a retry delay.
 
 ## Pick Tangle when one cap has to cover the agent and its computer
 
