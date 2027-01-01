@@ -15,8 +15,8 @@ import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOC
 import { PROVIDER_KEY } from './router-billing.mjs';
 import { formatUsdCents } from './plans.mjs';
 import { FIRST_TOPUP_MIN_USD, PREPAID } from './first-topup.mjs';
-import { hourLabel } from './sandbox-hour.mjs';
-import { MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
+import { hourLabel, hourlyPrice } from './sandbox-hour.mjs';
+import { MACHINE, MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
 
 export type Block =
   | { h2: string }
@@ -51,7 +51,7 @@ export interface Guide {
   /** The answer, first. Inline marks allowed. */
   answer: string;
   /** For a question a table answers: the table under the answer, a sentence on how to read it, and the heading its file then gets. */
-  opening?: { table: { head: string[]; rows: string[][]; logos?: (string | undefined)[] }; note: string; file: string };
+  opening?: { title: string; /** One line right below the table. */ more: string; table: { head: string[]; rows: string[][]; logos?: (string | undefined)[] }; note: string; file: string };
   /** `python` is the same task in the Python SDK; the page offers it beside the TypeScript. */
   code: { lang: 'ts' | 'bash'; name: string; text: string; note: string; python?: { name: string; text: string; setup: string; printed: string[]; note: string } };
   /** The list beside the file, after a sentence that says how to read it. */
@@ -284,20 +284,21 @@ function untrusted(): Guide {
   };
 }
 
-function cheapest(f: TangleFacts): Guide {
+function machinePrice(f: TangleFacts): Guide {
   const jobHour = f.standardHour;
   const thousand = usd((jobHour * 1000 * 5) / 60, 2);
   const part = (hourly: number) => usd((hourly * 1000 * 5) / 60, 2);
   const size = `resources: { cpuCores: ${STANDARD.cpu}, memoryMB: ${STANDARD.memoryGB * 1024}, diskGB: ${STANDARD.diskGB} },`;
   const prices = sandboxPrices(f.rate);
   const hour = (id: string) => hourLabel(prices.find((row) => row.id === id)!.hourly);
+  const dedicated = hourLabel(hourlyPrice(f.rate, MACHINE.cpu, MACHINE.memoryGB, MACHINE.diskGB, true));
   const smallest = f.rate.cpuCoreHourUsd + f.rate.memoryGBHourUsd + STANDARD.diskGB * f.rate.diskGBHourUsd;
   return {
     slug: GUIDE_SLUGS[2],
     title: 'What does a sandbox for an AI agent cost?',
     answer: [
       `On Tangle, 4 vCPU and 8 GiB of memory cost ${hour('tangle')} an hour on shared cores, billed by the second.`,
-      `The same processors and memory cost ${hour('e2b')} at E2B, ${hour('daytona')} at Daytona and ${hour('modal')} at Modal.`,
+      `On dedicated cores it is ${dedicated}. 4 vCPU and 8 GiB cost ${hour('e2b')} at E2B, ${hour('daytona')} at Daytona and ${hour('modal')} at Modal.`,
     ].join(' '),
     opening: {
       table: {
@@ -305,6 +306,8 @@ function cheapest(f: TangleFacts): Guide {
         logos: prices.map(({ id }) => providerLogos[id]),
         rows: prices.map((row) => [row.name, hourLabel(row.hourly), row.covers, `${src(where(row.src), row.src)}, ${row.read ? `read ${row.read}` : 'the live rate card'}`]),
       },
+      title: `Tangle beside ${prices.length - 1} providers`,
+      more: '[Compare 15 providers on one page](/compare/ai-agent-sandbox-providers/).',
       note: `The machine is ${MACHINE_LABEL}, with its processors busy for the whole hour. We multiplied each provider’s published rates by it, and one physical core counts as two vCPUs. Plan fees, taxes, network traffic, credits and model calls are left out. Tangle publishes this table. The same numbers are [plain data](/sandbox-prices.json), free to quote.`,
       file: 'What do 1,000 jobs cost on Tangle?',
     },
@@ -378,7 +381,7 @@ console.log(result.stdout);`,
       },
     ],
     faq: [
-      { q: 'What does an agent that is waiting cost?', a: `Set \`idleTimeoutSeconds\` and the sandbox stops when nothing happens. ${stoppedCompute} It bills by the second until then.` },
+      { q: 'What does an agent that is waiting cost?', a: `The same as one that computes: the sandbox bills by the second while it runs. Set \`idleTimeoutSeconds\` and it stops when nothing happens. ${stoppedCompute}` },
       { q: 'Is the hourly minimum a minimum billed time?', a: `No. It is a floor on the hourly rate: a sandbox bills by the second at the larger of its resource rate and ${f.minimum} an hour.` },
       { q: 'Does a stopped sandbox cost anything?', a: `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}` },
       { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.atOnce} on ${f.plans.payGo.name}. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.` },
@@ -532,7 +535,7 @@ let guides: Promise<Guide[]> | undefined;
 
 export function loadGuides(): Promise<Guide[]> {
   guides ??= tangleFacts().then((f) => [
-    longJobs(f), untrusted(), cheapest(f), perCustomer(f), router(f),
+    longJobs(f), untrusted(), machinePrice(f), perCustomer(f), router(f),
   ]);
   return guides;
 }
@@ -550,7 +553,7 @@ export const guideMdPath = (slug: string) => `/guides/${slug}.md`;
 export function guideMarkdown(g: Guide): string {
   const out = [`# ${g.title}`, '', g.answer, '', `Page: https://tangle.tools${guidePath(g.slug)}`, ''];
   const table = ({ head, rows }: { head: string[]; rows: string[][] }) => [`| ${head.map(mdCell).join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(mdCell).join(' | ')} |`), ''];
-  if (g.opening) out.push(...table(g.opening.table), g.opening.note, '', `## ${g.opening.file}`, '');
+  if (g.opening) out.push(`## ${g.opening.title}`, '', ...table(g.opening.table), g.opening.more, '', g.opening.note, '', `## ${g.opening.file}`, '');
   for (const step of g.run) out.push(`${step.title}: ${step.text}`, '', ...('command' in step ? ['```sh', step.command] : ['```ts', step.call]), '```', '');
   out.push(`\`${g.code.name}\`:`, '');
   out.push(`\`\`\`${g.code.lang}`, g.code.text, '```', '');

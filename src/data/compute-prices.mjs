@@ -64,7 +64,7 @@ const e2b = { cpus: [1, 2, 4, 6, 8, 16, 32], memory: [1, 2, 4, 8, 16, 32], defau
 // Ephemeral SSD is $0.000, and its own estimator counts disk at $0. Persistent block disk is $0.000108 per GiB-hour.
 // https://www.daytona.io/docs/billing/ — reserved disk still bills while stopped.
 // https://www.daytona.io/docs/volumes/ — shared volumes included.
-const daytona = { core: 0.101, ram: 0.0162 };
+const daytona = { core: 0.1008, ram: 0.0162 };
 
 // https://modal.com/pricing — non-preemptible Sandbox, 2 vCPUs per physical core,
 // per second. Volumes per GiB-month after the first 1 TiB. Root disk included up to the fixed limit.
