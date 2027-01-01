@@ -1,4 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react';
+import { Button } from '@tangle-network/ui/primitives';
 import { TerminalStage, useRunClock, type AgentRef } from '@tangle-network/ui/story';
 import { RunNow, TestStrip } from '../watch/RunNow';
 import { lapse, type TestSpan, type WatchStep } from '../watch/run-time';
@@ -45,7 +46,7 @@ export default function RealRun({ agent, sandboxId, task, endMs, steps, tests, h
       <div className="real-run-line" style={{ '--at': ms / endMs } as CSSProperties}><TestStrip tests={tests} endMs={endMs} /></div>
       <TerminalStage runs={[{ id: 'run', agent, sandboxId, startMs: 0, endMs, outcome: 'passed', result: 'Finished', terminal: { kind: 'live', node: log } }]}
         clockMs={ms} clock={false} sandbox={false} rows={18} />
-      <button type="button" className="site-link real-run-end" data-cta="home-run-result" data-done={done || undefined} disabled={done} onClick={() => setSkipped(true)}>Show the result</button>
+      <Button type="button" variant="ghost" size="lg" className="real-run-end" data-cta="home-run-result" data-done={done || undefined} disabled={done} onClick={() => setSkipped(true)}>Show the result</Button>
     </div>
   );
 }

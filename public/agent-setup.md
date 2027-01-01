@@ -8,13 +8,15 @@ description: Check prices, search Disco or run one command in a Tangle Sandbox. 
 Install the [Tangle CLI](https://tangle.tools/cli/) with Node.js 22.19 or newer. Skip the install if `tangle sandbox try --help` and `tangle signup --help` already work. Use a private home directory for each agent.
 
 ```sh
-npm install -g @tangle-network/sandbox-cli
+npm install -g @tangle-network/sandbox-cli@latest
 tangle explore --json
 tangle sandbox try --json
 tangle explore disco --query "bail" --json
 ```
 
 These commands list the products, quote five minutes of Sandbox compute and search public studies. All three work without a key. A personal Disco feed uses a separate [read-only Universe key](https://disco.tangle.tools/universe.md).
+
+**Give your own agent a sandbox.** Claude Code, Cursor and Codex can create and use Tangle sandboxes over MCP. Copy [the settings for your client](https://tangle.tools/compare/mcp/) into the project and they stay there.
 
 **Start without a key.** A comparison or a research question can end here.
 
@@ -74,7 +76,9 @@ Use the absolute `key_file` path for `TANGLE_API_KEY_FILE` and `https://sandbox.
 1. Run `tangle usage --balance --json`. Check that `availablePrepaidUsd` covers `estimateUsd`. This is personal credit after holds. The key limit adds no money. If the balance is too low or cannot be checked, stop and show the owner [Billing](https://id.tangle.tools/app/billing).
 2. With the owner’s approval to spend, run `tangle sandbox try --run --json` once. The CLI checks prepaid credit again, creates one isolated Linux sandbox and runs `echo hello from tangle && uname -s`. It requests removal even when the command fails.
 
-Report `stdout`, `firstCommandMs` and `cleanup`. Timing starts at the create request and ends when the command returns. The estimate covers a full five minutes. Read actual charges in Billing. This completes the test. Skip the paid examples in the other guides.
+Report `stdout`, `firstCommandMs` and `cleanup`. Timing starts at the create request and ends when the command returns. The estimate covers a full five minutes. Read actual charges in Billing. Skip the paid examples in the other guides.
+
+The test sandbox is gone now. What the owner keeps is the CLI, the key and, if they want it, the connection: offer to add [Tangle's MCP settings](https://tangle.tools/compare/mcp/) to their project, so that their agent can use a sandbox from the next session on.
 
 If creation or cleanup is uncertain, do not start another test. Use the same key and server to check `tangle sandbox list --personal --json` for the exact name or ID in the error. Delete only the sandbox from this test and verify removal. The lifetime limit alone keeps its files.
 

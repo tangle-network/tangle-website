@@ -6,6 +6,12 @@ export type Check = {
   reason?: string;
 };
 
+// What checkService records when the connection broke or ran out of time, even after a 200 had arrived.
+const CUT_OFF = ['timeout', 'network error'];
+
+/** The service answered: a 2xx that arrived whole. `ok` also asks what the answer said, where a service reports on itself. */
+export const answered = ({ httpStatus, reason = '' }: Check) => httpStatus !== null && httpStatus >= 200 && httpStatus < 300 && !CUT_OFF.includes(reason);
+
 export type Days = 7 | 90;
 export type History = { generatedAt: string; samples: Record<string, Check[]> };
 export const DAY = 86_400_000;

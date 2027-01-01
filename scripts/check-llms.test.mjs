@@ -54,7 +54,7 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
   assert.match(unlimited, /A coding-agent run has no time limit: it stops when it finishes, at your dollar cap or when your balance runs out\./);
   assert.match(llms, /\$0\.01 per vCPU-hour/);
   assert.match(llms, /never below \$0\.04 an hour/);
-  assert.match(llms, /A 2 vCPU, 4 GiB memory, 50 GiB disk machine is \$0\.0830 an hour on shared cores\. The minimum charge is \$0\.04 an hour\./);
+  assert.match(llms, /A 2 vCPU, 4 GiB memory, 20 GiB disk machine is \$0\.0620 an hour on shared cores\. The minimum charge is \$0\.04 an hour\./);
   assert.ok(llms.includes(DISAMBIGUATION));
   assert.ok(llms.includes(DISCO_SUMMARY));
   assert.match(llms, /lists 2 models from 3 providers/);
@@ -67,13 +67,13 @@ test('the rendered llms.txt has the llmstxt.org shape and states the plans and r
 });
 
 test('the printed component rates multiply out to the printed machine price', () => {
-  // Disk at $0.08 per GiB for a 730-hour month. At four decimal places these print $0.0104, $0.0071 and $0.0001, which make $0.0542.
+  // Disk at $0.08 per GiB for a 730-hour month. At four decimal places these print $0.0104, $0.0071 and $0.0001, which make $0.0512.
   const card = { cpuCoreHourUsd: 0.010445613415710504, memoryGBHourUsd: 0.007050789055604591, diskGBHourUsd: 0.08 / 730, minChargeHourUsd: 0.04, firstTopupMinUsd: 5 };
   const text = renderLlms({ root: '.', rates: card, limits, router });
   const [, cpu, memory, disk] = /Sandbox rates: \$([\d.]+) per vCPU-hour, \$([\d.]+) per GB-hour of memory and \$([\d.]+) per GB-hour of disk/.exec(text).map(Number);
-  const [, machine] = /2 vCPU, 4 GiB memory, 50 GiB disk machine is \$([\d.]+) an hour/.exec(text);
-  assert.equal(machine, '0.0546');
-  assert.equal((2 * cpu + 4 * memory + 50 * disk).toFixed(4), machine);
+  const [, machine] = /2 vCPU, 4 GiB memory, 20 GiB disk machine is \$([\d.]+) an hour/.exec(text);
+  assert.equal(machine, '0.0513');
+  assert.equal((2 * cpu + 4 * memory + 20 * disk).toFixed(4), machine);
 });
 
 test('llms.txt names every comparison and answer page, and a sitemap page it leaves out fails', () => {
@@ -198,7 +198,7 @@ test('the weekly read counts a tag only on verified assistants and Platform rows
 
 test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and what the first top-up covers together', () => {
   const bill = e2bBill(rates, rates.firstTopupMinUsd);
-  assert.equal(bill.price, '$8.30');
+  assert.equal(bill.price, '$6.20');
   assert.equal(bill.hobby, '$16.56');
   // E2B's own rate is per vCPU and per GiB; the machine's totals must not read as E2B's rate.
   assert.equal(bill.e2bMath, "E2B's published rates (e2b.dev/pricing) are $0.000014 per vCPU and $0.0000045 per GiB of memory each second. For 2 vCPU and 4 GiB, that is $0.000028 for CPU and $0.000018 for memory each second, or $16.56 for 100 hours.");
@@ -206,7 +206,7 @@ test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and 
     assert.ok(text.includes(bill.lead));
     assert.ok(text.includes(bill.credits));
     assert.ok(text.includes('10 GiB'));
-    assert.ok(text.includes('50 GiB'));
+    assert.ok(text.includes('20 GiB'));
     assert.ok(text.includes(bill.diskNote));
     assert.ok(text.includes(bill.terms));
     assert.ok(!text.includes('{{E2B_BILL}}'));
@@ -214,6 +214,6 @@ test('the E2B example in Markdown and llms.txt keeps both bills, disk sizes and 
   const minimum = e2bBill({ ...rates, minChargeHourUsd: 0.10 }, rates.firstTopupMinUsd);
   assert.equal(minimum.price, '$10.00');
   assert.equal(minimum.credits, 'Your first $5 covers 50 of these hours.');
-  assert.equal(bill.credits, 'Your first $5 covers 60 of these hours.');
+  assert.equal(bill.credits, 'Your first $5 covers 80 of these hours.');
   for (const text of [bill.summary, minimum.summary]) assert.doesNotMatch(text, /free credit|falls short|one-time|\$100 credit/);
 });

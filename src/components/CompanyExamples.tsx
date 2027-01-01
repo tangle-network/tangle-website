@@ -20,7 +20,7 @@ const guides: Record<string, string> = {
   integrations: 'sandbox/workflows',
   router: 'gateway/getting-started',
   evals: 'sandbox/evaluation',
-  products: 'sandbox/examples/products',
+  products: 'sandbox/instances',
   fleets: 'sandbox/agents-fleet',
   runtime: 'sandbox/other-providers',
 };

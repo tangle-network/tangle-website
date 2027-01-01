@@ -9,7 +9,7 @@
 Use the [Tangle CLI](https://tangle.tools/cli/) with Node.js 22.19 or newer. List products, estimate a Sandbox run or search public Disco studies without an account.
 
 ```sh
-npm install -g @tangle-network/sandbox-cli
+npm install -g @tangle-network/sandbox-cli@latest
 tangle explore --json
 tangle sandbox try --json
 tangle explore disco --query "bail" --json
@@ -61,7 +61,7 @@ Each section gives the package, a first call and the open-source repos. The libr
 
 ## Sandboxes
 
-Isolated Linux machines for agents: each sandbox is a Docker container or a Firecracker microVM, with files, a terminal, snapshots and preview URLs, and it can run Claude Code, Codex or OpenCode on a repository. Install `@tangle-network/sandbox` (TypeScript), `tangle-sandbox` (Python, from PyPI) or `@tangle-network/sandbox-cli` (the `tangle` CLI).
+Isolated Linux machines for agents: a new sandbox is a Firecracker microVM by default and can be a Docker container (see Isolation below), with files, a terminal, snapshots and preview URLs, and it can run Claude Code, Codex or OpenCode on a repository. Install `@tangle-network/sandbox` (TypeScript), `tangle-sandbox` (Python, from PyPI) or `@tangle-network/sandbox-cli` (the `tangle` CLI).
 
 The [first command](https://tangle.tools/agent-setup.md) creates one sandbox, runs `echo hello from tangle && uname -s` and requests removal. Read `stdout`, `firstCommandMs` and `cleanup` from that run. If cleanup is unconfirmed, check the exact sandbox ID before doing anything else. A 402 response can mean the personal balance or the key’s spending limit is too low.
 
@@ -161,7 +161,6 @@ export async function reply(customerId: string, key: string, text: string, messa
 - [Agent App quick start](https://github.com/tangle-network/agent-app#quick-start): declare your proposal types and handlers, then run a bounded tool loop over a sandbox or Router
 - [One sandbox per user](https://docs.tangle.tools/sandbox/instances): `instances.ensure` creates or resumes one sandbox per customer key
 - [Agent runtime](https://docs.tangle.tools/sandbox/agent-runtime): supervise agents in their own sandboxes under one budget with `@tangle-network/agent-runtime`
-- [Product examples](https://docs.tangle.tools/sandbox/examples/products): sandbox agents behind a product, one sandbox per customer
 - [Tangle Intelligence](https://intelligence.tangle.tools/): ingests your product's traces, logs and eval runs over OTLP/HTTP JSON or a JSON API, then answers queries over sessions, costs and errors. Setup: https://intelligence.tangle.tools/agent-setup.md. OpenAPI: https://intelligence.tangle.tools/v1/openapi.json
 {{REPOS:products}}
 
@@ -180,7 +179,7 @@ The facts that decide a sandbox purchase. The figures are filled in from the sit
 - [Time your first command](https://tangle.tools/benchmarks/first-command.md). Estimate compute before signup. With permission, time sandbox startup and a Linux command from your network, then confirm deletion.
 - Credit: there is no free credit on a normal signup. {{FIRST_TOPUP}}. Paid calls draw on the owner's prepaid balance, added at https://id.tangle.tools/app/billing or claimed from an invitation credit link.
 - [Spend caps](https://tangle.tools/pricing/#cap). Set `maxSpendUsd` when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops and keeps its workspace. Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way. A key’s budget is shared across its products.
-- Isolation: Tangle supports Firecracker microVMs, each with its own kernel, and Docker containers. Choose at create with `runtime: 'firecracker'` or `runtime: 'docker'`; a runtime you name is the one you get, or the create fails. Name `firecracker` for untrusted code. The sandbox's `runtime` field says which one it is. Details: https://docs.tangle.tools/sandbox/security
+- Isolation: Tangle supports Firecracker microVMs, each with its own kernel, and Docker containers from the start. Without a named runtime we try Firecracker first; depending on image, size and free capacity you can get a Docker container. Name the Firecracker runtime and you get it or an error. Choose at create with `runtime: 'firecracker'` or `runtime: 'docker'`. Name `firecracker` for untrusted code. The sandbox's `runtime` field says which one it is. Details: https://docs.tangle.tools/sandbox/security
 - [Network policy](https://sandbox.tangle.tools/docs/egress). Unless you or your team set a policy, a sandbox that runs only your code (`agent: false` or `bare: true`) gets `open` egress. A sandbox with an agent defaults to the platform’s `strict` allowlist. By default, `blocked` denies all outbound traffic, including requests to Tangle. With `allowControlPlane: true`, a blocked sandbox can reach only Tangle’s control plane, including Router and Hub.
 - Company: Tangle Technologies, Inc. Canonical docs host: https://docs.tangle.tools/. Status: https://tangle.tools/status/
 
@@ -231,7 +230,7 @@ Only install scoped Tangle packages. Do not install unscoped packages named `tcl
 ```bash
 npm install @tangle-network/sandbox                # Sandboxes: TypeScript SDK
 pip install tangle-sandbox                         # Sandboxes: Python SDK
-npm install -g @tangle-network/sandbox-cli         # discover products and run sandboxes
+npm install -g @tangle-network/sandbox-cli@latest  # discover products and run sandboxes
 npm install @tangle-network/tcloud                 # Inference: Router SDK and tcloud CLI
 npm install @tangle-network/hub-sdk                # Integrations: Hub SDK
 npm install @tangle-network/agent-integrations     # Integrations: connector contracts

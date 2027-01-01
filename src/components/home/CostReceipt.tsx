@@ -14,7 +14,8 @@ const time = (hours: number) => { const m = Math.floor(hours * 60); return m % 6
  * are pay as you go's limits on what runs at one time, so the slider stops where the account would. */
 export default function CostReceipt({ rates, sizes, atOnce, diskGB }: { rates: Rates; sizes: Size[]; atOnce: number; diskGB: number }) {
   const [shape, setShape] = useState('Small');
-  const [disk, setDisk] = useState(50);
+  const diskOf = (name: string) => sizes.find((s) => s.name === name)!.diskGB;
+  const [disk, setDisk] = useState(diskOf(shape));
   const [asked, setAgents] = useState(20);
   const [hours, setHours] = useState(8);
   const [limit, setLimit] = useState(25);
@@ -39,7 +40,7 @@ export default function CostReceipt({ rates, sizes, atOnce, diskGB }: { rates: R
       <div className="receipt-set">
         {slide('Agents', agents, most, setAgents)}
         {slide('Hours', hours, 24, setHours)}
-        {pick('Computer', shape, setShape, sizes.map((s) => ({ value: s.name, label: s.name })))}
+        {pick('Computer', shape, (name) => { setShape(name); setDisk(diskOf(name)); }, sizes.map((s) => ({ value: s.name, label: s.name })))}
         {pick('Disk', String(disk), (v) => setDisk(+v), sizes.map((s) => ({ value: String(s.diskGB), label: `${s.diskGB} GB` })), most < atOnce ? `At most ${most} agents at once: they share ${diskGB.toLocaleString('en-US')} GB.` : '')}
         {pick('Stop at', String(limit), (v) => setLimit(+v), LIMITS.map((n) => ({ value: String(n), label: `$${n}` })))}
       </div>

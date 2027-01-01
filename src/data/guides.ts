@@ -16,7 +16,7 @@ import { PROVIDER_KEY } from './router-billing.mjs';
 import { formatUsdCents } from './plans.mjs';
 import { FIRST_TOPUP_MIN_USD, NO_FREE_CREDIT } from './first-topup.mjs';
 import { hourLabel } from './sandbox-hour.mjs';
-import { MACHINE_LABEL, sandboxPrices } from './sandbox-prices';
+import { MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
 
 export type Block =
   | { h2: string }
@@ -51,7 +51,7 @@ export interface Guide {
   /** The answer, first. Inline marks allowed. */
   answer: string;
   /** For a question a table answers: the table under the answer, a sentence on how to read it, and the heading its file then gets. */
-  opening?: { table: { head: string[]; rows: string[][] }; note: string; file: string };
+  opening?: { table: { head: string[]; rows: string[][]; logos?: (string | undefined)[] }; note: string; file: string };
   /** `python` is the same task in the Python SDK; the page offers it beside the TypeScript. */
   code: { lang: 'ts' | 'bash'; name: string; text: string; note: string; python?: { name: string; text: string; setup: string; printed: string[]; note: string } };
   /** The list beside the file, after a sentence that says how to read it. */
@@ -262,7 +262,7 @@ function untrusted(): Guide {
       { p: 'Treat stdout, logs and patches as untrusted data. Limit how much you collect, check the format and test changes against cases the agent cannot edit. Require a separate approval before publishing or deploying anything.' },
       { h2: 'What does each setting protect?' },
       { p: `A normal sandbox can inherit your startup scripts, stored credentials and Hub access. [An isolated workspace](${isolation}) excludes those and disables SSH. It requires a fresh personal sandbox. The creation receipt reports the owner context and which secrets the service injected. It cannot establish VM isolation.` },
-      { p: `Tangle supports [Firecracker microVMs and Docker containers](${RUNTIME_DOCS}). Containers share the host kernel, so name \`runtime: "firecracker"\` for hostile code. If you leave the runtime out, you can get either one. If creation fails, stop and check runtime availability.` },
+      { p: `Tangle supports [Firecracker microVMs and Docker containers](${RUNTIME_DOCS}). Containers share the host kernel, so name \`runtime: "firecracker"\` for hostile code. Without a named runtime we try Firecracker first; depending on image, size and free capacity you can get a Docker container. Name the Firecracker runtime and you get it or an error. If creation fails, stop and check runtime availability.` },
       { p: `${DEFAULT_EGRESS} ${BLOCKED_EGRESS} The TypeScript SDK pinned above omits this optional setting. Keep preview ports closed and check which user owns a sandbox before accepting commands for its ID.` },
       { h2: 'When the job needs dependencies' },
       { p: 'Prefer reviewed dependencies prepared before the run. If a download is necessary, use `strict` and put only the registry in `allowDomains`. Tangle’s control plane and provisioned model endpoints remain reachable. Verify pinned artifacts against trusted hashes. Keep untrusted package scripts and source out of this step.' },
@@ -301,6 +301,7 @@ function cheapest(f: TangleFacts): Guide {
     opening: {
       table: {
         head: ['Provider', 'One busy hour', 'What it covers', 'Source'],
+        logos: prices.map(({ id }) => providerLogos[id]),
         rows: prices.map((row) => [row.name, hourLabel(row.hourly), row.covers, `${src(where(row.src), row.src)}, ${row.read ? `read ${row.read}` : 'the live rate card'}`]),
       },
       note: `The machine is ${MACHINE_LABEL}, with its processors busy for the whole hour. We multiplied each provider’s published rates by it, and one physical core counts as two vCPUs. Plan fees, taxes, network traffic, credits and model calls are left out. The same numbers are [plain data](/sandbox-prices.json), free to quote.`,
