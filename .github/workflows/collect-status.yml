@@ -48,23 +48,24 @@ jobs:
         id: status
         run: bash scripts/publish-status-history.sh prepare
 
+      # Master can hold a change whose checks failed in deploy.yml. This job runs no such checks, so it publishes the
+      # version the site already serves, with the new history added, and that version keeps its name in version.json.
+      - name: Check out the published version with the new history
+        id: published
+        env:
+          STATUS_HEAD_SHA: ${{ steps.status.outputs.head_sha }}
+        run: bash scripts/publish-status-history.sh published
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Resolve proposed revision
-        if: steps.status.outputs.has_update == 'true'
-        id: proposed-revision
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Build proposed status history
-        if: steps.status.outputs.has_update == 'true'
+      - name: Build
         env:
-          TANGLE_BUILD_REVISION: ${{ steps.proposed-revision.outputs.sha }}
+          TANGLE_BUILD_REVISION: ${{ steps.published.outputs.sha }}
         run: pnpm build
 
-      - name: Check proposed revision
-        if: steps.status.outputs.has_update == 'true'
-        run: pnpm check:version "${{ steps.proposed-revision.outputs.sha }}" github-actions
+      - name: Check the built revision
+        run: pnpm check:version "${{ steps.published.outputs.sha }}" github-actions
 
       - name: Merge reviewed status history
         if: steps.status.outputs.has_update == 'true'
@@ -73,25 +74,7 @@ jobs:
           STATUS_PR_NUMBER: ${{ steps.status.outputs.pr_number }}
         run: bash scripts/publish-status-history.sh merge
 
-      # A merge performed with GITHUB_TOKEN does not trigger the push workflow.
-      # Rebuild the persisted squash commit so revision metadata matches production.
-      - name: Check out persisted master
-        run: |
-          git fetch origin master
-          git switch --detach origin/master
-
-      - name: Resolve deploy revision
-        id: deploy-revision
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Build persisted master
-        env:
-          TANGLE_BUILD_REVISION: ${{ steps.deploy-revision.outputs.sha }}
-        run: pnpm build
-
-      - name: Check deploy revision
-        run: pnpm check:version "${{ steps.deploy-revision.outputs.sha }}" github-actions
-
+      # A merge performed with GITHUB_TOKEN does not trigger the push workflow, so this job publishes its own build.
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
