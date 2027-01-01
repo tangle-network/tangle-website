@@ -211,6 +211,7 @@ Each answer has a plain Markdown copy (.md) with the same numbers, code and sour
 
 One page for each sandbox provider, with Tangle's rates and limits beside the provider's own published ones.
 
+- [Which sandbox for my AI agent? 15 providers compared](https://tangle.tools/compare/ai-agent-sandbox-providers/): Rates, the same sample hour worked out for each, start times, longest run, what a pause keeps, isolation, network rules, regions, graphics cards and licence, each cell linked to its source. Markdown copy https://tangle.tools/compare/ai-agent-sandbox-providers.md
 {{COMPARE}}
 
 ## Account, pricing and status
