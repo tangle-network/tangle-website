@@ -1,0 +1,136 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageTitle from '../../components/PageTitle.astro';
+import StartNow from '../../components/StartNow.astro';
+import CodeFence from '../../components/code/CodeFence.astro';
+import CommandRow from '../../components/code/CommandRow.astro';
+import RunloopLanguage from '../../components/RunloopLanguage';
+import { breadcrumbNode } from '../../data/schema.mjs';
+import { inlineHtml } from '../../data/inline';
+import { DESCRIPTION, H1, MISSING_TEXT, PROGRAMS, PROMPT, SCAN, SCAN_TEXT, STATUS, TITLE, priceLine, runloopPage } from '../../data/runloop-page';
+
+const page = await runloopPage();
+const languages = [['ts', 'typescript'], ['py', 'python']] as const;
+---
+
+<BaseLayout ground="light" title={TITLE} description={DESCRIPTION}
+  jsonLd={[breadcrumbNode([
+    { name: 'Home', url: 'https://tangle.tools/' },
+    { name: 'Compare', url: 'https://tangle.tools/compare/' },
+    { name: 'Move from Runloop', url: 'https://tangle.tools/compare/runloop/' },
+  ])]}>
+  <link slot="head" rel="alternate" type="text/markdown" href="/compare/runloop.md" title="Move from Runloop (Markdown)" />
+  <div class="move" id="runloop" data-language="ts">
+    <div class="site-wrap">
+      <PageTitle title={H1} eyebrow="Compare sandboxes" eyebrowHref="/compare/" />
+      <div class="words status">{[...STATUS, priceLine(page)].map((text) => <p set:html={inlineHtml(text)} />)}</div>
+
+      <section>
+        <h2>List the changes in your project</h2>
+        <p class="words" set:html={inlineHtml(SCAN_TEXT)} />
+        <CommandRow command={SCAN} label="the command" track="runloop-scan" cta="runloop-scan" />
+        <p class="words">Or hand the move to your coding agent:</p>
+        <blockquote>{PROMPT}</blockquote>
+      </section>
+
+      <section id="missing">
+        <h2>What Tangle doesn’t have</h2>
+        <p class="words">{MISSING_TEXT}</p>
+        <dl>{page.missing.map(({ label, text }) => <div><dt>{label}</dt><dd set:html={inlineHtml(text)} /></div>)}</dl>
+      </section>
+
+      <section id="calls">
+        <div class="bar">
+          <h2>Call by call</h2>
+          <RunloopLanguage client:load />
+        </div>
+        {page.groups.map((group) => (
+          <div class="group">
+            <div class="row head"><h3>{group.title}</h3><p>Runloop</p><p>Tangle</p></div>
+            {group.moves.map((move) => (
+              <div class="row" id={move.id}>
+                <div class="what">
+                  <h4>{move.label}</h4>
+                  {move.note && <p set:html={inlineHtml(move.note)} />}
+                  <p><a href={move.docs}>Docs<span class="sr"> for {move.label}</span> →</a></p>
+                </div>
+                {[0, 1].map((side) => (
+                  <div class="side" data-side={side ? 'Tangle' : 'Runloop'}>
+                    {languages.map(([key, language]) => <div data-code={key}><CodeFence source={move[key][side]} language={language} scheme="light" /></div>)}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        ))}
+      </section>
+
+      <section id="sizes">
+        <h2>The same machine, by the hour</h2>
+        <div class="scroll" role="region" aria-label="Machine sizes and prices" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Runloop size</th><th scope="col">It was</th><th scope="col">Runloop</th><th scope="col">On Tangle</th><th scope="col">Tangle</th></tr></thead>
+            <tbody>{page.sizes.map((s) => <tr><th scope="row">{s.name}</th><td>{s.was}</td><td>{s.usd}</td><td>{s.now}</td><td><strong>{s.price}</strong></td></tr>)}</tbody>
+          </table>
+        </div>
+        <p class="words">Runloop’s prices are from <a href={page.sizesSrc}>its size list</a>. Tangle’s are for shared cores, from <a href="https://sandbox.tangle.tools/v1/pricing/sandboxes">its price list</a>.</p>
+      </section>
+
+      <section id="program">
+        <h2>One whole program</h2>
+        <p class="words">It clones a repository, installs it, runs the tests and deletes the machine.</p>
+        <div class="pair">
+          {[0, 1].map((side) => (
+            <div class="side" data-side={side ? 'Tangle' : 'Runloop'}>
+              <p class="name">{side ? 'Tangle' : 'Runloop'}</p>
+              {languages.map(([key, language]) => <div data-code={key}><CodeFence source={PROGRAMS[key][side].trim()} language={language} scheme="light" /></div>)}
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+    <StartNow />
+  </div>
+</BaseLayout>
+
+<style>
+  .move { color: var(--text-primary); }
+  .move[data-language='ts'] [data-code='py'], .move[data-language='py'] [data-code='ts'] { display: none; }
+  section { padding-bottom: clamp(2.5rem, 5vw, 4.5rem); }
+  h2 { font: 600 var(--font-size-3xl)/1.2 var(--font-display); letter-spacing: -.04em; }
+  h3 { font-size: var(--font-size-xl); font-weight: 600; letter-spacing: -.02em; }
+  h4 { font-size: var(--font-size-lg); font-weight: 600; }
+  .words, blockquote, dd, .what p { color: var(--text-secondary); line-height: 1.55; }
+  .words { max-width: 46rem; margin-block: .9rem; font-size: var(--font-size-lg); }
+  .status { margin-top: 0; padding-bottom: clamp(2rem, 4vw, 3.5rem); }
+  .status p + p { margin-top: .9rem; }
+  .words :global(a), .what a, dd :global(a) { color: var(--accent-text); }
+  .words :global(a:hover), .what a:hover, dd :global(a:hover) { text-decoration: underline; text-underline-offset: .22em; }
+  blockquote { max-width: 46rem; margin: 0; padding-left: 1rem; border-left: 2px solid var(--accent-text); font-size: var(--font-size-lg); }
+  dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(2rem, 5vw, 5rem); margin: 1.5rem 0 0; }
+  dl div { padding-block: 1.1rem; border-top: 1px solid var(--border-default); }
+  dt { font-weight: 600; font-size: var(--font-size-lg); }
+  dd { margin: .3rem 0 0; }
+  .bar { position: sticky; top: var(--site-header-height); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .8rem; background: var(--depth-1); }
+  .group { margin-top: 1.5rem; }
+  .row { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 1.5rem; padding-block: 1.25rem; border-top: 1px solid var(--border-default); scroll-margin-top: calc(var(--site-header-height) + 5rem); }
+  .head { align-items: end; border-top: 0; padding-bottom: .7rem; }
+  .head p, .name { font-weight: 600; color: var(--text-secondary); }
+  .what p { margin-top: .4rem; }
+  .side { min-width: 0; }
+  .side :global(.code-fence) { margin: 0; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1.25rem; }
+  .name { margin-bottom: .5rem; }
+  .scroll { overflow-x: auto; margin-top: 1.25rem; }
+  table { width: 100%; min-width: 44rem; border-collapse: collapse; }
+  th, td { padding: .8rem 1rem .8rem 0; border-top: 1px solid var(--border-default); text-align: left; }
+  thead th { color: var(--text-secondary); border-top: 0; }
+  td { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  td strong { color: var(--text-primary); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 900px) {
+    dl, .pair, .row { grid-template-columns: minmax(0, 1fr); }
+    .head p { display: none; }
+    .row .side::before { content: attr(data-side); display: block; margin-bottom: .35rem; font-weight: 600; color: var(--text-secondary); }
+  }
+</style>

@@ -1,0 +1,23 @@
+import { RunloopSDK } from "@runloop/api-client";
+
+const runloop = new RunloopSDK(); // reads RUNLOOP_API_KEY
+
+const devbox = await runloop.devbox.create({
+  mounts: [{
+    type: "code_mount",
+    repo_owner: "tangle-network", repo_name: "sandbox-demo",
+  }],
+  launch_parameters: { keep_alive_time_seconds: 900 },
+});
+try {
+  const install = await devbox.cmd.exec(
+    "cd sandbox-demo && npm ci");
+  if (install.exitCode !== 0) {
+    throw new Error(await install.stderr());
+  }
+  const test = await devbox.cmd.exec(
+    "cd sandbox-demo && npm test");
+  console.log(test.exitCode, await test.stdout());
+} finally {
+  await devbox.shutdown();
+}
