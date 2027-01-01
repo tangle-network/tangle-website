@@ -591,7 +591,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
       ] } },
       { p: 'Pass the same `sessionId` again to go on with a conversation.' },
       { h2: 'Who pays for the model' },
-      { p: `Name a model with \`backend.model\`, or \`--model\` in the terminal. Without one, every agent starts on a low-cost model. Model calls through Tangle Router come off the same balance as the sandbox. For Claude models in Claude Code, [sign in inside the sandbox](${docs}/own-plan#claude-code) with your own Claude plan. Codex can use your [ChatGPT plan](${docs}/cloud-agents-codex). Your plan then pays for the model.` },
+      { p: `Name a model with \`backend.model\`, or \`--model\` in the terminal. Without one, every agent starts on a low-cost model. Model calls through Tangle Router come off the same balance as the sandbox. To use Claude models in Claude Code, work in the sandbox’s terminal with [your own Claude plan](${docs}/own-plan#claude-code). Codex can use your [ChatGPT plan](${docs}/cloud-agents-codex). Your plan then pays for the model.` },
       { h2: 'What the sandbox costs' },
       { p: `${STANDARD_LABEL} cost ${usd(f.standardHour)} an hour on [shared cores](${PRICING}), billed by the second. ${stoppedCompute}` },
     ],
