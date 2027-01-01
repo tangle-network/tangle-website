@@ -7,8 +7,9 @@ import Figure from '../../components/Figure.astro';
 import BenchmarkHistory, { type Trend } from '../../components/BenchmarkHistory.astro';
 import BenchmarkBars from '../../components/BenchmarkBars.astro';
 import { drawnWidth } from '../../data/benchmarks/grid';
-import { NEW_SANDBOX, LIFECYCLE_NOTE_UNDER, newSandboxMeasures, lifecycleCreateMeasures, lifecycleCreateSlower } from '../../data/benchmarks/measures.mjs';
-import { startRows } from '../../data/benchmarks/starts.mjs';
+import { lifecyclePanels, resumeRow, stopResult, timedDates } from '../../data/benchmarks/lifecycle.mjs';
+import { NEW_SANDBOX, newSandboxMeasures } from '../../data/benchmarks/measures.mjs';
+import { TEST_SCOPE, startRows } from '../../data/benchmarks/starts.mjs';
 import { startMedians } from '../../data/benchmarks/timing.mjs';
 import snapshot from '../../data/benchmarks/sandbox.json';
 import '@tangle-network/charts/figure.css';
@@ -22,7 +23,7 @@ type Labels = { of: number; contended?: number; fleet_unread?: number; client_ho
 type Row = {
   label: string; n: number; p50: number; p50_band: number[] | null; p95: number | null; p95_band: number[] | null; p99?: number; max: number;
   // `failed` is this step's own; `not_reached` counts runs that failed at an earlier step.
-  attempts: number; failed: number; not_reached?: number; of?: string; start?: 'ready' | 'starting'; cells?: Cells; logo?: string; labels?: Labels;
+  attempts: number; failed: number; not_reached?: number; of?: string; start?: 'ready' | 'warm' | 'cold'; cells?: Cells; logo?: string; labels?: Labels;
   // `busiest_run`: how many of the bursts the run that took the most took, from its first burst's start to its last one's end.
   // `client_held`: the bursts left out because the test client itself stalled, its longest hold, and the highest p90
   // within one burst with them counted.
@@ -33,21 +34,22 @@ type Row = {
 };
 // `unplaced`: startup-script runs whose record does not say where their timer started (see the pull script), not drawn.
 type Panel = { title: string; span?: number; rows: Row[]; thin?: { label: string; n: number; p50: number }[]; unsplit?: { label: string; recorded: number; zero: number; of: number }[]; unplaced?: number; labels?: Labels;
-  // The whole test runs behind the chart: `shown` of the `failed` failed at a step it draws. The lifecycle charts add how
-  // many hit the stop fault, and the first step that failed in each of the others.
-  runs?: { attempts: number; failed: number; shown: number }; stop_fault?: { n: number; resumed: number }; other_failures?: { step: string; n: number }[];
+  // The whole test runs behind the chart: `shown` of the `failed` failed at a step it draws.
+  runs?: { attempts: number; failed: number; shown: number };
+  // A lifecycle chart: how many sandboxes were stopped and resumed, counted over more days than its times.
+  counted?: { runs: number; stopped: number; resumed: number };
 };
 type Snapshot = {
   // `hosts`: which hosts the number counts. `customer-placement` is the hosts a customer's create is placed on, with every
   // host's number in `all`; `all` (or absent, pulled before the feed named host groups) counts every host.
   headline: {
-    label: string; of?: string; start?: 'ready' | 'starting'; n: number; p50: number; p95: number | null; max: number; cells: Cells;
+    label: string; of?: string; start?: 'ready' | 'warm' | 'cold'; n: number; p50: number; p95: number | null; max: number; cells: Cells;
     hosts?: 'customer-placement' | 'all'; all?: { n: number; p50: number; p95: number | null; max: number } | null;
   }[];
   panels: Panel[]; trends: Trend[]; history_window: { through: string; runtime: string }; memory: Row[]; memory_labels?: Labels; memory_empty: { n: number; p50: number }; memory_runtime?: string; memory_window?: { first: string; to: string };
   passed: { label: string; rate: number; passed: number; attempts: number; lower: number; upper: number; target?: number }[];
   passed_window?: { from: string; first?: string; to: string; target: number; runtime?: string };
-  window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[]; host_groups?: Record<string, number>; starts?: { ready: number; starting: number; unknown: number }; labels?: Labels };
+  window: { from: string; first: string; to: string; samples: number; runs: number; runtime?: string; cells: string[]; host_groups?: Record<string, number>; starts?: { ready: number; warm: number; cold: number; unknown: number }; labels?: Labels };
   // Each state's measurements split by the cause their tags name; a snapshot pulled before 18 Dec 2026 carries no causes.
   left_out: { measurements: number; reasons: { tag: string; why: string; n: number; causes?: { cause: string; why: string; n: number }[] }[] };
   client: { rtt: { cell: string; n: number; p50: number; max: number }[] };
@@ -55,8 +57,9 @@ type Snapshot = {
   source: string;
 };
 const data = snapshot as unknown as Snapshot;
-const { headline, memory, memory_empty: empty, panels, passed, source, trends, window, left_out: leftOut, client } = data;
+const { headline, memory, memory_empty: empty, passed, source, trends, window, left_out: leftOut, client } = data;
 
+const panels: Panel[] = [...lifecyclePanels, ...data.panels];
 // The runtime each block's rows ran on. A block pulled before the field existed counted Docker rows.
 const RUNTIMES: Record<string, string> = { firecracker: 'Firecracker microVMs', docker: 'Docker containers' };
 const runtimeOf = (block: { runtime?: string }) => block.runtime ?? 'docker';
@@ -144,28 +147,21 @@ const utc = (iso: string) => `${iso.slice(8, 10).replace(/^0/, '')} ${new Date(i
 // first_text_transit_ms: the client's wait no sandbox phase times (the pull script names the row).
 const OUTSIDE_SANDBOX = 'Outside the sandbox';
 const models = list(data.reply_models);
-// Above a lifecycle chart: whether every sandbox in it was created and deleted.
-const lead = ({ runs: r, rows }: Panel) => {
-  if (!r) return undefined;
-  const creates = startRows(rows, 'Create'), ends = [...creates, ...rows.filter((row) => row.label === 'Delete')];
-  return ends.length > creates.length && creates.reduce((sum, row) => sum + row.n, 0) === r.attempts && ends.every((row) => row.n === row.attempts && !row.failed) ? `All ${count(r.attempts)} sandboxes were created and deleted.` : undefined;
-};
+// Above a lifecycle chart: how the stops and resumes ended.
+const lead = ({ counted }: Panel) => counted && stopResult(counted);
 // What a reader needs beside each chart to read it right, from the snapshot.
 const note = (p: Panel) => {
   const lines: string[] = [];
-  const chainCreates = p.title === LIFECYCLE_NOTE_UNDER ? startRows(p.rows, 'Create') : [];
-  const singles = startRows(headline, NEW_SANDBOX);
-  const slower = chainCreates.every((r) => singles.some((h) => h.start === r.start && r.p50 > h.p50));
-  if (chainCreates.length) lines.push(`${lifecycleCreateMeasures}${slower ? `, ${lifecycleCreateSlower}` : ''}.`);
+  if (p.counted) lines.push(`Times from ${timedDates}. The chart shows these ${p.rows.length} steps, each judged by itself. Creating the sandbox, deleting it and deleting the snapshot are not in it.`);
   const cells = [...new Set(p.rows.flatMap((r) => Object.keys(r.cells ?? {})))];
   if (cells.length === 1 && window.cells.length > 1) lines.push(`Measured in ${cells[0]} only.`);
   const thin = p.rows.filter((r) => r.p95 === null);
   if (thin.length && thin.length < p.rows.length) lines.push(`Under 20 samples, so no p95: ${list(thin.map((r) => `${r.label} (max of ${r.n}: ${time(r.max)})`))}.`);
   if (p.thin?.length) lines.push(`Not drawn, under 10 samples: ${list(p.thin.map((r) => `${r.label} (${r.n}, median ${time(r.p50)})`))}.`);
   if (p.unsplit?.length) {
-    lines.push(`Not split out of Ready: ${list(p.unsplit.map((s) => `${s.label} (${s.recorded ? `recorded on ${s.recorded}` : s.zero ? `recorded as 0 ms on ${s.zero}` : 'recorded on none'} of ${s.of} creates)`))}.`);
+    lines.push(`Not split out of Running: ${list(p.unsplit.map((s) => `${s.label} (${s.recorded ? `recorded on ${s.recorded}` : s.zero ? `recorded as 0 ms on ${s.zero}` : 'recorded on none'} of ${s.of} creates)`))}.`);
     lines.push(
-      'Ready is the time the test client waited, from sending the create request until the sandbox reported running, ' +
+      'Running is the time the test client waited, from sending the create request until the sandbox reported running, ' +
       'so it includes the network round trips to our API.',
     );
   }
@@ -245,7 +241,6 @@ const label = (h: (typeof headline)[number]) => { const cell = onlyCell(h.cells)
 const chartFor: Record<string, string> = {
   'New sandbox': 'Inside create',
   'First command': 'First command',
-  Resume: 'Lifecycle, base image',
   'Fork a snapshot': 'Snapshots and checkpoints',
   '16 branches': 'Branching',
 };
@@ -256,8 +251,8 @@ const summary = [
   ...(replies.length ? [`A coding agent's first reply took ${startMedians(replies)}, with a synthetic model.`] : []),
   `${runs}, ${on}.`,
 ].join(' ');
-const starts = window.starts ?? { ready: 0, starting: 0, unknown: 0 };
-const startsLine = `Tangle keeps some sandboxes ready, and a create takes one when there is one. Of the creates timed here, ${count(starts.ready)} found one ready and ${count(starts.starting)} found none, and each kind has its own number.${starts.unknown ? ` ${count(starts.unknown)} records do not say which it was, and they are in neither.` : ''}`;
+const starts = window.starts ?? { ready: 0, warm: 0, cold: 0, unknown: 0 };
+const startsLine = `A create gets a running sandbox when one is ready, or a prepared one in which the agent still has to start, or a sandbox from nothing. Of the creates timed here ${count(starts.ready)} were ready, ${count(starts.warm)} prepared and ${count(starts.cold)} from nothing. Each kind has its own number.${starts.unknown ? ` ${count(starts.unknown)} records do not say which it was, and they are in none of them.` : ''} ${TEST_SCOPE}`;
 
 const rtt = client.rtt.map((r) => `${r.p50} ms to ${r.cell} (${r.n === 1 ? '1 sample' : `median of ${r.n} samples`})`);
 // The facts feed keeps every measurement with its state; the page counts the clean ones.
@@ -315,14 +310,26 @@ const method = [
           {(h.of ?? h.label) === NEW_SANDBOX && <dd class="measures">{newSandboxMeasures}</dd>}
         </div>
       ))}
+      <div>
+        <dt>
+          <a href={`#fig-${slug(lifecyclePanels[0].title)}`}>
+            Resume
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M8 2v11m-5-5 5 5 5-5" />
+            </svg>
+          </a>
+        </dt>
+        <dd>{time(resumeRow.p50)}</dd>
+        <dd class="tail">p95 {time(resumeRow.p95)}<span class="samples">{resumeRow.n} samples, {timedDates}</span></dd>
+      </div>
     </dl>
     <p class="window">{runs}, {on}. <a href="/benchmarks/sandbox/">See the first-command times and reproduce the median →</a></p>
 
     <div class="bench-grid">
-      {panels.slice(0, 8).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} lead={lead(p)} note={note(p) || undefined} />)}
+      {panels.slice(0, 9).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} lead={lead(p)} note={note(p) || undefined} />)}
       <BenchmarkHistory trends={trends} runtime={RUNTIMES[data.history_window.runtime]}
         through={data.history_window.through} labelLines={labelLines} />
-      {panels.slice(8).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} lead={lead(p)} note={note(p) || undefined} />)}
+      {panels.slice(9).map((p) => <Figure title={p.title} span={p.span ?? 6} figure={range(p)} lead={lead(p)} note={note(p) || undefined} />)}
       <BenchmarkBars id="memory" title="Peak memory by coding agent" rows={memoryRows} total={memoryMax}>
         <p class="chart-note">
           From sandbox start to first reply, median of {memoryRuns} runs per agent, {period}.<br />

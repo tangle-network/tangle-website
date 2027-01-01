@@ -4,15 +4,16 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { formatSpanDuration as time } from '@tangle-network/charts';
+import { lifecycleSentence } from '../src/data/benchmarks/lifecycle.mjs';
 import { oneEach } from '../src/data/benchmarks/measures.mjs';
 import { KINDS, startLabel, startRows } from '../src/data/benchmarks/starts.mjs';
-import { recordDates } from '../src/data/benchmarks/timing.mjs';
+import { WHEN, recordDates } from '../src/data/benchmarks/timing.mjs';
 import { extractCopy } from './extract-copy.mjs';
 
 const read = (path) => readFileSync(path, 'utf8');
 const bench = JSON.parse(read('src/data/benchmarks/sandbox.json'));
 const compare = JSON.parse(read('src/data/compare.json'));
-const WHEN = { ready: 'with a sandbox ready', starting: 'with none ready' };
+const list = (items) => items.slice(0, -1).join(', ') + (items.length > 1 ? ' and ' : '') + (items.at(-1) ?? '');
 const replies = (name) => KINDS.flatMap(start => (bench.panels.find(p => p.title === startLabel('First reply, from create', start))?.rows ?? [])
   .filter(r => r.label === name).map(r => ({ ...r, start })));
 const dates = recordDates(bench.window);
@@ -27,13 +28,13 @@ function result({ p50, p95, max, n }) {
   const tail = n < 20 ? `maximum of ${time(max)}` : `p95 of ${time(p95)}`;
   return `${median} and a ${tail} across ${n} ${n === 1 ? 'run' : 'runs'}`;
 }
-// Each start has its own number, and a text that gives one gives both. Nothing recorded: no sentence.
-const both = (rows) => rows.map(r => `${result(r)} ${WHEN[r.start]}`).join(', and ');
-const created = both(startRows(bench.headline, 'New sandbox'));
+// Each kind of start has its own number, and a text that gives one gives all. Nothing recorded: no sentence.
+const each = (rows) => list(rows.map(r => `${result(r)} ${WHEN[r.start]}`));
+const created = each(startRows(bench.headline, 'New sandbox'));
 const creation = created && `Sandbox creation had ${created}, ${oneEach}`;
 const table = `${creation && `${creation} (${dates}). `}${allPassed} (${passed}).`;
 const expected = new Map([
-  ['compare.md', [table]],
+  ['compare.md', [table, lifecycleSentence]],
 ]);
 for (const ext of ['.md', '/index.html']) {
   if (created) expected.set(`compare/ai-agent-sandbox-providers${ext}`, [`${created}, ${oneEach}`.replace(/^a m/, 'M')]);
@@ -41,13 +42,13 @@ for (const ext of ['.md', '/index.html']) {
 for (const file of ['llms.txt', 'llms-full.txt']) {
   expected.set(file, [
     `Production benchmarks (${recordDates(bench.window, 'iso')}). ${bench.window.samples.toLocaleString('en-US')} measurements from ${bench.window.runs} test-suite`,
-    `First replies used ${bench.reply_models.join(' and ')}`,
-    ...['New sandbox', 'First command', 'First reply, all agents'].map(label => [label, both(startRows(bench.headline, label))]).filter(([, words]) => words).map(([label, words]) => `${label} had ${words}.`),
+    `First replies used ${bench.reply_models.join(' and ')}`, lifecycleSentence,
+    ...['New sandbox', 'First command', 'First reply, all agents'].map(label => [label, each(startRows(bench.headline, label))]).filter(([, words]) => words).map(([label, words]) => `${label} had ${words}.`),
   ]);
 }
 for (const ext of ['.md', '/index.html']) {
   expected.set(`guides/claude-code-codex-cloud-spend-cap${ext}`, [
-    `from sandbox creation (${dates}).`, ...['Claude Code', 'Codex'].filter(name => replies(name).length).map(name => `${name} had ${both(replies(name))}.`),
+    `from sandbox creation (${dates}).`, ...['Claude Code', 'Codex'].filter(name => replies(name).length).map(name => `${name} had ${each(replies(name))}.`),
   ]);
   expected.set(`guides/cheapest-sandbox-per-vcpu-hour${ext}`, [
     `${allPassed} (benchmarks, ${passed}).`,
@@ -56,7 +57,7 @@ for (const ext of ['.md', '/index.html']) {
 }
 for (const { slug, sell } of [{ slug: '', sell: compare.index }, ...compare.rivals]) {
   const agent = sell.code.agent;
-  const medians = agent ? replies(agent).map(r => `${time(r.p50)} ${WHEN[r.start]}`).join(' and ') : '';
+  const medians = agent ? list(replies(agent).map(r => `${time(r.p50)} ${WHEN[r.start]}`)) : '';
   if (medians) expected.set(`compare/${slug ? slug + '/' : ''}index.html`, [
     `${agent} starts in a median of ${medians} (${dates}), before the model’s own time.`,
   ]);
@@ -75,7 +76,7 @@ test('public speed claims agree with src/data/benchmarks/sandbox.json', () => {
     }
     copy = copy.replace(/[ \t]+/g, ' ');
     const claims = [...(expected.get(file) ?? [])];
-    if (html && copy.includes('Published startup figure')) claims.push(table);
+    if (html && copy.includes('Published startup figure')) claims.push(table, lifecycleSentence);
     for (const claim of claims) {
       if (!copy.includes(claim)) problems.push(`${file} should say "${claim}"`);
       copy = copy.replace(claim, '');

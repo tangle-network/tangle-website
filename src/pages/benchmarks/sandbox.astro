@@ -4,16 +4,16 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { fetchPlanLimits, payGoLimits, runEnds } from '../../data/plan-limits.mjs';
 import { FIRST_TOPUP_MIN_USD } from '../../data/first-topup.mjs';
 import { formatUsdCents } from '../../data/plans.mjs';
+import { lifecycleSentence } from '../../data/benchmarks/lifecycle.mjs';
 import record from '../../../public/benchmarks/sandbox/bench/entitlement.json';
 import report from '../../../public/benchmarks/sandbox/bench/reanalysis.json';
 
 // A dated extract. The rolling dashboard uses a different window on each release.
-const { sandbox_create: create, create_first_command: command, lifecycle_waterfall: resume } = report;
+const { sandbox_create: create, create_first_command: command } = report;
 const times = command.times_ms;
 const operations = [
   ['Create, mixed scenarios', create],
   ['Create through first command', command],
-  ['Resume to running', resume],
 ] as const;
 const plans = await fetchPlanLimits();
 const { name, atOnce } = payGoLimits(plans);
@@ -80,7 +80,8 @@ const description = 'Eight of ten verified starts returned a successful shell co
           ))}
         </tbody>
       </table>
-      <p class="note">The create-only sample includes two scenarios that failed another check but returned a time. In the ten first-command rows, the create step alone had a median of {ms(command.create_p50)}. Subtracting 540 from 720 would mix samples. Resume stops at running, before the file check.</p>
+      <p class="note">The create-only sample includes two scenarios that failed another check but returned a time. In the ten first-command rows, the create step alone had a median of {ms(command.create_p50)}. Subtracting 540 from 720 would mix samples.</p>
+      <p class="note">Stopping and resuming has newer runs. {lifecycleSentence} A resume ends when the sandbox is running. <a href="/benchmarks/#fig-lifecycle-base-image">See every step</a></p>
     </section>
 
     <section>
@@ -114,7 +115,7 @@ const description = 'Eight of ten verified starts returned a successful shell co
       <h2>Reproduce the result</h2>
       <div>
         <p>The <a href="/benchmarks/sandbox/bench/collector.json">collector output</a> retained 861 of 1,037 observations across all operations. It excluded 161 unverified records, 12 disturbed observations and three client stalls.</p>
-        <p>Our <a href="/benchmarks/sandbox/bench/observations.csv">CSV extract</a> covers only the three operations shown. Filtering and deduplication leave {report.unique_clean} timings. The <a href="/benchmarks/sandbox/bench/public.py">replay script</a> checks the source hashes, recomputes the table and counts results within your deadline.</p>
+        <p>Our <a href="/benchmarks/sandbox/bench/observations.csv">CSV extract</a> covers the two operations shown and the resumes of the same days. Filtering and deduplication leave {report.unique_clean} timings. The <a href="/benchmarks/sandbox/bench/public.py">replay script</a> checks the source hashes, recomputes the table and counts results within your deadline.</p>
         <p><a href={bundle} download>Download the measurements and scripts (ZIP) ↓</a></p>
         <pre><code>cd bench{'\n'}python3 public.py --deadline-ms 1000</code></pre>
         <nav aria-label="Next steps"><a href="/benchmarks/sandbox/bench/METHOD.md">Get the method and customer harness</a><a href={start}>Start with Tangle ↗</a></nav>

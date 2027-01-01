@@ -1,6 +1,7 @@
 // One page per question, each served at /guides/<slug>/ and as /guides/<slug>.md.
 // The HTML and Markdown copies share the same rate card, examples and limits.
 import { formatSpanDuration as span } from '@tangle-network/charts';
+import { TEST_SCOPE } from './benchmarks/starts.mjs';
 import { inlineText, mdCell, where } from './inline';
 import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { MODEL_BILLING, STANDARD, STANDARD_LABEL } from '../components/home/price';
@@ -550,12 +551,12 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
     opening: {
       title: `${agents.length} coding agents, one word each`,
       table: {
-        head: ['Coding agent', 'The word to use', 'First reply, a sandbox is ready', 'First reply, none is ready'],
+        head: ['Coding agent', 'The word to use', 'First reply, sandbox ready', 'Sandbox prepared', 'From nothing'],
         logos: agents.map(({ logo }) => logo),
-        rows: agents.map(({ id, name, ready, starting }) => [name, `\`${id}\``, ready ? span(ready.p50) : '', starting ? span(starting.p50) : '']),
+        rows: agents.map(({ id, name, ready, warm, cold }) => [name, `\`${id}\``, ...[ready, warm, cold].map((r) => (r ? span(r.p50) : ''))]),
       },
       more: `They come installed. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
-      note: `The times are medians from asking for a sandbox to the agent’s first words, over ${runs} test starts (${START_DATES}) with a test model, so a real model’s thinking time comes on top. Tangle keeps some sandboxes ready, and you get one of those when there is one. Runs that were disturbed, that we couldn’t verify, or that don’t say how they started are not counted. The same table is [plain data](/coding-agents.json), free to quote.`,
+      note: `The times are medians from asking for a sandbox to the agent’s first words, over ${runs} test starts (${START_DATES}). Tangle keeps some sandboxes running and ready to hand over. Others are prepared, and the agent still has to start. With neither, the sandbox starts from nothing. ${TEST_SCOPE} Runs that were disturbed, that we couldn’t verify, or that don’t say how they started are not counted. The same table is [plain data](/coding-agents.json), free to quote.`,
       file: 'The file that runs any of them',
     },
     card: { job: 'Switch between coding agents', line: 'backend: { type: "codex" }', result: `${agents.length} agents`, text: 'Change one word. The rest of the file stays.' },

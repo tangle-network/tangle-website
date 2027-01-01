@@ -11,14 +11,15 @@ export function timing({ p50, p95, max, n }) {
   return `a median of ${time(p50)} and a ${small ? 'maximum' : 'p95'} of ${time(tail)} across ${n} ${n === 1 ? 'run' : 'runs'}`;
 }
 
-const WHEN = { ready: 'with a sandbox ready', starting: 'with none ready' };
+export const WHEN = /** @type {const} */ ({ ready: 'with a sandbox ready', warm: 'with a prepared one', cold: 'from nothing' });
+const list = (/** @type {string[]} */ items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 /**
- * Both starts in one phrase, or '' when no record says how its sandbox started (src/data/benchmarks/starts.mjs).
+ * Every kind of start in one phrase, or '' when no record says how its sandbox started (src/data/benchmarks/starts.mjs).
  * @param {{ start?: string, p50: number, n: number, p95: number | null, max: number }[]} rows
  */
-export const startTimings = (rows) => rows.map((r) => `${timing(r)} ${WHEN[/** @type {keyof typeof WHEN} */ (r.start)]}`).join(', and ');
+export const startTimings = (rows) => list(rows.map((r) => `${timing(r)} ${WHEN[/** @type {keyof typeof WHEN} */ (r.start)]}`));
 /** @param {{ start?: string, p50: number }[]} rows */
-export const startMedians = (rows) => rows.map((r) => `${time(r.p50)} ${WHEN[/** @type {keyof typeof WHEN} */ (r.start)]}`).join(' and ');
+export const startMedians = (rows) => list(rows.map((r) => `${time(r.p50)} ${WHEN[/** @type {keyof typeof WHEN} */ (r.start)]}`));
 
 const calendar = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',

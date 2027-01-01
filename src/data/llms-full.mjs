@@ -21,6 +21,7 @@ import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { recordDates, startTimings } from './benchmarks/timing.mjs';
 import { startRows } from './benchmarks/starts.mjs';
 import { NEW_SANDBOX, newSandboxMeasures } from './benchmarks/measures.mjs';
+import { lifecycleSentence } from './benchmarks/lifecycle.mjs';
 import { startNowMarkdown } from './start-now.mjs';
 import { ANSWER_PAGES } from './answer-pages.mjs';
 import { checkedRates } from './rate-check.mjs';
@@ -71,6 +72,7 @@ export function factLines({ rates, benchmarks, limits, router }) {
       `First replies used ${benchmarks.reply_models.join(' and ')} to simulate a model reply.`,
       `Regions measured include ${cells.join(' and ')}. See https://tangle.tools/benchmarks/`,
     ].join(' '),
+    `- Stop and resume: ${lifecycleSentence}`,
   ];
 }
 

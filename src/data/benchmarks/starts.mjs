@@ -1,10 +1,13 @@
-// A new sandbox comes from one of two places. Tangle keeps some ready, and a create can take one of those; with none ready
-// the sandbox starts from nothing. The two take very different times, so a median over both describes neither. Each record
-// says which it was in `start_kind`: 'ready', 'starting' or 'unknown'. Every time that begins at the create call is
-// published as two rows, one for each, and an unknown start is in neither row. The page says how many there were.
+// A new sandbox starts in one of three ways, and each record says which in `start_kind`:
+//   ready  a finished, running sandbox was handed over
+//   warm   a prepared sandbox was taken, and the agent still had to start
+//   cold   nothing was prepared
+// The three take very different times, so a median over them describes none. Every time that begins at the create call is
+// published as one row for each, never together. A record that says 'unknown', or nothing, is in no row, and the page
+// says how many there were.
 
-/** What a row's label adds, in the order the rows are printed. */
-export const STARTS = /** @type {const} */ ({ ready: 'one ready', starting: 'none ready' });
+/** What a row's label adds, quickest first. A warm start is never called ready. */
+export const STARTS = /** @type {const} */ ({ ready: 'ready', warm: 'prepared', cold: 'from nothing' });
 export const KINDS = /** @type {(keyof typeof STARTS)[]} */ (Object.keys(STARTS));
 
 /** @param {{ start_kind?: string }} r */
@@ -23,9 +26,12 @@ export const fromCreate = (journey, field) => ALWAYS.has(field) || journey === '
 export const startLabel = (label, kind) => `${label}, ${STARTS[kind]}`;
 
 /**
- * The published rows of one measure, ready first. Empty when no record said how it started: then the page prints no time.
+ * The published rows of one measure, quickest start first. Empty when no record said how it started: then no time is printed.
  * @template {{ label: string, of?: string, start?: string }} R
  * @param {R[]} rows
  * @param {string} label
  */
 export const startRows = (rows, label) => KINDS.flatMap((kind) => rows.filter((r) => r.of === label && r.start === kind));
+
+/** What these tests are, in the words every page that prints them uses. */
+export const TEST_SCOPE = 'These are our own test sandboxes on Firecracker. The model in them is a test model, so no real model’s thinking time is included. GitHub Copilot needs your own account, so it is not in this test.';

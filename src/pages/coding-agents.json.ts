@@ -1,6 +1,7 @@
 // /coding-agents.json: the table on /guides/claude-code-codex-one-api/ as plain data, at an address that stays.
 import type { APIRoute } from 'astro';
 import bench from '../data/benchmarks/sandbox.json';
+import { KINDS, TEST_SCOPE } from '../data/benchmarks/starts.mjs';
 import { oneApiAgents, START_MODEL } from '../data/one-api';
 
 export const GET: APIRoute = async ({ site }) => {
@@ -10,16 +11,15 @@ export const GET: APIRoute = async ({ site }) => {
     page: new URL('/guides/claude-code-codex-one-api/', site).href,
     published_by: 'Tangle, which sells these sandboxes',
     quote: 'Free to quote and reuse. Please link to the page.',
-    method: 'Each test start made a new sandbox, started the agent in it and waited for the first text of its reply, which a test model supplied. Tangle keeps some sandboxes ready. A start that found one is under sandbox_ready, one that found none under none_ready. Runs that were disturbed, could not be verified or do not say how they started are not counted.',
+    method: 'Each test start made a new sandbox, started the agent in it and waited for the first text of its reply, which a test model supplied. ready: a running sandbox was handed over. warm: a prepared one was taken and the agent still had to start. cold: nothing was prepared. ' + TEST_SCOPE + ' Runs that were disturbed, could not be verified or do not say how they started are not counted.',
     model: START_MODEL,
     runtime: bench.window.runtime,
     first_run: bench.window.first,
     last_run: bench.window.to,
     regions: bench.window.cells,
-    agents: agents.map(({ id, name, ready, starting }) => ({
+    agents: agents.map(({ id, name, ...kinds }) => ({
       agent: name, backend_type: id,
-      sandbox_ready: ready && { test_starts: ready.n, median_ms: ready.p50, slowest_ms: ready.max },
-      none_ready: starting && { test_starts: starting.n, median_ms: starting.p50, slowest_ms: starting.max },
+      ...Object.fromEntries(KINDS.map((kind) => [kind, kinds[kind] && { test_starts: kinds[kind].n, median_ms: kinds[kind].p50, slowest_ms: kinds[kind].max }])),
     })),
   });
 };

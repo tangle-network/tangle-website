@@ -22,7 +22,7 @@ const record = (journey, fields, { state = 'CLEAN', tags = [], ...rest } = {}) =
   minute += 1;
   return {
     run_id: 'h-run-1', scenario_id: `${journey}.host-agent-fc`, iteration: minute, timestamp: at(1), target: 'production',
-    host_agent_runtime_backend: 'firecracker', cell: 'us1', journey, pass: true, skipped: false,
+    host_agent_runtime_backend: 'firecracker', cell: 'us1', journey, start_kind: 'ready', pass: true, skipped: false,
     tags: [`sample.start:${at()}`, `sample.end:${at(0.5)}`, `sample:${state}`, ...tags], ...fields, ...rest,
   };
 };
@@ -45,10 +45,10 @@ const records = [
   record('sandbox_create', { provision_ms: 440 }, { tags: UNREAD_FLEET }),
   record('sandbox_create', { provision_ms: 460 }),
   record('sandbox_create', { provision_ms: 480 }),
-  // Resume: a hold outside the timed call on a passing row, and a material hold on a failing row whose failure stands.
-  record('lifecycle_waterfall', { benchmark_preset: 'lifecycle-waterfall', sandbox_profile: 'plain', resume_ms: 300 }, { tags: HOLD_OUTSIDE }),
-  record('lifecycle_waterfall', { benchmark_preset: 'lifecycle-waterfall', sandbox_profile: 'plain', resume_ms: 900, pass: false }, { tags: HOLD_FAILED }),
-  record('lifecycle_waterfall', { benchmark_preset: 'lifecycle-waterfall', sandbox_profile: 'plain', resume_ms: 320 }),
+  // Four children: a hold outside the timed call on a passing row, and a material hold on a failing row whose failure stands.
+  record('branch_fanout', { branch_n4_first_command_ms: 300 }, { tags: HOLD_OUTSIDE }),
+  record('branch_fanout', { branch_n4_first_command_ms: 900, pass: false }, { tags: HOLD_FAILED }),
+  record('branch_fanout', { branch_n4_first_command_ms: 320 }),
   ...[700, 720, 740].map((ms) => record('create_first_command', { create_to_first_command_ms: ms })),
   ...[1500, 1600, 1700].map((ms) => record('sandbox_run_stream', { benchmark_preset: 'first-text', backend_type: 'codex', model: 'tangle/canary-echo', create_to_first_text_ms: ms, first_token_ms: ms - 400, peak_memory_mb: 150 })),
   ...[2000, 2100, 2200].map((ms) => record('snapshot_fork', { provision_ms: ms })),
@@ -90,16 +90,16 @@ const rowOf = (out, title, label) => panel(out, title).rows.find((r) => r.label 
 test('labelled CLEAN rows stay in the numbers, counted per row, chart and window', () => {
   const { status, stderr, out } = pull(lane(2));
   assert.equal(status, 0, stderr);
-  const ready = rowOf(out, 'Inside create', 'Ready');
+  const ready = rowOf(out, 'Inside create', 'Running, ready');
   assert.equal(ready.n, 5);
   assert.deepEqual(ready.labels, { of: 5, contended: 2, fleet_unread: 1 });
-  assert.equal(out.headline.find((h) => h.label === 'New sandbox').n, 5);
-  const resume = rowOf(out, 'Lifecycle, base image', 'Resume');
-  assert.equal(resume.n, 3);
-  assert.equal(resume.failed, 1);
-  assert.deepEqual(resume.labels, { of: 3, client_hold: 2 });
-  assert.deepEqual(panel(out, 'Lifecycle, base image').labels, { of: 3, client_hold: 2 });
-  assert.equal(rowOf(out, 'First command', 'Both').labels, undefined);
+  assert.equal(out.headline.find((h) => h.label === 'New sandbox, ready').n, 5);
+  const four = rowOf(out, 'Branching', '4 children');
+  assert.equal(four.n, 3);
+  assert.equal(four.failed, 1);
+  assert.deepEqual(four.labels, { of: 3, client_hold: 2 });
+  assert.deepEqual(panel(out, 'Branching').labels, { of: 6, client_hold: 2 });
+  assert.equal(rowOf(out, 'First command', 'Both, ready').labels, undefined);
   assert.equal(panel(out, 'First command').labels, undefined);
   assert.deepEqual(out.window.labels, { of: out.window.samples, contended: 4, fleet_unread: 1, client_hold: 2 });
   assert.deepEqual(out.trends.find((t) => t.title === 'New sandbox, daily').labels, { of: 5, contended: 2, fleet_unread: 1 });
@@ -109,7 +109,7 @@ test('labelled CLEAN rows stay in the numbers, counted per row, chart and window
 test('a burst whose one failure was the test client is left out, named, and its p90 kept beside the others', () => {
   const { status, stderr, out } = pull(lane(2));
   assert.equal(status, 0, stderr);
-  const ten = rowOf(out, 'Many at once', '10 at once');
+  const ten = rowOf(out, 'Many at once', '10 at once, ready');
   assert.equal(ten.n, 3);
   assert.equal(ten.failed, 0);
   assert.equal(ten.max, 1200);
@@ -119,7 +119,7 @@ test('a burst whose one failure was the test client is left out, named, and its 
   const bursts = records.filter((r) => r.journey === 'create_burst' && !r.error_code);
   assert.equal(ten.burst.from, bursts[0].tags[0].slice('sample.start:'.length));
   assert.equal(ten.burst.to, bursts.at(-1).tags[1].slice('sample.end:'.length));
-  assert.deepEqual(rowOf(out, 'Many at once', '25 at once').burst.client_held, { n: 1, hold_max_ms: 8724, p90_max: 20000 });
+  assert.deepEqual(rowOf(out, 'Many at once', '25 at once, ready').burst.client_held, { n: 1, hold_max_ms: 8724, p90_max: 20000 });
   const held = out.left_out.reasons.find((r) => r.tag === 'CLIENT_HELD');
   assert.deepEqual({ n: held.n, causes: held.causes.map((c) => [c.cause, c.n]) }, { n: 1, causes: [['held', 1]] });
 });
@@ -177,11 +177,8 @@ test('daily history advances through partial releases, preserves failures and po
 });
 
 test('a failed run counts on the row of the step that failed, and once for the chart', () => {
-  const chain = (fields) => record('lifecycle_waterfall', { benchmark_preset: 'lifecycle-waterfall', sandbox_profile: 'desktop', create_ms: 400, stop_ms: 200, resume_ms: 300, delete_ms: 100, ...fields });
   const check = (name, actual) => ({ pass: false, assertions: [{ name, status: 'fail', actual }] });
-  const samples = [...records, chain(), chain(), chain(),
-    chain(check('stop_settled_before_resume', 'the stopped box reads failed, lifecycleState unreported')),
-    chain({ stop_ms: null, resume_ms: null, ...check('stop_completed', 'database is locked') }),
+  const samples = [...records,
     // A fork that threw carries the time of the sandbox it was copying (7 ms here) and the whole run as its total. That time
     // must reach no published number, and neither may one with a part missing or the wrong files in the fork. A fork that
     // finished keeps its time when a later check fails: its total is the snapshot plus the fork.
@@ -203,16 +200,13 @@ test('a failed run counts on the row of the step that failed, and once for the c
       .map((fields) => record('first_call', { scenario_id: 'first-call.direct.host-agent-fc', ...fields }))];
   const { status, stderr, out } = pull(lane(2), samples);
   assert.equal(status, 0, stderr);
-  const chart = panel(out, 'Lifecycle, desktop image');
-  assert.deepEqual(chart.rows.map((r) => [r.label, r.failed, r.not_reached ?? 0]), [['Create', 0, 0], ['Stop', 2, 0], ['Resume', 0, 1], ['Delete', 0, 0]]);
-  assert.deepEqual([chart.runs, chart.stop_fault, chart.other_failures], [{ attempts: 5, failed: 2, shown: 2 }, { n: 1, resumed: 1 }, [{ step: 'Stop', n: 1 }]]);
   const fork = rowOf(out, 'Snapshots and checkpoints', 'Fork a snapshot');
   assert.deepEqual([fork.n, fork.p50, fork.attempts, fork.failed, fork.not_reached], [10, 2400, 14, 3, 1]);
   const checkpoint = rowOf(out, 'Snapshots and checkpoints', 'Fork a checkpoint');
   assert.deepEqual([checkpoint.n, checkpoint.p50, checkpoint.max, checkpoint.attempts, checkpoint.failed], [3, 1200, 9000, 6, 3]);
   const region = rowOf(out, 'By region', 'Fork, us1'), headline = out.headline.find((h) => h.label === 'Fork a snapshot');
   assert.deepEqual([region.n, region.p50, region.max, region.cells, headline.n, headline.p50], [10, 2400, 9000, { us1: 10 }, 10, 2400]);
-  const sized = rowOf(out, 'Create by size', 'Small'), call = rowOf(out, 'First authenticated Router call (GET /v1/key)', 'Direct');
+  const sized = rowOf(out, 'Create by size', 'Small, ready'), call = rowOf(out, 'First authenticated Router call (GET /v1/key)', 'Direct');
   assert.deepEqual([sized.n, sized.p50, sized.max, sized.attempts, sized.failed], [3, 510, 530, 4, 1]);
   assert.deepEqual([call.n, call.p50, call.max, call.attempts, call.failed], [3, 110, 130, 4, 1]);
   const line = out.trends.find((t) => t.title === 'Fork a snapshot, daily').lines[0];
