@@ -12,6 +12,7 @@ export const RUN = {
   seconds: Math.round(fleet.totalMs / 1000),
   repo: fleet.repo,
   modelId: fleet.model,
+  ledger: fleet.ledgerSource,
   model: 'DeepSeek V4.1 Flash',
   before,
   failing: fleet.testBaseline.fail,

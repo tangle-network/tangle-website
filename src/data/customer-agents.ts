@@ -1,5 +1,6 @@
 // The measured numbers on /guides/sandbox-per-customer-billing/ and in /customer-agents.json. All three runs were our own
-// tests on production: twelve test customers' agents, one customer key with a $1 budget, and one conversation of two messages.
+// tests on production: twelve agents with a sandbox each, one key with a $1 budget, and two messages under one made-up
+// customer ID. The twelve agents had no customers: the recording's "customer" is a row number.
 import cap from '../components/home/runs/cap-receipt.json';
 import support from './runs/products/support-thread.json';
 import { RUN } from './parallel-run';

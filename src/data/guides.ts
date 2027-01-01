@@ -410,26 +410,26 @@ function perCustomer(f: TangleFacts): Guide {
     answer: [
       'Tangle runs AI agents for your users, and your backend calls one API.',
       'Each customer gets their own sandbox, found by your customer ID, one dollar budget over its machine and its model calls through Tangle Router, and a bill you can read line by line.',
-      `In our test, the agents of ${word} test customers worked at the same time and all finished within ${run.seconds} seconds.`,
-      `One test customer cost ${usd(CUSTOMERS.averageUsd, 3)} on average, machine and model together.`,
+      `In our test, ${word} agents worked at the same time, each in its own sandbox, and all finished within ${run.seconds} seconds.`,
+      `One agent’s task cost ${usd(CUSTOMERS.averageUsd, 3)} on average, machine and model together.`,
     ].join(' '),
     opening: {
       title: 'What each customer gets',
       table: {
         head: ['Your users’ agents need', 'On Tangle', 'What we measured'],
         rows: [
-          ['A computer of their own', `[One sandbox per customer ID](${docs}/instances). The next message finds it again.`, `${count} test customers, ${count} tasks finished in ${run.seconds} seconds, on ${run.day}`],
-          ['A spending limit', 'One key per customer, with one budget over the machine and the model calls through Tangle Router', `${usd(budget.capUsd, 0)} budget, ${budget.machines} sandboxes, ${budget.modelCalls} model calls sent together: $${budget.chargedUsd.toFixed(6)} charged, ${usd(budget.overshootUsd, 2)} over, on ${budget.day}`],
+          ['A computer of their own', `[One sandbox per customer ID](${docs}/instances). The next message finds it again.`, `${count} agents in ${count} sandboxes, all finished in ${run.seconds} seconds, on ${run.day}`],
+          ['A spending limit', 'One key per customer, with one budget over the machine and the model calls through Tangle Router', `${usd(budget.capUsd, 0)} budget on one key, ${budget.machines} sandboxes, ${budget.modelCalls} model calls sent together: $${budget.chargedUsd.toFixed(6)} charged, ${usd(budget.overshootUsd, 2)} over, on ${budget.day}`],
           ['A memory of the conversation', 'One thread per customer, or one per ticket', `The second answer named the order and the missing part from the first message, on ${talk.day}`],
-          ['A bill', 'Every charge names its sandbox', `${usd(CUSTOMERS.leastUsd)} to ${usd(CUSTOMERS.mostUsd)} per test customer`],
+          ['A bill', 'Every charge names its sandbox', `${usd(CUSTOMERS.leastUsd)} to ${usd(CUSTOMERS.mostUsd)} per sandbox, model calls included`],
           ['A price you can plan with', 'Billed by the second', `${usd(f.standardHour)} an hour for ${STANDARD_LABEL} on [shared cores](${PRICING})`],
         ],
       },
-      more: `When a customer’s budget is used up, the agent’s model calls are refused and its [sandbox stops with its files kept](${docs}/cost#cap-what-can-be-spent).`,
-      note: `These are three separate tests of our own, with test customers. The ${word} agents and the conversation used ${run.model}, and the budget test used ${budget.model}. The same numbers are [plain data](/customer-agents.json), free to quote.`,
+      more: `When a customer’s [budget is used up](${docs}/cost#limit-more-than-one-run), the agent’s model calls are refused and its sandbox stops with its files kept.`,
+      note: `These are three separate tests of our own. In the first, ${word} agents each did one task on ${run.model}. In the second, one key with a ${usd(budget.capUsd, 0)} budget paid for ${budget.machines} sandboxes and for calls to ${budget.model}. In the third, an agent on ${run.model} got two messages under one customer ID that we made up. The same numbers are [plain data](/customer-agents.json), free to quote.`,
       file: 'The file that answers one customer',
     },
-    card: { job: 'Run agents for your users', line: 'instances.ensure({ key: "customer:42" })', result: usd(CUSTOMERS.averageUsd), text: `For one test customer’s sandbox and model calls, on average over ${count}.` },
+    card: { job: 'Run agents for your users', line: 'instances.ensure({ key: "customer:42" })', result: usd(CUSTOMERS.averageUsd), text: `For one agent’s task, sandbox and model calls together, on average over ${count}.` },
     steps: {
       text: 'The lines that matter.',
       rows: [
@@ -452,13 +452,13 @@ function perCustomer(f: TangleFacts): Guide {
       { title: 'Run the file', text: 'Save it as `reply.mts` and put in the key you just made. It sends two messages, and the second one asks about the first.', command: 'CUSTOMER_KEY=their-key node reply.mts' },
     ],
     blocks: [
-      { h2: `What ${word} test customers cost` },
-      { p: `Each agent finished one task in its own sandbox: ${count - listed} changed code and ${listed} answered a question. The sandboxes came to ${usd(run.machineUsd)} in all and the model calls to ${usd(run.modelUsd, 3)}.` },
+      { h2: `What ${word} agents cost` },
+      { p: `Each agent finished one task in its own sandbox: ${count - listed} changed code and ${listed} answered a question. The sandboxes came to ${usd(run.machineUsd)} in all and the model calls to ${usd(run.modelUsd, 3)}. The guide to [running agents in parallel](${guidePath(GUIDE_SLUGS[6])}) lists all ${word}.` },
       { h2: 'How to bill your customers' },
       {
         list: [
           `Read the lines of each customer’s sandbox and charge them in your own billing, at your own price. The docs show how to [count each customer’s compute with a tag](${docs}/cost#see-what-each-of-your-customers-used).`,
-          `For a total per customer, group the ledger by sandbox: \`${f.fleet.ledger}\`.`,
+          `For a total per customer, group the ledger by sandbox: \`${run.ledger}\`.`,
         ],
       },
       { h2: 'How many customers at once' },
