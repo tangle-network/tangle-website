@@ -1,10 +1,10 @@
 // The script served at /compare/runloop/scan.mjs: one file with no packages to install. It reads a project, writes
 // nothing and sends nothing. It prints the matched words only, never the rest of a line, because a line can hold a key.
-import { CHECKED, GROUPS, missing } from './runloop-move.mjs';
+import { CHECKED, GROUPS, plan } from './runloop-move.mjs';
 
 /**
  * Runs in the reader's Node, so it uses nothing from this module: its text goes into the served file.
- * @param {{ label: string, find: string[], ts?: string, py?: string, none?: string, note?: string, docs?: string }[]} calls
+ * @param {{ label: string, find: string[], ts?: string, py?: string, setup?: string, note?: string, docs?: string }[]} calls
  * @param {{ fs: typeof import('node:fs'), join: typeof import('node:path').join, relative: typeof import('node:path').relative }} node
  */
 function scan(calls, { fs, join, relative }) {
@@ -46,16 +46,16 @@ function scan(calls, { fs, join, relative }) {
     for (const { file, line, text } of call.at.slice(0, 8)) console.log(`  ${file}:${line}  ${text}`);
     if (call.at.length > 8) console.log(`  and ${call.at.length - 8} more; --json prints all`);
     const python = call.at.some(({ file }) => file.endsWith('.py'));
-    const answer = call.none ?? (python ? call.py : call.ts);
+    const answer = call.setup ?? (python ? call.py : call.ts);
     console.log(answer.split('\n').map((line) => `    ${line}`).join('\n'));
     if (call.note) console.log(`    ${call.note}`);
   };
-  const change = used.filter((call) => !call.none), none = used.filter((call) => call.none);
+  const change = used.filter((call) => !call.setup), setup = used.filter((call) => call.setup);
   const places = used.reduce((n, call) => n + call.at.length, 0);
   const touched = new Set(used.flatMap((call) => call.at.map(({ file }) => file))).size;
-  console.log(`${places} ${places === 1 ? 'place' : 'places'} in ${touched} ${touched === 1 ? 'file' : 'files'}. Kinds of call to change: ${change.length}. Without a match on Tangle: ${none.length}.`);
+  console.log(`${places} ${places === 1 ? 'place' : 'places'} in ${touched} ${touched === 1 ? 'file' : 'files'}. Kinds of call to change: ${change.length}. Parts to set up first: ${setup.length}.`);
   if (change.length) { console.log('\nCHANGE'); change.forEach(show); }
-  if (none.length) { console.log('\nNO MATCH ON TANGLE'); none.forEach(show); }
+  if (setup.length) { console.log('\nSET UP FIRST'); setup.forEach(show); }
   if (used.length) console.log('\nA call that goes through your own wrapper, or is put together while the program runs, is not in this list.');
 }
 
@@ -66,7 +66,7 @@ export function runloopScan(limits) {
   const calls = [
     ...GROUPS.flatMap((group) => group.moves).filter((move) => move.find.length)
       .map(({ label, ts, py, note, docs, find }) => ({ label, ts: ts[1], py: py[1], ...(note && { note: plain(note) }), docs, find })),
-    ...missing(limits).filter((item) => item.find.length).map(({ label, text, find }) => ({ label, none: plain(text), find })),
+    ...plan(limits).filter((item) => item.find.length).map(({ label, text, find }) => ({ label, setup: plain(text), find })),
   ];
   return [
     '// Lists the Runloop calls in a project and what replaces each one on Tangle.',

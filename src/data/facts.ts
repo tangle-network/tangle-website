@@ -2,6 +2,8 @@
 // trusts: the live Sandbox price list (read at build time, as /pricing reads it), the plans the identity service
 // publishes (plans.mjs, checked before every deploy), the record /benchmarks draws, and the production cap test /pricing
 // shows. A guide or table prints these values and never types a Tangle number of its own.
+import { formatSpanDuration } from '@tangle-network/charts';
+import { oneEach } from './benchmarks/measures.mjs';
 import { recordDates, timing } from './benchmarks/timing.mjs';
 import bench from './benchmarks/sandbox.json';
 import cap from '../components/home/runs/cap-receipt.json';
@@ -25,11 +27,14 @@ const plan = (id: string) => {
   if (!p) throw new Error(`facts: plans.mjs has no plan "${id}"`);
   return p;
 };
-export function firstReplyTiming(agent: string) {
+function firstReply(agent: string) {
   const row = bench.panels.find((p) => p.title === 'First reply, from create')?.rows.find((r) => r.label === agent);
   if (!row || row.p50 == null) throw new Error(`facts: /benchmarks has no first reply from creation for ${agent}`);
-  return timing(row);
+  return row;
 }
+export const firstReplyTiming = (agent: string) => timing(firstReply(agent));
+// From sandbox creation to the agent's first reply, with a stand-in for the model.
+export const firstReplyMedian = (agent: string) => formatSpanDuration(firstReply(agent).p50);
 const passed = (label: string) => {
   const r = bench.passed.find((p) => p.label === label);
   if (!r) throw new Error(`facts: /benchmarks has no pass rate "${label}"`);
@@ -64,10 +69,13 @@ export async function tangleFacts() {
     bench: {
       window: recordDates(bench.window),
       passWindow: recordDates(bench.passed_window),
-      create: timing(created),
+      create: `${timing(created)}, ${oneEach}`,
       replyModels: bench.reply_models.join(' and '),
       suite: { rate: pct(suite), passed: suite.passed.toLocaleString('en-US'), attempts: suite.attempts.toLocaleString('en-US') },
-      createRate: { rate: `${(createMatrix.rate * 100).toFixed(1)}%`, passed: createMatrix.passed.toLocaleString('en-US'), attempts: createMatrix.attempts.toLocaleString('en-US') },
+      createRate: {
+        sentence: `${createMatrix.passed === createMatrix.attempts ? 'All' : `${createMatrix.passed.toLocaleString('en-US')} of`} ${createMatrix.attempts.toLocaleString('en-US')} runs of our create test passed`,
+        passed: createMatrix.passed.toLocaleString('en-US'), attempts: createMatrix.attempts.toLocaleString('en-US'),
+      },
       regions,
     },
     cap: {

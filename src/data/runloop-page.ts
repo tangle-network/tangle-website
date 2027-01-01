@@ -1,5 +1,5 @@
 // What /compare/runloop/ says around its lists, once for the page and once for its Markdown copy.
-import { CHECKED, GROUPS, NOTICE, SIZES, SIZES_SRC, missing } from './runloop-move.mjs';
+import { CHECKED, GROUPS, NOTICE, SIZES, SIZES_SRC, plan } from './runloop-move.mjs';
 import { fetchPlanLimits } from './plan-limits.mjs';
 import { PLANS } from './plans.mjs';
 import { hourLabel, hourlyPrice } from './sandbox-hour.mjs';
@@ -13,7 +13,7 @@ import afterPython from '../../scripts/examples-typecheck/compare/from-runloop.p
 
 export const SCAN = 'curl -fsSO https://tangle.tools/compare/runloop/scan.mjs && node scan.mjs .';
 export const TITLE = 'Runloop alternative: the calls to change, side by side';
-export const DESCRIPTION = 'Runloop’s SDK stops with “Connection error.” because api.runloop.ai is gone. See what replaces each call, what Tangle doesn’t have, and what to change.';
+export const DESCRIPTION = 'Runloop’s SDK stops with “Connection error.” because api.runloop.ai is gone. See what replaces the calls on Tangle, and run a script that lists the changes in your project.';
 export const H1 = 'Runloop’s API is gone. Here is what to change.';
 /** What one common machine cost there and costs here. */
 export const priceLine = (page: Awaited<ReturnType<typeof runloopPage>>) => {
@@ -24,11 +24,12 @@ const day = new Date(CHECKED).toLocaleDateString('en-GB', { timeZone: 'UTC', day
 
 export const STATUS = [
   `We looked on ${day}. \`api.runloop.ai\`, the address Runloop’s SDKs call, no longer has a DNS record, so both stop with \`Connection error.\`, raised as \`APIConnectionError\`. In Node the cause reads \`getaddrinfo ENOTFOUND api.runloop.ai\`. The dashboard answers 503.`,
-  `[Runloop’s notice](${NOTICE}) ended support on 13 November 2026 and has guides for Tensorlake, Modal, Freestyle and the OpenAI Agents API. Devboxes and snapshots can’t be fetched through that address any more, so start from your repository and Dockerfile.`,
+  `[Runloop’s notice](${NOTICE}) ended support on 13 November 2026. Devboxes and snapshots can’t be fetched through that address any more, so start from your repository and Dockerfile.`,
 ];
 export const SCAN_TEXT = 'The script reads your project, lists the Runloop calls it finds by file and line, and prints what to write in place of each. It changes nothing and sends nothing. You need Node 20 or later. Add `--json` if an agent reads it.';
-export const PROMPT = 'Read https://tangle.tools/compare/runloop.md. Run its script on this project and show me the list. Tell me first which parts have no match on Tangle. Then change one file, and wait for my yes before the rest.';
-export const MISSING_TEXT = 'Read this before you change any code. If your product needs one of these, plan for it first.';
+export const PROMPT = 'Read https://tangle.tools/compare/runloop.md. Run its script on this project and show me the list. Tell me first which parts I set up differently on Tangle. Then change one file, and wait for my yes before the rest.';
+export const PLAN_TITLE = 'Set these up first';
+export const PLAN_TEXT = 'These parts of a Runloop project are set up differently with Tangle. Settle the ones you use before you change any code.';
 export const PROGRAMS = { ts: [before, after], py: [beforePython, afterPython] } as const;
 
 export async function runloopLimits() {
@@ -43,7 +44,7 @@ export async function runloopPage() {
   const rate = await sandboxRates();
   return {
     groups: GROUPS,
-    missing: missing(await runloopLimits()),
+    plan: plan(await runloopLimits()),
     sizes: SIZES.map(({ name, was, usd, cpu, memoryGB, diskGB }) => ({
       name, was, usd: hourLabel(usd),
       now: `${cpu} CPU, ${memoryGB} GiB, ${diskGB} GiB disk`,
@@ -61,8 +62,8 @@ export async function runloopMarkdown() {
     `# ${H1}`, '', 'Page: https://tangle.tools/compare/runloop/', '',
     ...[...STATUS, priceLine(page)].flatMap((text) => [text, '']),
     '## List the changes in your project', '', SCAN_TEXT, '', ...fence('bash', SCAN),
-    '## What Tangle doesn’t have', '', MISSING_TEXT, '',
-    ...page.missing.map(({ label, text }) => `- **${label}.** ${text}`), '',
+    `## ${PLAN_TITLE}`, '', PLAN_TEXT, '',
+    ...page.plan.map(({ label, text }) => `- **${label}.** ${text}`), '',
     ...page.groups.flatMap((group) => [
       `## ${group.title}`, '',
       ...group.moves.flatMap(({ label, ts, py, note, docs }) => [
@@ -75,7 +76,7 @@ export async function runloopMarkdown() {
     '## Sizes and prices', '',
     '| Runloop size | It was | Runloop an hour | On Tangle | Tangle an hour |', '|---|---|---|---|---|',
     ...page.sizes.map((s) => `| ${[`\`${s.name}\``, s.was, s.usd, s.now, s.price].map(mdCell).join(' | ')} |`), '',
-    `Runloop’s prices are from [its size list](${page.sizesSrc}). Tangle’s are for shared cores, from [its price list](https://sandbox.tangle.tools/v1/pricing/sandboxes).`, '',
+    `Runloop’s prices are from [its size list](${page.sizesSrc}). Tangle’s are for shared cores, from [its price list](https://sandbox.tangle.tools/v1/pricing/sandboxes). See also [Tangle beside 14 other providers](https://tangle.tools/compare/ai-agent-sandbox-providers/).`, '',
     '## One whole program', '',
     ...fence('ts', after), ...fence('python', afterPython),
     startNowMarkdown('compare-runloop-md'),

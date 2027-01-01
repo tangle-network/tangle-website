@@ -211,7 +211,7 @@ function pricingSection(rates, limits) {
     '',
     `Tangle Router bills per input and output token. ${ROUTER_BILLING} ${PROVIDER_KEY} See https://router.tangle.tools/pricing.`,
     '',
-    `There is no free credit on a normal signup. ${firstTopupSentence(rates.firstTopupMinUsd)}. Credit comes from the owner's billing page (https://id.tangle.tools/app/billing) or from an invitation credit link.`,
+    `${firstTopupSentence(rates.firstTopupMinUsd)}. Credit comes from the owner's billing page (https://id.tangle.tools/app/billing) or from an invitation credit link.`,
     '',
   );
   return out;

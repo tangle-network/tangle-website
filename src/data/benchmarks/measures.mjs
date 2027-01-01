@@ -13,7 +13,8 @@
 // The desktop-image chart gets no such note: its chains ran three to eight at once in that window, and its creates with
 // no other create on the host still had a median of 1.7 s, so shared hosts are not why it reads slower.
 export const NEW_SANDBOX = 'New sandbox';
-export const newSandboxMeasures = 'Timed from the create request to a running sandbox, in tests that make one sandbox each.';
+export const oneEach = 'in tests that make one sandbox each';
+export const newSandboxMeasures = `Timed from the create request to a running sandbox, ${oneEach}.`;
 export const LIFECYCLE_NOTE_UNDER = 'Lifecycle, base image';
 export const lifecycleCreateMeasures = 'Create is the first step of this chain. Eight chains run at once and share hosts';
 // Added only while the chart's Create median is above the headline's, so a quieter pull cannot print a false comparison.
