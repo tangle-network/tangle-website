@@ -237,7 +237,7 @@ export const GROUPS = [
         find: ['\\brunloop(?:\\.api)?\\.secrets?\\.'],
       },
       {
-        id: 'gateway', label: 'Keys the agent never sees',
+        id: 'gateway', label: 'Keys held by the proxy',
         ts: ['gateways: { ANTHROPIC: {\n  gateway: gateway.id,\n  secret: "ANTHROPIC_KEY",\n} }', 'await client.secrets.create(\n  "ANTHROPIC_API_KEY", key, {\n    hosts: ["api.anthropic.com"],\n    header: "x-api-key" });\n// create: secrets: ["ANTHROPIC_API_KEY"]'],
         py: ['gateways={"ANTHROPIC": {\n  "gateway": gateway.id,\n  "secret": "ANTHROPIC_KEY",\n}}', 'client.secrets.create(\n  "ANTHROPIC_API_KEY", key, {\n    "hosts": ["api.anthropic.com"],\n    "header": "x-api-key"})\n# create: secrets=["ANTHROPIC_API_KEY"]'],
         note: 'Point your program back at the provider’s own address. It holds a placeholder, and the real key is put in on the way out.',
