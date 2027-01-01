@@ -4,15 +4,10 @@ import Figure from './Figure.astro';
 import { drawnWidth } from '../data/benchmarks/grid';
 
 type Labels = { of: number; contended?: number; fleet_unread?: number; client_hold?: number };
-// `failed` counts this chart's own step, timed or not; `notReached` counts runs that failed at an earlier step.
-type Failures = { failed: number; notReached?: number; runsFailed?: number };
-type Period = Failures & {
-  day: string; n: number; p50: number; p95: number | null; max: number; measured: number; untimed?: number;
+type Period = {
+  day: string; n: number; p50: number; p95: number | null; max: number; measured: number;
 };
-type Gap = Failures & { day: string; ms: number[]; untimed: number; disturbed: number; unverified: number };
-// Every whole test run behind a line: `here` and `unnamed` count at its step, `unnamed` when the record names no step.
-type Runs = { attempts: number; failed: number; here: number; unnamed: number; before: number; after: number };
-type Line = { label: string; runs: Runs; days: Period[]; weeks: Period[]; gaps: Gap[]; breaks: string[]; weekBreaks: string[] };
+type Line = { label: string; days: Period[]; weeks: Period[]; breaks: string[]; weekBreaks: string[] };
 export type Trend = {
   title: string; first: string; last: string; min: number; lines: Line[];
   labels?: Labels; weekly: { labels?: Labels };
@@ -28,7 +23,6 @@ const date = (day: string) => fmt.format(new Date(day));
 const dayOf = (s: string) => Date.parse(s) / DAY;
 const id = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const { first, last, min } = trends[0];
-const count = dayOf(last) - dayOf(first) + 1;
 const byWeek = (day: string) => dayOf(day) - (new Date(day).getUTCDay() + 6) % 7;
 const updated = new Date(through).toISOString().slice(0, 16).replace('T', ' ');
 const titleFor = (trend: Trend, weekly: boolean) => weekly ? trend.title.replace(/, daily$/, ', weekly') : trend.title;
@@ -174,9 +168,8 @@ const views = [true, false].map((weekly) => ({
   .history { grid-column: 1 / -1; min-width: 0; margin: 1rem 0 .5rem; scroll-margin-top: 5.25rem; }
   header { scroll-margin-top: 5.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
   h2 { margin: 0; font-size: var(--font-size-lg); }
-  p, details, ul { color: var(--text-secondary); font-size: var(--font-size-sm); line-height: 1.5; margin: .35rem 0; }
+  p { color: var(--text-secondary); font-size: var(--font-size-sm); line-height: 1.5; margin: .35rem 0; }
   header + p { color: var(--text-muted); }
-  ul { padding-left: 1.25rem; }
   nav {
     display: flex; gap: .25rem; padding: .1875rem; border: 1px solid var(--border-default);
     border-radius: .65rem; background: var(--bg-card); scroll-margin-top: 5.25rem;
@@ -191,11 +184,6 @@ const views = [true, false].map((weekly) => ({
   .plot { margin-top: .875rem; }
   .plot :global(.tgc-series-tip[data-tapped]) { opacity: 1; }
   .plot :global(.tgc-trajectories:has([data-tapped]) .tgc-series-tip:not([data-tapped])) { visibility: hidden; }
-  details { margin: 0 .125rem; border-bottom: 1px solid var(--border-default); }
-  summary { padding: .55rem .4rem; cursor: pointer; }
-  summary span { color: var(--accent-text); padding-left: .35rem; }
-  summary:hover span { text-decoration: underline; }
-  details p { margin: 0 .5rem .55rem 1.25rem; }
   time { font-variant-numeric: tabular-nums; }
   .daily-key { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.25rem 2rem; font-size: var(--font-size-xs); }
   .daily-key div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
