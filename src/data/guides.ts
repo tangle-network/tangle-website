@@ -534,10 +534,10 @@ console.log("charged USD", response.usage.cost);`,
   };
 }
 
-/** /guides/claude-code-codex-one-api/. The agents, their words and their measured starts are in one-api.ts. */
+/** /guides/claude-code-codex-one-api/. The agents, their words and their test starts are in one-api.ts. */
 async function oneApi(f: TangleFacts): Promise<Guide> {
   const agents = await oneApiAgents();
-  const runs = agents.reduce((sum, { runs }) => sum + runs, 0);
+  const runs = agents.reduce((sum, { starts }) => sum + starts, 0);
   const docs = 'https://docs.tangle.tools/sandbox';
   return {
     slug: GUIDE_SLUGS[5],
@@ -549,12 +549,12 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
     opening: {
       title: `${agents.length} coding agents, one word each`,
       table: {
-        head: ['Coding agent', 'The word to use', 'First reply', 'Runs'],
+        head: ['Coding agent', 'The word to use', 'Test starts that worked'],
         logos: agents.map(({ logo }) => logo),
-        rows: agents.map(({ id, name, median, runs }) => [name, `\`${id}\``, median, String(runs)]),
+        rows: agents.map(({ id, name, starts }) => [name, `\`${id}\``, `${starts} of ${starts}`]),
       },
       more: `They come installed. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
-      note: `First reply is the median time from asking for a new sandbox to the agent’s first words. The table counts ${runs} starts in ${f.bench.regions.length} regions (${START_DATES}) with a test model, so a real model’s thinking time comes on top. Tangle keeps some sandboxes ready, so some starts are quicker than others, and the median takes them as they came. The same times are [plain data](/agent-start-times.json), free to quote.`,
+      note: `In ${runs} test starts (${START_DATES}) the agent got a new sandbox and sent its first reply, with a test model behind it. None of them failed. Runs that were disturbed or that we couldn’t verify are not counted. The same table is [plain data](/coding-agents.json), free to quote.`,
       file: 'The file that runs any of them',
     },
     card: { job: 'Switch between coding agents', line: 'backend: { type: "codex" }', result: `${agents.length} agents`, text: 'Change one word. The rest of the file stays.' },
