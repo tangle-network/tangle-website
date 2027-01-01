@@ -2,6 +2,7 @@
 // trusts: the live Sandbox price list (read at build time, as /pricing reads it), the plans the identity service
 // publishes (plans.mjs, checked before every deploy), the record /benchmarks draws, and the production cap test /pricing
 // shows. A guide or table prints these values and never types a Tangle number of its own.
+import { formatSpanDuration } from '@tangle-network/charts';
 import { recordDates, timing } from './benchmarks/timing.mjs';
 import bench from './benchmarks/sandbox.json';
 import cap from '../components/home/runs/cap-receipt.json';
@@ -25,11 +26,14 @@ const plan = (id: string) => {
   if (!p) throw new Error(`facts: plans.mjs has no plan "${id}"`);
   return p;
 };
-export function firstReplyTiming(agent: string) {
+function firstReply(agent: string) {
   const row = bench.panels.find((p) => p.title === 'First reply, from create')?.rows.find((r) => r.label === agent);
   if (!row || row.p50 == null) throw new Error(`facts: /benchmarks has no first reply from creation for ${agent}`);
-  return timing(row);
+  return row;
 }
+export const firstReplyTiming = (agent: string) => timing(firstReply(agent));
+// From sandbox creation to the agent's first reply, with a stand-in for the model.
+export const firstReplyMedian = (agent: string) => formatSpanDuration(firstReply(agent).p50);
 const passed = (label: string) => {
   const r = bench.passed.find((p) => p.label === label);
   if (!r) throw new Error(`facts: /benchmarks has no pass rate "${label}"`);
