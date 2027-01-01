@@ -15,10 +15,10 @@ const rates = {
   volumeStorage: { usdPerGbMonth: 0.05, bytesPerGb: 1e9, hoursPerMonth: 730 },
 };
 
-test('the estimate opens on one small sandbox for a few hours a day, next to the same one always on', () => {
+test('the estimate opens on one small sandbox for an hour a day, next to the same one always on', () => {
   const months = examples(rates);
-  assert.deepEqual(months.map(({ sandboxes, hours, plan }) => [sandboxes, hours, plan.name]), [[1, 4, paygo.name], [1, 24, paygo.name]]);
-  assert.deepEqual(months.map(({ month }) => money(month)), ['$6.15', '$36.93']);
+  assert.deepEqual(months.map(({ sandboxes, hours, plan }) => [sandboxes, hours, plan.name]), [[1, 1, paygo.name], [1, 24, paygo.name]]);
+  assert.deepEqual(months.map(({ month }) => money(month)), ['$1.54', '$36.93']);
 });
 
 test('200 small sandboxes around the clock cost less than the same machines elsewhere', () => {
