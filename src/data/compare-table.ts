@@ -3,7 +3,7 @@ import { inlineText, mdCell, where } from './inline';
 import type { TangleFacts } from './facts';
 import { PRICE_LIST, SANDBOX_SPEND_CAP } from './facts';
 import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
-import { NO_FREE_CREDIT } from './first-topup.mjs';
+import { PREPAID } from './first-topup.mjs';
 import { CONTACT_MAIL } from './contact.mjs';
 import { ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type SandboxRow } from './rival-facts';
 
@@ -24,7 +24,7 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     memory: { v: `${f.memory} per GB-hour; disk ${f.disk} per GB-hour; nothing while stopped`, src: PRICE_LIST },
     plan: { v: `${plans.payGo.name} ${plans.payGo.price}; ${plans.pro.name} ${plans.pro.price} and ${plans.team.name} ${plans.team.price} a month, each including that much usage credit`, src: PRICING },
     // The amount is the rate card's firstTopupMinUsd, so the cell links there.
-    credit: { v: NO_FREE_CREDIT.replace(/^No\./, 'None.'), src: PRICE_LIST },
+    credit: { v: PREPAID, src: PRICE_LIST },
     concurrency: { v: `${plans.payGo.atOnce} on ${plans.payGo.name}. No plan limit on ${plans.pro.name} or ${plans.team.name}.`, src: PRICING },
     session: { v: `You set the sandbox lifetime (\`maxLifetimeSeconds\`) and idle timeout (\`idleTimeoutSeconds\`). ${plans.payGo.run ? `A coding agent runs until your dollar cap stops it, with a ${plans.payGo.run} ceiling on ${plans.payGo.name}.` : 'A coding agent run has no time limit; your dollar cap decides when it stops.'}`, src: PRICING },
     isolation: { v: 'Firecracker microVM by default, or a Docker container; choose with `runtime` at create', src: RUNTIME_DOCS },
@@ -34,7 +34,7 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     byoc: { v: `Yes, on request: email ${CONTACT_MAIL}`, src: 'https://tangle.tools/llms.txt' },
     bench: {
       v: `Sandbox creation had ${f.bench.create} (${f.bench.window}). ` +
-        `The full suite passed ${f.bench.suite.rate} of runs (${f.bench.passWindow}).`,
+        `${f.bench.createRate.sentence} (${f.bench.passWindow}).`,
       src: BENCHMARKS,
     },
   };
@@ -45,7 +45,7 @@ export function tangleRouterCells(f: TangleFacts): Record<RouterRow, Cell> {
   return {
     price: { v: `${ROUTER_BILLING} ${PROVIDER_KEY}`, src: 'https://router.tangle.tools/docs/quickstart' },
     plan: { v: `None for the Router; calls draw on the Tangle balance (${plans.payGo.name} ${plans.payGo.price}, ${plans.pro.name} ${plans.pro.price}, ${plans.team.name} ${plans.team.price} a month)`, src: PRICING },
-    credit: { v: 'None', src: 'https://router.tangle.tools/llms.txt' },
+    credit: { v: 'Prepaid, from your Tangle balance', src: PRICING },
     cost: { v: '`usage.cost` in every response whose charge is exact, streamed or not, also in the `X-Tangle-Cost-USD` header on a non-streamed answer', src: ROUTER_RECORD },
     api: { v: 'Yes: `/v1/chat/completions`, plus `/v1/messages` (Anthropic) and `/v1/responses` (OpenAI Responses)', src: 'https://router.tangle.tools/openapi.json' },
     cap: { v: `Dollar budget per key; each call reserves its worst-case cost first, so calls sent together cannot overshoot; refused with 402 at the cap (${f.cap.over} over in the ${f.cap.when} test)`, src: PRICING },

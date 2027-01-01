@@ -14,7 +14,8 @@ const create = bench.headline.find(h => h.label === 'New sandbox');
 const agents = bench.panels.find(p => p.title === 'First reply, from create').rows;
 const dates = recordDates(bench.window);
 const passed = recordDates(bench.passed_window);
-const rate = (label) => bench.passed.find(p => p.label === label).rate * 100;
+const { passed: ok, attempts } = bench.passed.find(p => p.label === 'Create matrix');
+const created = `${ok === attempts ? 'All' : `${ok} of`} ${attempts} runs of our create test passed`;
 
 // Check the statistic, value and run count together so two agents cannot trade results.
 function result({ p50, p95, max, n }) {
@@ -25,7 +26,7 @@ function result({ p50, p95, max, n }) {
 }
 const reply = (name) => result(agents.find(r => r.label === name));
 const creation = `Sandbox creation had ${result(create)}`;
-const table = `${creation} (${dates}). The full suite passed ${Math.round(rate('Full suite'))}% of runs (${passed}).`;
+const table = `${creation} (${dates}). ${created} (${passed}).`;
 const expected = new Map([
   ['compare.md', [table]],
 ]);
@@ -41,7 +42,7 @@ for (const ext of ['.md', '/index.html']) {
     `from sandbox creation (${dates}).`, ...['Claude Code', 'Codex'].map(name => `${name} had ${reply(name)}.`),
   ]);
   expected.set(`guides/cheapest-sandbox-per-vcpu-hour${ext}`, [
-    `Sandbox creation succeeded in ${rate('Create matrix').toFixed(1)}% of our benchmark runs (${passed}).`,
+    `${created} (benchmarks, ${passed}).`,
     `${creation} (benchmarks, ${dates}).`,
   ]);
 }

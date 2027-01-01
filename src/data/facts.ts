@@ -67,7 +67,10 @@ export async function tangleFacts() {
       create: timing(created),
       replyModels: bench.reply_models.join(' and '),
       suite: { rate: pct(suite), passed: suite.passed.toLocaleString('en-US'), attempts: suite.attempts.toLocaleString('en-US') },
-      createRate: { rate: `${(createMatrix.rate * 100).toFixed(1)}%`, passed: createMatrix.passed.toLocaleString('en-US'), attempts: createMatrix.attempts.toLocaleString('en-US') },
+      createRate: {
+        sentence: `${createMatrix.passed === createMatrix.attempts ? 'All' : `${createMatrix.passed.toLocaleString('en-US')} of`} ${createMatrix.attempts.toLocaleString('en-US')} runs of our create test passed`,
+        passed: createMatrix.passed.toLocaleString('en-US'), attempts: createMatrix.attempts.toLocaleString('en-US'),
+      },
       regions,
     },
     cap: {

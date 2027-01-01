@@ -9,7 +9,7 @@ export const SANDBOX_ROWS = [
   ['cpu', 'Rate per vCPU-hour'],
   ['memory', 'Hourly memory rate'],
   ['plan', 'Plan fee'],
-  ['credit', 'Free credit'],
+  ['credit', 'First credit'],
   ['concurrency', 'Sandboxes at once'],
   ['session', 'Longest session'],
   ['isolation', 'Default isolation'],
@@ -24,7 +24,7 @@ export type SandboxRow = (typeof SANDBOX_ROWS)[number][0];
 export const ROUTER_ROWS = [
   ['price', 'Price of model tokens'],
   ['plan', 'Plan fee'],
-  ['credit', 'Free credit'],
+  ['credit', 'First credit'],
   ['cost', 'Cost of each request'],
   ['api', 'OpenAI-compatible'],
   ['cap', 'Spend cap, and what happens at it'],

@@ -1,8 +1,9 @@
 // Category answers for the queries buyers and answer engines ask.
 // Prices, session limits and provider facts come from the records the rest of the site already prints.
 import { tangleFacts, type TangleFacts } from './facts';
-import { sandboxPriceSentence } from './sandbox-hour.mjs';
+import { hourLabel, sandboxPriceSentence } from './sandbox-hour.mjs';
 import { E2B_PRICING } from './e2b-bill.mjs';
+import { MACHINE_LABEL, sandboxPrices } from './sandbox-prices';
 import { E2B_SESSION, DAYTONA_SESSION } from './rival-facts';
 import compare from './compare.json';
 import { inlineText, mdCell } from './inline';
@@ -47,43 +48,25 @@ function sandbox(facts: TangleFacts): Answer {
       { text: 'The longer account of isolation, egress and measured start times is the [sandbox post](/blog/ai-agent-sandbox/). A task that runs untrusted code is the [untrusted-code guide](/guides/sandbox-for-untrusted-ai-code/). The [security docs](https://docs.tangle.tools/sandbox/security) name the boundary, and the [quickstart](https://docs.tangle.tools/sandbox/quickstart) creates the first machine.' },
     ],
     table: {
-      caption: 'Published sandbox facts',
+      caption: 'What a Tangle sandbox gives an agent',
       rows: [
+        ['agents', 'Coding agents'],
         ['isolation', 'Isolation'],
+        ['files', 'Files'],
+        ['network', 'Network'],
         ['session', 'Longest coding-agent run'],
-        ['price', 'Price we publish'],
+        ['price', 'Price'],
       ],
       columns: [
         {
           name: 'Tangle',
           cells: {
+            agents: cell(compare.tangle.agents.text, compare.tangle.agents.src),
             isolation: cell(compare.tangle.isolation.text, compare.tangle.isolation.src),
+            files: cell(compare.tangle.pause.text, compare.tangle.pause.src),
+            network: cell(compare.tangle.network.text, compare.tangle.network.src),
             session: cell(tangleRun(facts), '/pricing/'),
-            price: cell('Standard machine and minimum charge on the pricing page.', '/pricing/'),
-          },
-        },
-        {
-          name: 'E2B',
-          cells: {
-            isolation: cell('Firecracker microVM per session, as stated in our sandbox post.', '/blog/ai-agent-sandbox/'),
-            session: cell(E2B_SESSION, E2B_PRICING),
-            price: cell('The 100-hour bill is on the E2B comparison.', '/compare/e2b/'),
-          },
-        },
-        {
-          name: 'Modal',
-          cells: {
-            isolation: cell('gVisor, as stated in our sandbox post, which cites a third-party comparison.', '/blog/ai-agent-sandbox/'),
-            session: cell('See the Modal comparison.', '/compare/modal/'),
-            price: cell('See the Modal comparison.', '/compare/modal/'),
-          },
-        },
-        {
-          name: 'Daytona',
-          cells: {
-            isolation: cell('See the Daytona comparison.', '/compare/daytona/'),
-            session: cell(DAYTONA_SESSION, 'https://www.daytona.com/pricing'),
-            price: cell('See the Daytona comparison.', '/compare/daytona/'),
+            price: cell(price, '/pricing/'),
           },
         },
       ],
@@ -91,35 +74,36 @@ function sandbox(facts: TangleFacts): Answer {
     faq: [
       { q: 'Does the sandbox price include model calls?', a: 'A call through Tangle Router draws on the same balance as the machine. A key or subscription you bring is billed by that provider. [Pricing](/pricing/) separates the two.' },
       { q: 'Can each customer have one sandbox?', a: 'Yes. [instances.ensure](https://docs.tangle.tools/sandbox/instances) creates or resumes one sandbox per customer key, and maxSpendUsd caps that sandbox.' },
-      { q: 'Where are the other providers?', a: 'The [comparison index](/compare/) links a page for E2B, Modal, Daytona and the rest, and [one table](/answers/best-ai-agent-sandboxes/) sets four of them side by side. This page does not add a second set of their limits.' },
+      { q: 'How does Tangle compare with E2B, Modal and Daytona?', a: 'See [their prices beside Tangle’s](/answers/best-ai-agent-sandboxes/), or the [comparison](/compare/) for the one you use and the code to move.' },
     ],
   };
 }
 
 function best(facts: TangleFacts): Answer {
-  const price = sandboxPriceSentence(facts.rate);
+  const prices = sandboxPrices(facts.rate);
+  const hour = (id: string) => hourLabel(prices.find((row) => row.id === id)!.hourly);
   return {
     ...answerPage('best-ai-agent-sandboxes'),
-    description: 'Tangle, E2B, Modal and Daytona each host an isolated machine for an agent\'s code. The table uses the session limits and price sources this site already publishes.',
+    description: 'Tangle gives each agent its own computer, with Claude Code, Codex and OpenCode installed and one dollar cap for compute and model calls. See its price beside E2B, Modal and Daytona.',
     paragraphs: [
-      { text: 'There is no ranking on this page. For prices, see [what one machine costs at each provider](/guides/cheapest-sandbox-per-vcpu-hour/). Each name links to the comparison that cites the provider\'s own limit. Tangle\'s price is the [pricing page](/pricing/), and the component rates are the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes).' },
+      { text: `On Tangle your agent needs no model key: its calls and its computer draw on one balance, and \`maxSpendUsd\` caps both together. An hour on ${MACHINE_LABEL} costs ${hour('tangle')} on shared cores. The same processors and memory cost ${hour('e2b')} at E2B, ${hour('daytona')} at Daytona and ${hour('modal')} at Modal.` },
+      { text: 'The [price guide](/guides/cheapest-sandbox-per-vcpu-hour/) shows each provider’s rates and their source. Tangle’s come from the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes).' },
     ],
     table: {
-      caption: 'Session limit and where the price is published',
+      caption: 'Price and session limit',
       rows: [
+        ['price', `One busy hour on ${MACHINE_LABEL}`],
         ['session', 'Longest coding-agent run or session'],
-        ['price', 'Where the price is published'],
       ],
       columns: [
-        { name: 'Tangle', cells: { session: cell(tangleRun(facts), '/pricing/'), price: cell(price, '/pricing/') } },
-        { name: 'E2B', cells: { session: cell(E2B_SESSION, E2B_PRICING), price: cell('100-hour bill on the E2B comparison.', '/compare/e2b/') } },
-        { name: 'Modal', cells: { session: cell('See the Modal comparison.', '/compare/modal/'), price: cell('See the Modal comparison.', '/compare/modal/') } },
-        { name: 'Daytona', cells: { session: cell(DAYTONA_SESSION, 'https://www.daytona.com/pricing'), price: cell('See the Daytona comparison.', '/compare/daytona/') } },
+        { name: 'Tangle', cells: { session: cell(tangleRun(facts), '/pricing/'), price: cell(hour('tangle'), '/pricing/') } },
+        { name: 'E2B', cells: { session: cell(E2B_SESSION, E2B_PRICING), price: cell(hour('e2b'), E2B_PRICING) } },
+        { name: 'Daytona', cells: { session: cell(DAYTONA_SESSION, 'https://www.daytona.com/pricing'), price: cell(hour('daytona'), 'https://www.daytona.com/pricing') } },
       ],
     },
     faq: [
       { q: 'Which page has every provider?', a: `Each provider has its own comparison: ${comparisons.slice(0, -1).join(', ')} and ${comparisons.at(-1)}. The [comparison index](/compare/) lists them all.` },
-      { q: 'Does a longer session make a sandbox better?', a: 'No. A longer ceiling only says when the platform stops a run. Your dollar cap can stop it sooner. The [spend-cap guide](/guides/claude-code-codex-cloud-spend-cap/) is the Tangle version of that limit.' },
+      { q: 'What stops a long run on Tangle?', a: 'The time and the dollar cap you set. The [spend-cap guide](/guides/claude-code-codex-cloud-spend-cap/) shows both in one file.' },
       { q: 'Where is the hourly rate for a Tangle machine?', a: 'Choose the CPU, memory and disk in the [pricing calculator](/pricing/). The receipt updates the hourly rate for your sandbox.' },
     ],
   };
@@ -130,7 +114,7 @@ function improving(): Answer {
     ...answerPage('self-improving-agents-infrastructure'),
     description: 'Self-improving agent infrastructure records a run, checks a proposed change and keeps a way to undo it. Tangle\'s series covers prompts, model weights and the loop around them.',
     paragraphs: [
-      { text: 'The series is [the self-improving stack](/blog/series/the-self-improving-stack/). It does not say that an agent improves itself on every run. A person stands between a proposed change and production.' },
+      { text: 'The series is [the self-improving stack](/blog/series/the-self-improving-stack/). Each proposed change is tested against the version you run, and a person approves it before production.' },
       { text: 'The computer is [Sandbox](https://tangle.tools/sandbox/), the model call is [Router](https://tangle.tools/router/), and the trace store is [Intelligence](https://intelligence.tangle.tools/). [Agent Eval](https://github.com/tangle-network/agent-eval) scores traces and compares a candidate on the same cases.' },
     ],
     table: {
@@ -164,9 +148,9 @@ function improving(): Answer {
       ],
     },
     faq: [
-      { q: 'Does Tangle ship an automatic improvement loop?', a: 'No. The posts describe the checkpoints a team would trust, and the cases where a measured gain did not survive a fresh test.' },
+      { q: 'Who decides that a change ships?', a: 'You do. The posts give you the checkpoints: a fixed metric, fresh test cases and a way back.' },
       { q: 'Where do I start in the series?', a: 'Start with [prompt optimization](/blog/self-improving-stack-prompt-optimization/), then [when to change the model](/blog/self-improving-stack-post-training/), then [the loop](/blog/self-improving-stack-harness-evolution/).' },
-      { q: 'Is this the same thing as an agent sandbox?', a: 'No. A sandbox is the machine. This page is the record, the check and the undo around a change. The sandbox page is [What is an AI agent sandbox?](/answers/what-is-an-ai-agent-sandbox/).' },
+      { q: 'Where do the agents run?', a: 'Each one runs in its own sandbox. See [What is an AI agent sandbox?](/answers/what-is-an-ai-agent-sandbox/).' },
     ],
   };
 }

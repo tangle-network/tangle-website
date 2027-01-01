@@ -158,8 +158,8 @@ export async function fetchFirstTopupMinUsd() {
 export const firstTopupSentence = (usd) =>
   `A new account starts with no credit, so its first sandbox create is refused until you add prepaid credit, from ${formatUsdCents(Math.round(usd * 100))}`;
 
-/** The site's one answer to "is there free credit?". */
-export const noFreeCredit = (usd) => `No. ${firstTopupSentence(usd)}`;
+/** The site's one answer to "how do I pay?". */
+export const prepaid = (usd) => `Add ${formatUsdCents(Math.round(usd * 100))} of credit and start your first sandbox`;
 
 /** "$29.99" or "$0": the price the way the plans page prints it. */
 export function formatUsdCents(cents) {
