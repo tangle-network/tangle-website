@@ -84,6 +84,6 @@ export function receipt(rates, machine, dedicated, sandboxes, hours) {
   return { ...bill, machine, dedicated, rates, lines, periodHours };
 }
 
-/** One small sandbox for a few hours a day, and the same one always on. @param {Meter} rates */
+/** One small sandbox for an hour a day, and the same one always on. @param {Meter} rates */
 export const examples = (rates) => [workload.hours, HOURS_PER_DAY]
   .map(hours => receipt(rates, workload.machine, false, workload.sandboxes, hours));

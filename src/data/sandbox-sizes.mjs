@@ -9,10 +9,10 @@ export const shapes = [
   { name: 'Large', cpu: 8, memory: 16, diskGB: 100 },
 ];
 
-// What the estimator opens on: one Small sandbox, a few hours a day.
+// What the estimator opens on: one Small sandbox, an hour a day.
 export const HOURS_PER_DAY = 24;
 export const workload = {
-  sandboxes: 1, hours: 4, days: 30,
+  sandboxes: 1, hours: 1, days: 30,
   machine: { ...shapes[1], volumeGB: 0 },
 };
 
