@@ -5,8 +5,7 @@
 // first: the measure starts with the run and this field is recorded only when it finishes, so no time means it failed
 // (agent-container tests/harness/src/record.ts reads the successful `create_sandbox` entry). `any` covers a journey's
 // other fields: the stages inside a create.
-// checks: the names a failure of this step carries. A stop is two of them, the stop and the settled state after it. So is
-// a fork: the fork, and the files it should hold.
+// checks: the names a failure of this step carries. A fork has two: the fork, and the files it should hold.
 // after: the steps before this one. The run ends at the step that threw, so a failure there never reached this one.
 // totalWith: a run that returns its measurements files `total_ms` as this field plus the fork. A fork that throws returns
 // none, and record.ts then fills `provision_ms` with the time to create the sandbox it was copying and `total_ms` with
@@ -28,14 +27,6 @@ const STEPS = {
   ...Object.fromEntries(['nano', 'small', 'medium', 'large'].map((size) => [`compute.size.${size}`, sized])),
   lifecycle_waterfall: {
     create_ms: { first: 'create_ms' },
-    snapshot_create_ms: { checks: ['snapshot_created'] },
-    stop_ms: { checks: ['stop_completed', 'stop_settled_before_resume'] },
-    resume_ms: { checks: ['resume_completed'] },
-    restore_ms: { checks: ['restore_completed'] },
-    branch_ms: { checks: ['branch_completed'] },
-    delete_child_ms: { checks: ['child_deleted'] },
-    snapshot_delete_ms: { checks: ['snapshot_delete_acknowledged', 'snapshot_deleted'] },
-    delete_ms: { checks: ['sandbox_deleted'] },
   },
 };
 
@@ -65,6 +56,3 @@ export function timeOf(r, field) {
 
 /** A step's own failures. One whose record names no step counts here, so no failure drops out of the page. */
 export const failedHere = (r, field) => ['here', 'unnamed'].includes(stepResult(r, field));
-
-/** After a stop the sandbox read "failed" instead of stopped. */
-export const stopFault = (r) => failedChecks(r).some((a) => a.name === 'stop_settled_before_resume' && /\breads failed\b/.test(a.actual));

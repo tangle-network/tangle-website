@@ -14,13 +14,14 @@
 //
 // Under 20 samples a nearest-rank p95 is the slowest sample, so a row or day carries `p95: null` there and the page prints
 // its `max`, which every row carries; `p99` is carried from 100 samples (the convention ComputeSDK's board uses).
+// The lifecycle steps come from pull-lifecycle.mjs.
 // SANDBOX_FACTS_FILE=<path> reads a downloaded copy of the feed instead of fetching it.
 // SANDBOX_WINDOW_END=<ISO time> ends the window at the newest record at or before that time instead of the newest record,
 // so a published snapshot can be pulled again from a later feed.
 // SANDBOX_OUT=<path> writes the snapshot there instead of over the committed one, which stays the previous pull.
 import { createHash } from 'node:crypto';
 import { history } from './benchmark-history.mjs';
-import { failedHere, stepResult, stopFault, timeOf } from './benchmark-steps.mjs';
+import { failedHere, stepResult, timeOf } from './benchmark-steps.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const FACTS_URL = 'https://facts.tangle.tools/sandbox.json';
@@ -222,18 +223,6 @@ const AGENTS = {
 };
 const byAgent = (records, field) => present(Object.entries(AGENTS).map(([id, [label, logo]]) => row(label, records.filter((r) => r.backend_type === id), field, logo ? { logo } : {}))).sort((a, b) => a.p50 - b.p50);
 
-const LIFECYCLE = [['Create', 'create_ms'], ['Snapshot', 'snapshot_create_ms'], ['Stop', 'stop_ms'], ['Resume', 'resume_ms'], ['Restore', 'restore_ms'], ['Branch', 'branch_ms'], ['Delete child', 'delete_child_ms'], ['Delete snapshot', 'snapshot_delete_ms'], ['Delete', 'delete_ms']];
-const lifecycle = (profile) => journey('lifecycle_waterfall', (r) => r.sandbox_profile === profile);
-// Why a lifecycle chart's runs failed: how many hit the stop fault, how many of those then resumed, and the first step
-// that failed in each of the others.
-const lifecycleFailures = (profile) => {
-  const failed = lifecycle(profile).filter((r) => !r.pass);
-  if (!failed.length) return {};
-  const fault = failed.filter(stopFault);
-  const others = Object.groupBy(failed.filter((r) => !stopFault(r)), (r) => LIFECYCLE.find(([, field]) => failedHere(r, field))?.[0] ?? 'Another check');
-  return { stop_fault: { n: fault.length, resumed: fault.filter((r) => r.resume_ms > 0).length },
-    other_failures: Object.entries(others).map(([step, rows]) => ({ step, n: rows.length })).sort((a, b) => b.n - a.n) };
-};
 const replies = journey('sandbox_run_stream');
 const firstText = replies.filter((r) => r.benchmark_preset === 'first-text');
 const firstCommand = journey('create_first_command');
@@ -314,8 +303,6 @@ const unsplit = CREATE_STAGES.filter(([label, field]) => !row(label, created, fi
 
 const firstReplies = byAgent(firstText, 'create_to_first_text_ms');
 const panels = [
-  { title: 'Lifecycle, base image', rows: steps(lifecycle('plain'), LIFECYCLE), ...lifecycleFailures('plain') },
-  { title: 'Lifecycle, desktop image', rows: steps(lifecycle('desktop'), LIFECYCLE), ...lifecycleFailures('desktop') },
   { title: 'By region', rows: regionRows.filter((r) => r.n >= REGION_MIN), thin: regionRows.filter((r) => r.n < REGION_MIN).map(({ label, n, p50 }) => ({ label, n, p50 })) },
   { title: 'First reply, from create', rows: firstReplies },
   // first_token_ms is the client's first text, counted from the prompt: the sandbox's own first-text stamp plus the
@@ -413,7 +400,6 @@ const headlineRows = [
   ['New sandbox', headlineRow('New sandbox', created, 'provision_ms')],
   ['First command', headlineRow('First command', firstCommand, 'create_to_first_command_ms')],
   ['First reply, all agents', headlineRow('First reply, all agents', firstText, 'create_to_first_text_ms')],
-  ['Resume', headlineRow('Resume', lifecycle('plain'), 'resume_ms')],
   ['Fork a snapshot', headlineRow('Fork a snapshot', journey('snapshot_fork'), 'provision_ms')],
   ['16 branches', headlineRow('16 branches', fanout, 'branch_n16_first_command_ms')],
 ];
