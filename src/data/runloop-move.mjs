@@ -282,7 +282,7 @@ export const plan = ({ memoryGB, snapshots }) => [
   { id: 'private-link', label: 'Private links', text: 'Check the visitor in your app before it answers. A preview link opens for anyone who has it.', find: ['auth_mode["\']?\\s*[:=]\\s*["\']authenticated'] },
   { id: 'wake', label: 'Waking on a visit', text: 'Call `box.resume()` from your own server when a request comes in.', find: ['\\bwake_on_http\\b', '\\bresume_triggers\\b'] },
   { id: 'system', label: 'System packages', text: 'Build `apt` packages into an image, so every sandbox starts with them. Tangle saves the home folder, `/home/agent`.', find: ['\\bapt(?:-get)?\\s+install\\b'] },
-  { id: 'snapshots', label: 'Snapshots to keep', text: `A sandbox holds ${snapshots}, for as long as it exists and 30 days after you delete it. To keep them longer, [save to your own bucket](https://docs.tangle.tools/sandbox/snapshots#keep-data-after-delete-or-share-it-between-sandboxes).`, find: [] },
+  { id: 'snapshots', label: 'Snapshots to keep', text: `A sandbox holds ${snapshots}, for as long as it exists and 30 days after you delete it.`, find: [] },
   { id: 'memory', label: 'Memory', text: `One sandbox holds at most ${memoryGB} GiB. Split a bigger job over a [fleet](https://docs.tangle.tools/sandbox/agents-fleet).`, find: [] },
   { id: 'arm', label: 'Arm images', text: 'Rebuild the image from your Dockerfile. Tangle chooses the processor.', find: ['\\barm64\\b'] },
   { id: 'evict', label: 'Work before a stop', text: 'Save as you go: call `box.snapshot()` at each milestone in place of `onEvict()`.', find: ['\\b(?:onEvict|on_evict)\\(', '\\bsuspend_commands\\b'] },
