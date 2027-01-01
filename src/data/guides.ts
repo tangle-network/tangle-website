@@ -17,7 +17,7 @@ import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOC
 import { PROVIDER_KEY } from './router-billing.mjs';
 import { formatUsdCents } from './plans.mjs';
 import { FIRST_TOPUP_MIN_USD, PREPAID } from './first-topup.mjs';
-import { hourLabel, hourlyPrice } from './sandbox-hour.mjs';
+import { diskSince, hourLabel, hourlyPrice } from './sandbox-hour.mjs';
 import { oneApiAgents, START_DATES } from './one-api';
 import { RUN } from './parallel-run';
 import { MACHINE, MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
@@ -363,7 +363,7 @@ console.log(result.stdout);`,
     ],
     blocks: [
       { h2: 'What goes into the hourly rate' },
-      { p: `Tangle adds ${f.cpu} per shared core, ${f.memory} per GB of memory and ${f.disk} per GB of disk each hour. The [billing formula](https://sandbox.tangle.tools/docs/cost) divides \`memoryMB\` by 1,024. Compute is billed by the second with a prorated minimum of ${f.minimum} per sandbox-hour (${src('live price list', PRICE_LIST)}).` },
+      { p: `Tangle adds ${f.cpu} per shared core, ${f.memory} per GB of memory and ${f.disk} per GB of disk each hour. The [billing formula](https://sandbox.tangle.tools/docs/cost) divides \`memoryMB\` by 1,024. Compute is billed by the second with a prorated minimum of ${f.minimum} per sandbox-hour (${src('live price list', PRICE_LIST)}). ${diskSince(f.rate.diskGBHourUsd)}`.trim() },
       { h2: 'What a burst costs' },
       {
         table: {
@@ -537,10 +537,10 @@ console.log("charged USD", response.usage.cost);`,
   };
 }
 
-/** /guides/claude-code-codex-one-api/. The agents, their words and their measured starts are in one-api.ts. */
+/** /guides/claude-code-codex-one-api/. The agents, their words and their test starts are in one-api.ts. */
 async function oneApi(f: TangleFacts): Promise<Guide> {
   const agents = await oneApiAgents();
-  const runs = agents.reduce((sum, { runs }) => sum + runs, 0);
+  const runs = agents.reduce((sum, { starts }) => sum + starts, 0);
   const docs = 'https://docs.tangle.tools/sandbox';
   return {
     slug: GUIDE_SLUGS[5],
@@ -552,12 +552,12 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
     opening: {
       title: `${agents.length} coding agents, one word each`,
       table: {
-        head: ['Coding agent', 'The word to use', 'First reply', 'Runs'],
+        head: ['Coding agent', 'The word to use', 'First reply arrived'],
         logos: agents.map(({ logo }) => logo),
-        rows: agents.map(({ id, name, median, runs }) => [name, `\`${id}\``, median, String(runs)]),
+        rows: agents.map(({ id, name, starts }) => [name, `\`${id}\``, `${starts} of ${starts}`]),
       },
       more: `They come installed. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
-      note: `First reply is the median time from asking for a new sandbox to the agent’s first words. The table counts ${runs} starts in ${f.bench.regions.length} regions (${START_DATES}) with a test model, so a real model’s thinking time comes on top. Tangle keeps some sandboxes ready, so some starts are quicker than others, and the median takes them as they came. The same times are [plain data](/agent-start-times.json), free to quote.`,
+      note: `In all ${runs} test starts (${START_DATES}) the agent got a new sandbox and its first reply arrived, with a test model behind it. Runs that were disturbed or that we couldn’t verify are not counted. The same table is [plain data](/coding-agents.json), free to quote.`,
       file: 'The file that runs any of them',
     },
     card: { job: 'Switch between coding agents', line: 'backend: { type: "codex" }', result: `${agents.length} agents`, text: 'Change one word. The rest of the file stays.' },
@@ -593,7 +593,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
       ] } },
       { p: 'Pass the same `sessionId` again to go on with a conversation.' },
       { h2: 'Who pays for the model' },
-      { p: `You need no Anthropic or OpenAI key. Unless you name a model with \`backend.model\`, the agent starts on a low-cost one we chose, also in Claude Code and Codex. Model calls go through Tangle Router and come off the same balance as the sandbox. Or connect your [Claude plan](${docs}/cloud-agents-claude-code) or [ChatGPT plan](${docs}/cloud-agents-codex), and that plan pays for the model.` },
+      { p: `You need no Anthropic or OpenAI key. Name a model with \`backend.model\`, or \`--model\` in the terminal. Without one, every agent starts on a low-cost model, Claude Code too. Model calls go through Tangle Router and come off the same balance as the sandbox. Or connect your [Claude plan](${docs}/cloud-agents-claude-code) or [ChatGPT plan](${docs}/cloud-agents-codex), and that plan pays for the model.` },
       { h2: 'What the sandbox costs' },
       { p: `${STANDARD_LABEL} cost ${usd(f.standardHour)} an hour on [shared cores](${PRICING}), billed by the second. ${stoppedCompute}` },
     ],
@@ -664,7 +664,7 @@ function parallel(f: TangleFacts): Guide {
     ],
     faq: [
       { q: 'Can Claude Code and Codex run at the same time?', a: `Yes. Each agent in the list names its own \`harness\`. [Eleven coding agents](${guidePath(GUIDE_SLUGS[5])}) work the same way.` },
-      { q: 'Which model do the agents use?', a: 'The one you name in `model` beside the agent. Without it they start on a low-cost model we chose, also in Claude Code and Codex.' },
+      { q: 'Which model do the agents use?', a: 'Name one with `model` beside the agent. Without it, every agent starts on a low-cost model, Claude Code too.' },
       { q: 'What does each agent cost?', a: 'The result of an agent carries `costUsd`, what its own sandbox was charged. `fleet.spend()` has the total.' },
       { q: 'What if the budget runs out?', a: 'An agent that reaches it ends with the status `budget_exhausted`. Set the budget well above what you expect to spend, because each running model call reserves the most it could cost.' },
       { q: 'How long can they work?', a: `As long as you set. See [the run limits](${LIMITS_URL}).` },

@@ -51,11 +51,6 @@ for (const ext of ['.md', '/index.html']) {
     `${creation} (benchmarks, ${dates}).`,
   ]);
 }
-for (const name of ['Claude Code', 'Codex', 'OpenCode']) {
-  const { p50, n } = agents.find(r => r.label === name);
-  const file = 'guides/claude-code-codex-one-api.md';
-  expected.set(file, [...(expected.get(file) ?? []), `| ${name} | \`${name.toLowerCase().replace(' ', '-')}\` | ${time(p50)} | ${n} |`]);
-}
 for (const { slug, sell } of [{ slug: '', sell: compare.index }, ...compare.rivals]) {
   const agent = sell.code.agent;
   if (agent) expected.set(`compare/${slug ? slug + '/' : ''}index.html`, [
