@@ -5,10 +5,11 @@ import { join, relative } from 'node:path';
 
 // Addresses anyone may read: ours, the two names our examples give their agents, the ones Git hosts make up to hide the real one or to clone with, and reserved example domains (RFC 2606).
 const PUBLIC_MAIL = /^(?:hello|security|support|codex|ralph)@tangle\.tools$|^git@|(?:^|[.@+])no-?reply(?:@|\.)|@(?:[\w-]+\.)*(?:example\.(?:com|net|org)|[\w-]+\.(?:example|test|invalid|local))$/i;
-// The name must be two characters or longer on both sides, so that "V@s.at(0)" in a recorded Python program is not an address.
-const MAIL = /(?<![\w.%+@/-])[a-z0-9][\w.%+-]*[a-z0-9]@(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\.(?:com|net|org|edu|gov|io|dev|app|ai|xyz|info|me|email|tools|network|cloud|tech|[a-z]{2})(?![\w-]|\.\w|\()/gi;
-// Folders that belong to a machine, not to a person.
-const HOME = /(?<![\w.)}\]-])\/(?:Users|home)\/(?!(?:agent|user|sandbox|runner|ubuntu|node|you|me|app|Shared)\b)[a-z][\w.-]*(?=[/\s"'\\`:]|$)/gi;
+// Any ending counts, except file names ("logo@2x.png") and calls ("AA@np.array(" in a recorded Python program). Both sides
+// of the @ need two characters or more, so that "V@s.at" is not an address either.
+const MAIL = /(?<![\w.%+@/-])[a-z0-9][\w.%+-]*[a-z0-9]@(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\.(?!(?:png|jpe?g|webp|avif|gif|svg|ico|css|[cm]?js|[cm]?ts|[jt]sx|json|mdx|html|txt|woff2?)\b)(?:[a-z]{2,24}|xn--[a-z0-9-]{2,})(?![\w-]|\.\w|\()/gi;
+// Folders that belong to a machine, not to a person. The whole name must match: "user" is exempt, "user-smith" is not.
+const HOME = /(?<![\w.)}\]-])\/(?:Users|home)\/(?!(?:agent|user|sandbox|runner|ubuntu|node|you|me|app|Shared)[.-]*(?![\w.-]))[a-z][\w.-]*(?=[/\s"'\\`:]|$)/gi;
 
 export function personalDetails(text) {
   // In JSON and in scripts a line break is the two characters "\n"; without this the n would join the word after it.

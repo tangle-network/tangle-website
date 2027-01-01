@@ -18,8 +18,19 @@ test('somebody\'s home folder is found', () => {
   assert.deepEqual(personalDetails(`cd ${folder}/code && ls "${folder}"`), ['2 home folders']);
 });
 
+test('an address is found whatever its domain ends in', () => {
+  for (const domain of ['personal.name', 'personal.design', 'mail.personal.photography', 'personal.xn--p1ai']) {
+    assert.deepEqual(personalDetails(`Author: Ada <${['ada', domain].join('@')}>`), ['1 e-mail address'], domain);
+  }
+});
+
+test('a home folder is exempt only when its whole name is on the list', () => {
+  for (const name of ['user-smith', 'runner.jones', 'agent-two']) assert.deepEqual(personalDetails(`cd /home/${name}/private`), ['1 home folder'], name);
+  for (const text of ['cd /home/user/private', 'It is in /home/agent.', '"/home/sandbox"']) assert.deepEqual(personalDetails(text), [], text);
+});
+
 test('public addresses, sandbox folders and program code pass', () => {
-  for (const text of ['hello@tangle.tools', 'Author: A <1+a@users.noreply.github.com>', 'you@example.com', 'cd /home/agent/work', "from '../components/home/price'",
+  for (const text of ['hello@tangle.tools', 'security@tangle.tools', 'you@mail.example.org', 'logo@2x.png', 'AA@np.array([1])', 'Author: A <1+a@users.noreply.github.com>', 'you@example.com', 'cd /home/agent/work', "from '../components/home/price'",
     JSON.stringify('x = 1\n@functools.lru_cache\ndef f(): return V@s.at(0)'), 'git@github.com:tangle-network/docs.git', 'npm i @tangle-network/sandbox@1.0.1140']) {
     assert.deepEqual(personalDetails(text), [], text);
   }
