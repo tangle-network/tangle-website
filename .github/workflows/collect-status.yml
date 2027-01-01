@@ -18,17 +18,16 @@ jobs:
   collect:
     # Production credentials stay on the isolated runner group and trusted master workflows.
     if: github.ref == 'refs/heads/master' && (github.event.schedule == '17 */6 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'collect'))
-    # One queue with deploy.yml, so the two never publish at once. By default a run that joins a queue cancels the one
-    # already waiting there; that could be a deploy, and this job would not publish its change.
+    # One queue with deploy.yml, so the two never publish at once.
     concurrency:
       group: production-deploy
       cancel-in-progress: false
-      queue: max
     runs-on:
       group: public-app-production
       labels: [self-hosted, ci-deploy]
     timeout-minutes: 30
     permissions:
+      actions: write
       contents: write
       deployments: write
       pull-requests: write
@@ -84,6 +83,13 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist/client --project-name=tangle-website --branch=production
+
+      # GitHub keeps one waiting run per queue, so this job joining it cancels a deploy that waited there.
+      - name: Start a deploy that this job pushed out of the queue
+        if: always()
+        run: |
+          last="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --branch master --limit 1 --json conclusion --jq '.[0].conclusion')"
+          if [[ "$last" == cancelled ]]; then gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref master; fi
 
   # Weekly crawl of tangle.tools, docs.tangle.tools and the Router, Sandbox and Intelligence landing pages.
   # One issue, "Public surfaces drift", is created or rewritten when a link, a claim or a copy rule drifts,
