@@ -94,7 +94,7 @@ const details = (f: TangleFacts): Record<string, Cells> => ({
     own: `Yes, at ${link('$0.019', 'https://www.beam.cloud/pricing')} per vCPU-hour and $0.009 per GB-hour in your cloud, or on [your own hardware](https://docs.beam.cloud/v2/scaling/pools)`,
   },
   tangle: {
-    start: link(f.bench.create.replace(/^a m/, 'M'), 'https://tangle.tools/benchmarks/'),
+    start: f.bench.create ? link(f.bench.create.replace(/^a m/, 'M'), 'https://tangle.tools/benchmarks/') : link('Our benchmarks', 'https://tangle.tools/benchmarks/'),
 run: `${link(f.plans.payGo.run ? `As long as your budget lasts, ${f.plans.payGo.run} at most. 1 hour unless you set it` : 'As long as your budget lasts. 1 hour unless you set it', 'https://docs.tangle.tools/sandbox/limits#coding-agent-runs')}. Idle, it [stops itself](https://docs.tangle.tools/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox) within 30 minutes`,
     pause: `${link('Files in the home folder', 'https://docs.tangle.tools/sandbox/lifecycle')}, for ${link('at least 30 days with credit, 7 once it runs out', 'https://docs.tangle.tools/sandbox/cost#stopped-sandboxes-and-snapshots')}. Running programs stop`,
     isolation: link('Firecracker microVMs and Docker containers. Name the Firecracker runtime and you get it or an error.', 'https://docs.tangle.tools/sandbox/lifecycle'),

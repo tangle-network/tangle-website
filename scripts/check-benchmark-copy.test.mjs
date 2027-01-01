@@ -5,14 +5,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { formatSpanDuration as time } from '@tangle-network/charts';
 import { oneEach } from '../src/data/benchmarks/measures.mjs';
+import { KINDS, startLabel, startRows } from '../src/data/benchmarks/starts.mjs';
 import { recordDates } from '../src/data/benchmarks/timing.mjs';
 import { extractCopy } from './extract-copy.mjs';
 
 const read = (path) => readFileSync(path, 'utf8');
 const bench = JSON.parse(read('src/data/benchmarks/sandbox.json'));
 const compare = JSON.parse(read('src/data/compare.json'));
-const create = bench.headline.find(h => h.label === 'New sandbox');
-const agents = bench.panels.find(p => p.title === 'First reply, from create').rows;
+const WHEN = { ready: 'with a sandbox ready', starting: 'with none ready' };
+const replies = (name) => KINDS.flatMap(start => (bench.panels.find(p => p.title === startLabel('First reply, from create', start))?.rows ?? [])
+  .filter(r => r.label === name).map(r => ({ ...r, start })));
 const dates = recordDates(bench.window);
 const passed = recordDates(bench.passed_window);
 const { passed: ok, attempts } = bench.passed.find(p => p.label === 'Create matrix');
@@ -25,36 +27,38 @@ function result({ p50, p95, max, n }) {
   const tail = n < 20 ? `maximum of ${time(max)}` : `p95 of ${time(p95)}`;
   return `${median} and a ${tail} across ${n} ${n === 1 ? 'run' : 'runs'}`;
 }
-const reply = (name) => result(agents.find(r => r.label === name));
-const created = `${result(create)}, ${oneEach}`;
-const creation = `Sandbox creation had ${created}`;
-const table = `${creation} (${dates}). ${allPassed} (${passed}).`;
+// Each start has its own number, and a text that gives one gives both. Nothing recorded: no sentence.
+const both = (rows) => rows.map(r => `${result(r)} ${WHEN[r.start]}`).join(', and ');
+const created = both(startRows(bench.headline, 'New sandbox'));
+const creation = created && `Sandbox creation had ${created}, ${oneEach}`;
+const table = `${creation && `${creation} (${dates}). `}${allPassed} (${passed}).`;
 const expected = new Map([
   ['compare.md', [table]],
 ]);
 for (const ext of ['.md', '/index.html']) {
-  expected.set(`compare/ai-agent-sandbox-providers${ext}`, [created.replace(/^a m/, 'M')]);
+  if (created) expected.set(`compare/ai-agent-sandbox-providers${ext}`, [`${created}, ${oneEach}`.replace(/^a m/, 'M')]);
 }
 for (const file of ['llms.txt', 'llms-full.txt']) {
   expected.set(file, [
     `Production benchmarks (${recordDates(bench.window, 'iso')}). ${bench.window.samples.toLocaleString('en-US')} measurements from ${bench.window.runs} test-suite`,
     `First replies used ${bench.reply_models.join(' and ')}`,
-    ...bench.headline.slice(0, 3).map(h => `${h.label} had ${result(h)}.`),
+    ...['New sandbox', 'First command', 'First reply, all agents'].map(label => [label, both(startRows(bench.headline, label))]).filter(([, words]) => words).map(([label, words]) => `${label} had ${words}.`),
   ]);
 }
 for (const ext of ['.md', '/index.html']) {
   expected.set(`guides/claude-code-codex-cloud-spend-cap${ext}`, [
-    `from sandbox creation (${dates}).`, ...['Claude Code', 'Codex'].map(name => `${name} had ${reply(name)}.`),
+    `from sandbox creation (${dates}).`, ...['Claude Code', 'Codex'].filter(name => replies(name).length).map(name => `${name} had ${both(replies(name))}.`),
   ]);
   expected.set(`guides/cheapest-sandbox-per-vcpu-hour${ext}`, [
     `${allPassed} (benchmarks, ${passed}).`,
-    `${creation} (benchmarks, ${dates}).`,
+    ...(creation ? [`${creation} (benchmarks, ${dates}).`] : []),
   ]);
 }
 for (const { slug, sell } of [{ slug: '', sell: compare.index }, ...compare.rivals]) {
   const agent = sell.code.agent;
-  if (agent) expected.set(`compare/${slug ? slug + '/' : ''}index.html`, [
-    `${agent} starts in a median of ${time(agents.find(r => r.label === agent).p50)} (${dates}), before the model’s own time.`,
+  const medians = agent ? replies(agent).map(r => `${time(r.p50)} ${WHEN[r.start]}`).join(' and ') : '';
+  if (medians) expected.set(`compare/${slug ? slug + '/' : ''}index.html`, [
+    `${agent} starts in a median of ${medians} (${dates}), before the model’s own time.`,
   ]);
 }
 

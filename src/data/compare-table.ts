@@ -33,7 +33,7 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     regions: { v: f.bench.regions.join(' and '), src: BENCHMARKS },
     byoc: { v: `Yes, on request: email ${CONTACT_MAIL}`, src: 'https://tangle.tools/llms.txt' },
     bench: {
-      v: `Sandbox creation had ${f.bench.create} (${f.bench.window}). ` +
+      v: (f.bench.create && `Sandbox creation had ${f.bench.create} (${f.bench.window}). `) +
         `${f.bench.createRate.sentence} (${f.bench.passWindow}).`,
       src: BENCHMARKS,
     },

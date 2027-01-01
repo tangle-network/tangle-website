@@ -1,10 +1,12 @@
 import type { APIRoute } from 'astro';
 import { estimateCommand, execute, script, setup } from '../../data/benchmarks/first-command';
 import { RATE_CARD_URL } from '../../data/plans.mjs';
+import { startRows } from '../../data/benchmarks/starts.mjs';
+import { startMedians } from '../../data/benchmarks/timing.mjs';
 import record from '../../data/benchmarks/sandbox.json';
 
 export const GET: APIRoute = () => {
-  const first = record.headline.find(row => row.label === 'First command')!;
+  const rows = startRows(record.headline, 'First command');
   const guide = `# Time your first Tangle Sandbox command
 
 How long does it take to get a result from a new sandbox on **your** network? This check creates one Firecracker microVM
@@ -54,7 +56,7 @@ doing anything else. Never start a second paid test automatically.
 
 ## Compare the result
 
-[Sandbox benchmarks](https://tangle.tools/benchmarks/) measured a median of ${first.p50} ms across ${first.n} samples
+[Sandbox benchmarks](https://tangle.tools/benchmarks/) measured a median of ${startMedians(rows)}, across ${rows.reduce((sum, { n }) => sum + n, 0)} samples
 through ${record.window.to.slice(0, 10)}. The tests run from a US client. Distance to the host affects your result.
 Compare the total with the “First command” column. One run is a sample.
 `;

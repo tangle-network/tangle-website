@@ -21,6 +21,7 @@
 import { createHash } from 'node:crypto';
 import { history } from './benchmark-history.mjs';
 import { failedHere, stepResult, stopFault, timeOf } from './benchmark-steps.mjs';
+import { KINDS, fromCreate as beginsAtCreate, startKind, startLabel } from '../src/data/benchmarks/starts.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const FACTS_URL = 'https://facts.tangle.tools/sandbox.json';
@@ -97,7 +98,7 @@ for (const run of members(field(members(field(top, 'daily_matrix')[1]), 'runs')[
       if (!seen.has(key)) { seen.add(key); both.push(r); }
     } else if (r.host_agent_runtime_backend === RUNTIME) {
       const own = r.tags?.filter((t) => t.startsWith('sample')) ?? [];
-      const key = measurement(r), copy = { journey: r.journey, sandbox_profile: r.sandbox_profile, benchmark_preset: r.benchmark_preset, timestamp: r.timestamp, tags: marked ? [...own.filter((t) => t !== 'sample:CLEAN'), HELD] : own };
+      const key = measurement(r), copy = { journey: r.journey, sandbox_profile: r.sandbox_profile, benchmark_preset: r.benchmark_preset, start_kind: r.start_kind, timestamp: r.timestamp, tags: marked ? [...own.filter((t) => t !== 'sample:CLEAN'), HELD] : own };
       const had = leftOut.get(key);
       if (!had || finality(copy.tags) > finality(had.tags)) leftOut.set(key, copy);
       const whole = marked && JSON.stringify(r);
@@ -212,7 +213,12 @@ const row = (label, records, field, extra = {}) => {
 };
 const present = (rows) => rows.filter(Boolean);
 const journey = (name, where = () => true) => recent.filter((r) => r.journey === name && where(r));
-const steps = (records, fields) => present(fields.map(([label, field]) => row(label, records, field)));
+// A time that begins at the create call has two rows, one for each way a sandbox starts (src/data/benchmarks/starts.mjs).
+const ofKind = (records, kind) => records.filter((r) => startKind(r) === kind);
+const timed = (label, records, field) => (records.length && beginsAtCreate(records[0].journey, field)
+  ? present(KINDS.map((kind) => row(startLabel(label, kind), ofKind(records, kind), field, { of: label, start: kind })))
+  : present([row(label, records, field)]));
+const steps = (records, fields) => fields.flatMap(([label, field]) => timed(label, records, field));
 
 const AGENTS = {
   codex: ['Codex', '/images/harness/codex.svg'], prime: ['Prime Agent', '/images/harness/prime-agent.svg'], 'claude-code': ['Claude Code', '/images/harness/claude-code.svg'],
@@ -244,7 +250,7 @@ const created = journey('sandbox_create');
 const REGION_MIN = 10;
 const REGION = [['Create', 'sandbox_create', 'provision_ms'], ['First command', 'create_first_command', 'create_to_first_command_ms'], ['Fork', 'snapshot_fork', 'provision_ms'], ['First reply', 'sandbox_run_stream', 'create_to_first_text_ms']];
 const regionRows = REGION
-  .flatMap(([label, name, field]) => cells.map((cell) => row(`${label}, ${cell}`, journey(name, (r) => r.cell === cell), field))).filter(Boolean);
+  .flatMap(([label, name, field]) => cells.flatMap((cell) => timed(`${label}, ${cell}`, journey(name, (r) => r.cell === cell), field)));
 const firstCall = (label, path, where = () => true) => row(label, journey('first_call', (r) => r.scenario_id?.startsWith(`first-call.${path}.`) && where(r)), 'first_call_ms');
 // The startup-script path was timed from before the test swept its stale scripts and registered this one, through the
 // create, to the script's result, until agent-container 2f493abb (committed 17 Dec 2026 12:20:08Z, merged in #27803 at
@@ -256,15 +262,15 @@ const STARTUP_FROM_CREATE = '2026-12-17T12:20:08.000Z';
 const fromCreate = (r) => r.startup_script_register_ms > 0 || r.startup_script_ready_ms > 0;
 const startup = {
   rows: present([
-    firstCall('Startup script, from registration', 'startup', (r) => !fromCreate(r) && r.timestamp < STARTUP_FROM_CREATE),
-    firstCall('Startup script, from create', 'startup', fromCreate),
+    ...KINDS.map((kind) => firstCall(startLabel('Startup script, from registration', kind), 'startup', (r) => startKind(r) === kind && !fromCreate(r) && r.timestamp < STARTUP_FROM_CREATE)),
+    ...KINDS.map((kind) => firstCall(startLabel('Startup script, from create', kind), 'startup', (r) => startKind(r) === kind && fromCreate(r))),
   ]),
   unplaced: journey('first_call', (r) => r.scenario_id?.startsWith('first-call.startup.') && !fromCreate(r) && r.timestamp >= STARTUP_FROM_CREATE).length,
 };
 // The row's label fits the chart's label column at 1440 px; the page's note says it holds the prompt's way in and the
 // first text's way out.
 const OUTSIDE_SANDBOX = 'Outside the sandbox';
-const size = (name) => row(name[0].toUpperCase() + name.slice(1), journey(`compute.size.${name}`), 'operation_ms');
+const size = (name) => timed(name[0].toUpperCase() + name.slice(1), journey(`compute.size.${name}`), 'operation_ms');
 // Many at once counts every create-burst record in the window, one burst of each size per record: a burst's value is the
 // median, over its 10 or 25 creates, of the time to that sandbox's first command result, so n counts bursts. Its span and
 // `busiest_run` run from a burst's start to its end (`sample.start:`, `sample.end:`). One run can take its bursts back to
@@ -276,11 +282,13 @@ const heldBursts = held.filter((r) => r.journey === 'create_burst' && r.timestam
 // create-burst.ts writes the hold into the failed check ("loop max 3542 ms (p99 772), gc max 0 ms (total 0)"); a newer
 // record also carries it in client_loop_max_ms and client_gc_max_ms.
 const holdOf = (r) => Math.max(0, r.client_loop_max_ms ?? 0, r.client_gc_max_ms ?? 0, ...[...String(r.error ?? '').matchAll(/(?:loop|gc) max (\d+) ms/g)].map((m) => Number(m[1])));
-const bursts = [10, 25].flatMap((k) => {
-  const r = row(`${k} at once`, burstRecords, `burst_n${k}_p50_ms`);
+// A burst has a start kind only when all its creates started the same way; a mixed one is 'unknown' and is not drawn.
+const bursts = [10, 25].flatMap((k) => KINDS.flatMap((kind) => {
+  const ownBursts = ofKind(burstRecords, kind);
+  const r = row(startLabel(`${k} at once`, kind), ownBursts, `burst_n${k}_p50_ms`, { of: `${k} at once`, start: kind });
   if (!r) return [];
   const sized = (b) => b[`burst_n${k}_p50_ms`] > 0, p90 = (b) => b[`burst_n${k}_p90_ms`] ?? 0;
-  const measured = burstRecords.filter(sized), dropped = heldBursts.filter(sized);
+  const measured = ownBursts.filter(sized), dropped = ofKind(heldBursts, kind).filter(sized);
   const ok = measured.reduce((s, b) => s + (b[`burst_n${k}_ok`] ?? 0), 0), p90Max = Math.round(Math.max(...measured.map(p90)));
   const busiest = Object.values(Object.groupBy(measured, (b) => b.run_id)).sort((a, b) => b.length - a.length)[0];
   const busiestRun = { n: busiest.length, from: busiest.map(startOf).sort()[0], to: busiest.map(endOf).sort().at(-1) };
@@ -288,7 +296,7 @@ const bursts = [10, 25].flatMap((k) => {
     ? { client_held: { n: dropped.length, hold_max_ms: Math.max(...dropped.map(holdOf)), p90_max: Math.round(Math.max(...[...measured, ...dropped].map(p90))) } }
     : {};
   return [{ ...r, burst: { size: k, ok, asked: k * measured.length, p90_max: p90Max, from: measured.map(startOf).sort()[0], to: measured.map(endOf).sort().at(-1), busiest_run: busiestRun, ...clientHeldBursts } }];
-});
+}));
 // The feed's create-burst lane counts its newest run's bursts by the same fleet labels (agent-container
 // tests/harness/src/dashboard/facts.ts, `fleet_contended_runs` and `fleet_unverified_runs`, absent when 0). When that run
 // lies inside this window, the window's labelled bursts from it must number the same, or the page would label bursts by a
@@ -305,19 +313,21 @@ if (laneRoot && burstLane.run.started_at >= from && burstLane.run.recorded_at <=
     }
   }
 }
-const hundred = stats(recent.map((r) => r.burst_matched_n100_p50_ms));
+const hundred = KINDS.flatMap((kind) => {
+  const s = stats(ofKind(recent, kind).map((r) => r.burst_matched_n100_p50_ms));
+  return s ? [{ label: startLabel('100 at once', kind), of: '100 at once', start: kind, ...s, attempts: s.n, failed: 0 }] : [];
+});
 // The create stages the feed records on these creates. A stage with under 3 nonzero samples is not drawn; the page names
 // it with how many creates recorded it.
 const CREATE_STAGES = [['Pick a host', 'host_select_ms'], ['Sign the token', 'mint_wait_ms'], ['Worker checks', 'worker_preflight_ms'], ['Host starts it', 'host_create_route_ms'], ['Orchestrator', 'orchestrator_ms']];
-const unsplit = CREATE_STAGES.filter(([label, field]) => !row(label, created, field))
+const unsplit = CREATE_STAGES.filter(([label, field]) => !timed(label, created, field).length)
   .map(([label, field]) => ({ label, recorded: created.filter((r) => r[field] > 0).length, zero: created.filter((r) => r[field] === 0).length, of: created.length }));
 
-const firstReplies = byAgent(firstText, 'create_to_first_text_ms');
 const panels = [
   { title: 'Lifecycle, base image', rows: steps(lifecycle('plain'), LIFECYCLE), ...lifecycleFailures('plain') },
   { title: 'Lifecycle, desktop image', rows: steps(lifecycle('desktop'), LIFECYCLE), ...lifecycleFailures('desktop') },
   { title: 'By region', rows: regionRows.filter((r) => r.n >= REGION_MIN), thin: regionRows.filter((r) => r.n < REGION_MIN).map(({ label, n, p50 }) => ({ label, n, p50 })) },
-  { title: 'First reply, from create', rows: firstReplies },
+  ...KINDS.map((kind) => ({ title: startLabel('First reply, from create', kind), start: kind, rows: byAgent(ofKind(firstText, kind), 'create_to_first_text_ms') })),
   // first_token_ms is the client's first text, counted from the prompt: the sandbox's own first-text stamp plus the
   // transit to the client (agent-container tests/harness/src/first-text-phases.ts).
   { title: 'First reply, sandbox running', rows: byAgent(replies, 'first_token_ms') },
@@ -340,9 +350,9 @@ const panels = [
   // first_exec_rtt_ms is a PING on the exec's HTTP/2 session: the client's network distance to the host
   // (agent-container tests/harness/scenarios/create-first-command.ts).
   { title: 'First command', rows: steps(firstCommand, [['Create', 'create_ms'], ['Run it', 'first_exec_ms'], ['Both', 'create_to_first_command_ms'], ['Round trip, client to host', 'first_exec_rtt_ms']]) },
-  { title: 'Create by size', rows: present(['nano', 'small', 'medium', 'large'].map(size)) },
+  { title: 'Create by size', rows: ['nano', 'small', 'medium', 'large'].flatMap(size) },
   { title: 'Branching', rows: present([1, 4, 16].flatMap((k) => row(`${k} ${k === 1 ? 'child' : 'children'}`, fanout, `branch_n${k}_first_command_ms`))) },
-  { title: 'Many at once', rows: [...bursts, ...(hundred ? [{ label: '100 at once', ...hundred, attempts: hundred.n, failed: 0 }] : [])] },
+  { title: 'Many at once', rows: [...bursts, ...hundred] },
 ].filter((p) => p.rows.length).map((p) => ({ ...p, ...chartRuns(p.rows), ...chartLabels(p.rows) }));
 
 // The client's network distance to each cell, from the same PING, so the method note can name it.
@@ -409,16 +419,24 @@ const headlineRow = (label, records, field) => {
     ? { ...customer, hosts: CUSTOMER_HOSTS, all: { n: all.n, p50: all.p50, p95: all.p95, max: all.max } }
     : { ...all, hosts: 'all', all: null };
 };
+// A start with too few records of its kind has no headline number. It is left out and never holds the other numbers back.
+const headlineStarts = (label, records, field) => KINDS.flatMap((kind) => {
+  const r = headlineRow(startLabel(label, kind), ofKind(records, kind), field);
+  return r ? [[r.label, { ...r, of: label, start: kind }]] : [];
+});
 const headlineRows = [
-  ['New sandbox', headlineRow('New sandbox', created, 'provision_ms')],
-  ['First command', headlineRow('First command', firstCommand, 'create_to_first_command_ms')],
-  ['First reply, all agents', headlineRow('First reply, all agents', firstText, 'create_to_first_text_ms')],
+  ...headlineStarts('New sandbox', created, 'provision_ms'),
+  ...headlineStarts('First command', firstCommand, 'create_to_first_command_ms'),
+  ...headlineStarts('First reply, all agents', firstText, 'create_to_first_text_ms'),
   ['Resume', headlineRow('Resume', lifecycle('plain'), 'resume_ms')],
   ['Fork a snapshot', headlineRow('Fork a snapshot', journey('snapshot_fork'), 'provision_ms')],
   ['16 branches', headlineRow('16 branches', fanout, 'branch_n16_first_command_ms')],
 ];
 // How many of the window's records ran on each host group; `unrecorded` were published before the feed named it.
 const hostGroups = Object.fromEntries(Object.entries(Object.groupBy(recent, (r) => r.host_group ?? 'unrecorded')).map(([group, rows]) => [group, rows.length]));
+// How many of the window's creates found a sandbox ready, how many found none, and how many records do not say.
+const starts = { ready: 0, starting: 0, unknown: 0 };
+for (const r of [...created, ...firstCommand, ...firstText, ...lifecycle('plain'), ...lifecycle('desktop')]) starts[startKind(r)] += 1;
 const replyModels = [...new Set(firstText.map((r) => r.model).filter(Boolean))].sort();
 // Peak memory, by agent and for a sandbox created with no agent (agent: false, the floor every agent bar sits on). Firecracker
 // rows record no peak_memory_mb (17 Dec 2026: compute.parity.create.host-agent-fc carries none), so until they do, the memory
@@ -437,11 +455,11 @@ const dropped = previous.panels.flatMap((p) => p.rows.filter((r) => !panels.find
 const latency = unmeasured.length
   ? (({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window }) => ({ window, left_out, client, reply_models, headline, panels, memory, memory_labels, memory_empty, memory_runtime, memory_window }))(previous)
   : {
-      window: { from, first: recent.map((r) => r.timestamp).sort()[0], to, samples: recent.length, runs: suiteRuns, cells, runtime: RUNTIME, host_groups: hostGroups, ...(end ? { end } : {}), ...withLabels(recent) },
+      window: { from, first: recent.map((r) => r.timestamp).sort()[0], to, samples: recent.length, runs: suiteRuns, cells, runtime: RUNTIME, host_groups: hostGroups, starts, ...(end ? { end } : {}), ...withLabels(recent) },
       left_out: { measurements: kept.size + unclean.length, reasons },
       client: { rtt },
       reply_models: replyModels,
-      headline: headlineRows.map(([label, r]) => ({ label, n: r.n, p50: r.p50, p95: r.p95, max: r.max, cells: r.cells, hosts: r.hosts, all: r.all })),
+      headline: headlineRows.map(([label, r]) => ({ label, ...(r.start ? { of: r.of, start: r.start } : {}), n: r.n, p50: r.p50, p95: r.p95, max: r.max, cells: r.cells, hosts: r.hosts, all: r.all })),
       panels,
       memory,
       ...(memoryLabels ? { memory_labels: memoryLabels } : {}),

@@ -1,4 +1,5 @@
 import { stepResult, timeOf } from './benchmark-steps.mjs';
+import { KINDS, startKind, startLabel } from '../src/data/benchmarks/starts.mjs';
 
 // Calendar days belong to the benchmark client, in UTC. Keep the calendar even when
 // the run yielded to a release. Only observations with a recorded duration enter a percentile.
@@ -11,13 +12,15 @@ const range = (first, last, step) => {
   for (let ms = Date.parse(first); ms <= Date.parse(last); ms += step * DAY) result.push(date(ms));
   return result;
 };
+// A create has two lines, one for each way a sandbox starts.
+const starts = (label, field, include) => KINDS.map((kind) => [startLabel(label, kind), field, (r) => include(r) && startKind(r) === kind]);
 const measures = [
   ['New sandbox, daily', [
-    ['New sandbox', 'provision_ms', (r) => r.journey === 'sandbox_create'],
-    ['Desktop image', 'create_ms', (r) => r.journey === 'lifecycle_waterfall' && r.sandbox_profile === 'desktop'],
+    ...starts('New sandbox', 'provision_ms', (r) => r.journey === 'sandbox_create'),
+    ...starts('Desktop image', 'create_ms', (r) => r.journey === 'lifecycle_waterfall' && r.sandbox_profile === 'desktop'),
   ]],
   ['First reply, daily', [
-    ['First reply, all agents', 'create_to_first_text_ms', (r) => r.journey === 'sandbox_run_stream' && r.benchmark_preset === 'first-text'],
+    ...starts('First reply, all agents', 'create_to_first_text_ms', (r) => r.journey === 'sandbox_run_stream' && r.benchmark_preset === 'first-text'),
   ]],
   ['Fork a snapshot, daily', [
     ['Fork a snapshot', 'provision_ms', (r) => r.journey === 'snapshot_fork'],

@@ -1,5 +1,6 @@
 // One page per question, each served at /guides/<slug>/ and as /guides/<slug>.md.
 // The HTML and Markdown copies share the same rate card, examples and limits.
+import { formatSpanDuration as span } from '@tangle-network/charts';
 import { inlineText, mdCell, where } from './inline';
 import { startNowMarkdown, startNowTag } from './start-now.mjs';
 import { MODEL_BILLING, STANDARD, STANDARD_LABEL } from '../components/home/price';
@@ -163,7 +164,7 @@ function longJobs(f: TangleFacts): Guide {
       { p: 'Tangle supports Firecracker microVMs and Docker containers. For untrusted code, create with `runtime: "firecracker"`.' },
       { p: [
         `We timed the ${src('first reply', BENCH)} from sandbox creation (${f.bench.window}). The test used ${f.bench.replyModels} to simulate a model reply.`,
-        `Claude Code had ${firstReplyTiming('Claude Code')}. Codex had ${firstReplyTiming('Codex')}.`,
+        ...['Claude Code', 'Codex'].filter(firstReplyTiming).map((agent) => `${agent} had ${firstReplyTiming(agent)}.`),
       ].join(' ') },
     ],
     faq: [
@@ -379,7 +380,7 @@ console.log(result.stdout);`,
           `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit (${src('pricing', PRICING)}).`,
           `${f.bench.createRate.sentence} (${src('benchmarks', BENCH)}, ${f.bench.passWindow}).`,
           '`box.fs.upload` takes 2 GiB per file, in 1 MiB parts.',
-          `Sandbox creation had ${f.bench.create} (${src('benchmarks', BENCH)}, ${f.bench.window}).`,
+          ...(f.bench.create ? [`Sandbox creation had ${f.bench.create} (${src('benchmarks', BENCH)}, ${f.bench.window}).`] : []),
         ],
       },
     ],
@@ -549,12 +550,12 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
     opening: {
       title: `${agents.length} coding agents, one word each`,
       table: {
-        head: ['Coding agent', 'The word to use', 'First reply arrived'],
+        head: ['Coding agent', 'The word to use', 'First reply, a sandbox is ready', 'First reply, none is ready'],
         logos: agents.map(({ logo }) => logo),
-        rows: agents.map(({ id, name, starts }) => [name, `\`${id}\``, `${starts} of ${starts}`]),
+        rows: agents.map(({ id, name, ready, starting }) => [name, `\`${id}\``, ready ? span(ready.p50) : '', starting ? span(starting.p50) : '']),
       },
       more: `They come installed. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
-      note: `In all ${runs} test starts (${START_DATES}) the agent got a new sandbox and its first reply arrived, with a test model behind it. Runs that were disturbed or that we couldn’t verify are not counted. The same table is [plain data](/coding-agents.json), free to quote.`,
+      note: `The times are medians from asking for a sandbox to the agent’s first words, over ${runs} test starts (${START_DATES}) with a test model, so a real model’s thinking time comes on top. Tangle keeps some sandboxes ready, and you get one of those when there is one. Runs that were disturbed, that we couldn’t verify, or that don’t say how they started are not counted. The same table is [plain data](/coding-agents.json), free to quote.`,
       file: 'The file that runs any of them',
     },
     card: { job: 'Switch between coding agents', line: 'backend: { type: "codex" }', result: `${agents.length} agents`, text: 'Change one word. The rest of the file stays.' },

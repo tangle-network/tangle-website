@@ -37,10 +37,10 @@ test('the speed summary follows the benchmark records, independently of the pass
   const benchmarks = JSON.parse(readFileSync('src/data/benchmarks/sandbox.json', 'utf8'));
   benchmarks.window.first = '2026-01-10T06:00:00Z';
   benchmarks.window.to = '2026-01-11T04:00:00Z';
-  benchmarks.headline[1] = { label: 'First command', n: 7, p50: 110, max: 380 };
+  benchmarks.headline = [{ label: 'First command, one ready', of: 'First command', start: 'ready', n: 7, p50: 110, max: 380 }];
   const summary = factLines({ rates, limits, benchmarks }).find(line => line.includes('/benchmarks/'));
   assert.match(summary, /2026-01-10 to 2026-01-11/);
-  assert.match(summary, /First command had a median of 110ms and a maximum of 380ms across 7 runs/);
+  assert.match(summary, /First command had a median of 110ms and a maximum of 380ms across 7 runs with a sandbox ready/);
 });
 
 test('the rendered llms.txt has the llmstxt.org shape and states the plans and rates', () => {

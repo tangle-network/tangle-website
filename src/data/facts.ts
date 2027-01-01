@@ -2,9 +2,9 @@
 // trusts: the live Sandbox price list (read at build time, as /pricing reads it), the plans the identity service
 // publishes (plans.mjs, checked before every deploy), the record /benchmarks draws, and the production cap test /pricing
 // shows. A guide or table prints these values and never types a Tangle number of its own.
-import { formatSpanDuration } from '@tangle-network/charts';
 import { oneEach } from './benchmarks/measures.mjs';
-import { recordDates, timing } from './benchmarks/timing.mjs';
+import { recordDates, startMedians, startTimings } from './benchmarks/timing.mjs';
+import { KINDS, startLabel, startRows } from './benchmarks/starts.mjs';
 import bench from './benchmarks/sandbox.json';
 import cap from '../components/home/runs/cap-receipt.json';
 import fleet from '../components/home/runs/fleet-12.json';
@@ -27,14 +27,11 @@ const plan = (id: string) => {
   if (!p) throw new Error(`facts: plans.mjs has no plan "${id}"`);
   return p;
 };
-function firstReply(agent: string) {
-  const row = bench.panels.find((p) => p.title === 'First reply, from create')?.rows.find((r) => r.label === agent);
-  if (!row || row.p50 == null) throw new Error(`facts: /benchmarks has no first reply from creation for ${agent}`);
-  return row;
-}
-export const firstReplyTiming = (agent: string) => timing(firstReply(agent));
-// From sandbox creation to the agent's first reply, with a stand-in for the model.
-export const firstReplyMedian = (agent: string) => formatSpanDuration(firstReply(agent).p50);
+// From sandbox creation to the agent's first reply, with a stand-in for the model: with a sandbox ready, then with none.
+export const firstReplies = (agent: string) => KINDS.flatMap((start) => (bench.panels
+  .find((p) => p.title === startLabel('First reply, from create', start))?.rows ?? []).filter((r) => r.label === agent).map((r) => ({ ...r, start })));
+export const firstReplyTiming = (agent: string) => startTimings(firstReplies(agent));
+export const firstReplyMedian = (agent: string) => startMedians(firstReplies(agent));
 const passed = (label: string) => {
   const r = bench.passed.find((p) => p.label === label);
   if (!r) throw new Error(`facts: /benchmarks has no pass rate "${label}"`);
@@ -44,8 +41,7 @@ const passed = (label: string) => {
 export async function tangleFacts() {
   const [rate, limits] = await Promise.all([sandboxRates(), fetchPlanLimits()]);
   const payGo = plan('free'), pro = plan('pro'), team = plan('enterprise');
-  const created = bench.headline.find((h) => h.label === 'New sandbox');
-  if (!created) throw new Error('facts: /benchmarks headline has no "New sandbox"');
+  const created = startTimings(startRows(bench.headline, 'New sandbox'));
   const suite = passed('Full suite'), createMatrix = passed('Create matrix');
   // A cell may have too few samples for the regional plot and still contribute to the headline.
   const regions = bench.window.cells;
@@ -69,7 +65,7 @@ export async function tangleFacts() {
     bench: {
       window: recordDates(bench.window),
       passWindow: recordDates(bench.passed_window),
-      create: `${timing(created)}, ${oneEach}`,
+      create: created && `${created}, ${oneEach}`,
       replyModels: bench.reply_models.join(' and '),
       suite: { rate: pct(suite), passed: suite.passed.toLocaleString('en-US'), attempts: suite.attempts.toLocaleString('en-US') },
       createRate: {

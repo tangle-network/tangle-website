@@ -11,6 +11,15 @@ export function timing({ p50, p95, max, n }) {
   return `a median of ${time(p50)} and a ${small ? 'maximum' : 'p95'} of ${time(tail)} across ${n} ${n === 1 ? 'run' : 'runs'}`;
 }
 
+const WHEN = { ready: 'with a sandbox ready', starting: 'with none ready' };
+/**
+ * Both starts in one phrase, or '' when no record says how its sandbox started (src/data/benchmarks/starts.mjs).
+ * @param {{ start?: string, p50: number, n: number, p95: number | null, max: number }[]} rows
+ */
+export const startTimings = (rows) => rows.map((r) => `${timing(r)} ${WHEN[/** @type {keyof typeof WHEN} */ (r.start)]}`).join(', and ');
+/** @param {{ start?: string, p50: number }[]} rows */
+export const startMedians = (rows) => rows.map((r) => `${time(r.p50)} ${WHEN[/** @type {keyof typeof WHEN} */ (r.start)]}`).join(' and ');
+
 const calendar = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
 });
