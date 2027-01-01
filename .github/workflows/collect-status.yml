@@ -18,9 +18,12 @@ jobs:
   collect:
     # Production credentials stay on the isolated runner group and trusted master workflows.
     if: github.ref == 'refs/heads/master' && (github.event.schedule == '17 */6 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'collect'))
+    # One queue with deploy.yml, so the two never publish at once. By default a run that joins a queue cancels the one
+    # already waiting there; that could be a deploy, and this job would not publish its change.
     concurrency:
       group: production-deploy
       cancel-in-progress: false
+      queue: max
     runs-on:
       group: public-app-production
       labels: [self-hosted, ci-deploy]
