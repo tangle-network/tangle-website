@@ -4,9 +4,9 @@ import PageTitle from '../../components/PageTitle.astro';
 import StartNow from '../../components/StartNow.astro';
 import { breadcrumbNode } from '../../data/schema.mjs';
 import { inlineHtml } from '../../data/inline';
-import { ANSWER, CHECKED, DESCRIPTION, H1, LEFT_OUT, MD_PATH, PATH, SOURCES, TITLE, whichSandbox } from '../../data/which-sandbox';
+import { CHECKED, DESCRIPTION, H1, LEFT_OUT, MD_PATH, PATH, SOURCES, TITLE, whichSandbox } from '../../data/which-sandbox';
 
-const { tables: [jobs, ...tables], picks } = await whichSandbox();
+const { answer, tables: [jobs, ...tables], pages } = await whichSandbox();
 ---
 
 <BaseLayout ground="light" title={TITLE} description={DESCRIPTION}
@@ -18,21 +18,14 @@ const { tables: [jobs, ...tables], picks } = await whichSandbox();
   <link slot="head" rel="alternate" type="text/markdown" href={MD_PATH} title={`${H1} (Markdown)`} />
   <div class="which">
     <div class="site-wrap">
-      <PageTitle title={H1} eyebrow="Compare sandboxes" eyebrowHref="/compare/" summary={ANSWER} />
+      <PageTitle title={H1} eyebrow="Compare sandboxes" eyebrowHref="/compare/" summary={answer} />
 
       <section id={jobs.id}>
         <h2>{jobs.title}</h2>
         <dl class="jobs">
-          {jobs.rows.map(([job, first, why]) => (
-            <div><dt>{job}</dt><dd><strong>{first}</strong><span set:html={inlineHtml(why)} /></dd></div>
+          {jobs.rows.map(([need, get]) => (
+            <div><dt>{need}</dt><dd set:html={inlineHtml(get)} /></div>
           ))}
-        </dl>
-      </section>
-
-      <section id="picks">
-        <h2>When each one is the better choice</h2>
-        <dl class="picks">
-          {picks.map(({ name, text, href }) => <div><dt>{href ? <a href={href}>{name}</a> : name}</dt><dd>{text}</dd></div>)}
         </dl>
       </section>
 
@@ -46,7 +39,7 @@ const { tables: [jobs, ...tables], picks } = await whichSandbox();
               <thead><tr>{table.head.map((label) => <th scope="col">{label}</th>)}</tr></thead>
               <tbody>
                 {table.rows.map(([name, ...cells]) => (
-                  <tr class:list={{ ours: name === 'Tangle' }}><th scope="row">{name}</th>{cells.map((cell) => <td class:list={{ none: /^Not /.test(cell) }} set:html={inlineHtml(cell)} />)}</tr>
+                  <tr class:list={{ ours: name === 'Tangle' }}><th scope="row">{pages[name] ? <a href={pages[name]}>{name}</a> : name}</th>{cells.map((cell) => <td class:list={{ none: /^Not /.test(cell) }} set:html={inlineHtml(cell)} />)}</tr>
                 ))}
               </tbody>
             </table>
@@ -69,16 +62,12 @@ const { tables: [jobs, ...tables], picks } = await whichSandbox();
   h2 { font: 600 var(--font-size-3xl)/1.2 var(--font-display); letter-spacing: -.04em; }
   .words, dd, td { color: var(--text-secondary); line-height: 1.5; }
   .words { max-width: 46rem; margin-block: .9rem 0; font-size: var(--font-size-lg); }
-  .words :global(a), dd :global(a), dt a, td :global(a) { color: var(--accent-text); }
-  .words :global(a:hover), dd :global(a:hover), dt a:hover, td :global(a:hover) { text-decoration: underline; text-underline-offset: .22em; }
+  .words :global(a), dd :global(a), td :global(a), tbody th a { color: var(--accent-text); }
+  .words :global(a:hover), dd :global(a:hover), td :global(a:hover), tbody th a:hover { text-decoration: underline; text-underline-offset: .22em; }
   dl { margin: 1.25rem 0 0; }
   dt { font-size: var(--font-size-lg); font-weight: 600; }
-  dd { margin: 0; }
+  dd { margin: 0; font-size: var(--font-size-lg); }
   .jobs div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: .35rem 2.5rem; padding-block: 1.1rem; border-top: 1px solid var(--border-default); }
-  .jobs strong { display: block; color: var(--text-primary); font-size: var(--font-size-lg); font-weight: 600; }
-  .picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(2rem, 5vw, 5rem); }
-  .picks div { padding-block: 1.1rem; border-top: 1px solid var(--border-default); }
-  .picks dd { margin-top: .3rem; }
   .scroll { overflow-x: auto; margin-top: 1.25rem; }
   table { width: 100%; min-width: calc(9rem + var(--cols) * 12rem); border-collapse: collapse; }
   caption { padding-bottom: .6rem; text-align: left; color: var(--text-secondary); font-size: var(--font-size-sm); }
@@ -89,7 +78,7 @@ const { tables: [jobs, ...tables], picks } = await whichSandbox();
   .ours > *, .ours > th:first-child { background: var(--depth-2); }
   .none { opacity: .7; }
   @media (max-width: 760px) {
-    .jobs div, .picks { grid-template-columns: minmax(0, 1fr); }
+    .jobs div { grid-template-columns: minmax(0, 1fr); }
     table { min-width: calc(7rem + var(--cols) * 10rem); }
     tbody th { width: 7rem; }
   }
