@@ -10,6 +10,9 @@ const starts = bench.panels.find((p) => p.title === 'First reply, from create')!
 const first = ['claude-code', 'codex', 'opencode'];
 const place = (id: string) => (first.includes(id) ? first.indexOf(id) : first.length);
 
+if (starts.some((r) => r.failed)) throw new Error('one-api: a counted start has no first reply, and the guide says all arrived');
+/** Every counted start in that panel, also of the two agents the table leaves out: Grok, and Hermes over ACP. */
+export const COUNTED = { starts: starts.reduce((sum, r) => sum + r.n, 0), agents: starts.length };
 export const START_DATES = recordDates(bench.window);
 export const START_MODEL = bench.reply_models.join(' and ');
 
@@ -17,7 +20,6 @@ export async function oneApiAgents() {
   const agents = (await loadHarnesses()).flatMap(({ id, name, logo }) => {
     const row = id === 'acp' ? undefined : starts.find((r) => r.label === name);
     if (!row) return [];
-    if (row.failed) throw new Error(`one-api: ${name} has starts without a first reply, and the guide says all arrived`);
     return [{ id, name, logo, starts: row.n }];
   }).sort((a, b) => place(a.id) - place(b.id));
   for (const id of first) {
