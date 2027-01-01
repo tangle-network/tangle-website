@@ -581,8 +581,6 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
       { title: 'Run the file', text: 'Save it as `one-api.mts`. It works on our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours.', command: 'node one-api.mts' },
     ],
     blocks: [
-      { h2: 'Two agents, one sandbox' },
-      { p: `A sandbox can run a different agent in each turn. Let Claude Code write the change, then ask Codex to review it: \`box.prompt("Review the git diff.", { backend: { type: "codex" } })\`. In the terminal, \`tangle agent prompt --harness codex\` does the same.` },
       { h2: 'Three ways to send a task' },
       { table: { head: ['Call', 'What you get'], rows: [
         ['`box.prompt()`', 'The finished answer, once the agent is done'],
