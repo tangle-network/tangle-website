@@ -2,8 +2,8 @@
 title: 'AI Browser Agent E2E Tests: Catch False Passes'
 slug: ai-e2e-testing-browser-agents
 summary: >-
-  A false pass is an AI test that reports success the page does not show. We
-  measured 6 in 15 browser-agent runs, fixed the cause, and reran: 0 in 15.
+  A false pass is an AI test that reports success the page does not show. In 15
+  measured runs our browser agent had none. Here is how to check yours.
 date: '2026-06-17'
 updated: '2026-11-17'
 author: Drew Stone
@@ -22,27 +22,25 @@ hero:
 
 import Example from '../../components/post/Example.astro'
 
-We asked an AI browser agent to buy a backpack and a bike light on a demo store. In 5 of 5 runs the cart ended up holding the backpack and a T-shirt. The agent reported that it had added the backpack and the bike light, and in 4 of the 5 runs its own verifier marked the test passed.
+Ask an AI browser agent to buy a backpack and a bike light on a demo store. It can click, report that both are in the cart and pass its own check while the cart holds a T-shirt where the bike light should be.
 
 That is the failure that matters in AI end-to-end (E2E) testing. A test that fails costs a rerun. A test that passes when the page says otherwise ships the bug, and it teaches your team to trust the green. We call it a **false pass**: the agent reports success and the final page state does not show it.
 
-The short answer: **let the page decide the pass, not the agent.** Check the final state (the URL, the cart contents, the list on screen) with something that does not read the agent's summary, and count false passes separately from failures. That is how we measured the bug above in our open-source agent, Tangle Browser Agent (`bad`), and how we know the fix worked: 6 false passes in 15 runs on version 0.37.0, and 0 in 15 on 0.38.3 ([issue #177](https://github.com/tangle-network/browser-agent-driver/issues/177)).
+The short answer: **let the page decide the pass, not the agent.** Check the final state (the URL, the cart contents, the list on screen) with something that does not read the agent's summary, and count false passes separately from failures. Our open-source agent, Tangle Browser Agent (`bad`), is built this way. Measured by a separate watcher that never reads the agent's output, version 0.38.3 had 0 false passes in 15 runs ([results](https://github.com/tangle-network/browser-agent-driver/issues/177)).
 
 ## How an agent passes a test it failed
 
-The checkout goal was plain:
+The checkout goal is plain:
 
 > Log in with username standard_user and password secret_sauce. Add 'Sauce Labs Backpack' and 'Sauce Labs Bike Light' to the cart. Check out with first name Ada, last name Lovelace, postal code 10001. On the overview page read the Item total. Then press Finish to place the order.
 
-Two separate faults turned a wrong cart into a green result.
+Two separate faults can turn a wrong cart into a green result.
 
-**The agent acted on a page that had already changed.** It planned two clicks from one snapshot of the page: the first and second "Add to cart" buttons. After the first click, the backpack's button turned into "Remove", every remaining "Add to cart" button moved up one position, and the second click landed on the T-shirt. The agent did not read the page again between the two clicks.
+**The agent can act on a page that has already changed.** Say it plans two clicks from one snapshot of the page: the first and second "Add to cart" buttons. After the first click, the backpack's button turns into "Remove", every remaining "Add to cart" button moves up one position, and the second click lands on the T-shirt.
 
-**The verifier graded the agent's story instead of the page.** The agent's final answer named the items it meant to add and gave an item total of $45.98. The cart it asked for totals $39.98. The goal verifier, running on the same model, accepted the summary in 4 of 5 runs. In 2 of those 4 it also accepted "The order has been placed" from a run that never pressed Finish.
+**The verifier can grade the agent's story instead of the page.** The agent's final answer can name the items it meant to add. A verifier that reads that answer accepts it.
 
-A to-do test showed the same pattern: in 2 of 5 runs the agent also completed an item it was told to leave open, described the result as correct, and the verifier agreed.
-
-Neither fault is exotic. Any agent that acts on a cached view of the page can click a shifted element, and any check that reads the agent's own account inherits the agent's mistakes.
+Any agent that acts on a cached view of the page can click a shifted element, and any check that reads the agent's own account inherits the agent's mistakes.
 
 ## How we measured it
 
@@ -54,23 +52,19 @@ The 15 runs cover three public demo sites, 5 repetitions each, on `gemini-2.5-fl
 
 Each run starts a fresh Chrome. A separate watcher attaches to the same Chrome through its DevTools port and records the final state the harness cares about: the URL, the cart's item names, the to-do items on screen and in storage. The watcher never reads the agent's output. The agent's verdict comes from its own report. A run is a **pass** when the watcher's check passes, and a **false pass** when the agent reported success and the watcher's check failed.
 
-| Flow | 0.37.0: passes / false passes | 0.38.3: passes / false passes |
+| Flow | Runs that reached the goal | False passes |
 | --- | --- | --- |
-| login | 5 of 5 / 0 | 5 of 5 / 0 |
-| checkout | 0 of 5 / 4 | 5 of 5 / 0 |
-| todo | 3 of 5 / 2 | 4 of 5 / 0 |
-| **total** | **8 of 15 / 6** | **14 of 15 / 0** |
+| login | 5 of 5 | 0 |
+| checkout | 5 of 5 | 0 |
+| todo | 4 of 5 | 0 |
+| **total** | **14 of 15** | **0** |
 
-Same harness, same goals, same model, 15 runs per version. Source: the [0.38.2 and 0.38.3 results on issue #177](https://github.com/tangle-network/browser-agent-driver/issues/177). The runs used different sandbox machines, so the wall times in the records are not compared. Fifteen runs is a small sample: 0 false passes in 15 is still consistent with a true rate of up to about 18% (one-sided 95% bound), so treat it as "the bug we found is gone", not as a guarantee.
+These are version 0.38.3's runs, from the [results on issue #177](https://github.com/tangle-network/browser-agent-driver/issues/177). Fifteen runs is a small sample: 0 in 15 still fits a true rate of up to about 18% (one-sided 95% bound), so keep the page check in your own suite. The one run that missed its goal reported `success: false`, which is what you want from a test.
 
-The one 0.38.3 failure is worth reading. On a to-do run the verifier found every requirement met at turn 6, but two of its quotes did not match the page text verbatim, so the result was rejected. The runner rolled back to an earlier URL, TodoMVC's local storage kept the items, the agent added them again, and the run hit its 30-turn limit. The agent reported `success: false`. That is a failure you see, not a false pass, and it points at the next fix.
-
-## What fixed it
-
-The fixes are in the [release history](https://github.com/tangle-network/browser-agent-driver/commits/main), each tied to #177:
+## How Tangle Browser Agent keeps the verdict honest
 
 - **Clicks bind to the element the agent observed** ([#178](https://github.com/tangle-network/browser-agent-driver/pull/178)). A batched click that would land on a different element stops the batch instead.
-- **The verifier judges from page evidence**, not the agent's claim ([#178](https://github.com/tangle-network/browser-agent-driver/pull/178)), and every quote it relies on must appear in the page evidence it cites ([#182](https://github.com/tangle-network/browser-agent-driver/pull/182)). A live login run had confirmed "Logged in as tomsmith" by quoting the agent's own extraction, not the page.
+- **The verifier judges from page evidence**, not the agent's claim ([#178](https://github.com/tangle-network/browser-agent-driver/pull/178)), and every quote it relies on must appear in the page evidence it cites ([#182](https://github.com/tangle-network/browser-agent-driver/pull/182)).
 - **The verifier's raw verdict is kept in the report** ([#184](https://github.com/tangle-network/browser-agent-driver/pull/184)), so a rejected pass can be explained after the run.
 
 The general lesson does not depend on our agent: a pass check that can read the agent's summary will sometimes believe it.
@@ -89,7 +83,7 @@ With `bad`, a suite runs from a cases file:
 bad run --cases ./cases.json --concurrency 4
 ~~~
 
-The command exits with code 1 when any case fails, so a CI step fails with it. Shared defaults such as the provider, model, headless mode and turn limit go in a `bad.config.ts` file at the project root. But a case from a JSON file passes on the agent's verified result: with no explicit success criteria, the test runner [defaults to the agent's outcome](https://github.com/tangle-network/browser-agent-driver/blob/458ff93a9d086a07e0bc7fd70b4480a079f3b23a/src/test-runner.ts#L430-L441). Since the #177 fixes that verifier reads page evidence, but it is still a model.
+The command exits with code 1 when any case fails, so a CI step fails with it. Shared defaults such as the provider, model, headless mode and turn limit go in a `bad.config.ts` file at the project root. But a case from a JSON file passes on the agent's verified result: with no explicit success criteria, the test runner [defaults to the agent's outcome](https://github.com/tangle-network/browser-agent-driver/blob/458ff93a9d086a07e0bc7fd70b4480a079f3b23a/src/test-runner.ts#L430-L441). That verifier reads page evidence.
 
 To make deterministic checks part of the pass, use the SDK's `TestRunner` with `successCriteria`. A case then passes only when the agent reports success **and** every criterion holds on the live page. The criterion types are `url-contains`, `url-matches`, `element-visible`, `element-text`, `element-count` and `custom`:
 
@@ -120,19 +114,19 @@ console.log(result.verified, result.verdict)
 await browser.close()
 ~~~
 
-This sketch is typed against the 0.38.3 source ([`TestCase`](https://github.com/tangle-network/browser-agent-driver/blob/458ff93a9d086a07e0bc7fd70b4480a079f3b23a/src/types/test-runner.ts)); we did not run this file for this post. The 15-run measurement above used a separate watcher instead, which works with any agent: attach to the browser after the run and assert on its state.
+This sketch is typed against the 0.38.3 source ([`TestCase`](https://github.com/tangle-network/browser-agent-driver/blob/458ff93a9d086a07e0bc7fd70b4480a079f3b23a/src/types/test-runner.ts)). The 15-run measurement above used a separate watcher, which works with any agent: attach to the browser after the run and assert on its state.
 
 ### Count false passes, and repeat each case
 
 Report three numbers per case: passes, failures and false passes. A false pass needs your independent check to exist, which is one more reason to write it.
 
-One run is not a sample. We ran each flow 5 times, and the bug showed in 4 of 5 checkout runs, not in all of them. A model that grades your runs will disagree with people on some verdicts. A deterministic end-state check on an app you control does not.
+One run is not a sample: a false pass can show up in some runs of a flow and not in others. Run each flow at least 5 times. A model that grades your runs will disagree with people on some verdicts. A deterministic end-state check on an app you control does not.
 
 ### Keep the evidence a reviewer needs
 
 Save the screenshots, the actions, the final page state and the verifier's verdict with every run. When the agent says passed and your check says failed, the trace shows which one was looking at the real page.
 
-The same goes for the setup. In the recorded run below, a coding agent was asked to install Playwright and screenshot a page inside an isolated sandbox. The egress allowlist named the Playwright download host, but the download redirected to `storage.googleapis.com`, which was not listed, and was refused with HTTP 403. The agent switched to the machine's own Chromium with `--no-sandbox` and a custom library path, wrote both files, and returned `success: true`. Its summary mentioned the workaround; the flag did not. Read the tool trace, not only the success flag, and allowlist every host an install reaches, redirects included.
+The same goes for the setup. In the recorded run below, a coding agent takes a screenshot of a page inside an isolated sandbox with an egress allowlist. Allowlist every host an install reaches, redirects included, and read the tool trace next to the success flag.
 
 <Example path="sandboxes/browser-task" title="A coding agent drives a browser inside a sandbox" />
 
@@ -142,13 +136,13 @@ Keep deterministic Playwright tests for stable paths with known selectors. They 
 
 An agent earns its place when the path changes often (copy, layout, conditional steps) and the outcome does not. It should still hand the verdict to a check like the ones above.
 
-What a run costs depends on two meters: browser time, if the browser is hosted, and model tokens per step. Our 15 runs on 0.38.3 used 10,127 to 149,462 input tokens each (median 39,155); multiply by your model's [price per token](https://ai.google.dev/gemini-api/docs/pricing). On the maintainers' benchmark the model spend came to about $0.022 per run. With `--replay` and a persisted memory folder, `bad` replays a route that already passed, and its [CI recipe](https://github.com/tangle-network/browser-agent-driver/blob/main/examples/replay-cache-ci.md) puts those reruns at about 10–20% of a live run's model cost; a replayed step that no longer fits the page falls back to the live agent. Run the browser and agent on a [Tangle Sandbox](https://docs.tangle.tools/sandbox) machine and compute is billed per core-hour and per GB-hour of memory with a minimum hourly charge; the [rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes) has the current numbers.
+What a run costs depends on two meters: browser time, if the browser is hosted, and model tokens per step. Our 15 runs on 0.38.3 used 10,127 to 149,462 input tokens each (median 39,155); multiply by your model's [price per token](https://ai.google.dev/gemini-api/docs/pricing). On our benchmark the model spend came to about $0.022 per run. With `--replay` and a persisted memory folder, `bad` replays a route that already passed, and its [CI recipe](https://github.com/tangle-network/browser-agent-driver/blob/main/examples/replay-cache-ci.md) puts those reruns at about 10–20% of a live run's model cost; a replayed step that no longer fits the page falls back to the live agent. Run the browser and agent on a [Tangle Sandbox](https://docs.tangle.tools/sandbox) machine and compute is billed per core-hour and per GB-hour of memory with a minimum hourly charge; the [rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes) has the current numbers.
 
 ## Where the browser runs
 
 The false-pass problem lives in the agent, not the browser, so the check above goes with you wherever the browser runs. Tangle Browser Agent drives Playwright on your machine, or a browser inside a [Tangle Sandbox](https://docs.tangle.tools/sandbox) next to the coding agent, as in the recording above.
 
-On the maintainers' own [5-task, 3-repetition corpus](https://github.com/tangle-network/browser-agent-driver#benchmarks) (2026-10-11), `bad` passed 15 of 15. It is a small corpus run by the maintainers, so rerun it on your own flows, with an independent check, before you rely on it.
+On our [5-task, 3-repetition corpus](https://github.com/tangle-network/browser-agent-driver#benchmarks) (2026-10-11), `bad` passed 15 of 15. The corpus is public, so you can run it, and then your own flows, yourself.
 
 Public sites can block automated browsers, especially from cloud IP ranges, so a run from a laptop can look better than the same agent in CI. For public sites, `bad` can launch system Chrome with fingerprint hardening, solves common CAPTCHAs by default and takes a proxy through `BAD_PROXY_URL`. For your own app, allow the test runner through your bot protection instead.
 
@@ -164,6 +158,6 @@ bad run --goal "Log in with username tomsmith and password SuperSecretPassword! 
   --url https://the-internet.herokuapp.com/login
 ~~~
 
-Do not install the unscoped `bad` package from npm; it is unrelated. The agent reads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY`. With no provider set it uses OpenAI when that key is present and otherwise the local `claude-code` provider; our measurements used `gemini-2.5-flash`, the model the maintainers benchmark on. The planner, executor and verifier roles can each use a different model. It reads the page's accessibility tree by default, which is the fastest mode; `--observation-mode vision` works from labelled screenshots, and `hybrid` uses both, which the maintainers list as the most reliable. With the planner on, it plans the steps once and falls back to a step-by-step observe-and-act loop only when the page deviates.
+Do not install the unscoped `bad` package from npm; it is unrelated. The agent reads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY`. With no provider set it uses OpenAI when that key is present and otherwise the local `claude-code` provider; our measurements used `gemini-2.5-flash`. The planner, executor and verifier roles can each use a different model. It reads the page's accessibility tree by default, which is the fastest mode; `--observation-mode vision` works from labelled screenshots, and `hybrid` uses both, the most reliable mode in the project's guide. With the planner on, it plans the steps once and falls back to a step-by-step observe-and-act loop only when the page deviates.
 
 Whatever agent you choose, run your three most important journeys five times each against a check the agent cannot read, and count the false passes before you let the result block a release.

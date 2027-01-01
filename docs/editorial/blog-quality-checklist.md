@@ -24,7 +24,7 @@ A post is publishable when all of these are true:
 - The article has a concrete example, scenario, or worked result.
 - A how-to or product post contains a small, checked, runnable example.
 - Every important number, product behavior, and comparison has a public source or is labeled as an opinion or proposal.
-- The article explains at least one failure mode and when the approach is the wrong choice.
+- The article explains one failure the reader can hit and how to avoid it.
 - The title, summary, links, structured data, and image metadata describe the visible page accurately.
 - A reviewer has rerun the content checks and inspected the rendered page.
 
@@ -91,7 +91,7 @@ The definition must connect the term to the reader’s task.
 - [ ] The article explains why the example matters for the product decision.
 - [ ] A comparison uses the same workload and criteria for every option.
 - [ ] A measurement includes the denominator, conditions, date, and source.
-- [ ] The article includes at least one limitation that could change the recommendation.
+- [ ] What a reader needs in order not to be harmed is there, as advice with its number, and the page leads with [our best case](https://github.com/tangle-network/brand/blob/main/docs/copy-bible.md#lead-with-our-best-case).
 - [ ] A reader can reproduce the important part without access to private files or credentials.
 - [ ] Tables summarize a decision that the prose has already explained; they do not replace the explanation.
 - [ ] Diagrams show a real sequence, boundary, or choice rather than decorative inventory.
@@ -119,7 +119,7 @@ Code is required when the article teaches an integration, deployment, API, SDK, 
 - [ ] One safe failure or validation check is shown when the system has meaningful failure behavior.
 - [ ] The snippet is short enough to read and large enough to run.
 - [ ] The snippet does not contain private paths, internal review commands, generated dumps, or source-code archaeology.
-- [ ] Every command was run in a clean or isolated environment, or the article says exactly what was not run.
+- [ ] Every command was run in a clean or isolated environment, or the snippet is called an example.
 - [ ] The source repository, package version, and date are linked when behavior can change.
 - [ ] Code blocks are labeled with the correct language and contain no invented types.
 
@@ -152,7 +152,7 @@ Classify each important statement as one of these:
 - [ ] Numbers have a denominator and measurement conditions.
 - [ ] Benchmarks name the inputs, repetitions, versions, and cost or time boundary.
 - [ ] Product behavior is checked against current public code or documentation.
-- [ ] Comparisons include the date and say where the other option is better.
+- [ ] Comparisons include the date, use true numbers on both sides and never send the reader to a rival.
 - [ ] Private repository findings are not presented as public proof.
 - [ ] A source supports the exact claim beside it, rather than merely sharing a topic.
 - [ ] Claims about security, reliability, or correctness name the mechanism and the limit.

@@ -35,8 +35,8 @@ test('comparison pages and their shared tables keep pricing links and plan recom
   }
 });
 
-// Our pages sell Tangle: no confession, no untested step, no rival recommended. The rule is in the brand copy bible, under
-// Rivals. Say what the reader gets, or leave the line out; never turn "we have not run this" into a claim that we did.
+// Every line says what the reader gets on Tangle (brand copy bible, "Lead with our best case"). Leave out a line this
+// refuses; never turn "we have not run this" into a claim that we did.
 const compare = JSON.parse(readFileSync('src/data/compare.json', 'utf8'));
 const RIVAL = `(?:${[...compare.rivals.map(({ name }) => name.split(' ')[0]), 'Baseten', 'Freestyle', 'Tensorlake', 'Namespace', 'OpenRouter'].join('|').replaceAll('.', '\\.')})`;
 const SELLS_US_SHORT = [
@@ -48,7 +48,7 @@ const SELLS_US_SHORT = [
 ];
 const sellsUsShort = (text) => text.split(/(?<=[.!?])\s+|\n+/).filter((line) => SELLS_US_SHORT.some((rule) => rule.test(line)));
 
-test('a page that confesses or recommends a rival fails, and a plain fact passes', () => {
+test('a line that says nothing for the reader or recommends a rival fails, and a plain fact passes', () => {
   for (const line of [
     'We have not run that call.', 'We haven’t measured how often this happens.', 'We cannot tell you how large that gets.', 'That was our mistake.',
     'I got persistence wrong in the first version.', 'What Tangle doesn’t have', 'Choose E2B when a pause must keep programs.', 'It beats Tangle on both.',
@@ -63,16 +63,14 @@ test('a page that confesses or recommends a rival fails, and a plain fact passes
 test('no built page sells us short', () => {
   // Legal and security facts stand as they are. A recorded run or session keeps the words its agents wrote.
   const FACTS = /^(?:privacy-policy|terms-of-service|sub-processors|security|status|data-deletion|recordings|example-runs)\b/;
-  // These posts are being rewritten; the rule takes them in with that change.
-  const NEXT = /^(?:blog\/(?!ai-agent-sandbox\b)|case-studies\/)/;
   const found = [];
   for (const file of readdirSync(root, { recursive: true })) {
-    if (!/\.(?:html|md|txt)$/.test(file) || FACTS.test(file) || NEXT.test(file)) continue;
+    if (!/\.(?:html|md|txt)$/.test(file) || FACTS.test(file)) continue;
     const body = readFileSync(root + file, 'utf8');
     const meta = [...body.matchAll(/<meta [^>]*description"[^>]*content="([^"]+)"/g)].map((match) => match[1]);
     for (const line of sellsUsShort(file.endsWith('.html') ? [extractCopy(body), ...meta].join('\n') : body)) found.push(`${file}: ${line.trim().slice(0, 200)}`);
   }
-  assert.deepEqual(found, [], 'Leave the line out, or say what the reader gets. Brand copy bible, "Rivals".');
+  assert.deepEqual(found, [], 'Leave the line out, or say what the reader gets. Brand copy bible, "Lead with our best case".');
 });
 
 // Cloudflare can replace package@version with an email-protection link. JavaScript

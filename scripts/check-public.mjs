@@ -62,15 +62,11 @@ const quoted = (route) => QUOTED_ROUTES.some((prefix) => route.startsWith(prefix
 // The same sentence twice on one page says one fact twice. Only full sentences of six words or more count: a label,
 // a table cell or a chart's data row ("2 Nov · 10 interrupted") repeats by design. The link targets extractCopy
 // appends ("label [href]") are not words the visitor reads.
-const REPEAT_ALLOWED = [
-  // Each /benchmarks chart lists the days its own test was missing from the feed; two charts can miss the same days.
-  /^No matching test in the feed on /,
-];
 export function repeatedSentences(copy) {
   const counts = new Map();
   for (const line of copy.replace(/ \[[^\]\n]*\]/g, '').split('\n')) {
     for (const sentence of line.split(/(?<=[.!?])\s+(?=[A-Z0-9$“"‘(])/)) {
-      if (!/[.!?]["”’)]?$/.test(sentence.trim()) || REPEAT_ALLOWED.some((re) => re.test(sentence.trim()))) continue;
+      if (!/[.!?]["”’)]?$/.test(sentence.trim())) continue;
       const key = sentence.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9$¢%.' ]+/g, ' ').replace(/\s+/g, ' ').replace(/[. ]+$/, '').trim();
       if (key.split(' ').length < 6) continue;
       const seen = counts.get(key);
