@@ -40,14 +40,14 @@ const providers = (f: TangleFacts): Provider[] => {
     { id: 'northflank', name: 'Northflank', cpu: '$0.01667', memory: '$0.00833', billed: 'Time running', busy: 0.06667, waiting: 0.06667, how: 'Its nf-compute-200 size. Temporary disk is free.', src: 'https://northflank.com/pricing' },
     { id: 'freestyle', name: 'Freestyle', cpu: '$0.04032', memory: '$0.0129', billed: 'Time running', busy: cpu * 0.04032 + gib * 0.0129 + disk * 0.000086, waiting: cpu * 0.04032 + gib * 0.0129 + disk * 0.000086, how: 'After the 200 vCPU-hours and 400 GiB-hours each month includes.', src: 'https://www.freestyle.sh/pricing' },
     { id: 'e2b', name: 'E2B', cpu: usd(HOUR * 0.000014), memory: usd(HOUR * 0.0000045), billed: 'Time running', busy: HOUR * (cpu * 0.000014 + gib * 0.0000045), waiting: HOUR * (cpu * 0.000014 + gib * 0.0000045), how: 'The first 10 GB of disk are free.', src: 'https://e2b.dev/pricing' },
-    { id: 'blaxel', name: 'Blaxel', cpu: 'Included with memory', memory: usd(HOUR * 0.0000115), billed: 'Memory while awake', busy: HOUR * gib * 0.0000115, waiting: HOUR * gib * 0.0000115, how: '4 GB brings 2 processors. Asleep, it bills only the stored snapshot.', src: 'https://blaxel.ai/pricing' },
-    { id: 'daytona', name: 'Daytona', cpu: '$0.101 for a core of 2 vCPU', memory: '$0.0162', billed: 'Time running', busy: (cpu / 2) * 0.101 + gib * 0.0162, waiting: (cpu / 2) * 0.101 + gib * 0.0162, how: 'On demand, on AMD Zen 3. A machine it may interrupt costs 30% less.', src: 'https://www.daytona.com/pricing' },
-    { id: 'sprites', name: 'Fly.io Sprites', cpu: '$0.0385 while busy', memory: '$0.021875', billed: 'Processor time and memory used', busy: cpu * 0.0385 + sprites, waiting: activeCpu * 0.0385 + sprites, how: 'With all 4 GiB in use. Asleep, it bills only stored data.', src: 'https://docs.fly.io/sprites/sprites-2/overview' },
+    { id: 'blaxel', name: 'Baseten Sandboxes (Blaxel)', cpu: 'Included with memory', memory: usd(HOUR * 0.0000115), billed: 'Memory while awake', busy: HOUR * gib * 0.0000115, waiting: HOUR * gib * 0.0000115, how: `Blaxel’s price, only while something stays connected. New sandboxes start on Baseten, [where the busy hour](https://www.baseten.co/pricing/) is ${usd(cpu * 0.0655 + gib * 0.0211)}.`, src: 'https://blaxel.ai/pricing' },
+    { id: 'daytona', name: 'Daytona', cpu: '$0.1008 for a core of 2 vCPU', memory: '$0.0162', billed: 'Time running', busy: (cpu / 2) * 0.1008 + gib * 0.0162, waiting: (cpu / 2) * 0.1008 + gib * 0.0162, how: 'On demand, on AMD Zen 3. A machine it may interrupt costs 30% less.', src: 'https://www.daytona.com/pricing' },
+    { id: 'sprites', name: 'Fly.io Sprites', cpu: '$0.0385 while busy', memory: '$0.021875', billed: 'Processor time and memory used', busy: cpu * 0.0385 + sprites, waiting: activeCpu * 0.0385 + sprites, how: 'On Sprites 2, with all 4 GiB in use. Asleep, it bills only stored data.', src: 'https://docs.fly.io/sprites/sprites-2/overview' },
     { id: 'namespace', name: 'Namespace', cpu: '$0.09 with 2 GB of memory', memory: 'Included', billed: 'Time running, by the minute', busy: 60 * 0.003, waiting: 60 * 0.003, how: `An Instance, which has no pause. Inside a monthly plan it is ${usd(60 * 0.002)}. A Devbox, which keeps its files, starts at ${usd(60 * 0.004)}.`, src: 'https://namespace.so/pricing' },
     { id: 'cloudflare', name: 'Cloudflare', cpu: '$0.072 while busy', memory: '$0.009', billed: 'Processor time used, memory and disk while running', busy: HOUR * cpu * 0.00002 + cloudflare, waiting: HOUR * activeCpu * 0.00002 + cloudflare, how: 'A custom size, past the monthly allowance. Needs the $5 Workers plan.', src: 'https://developers.cloudflare.com/containers/platform/pricing/' },
     { id: 'tensorlake', name: 'Tensorlake', cpu: '$0.07 while busy', memory: '$0.015', billed: 'Processor time used, and a fifth of it when idle', busy: cpu * 0.07 + gib * 0.015 + disk * 0.0002, waiting: (activeCpu + cpu * 0.2 * (1 - active)) * 0.07 + gib * 0.015 + disk * 0.0002, how: `On credits. On the $250 plan the busy hour is ${usd(cpu * 0.042 + gib * 0.009 + disk * 0.0001)}.`, src: 'https://www.tensorlake.ai/pricing' },
     { id: 'modal', name: 'Modal', cpu: `${usd(modal.core)} for a core of 2 vCPU`, memory: usd(modal.gib), billed: 'What you reserve or use, whichever is higher', busy: (cpu / 2) * modal.core + gib * modal.gib, waiting: ((activeCpu / 2) + 0.125 * (1 - active)) * modal.core + gib * modal.gib, how: 'With no processors reserved, an idle sandbox bills an eighth of a core.', src: 'https://modal.com/pricing' },
-    { id: 'vercel', name: 'Vercel Sandbox', cpu: '$0.128 while busy', memory: '$0.0212', billed: 'Processor time used, memory while running', busy: cpu * 0.128 + gib * 0.0212, waiting: activeCpu * 0.128 + gib * 0.0212, how: 'In its Washington region. Others cost more or less.', src: 'https://vercel.com/docs/sandbox/pricing' },
+    { id: 'vercel', name: 'Vercel Sandbox', cpu: '$0.128 while busy', memory: '$0.0212', billed: 'Processor time used, memory while running', busy: cpu * 0.128 + gib * 0.0212, waiting: activeCpu * 0.128 + gib * 0.0212, how: 'In its Washington region. Most others cost more.', src: 'https://vercel.com/docs/sandbox/pricing' },
   ].sort((a, b) => a.busy - b.busy);
 };
 
@@ -78,10 +78,10 @@ const details = (f: TangleFacts): Record<string, Cells> => ({
   boat: {
     start: NOT_STATED,
     run: link('30 days at most before it stops itself, or never if you turn that off', 'https://docs.boat.dev/limits'),
-    pause: link('The disk, for at least 14 days. Programs restart', 'https://docs.boat.dev/concepts'),
+    pause: link('The disk, for at least 14 days. Running programs stop, unless you resume within 10 minutes', 'https://docs.boat.dev/concepts'),
     isolation: link('A virtual machine each', 'https://docs.boat.dev/security/isolation'),
-    network: link('Open, closed, or a list of domains and addresses', 'https://docs.boat.dev/api/reference/sandboxes/set-network-policy'),
-    regions: link('Europe and Japan', 'https://docs.boat.dev/compliance'),
+    network: link('Open, closed, or a list of domains and addresses. New accounts set limits from the $500 plan', 'https://docs.boat.dev/network-policy'),
+    regions: link('Europe and Japan. boat.dev chooses', 'https://docs.boat.dev/compliance'),
     own: NOT_STATED,
   },
   beam: {
@@ -107,7 +107,7 @@ run: `${link(f.plans.payGo.run ? `As long as your budget lasts, ${f.plans.payGo.
     run: link('No limit. It runs until you delete it', 'https://northflank.com/product/sandboxes'),
     pause: link('Files on an attached volume. Running programs stop', 'https://northflank.com/docs/v1/application/sandboxes/configure-and-manage-sandboxes'),
     isolation: link('A microVM each, or gVisor with a graphics card', 'https://northflank.com/docs/v1/application/sandboxes/sandboxes-on-northflank-cloud'),
-    network: link('Allowed domains', 'https://northflank.com/product/sandboxes'),
+    network: link('Rules by domain and address range', 'https://northflank.com/product/sandboxes'),
     regions: link('17', 'https://northflank.com/docs/v1/application/run/deploy-to-a-region'),
     own: `Yes, at ${link('$0.02083', 'https://northflank.com/pricing')} per node vCPU-hour`,
   },
@@ -136,7 +136,7 @@ run: `${link(f.plans.payGo.run ? `As long as your budget lasts, ${f.plans.payGo.
     isolation: link('A virtual machine each', 'https://docs.blaxel.ai/Sandboxes/Overview'),
     network: link('Lists of allowed and forbidden domains', 'https://docs.blaxel.ai/Sandboxes/Dedicated-proxy-network'),
     regions: link('4: Oregon, Virginia, London, Frankfurt', 'https://docs.blaxel.ai/Infrastructure/Regions'),
-    own: `On your servers, on request. Its cloud is ${link(usd(HOUR * 0.0000115), 'https://blaxel.ai/pricing')} per GB-hour`,
+    own: 'On request',
   },
   // Daytona v2 only. Its older docs, under daytona.io/docs/en, describe v0: containers by default, and no pause for them.
   daytona: {
@@ -145,7 +145,7 @@ run: `${link(f.plans.payGo.run ? `As long as your budget lasts, ${f.plans.payGo.
     pause: link('Memory, running programs and files, if you create it as persistent', 'https://www.daytona.com/docs/persistence'),
     isolation: link('A virtual machine each', 'https://www.daytona.com/docs/isolation'),
     network: link('Open, none, or lists of domains and addresses', 'https://www.daytona.com/docs/network-limits'),
-    regions: link('12 places in the United States and Europe', 'https://www.daytona.com/docs/regions'),
+    regions: link('12 places in the United States and Europe, for 1.15 to 2 times the price', 'https://www.daytona.com/docs/regions'),
     own: link('Yes, on Enterprise', 'https://www.daytona.com/docs/bring-your-own-compute'),
   },
   sprites: {
@@ -153,7 +153,7 @@ run: `${link(f.plans.payGo.run ? `As long as your budget lasts, ${f.plans.payGo.
     run: link('No limit once you turn off sleep', 'https://docs.fly.io/sprites/keeping-sprites-running'),
     pause: link('Memory, running programs and files, with 16 GB of memory or less', 'https://docs.fly.io/sprites/concepts/lifecycle'),
     isolation: link('A microVM each', 'https://docs.fly.io/sprites/'),
-    network: link('None, or rules by domain', 'https://docs.fly.io/sprites/sprites-2/egress-policies'),
+    network: link('Open, none, or rules by domain and address', 'https://docs.fly.io/sprites/sprites-2/egress-policies'),
     regions: link('1: Virginia', 'https://docs.fly.io/sprites/sprites-2/overview'),
     own: NOT_STATED,
   },
@@ -188,31 +188,36 @@ run: `${link(f.plans.payGo.run ? `As long as your budget lasts, ${f.plans.payGo.
     run: link('24 hours', 'https://modal.com/docs/guide/sandboxes'),
     pause: link('Files, for 30 days unless you change it. Memory snapshots are an alpha and last 7', 'https://modal.com/docs/guide/sandbox-snapshots'),
     isolation: link('gVisor containers, or microVMs', 'https://modal.com/docs/guide/sandboxes'),
-    network: link('None, or lists of domains and addresses', 'https://modal.com/docs/guide/sandbox-networking'),
+    network: link('Open, none, or lists of domains and addresses', 'https://modal.com/docs/guide/sandbox-networking'),
     regions: link('You choose, for 1.15 to 1.75 times the price', 'https://modal.com/docs/guide/region-selection'),
     own: NOT_STATED,
   },
   vercel: {
     start: link('Under 300 ms', 'https://vercel.com/sandbox'),
-    run: link('45 minutes on Hobby, 24 hours on Pro', 'https://vercel.com/sandbox'),
+    run: link('45 minutes on Hobby, 24 hours on Pro. A stop starts the count again', 'https://vercel.com/sandbox'),
     pause: link('Files. Running programs stop', 'https://vercel.com/docs/sandbox/concepts/persistent-sandboxes'),
     isolation: link('A Firecracker microVM each', 'https://vercel.com/docs/sandbox/concepts/security'),
-    network: link('A firewall you can set for each sandbox', 'https://vercel.com/docs/sandbox/concepts/firewall'),
+    network: link('Open, none, or lists of domains and addresses', 'https://vercel.com/docs/sandbox/concepts/firewall'),
     regions: link('19', 'https://vercel.com/docs/sandbox/concepts/regions'),
     own: NOT_STATED,
   },
 });
 
+/** How many of the others cost more than Tangle in the busy and in the waiting hour. */
+const dearerThanUs = (list: Provider[]) => {
+  const us = list.find((p) => p.id === 'tangle')!;
+  return list.filter((p) => p.busy > us.busy && p.waiting > us.waiting).length;
+};
+
 /** What somebody who runs coding agents needs, and what Tangle gives them. */
 const jobs = (list: Provider[]): [string, string][] => {
   const hour = (id: string) => list.find((p) => p.id === id)!;
-  const us = hour('tangle');
-  const dearer = list.filter((p) => p.busy > us.busy && p.waiting > us.waiting).length;
+  const us = hour('tangle'), dearer = dearerThanUs(list);
   const secs = (id: string) => Math.round(measured[id].build!);
   const built = Object.values(measured).flatMap(({ build }) => build ?? []);
   return [
     ['Claude Code, Codex or OpenCode in the cloud', 'They [come installed](https://docs.tangle.tools/sandbox/cloud-agents), with five more agents. One call hands over the task and returns the result and the tokens used.'],
-    ['One dollar cap for the whole job', '[One cap](https://docs.tangle.tools/sandbox/cost) covers the machine and its model calls through Tangle Router. We found no other provider here that does that.'],
+    ['One dollar cap for the whole job', 'Each sandbox gets [its own cap](https://docs.tangle.tools/sandbox/cost) over the machine and its model calls through Tangle Router, together. We found no other provider here with a cap like it.'],
     ['Agents that run all day for less', `${usd(us.busy)} an hour for 2 shared vCPU and 4 GiB. That undercuts ${dearer} of the other ${list.length - 1}, whether the agent computes or waits. E2B charges ${usd(hour('e2b').busy)}, Daytona ${usd(hour('daytona').busy)}.`],
     ['Code from strangers', 'Give it its own Firecracker microVM. [Name the Firecracker runtime](https://docs.tangle.tools/sandbox/lifecycle) and you get it or an error.'],
     ['An agent that works for days', 'Set the run as long as you like. There is [no upper limit](https://docs.tangle.tools/sandbox/limits#coding-agent-runs), and your budget has the last word.'],
@@ -259,7 +264,7 @@ export async function whichSandbox() {
   const compared = ['upstash', 'boat', 'beam', 'northflank', 'e2b', 'blaxel', 'daytona', 'cloudflare', 'modal', 'vercel'];
   const pages: Record<string, string> = Object.fromEntries(list.flatMap(({ id, name }) => (compared.includes(id) ? [[name, `/compare/${id}/`]] : id === 'sprites' ? [[name, '/compare/fly/']] : [])));
   const hour = (id: string) => usd(list.find((p) => p.id === id)!.busy);
-  const answer = `For Claude Code, Codex or OpenCode, start with Tangle. They come installed, and one dollar cap covers the machine and its model calls through Tangle Router. We found no other provider here that does both. The same machine costs ${hour('tangle')} an hour on shared processors, against ${hour('e2b')} at E2B, ${hour('daytona')} at Daytona and ${hour('modal')} at Modal.`;
+  const answer = `For Claude Code, Codex or OpenCode, start with Tangle. They come installed, and each sandbox gets one dollar cap over its machine and its model calls through Tangle Router. We found no other provider here that does both. A busy hour costs ${hour('tangle')} on shared processors, less than at ${dearerThanUs(list)} of the other ${list.length - 1}. E2B charges ${hour('e2b')}, Modal ${hour('modal')}.`;
   return { answer, tables, pages };
 }
 

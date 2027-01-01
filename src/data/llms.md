@@ -210,7 +210,7 @@ Each answer has a plain Markdown copy (.md) with the same numbers, code and sour
 
 One page for each sandbox provider, with Tangle's rates and limits beside the provider's own published ones.
 
-- [Which sandbox for my AI agent? 15 providers compared](https://tangle.tools/compare/ai-agent-sandbox-providers/): Claude Code, Codex and OpenCode come installed on Tangle, and one dollar cap covers the machine and its model calls through Tangle Router. Rates, the same sample hour, start times, longest run, isolation, network rules and regions at 15 providers, with sources. Markdown copy https://tangle.tools/compare/ai-agent-sandbox-providers.md
+- [Which sandbox for my AI agent? 15 providers compared](https://tangle.tools/compare/ai-agent-sandbox-providers/): Claude Code, Codex and OpenCode come installed on Tangle, and each sandbox gets one dollar cap over its machine and its model calls through Tangle Router. Rates, the same sample hour, start times, longest run, isolation, network rules and regions at 15 providers, with sources. Markdown copy https://tangle.tools/compare/ai-agent-sandbox-providers.md
 {{COMPARE}}
 
 ## Account, pricing and status
