@@ -664,7 +664,7 @@ function parallel(f: TangleFacts): Guide {
     faq: [
       { q: 'Can Claude Code and Codex run at the same time?', a: `Yes. Each agent in the list names its own \`harness\`. [Eleven coding agents](${guidePath(GUIDE_SLUGS[5])}) work the same way.` },
       { q: 'Which model do the agents use?', a: 'Name one with `model` beside the agent. Without it, every agent starts on a low-cost model, Claude Code too.' },
-      { q: 'What does each agent cost?', a: 'The result of an agent carries `costUsd`, what its own sandbox was charged. `fleet.spend()` has the total.' },
+      { q: 'What does each agent cost?', a: 'When every agent is done, the `fleet.finished` event lists each result with `costUsd`: what its own sandbox was charged, model calls included. `fleet.spend()` has the total.' },
       { q: 'What if the budget runs out?', a: 'An agent that reaches it ends with the status `budget_exhausted`. Set the budget well above what you expect to spend, because each running model call reserves the most it could cost.' },
       { q: 'How long can they work?', a: `As long as you set. See [the run limits](${LIMITS_URL}).` },
     ],
