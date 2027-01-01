@@ -114,7 +114,7 @@ function longJobs(f: TangleFacts): Guide {
       text: continueSession.trim(),
     },
     run: [
-      { title: 'Make a key with a budget', text: `${firstKey} that can spend $10 at most.`, command: getKey.command },
+      { title: 'Make a key with a budget', text: `${firstKey}. Under “other limits”, set “Most in its whole life” to $10.`, command: getKey.command },
       install,
       { title: 'Run the file', text: 'Save it as `fix-tests.mts`. It works on our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours. A private one [needs a token](https://docs.tangle.tools/sandbox/git#clone-a-private-repository).', command: 'node fix-tests.mts' },
     ],
@@ -425,7 +425,7 @@ export async function reply(customerId: string, key: string, text: string, messa
 }`,
     },
     run: [
-      { title: 'Make a key for one customer', text: `${firstKey}. Put it in \`TANGLE_API_KEY\` and install the [CLI](https://docs.tangle.tools/sandbox/cli#install). It then makes a key for each customer.`, command: 'tangle keys create customer-42 --budget-usd 20' },
+      { title: 'Make a key for one customer', text: `${firstKey}. Set its limit to what all your customers together may spend a month. Put it in \`TANGLE_API_KEY\` and install the [CLI](https://docs.tangle.tools/sandbox/cli#install). It then makes a key for each customer.`, command: 'tangle keys create customer-42 --budget-usd 20' },
       install,
       { title: 'Answer a message', text: 'Save the file as `reply.mts` and call it with that customer’s key.', call: 'await reply("42", key, "Hello", "message-1");' },
     ],
