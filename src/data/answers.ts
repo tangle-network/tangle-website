@@ -35,7 +35,7 @@ const comparisons = compare.rivals.map((rival) => `[${rival.name}](/compare/${ri
 const cell = (v: string, src?: string) => (src ? { v, src } : { v });
 const tangleRun = (facts: TangleFacts) => facts.plans.payGo.run
   ? `Dollar cap, with a ${facts.plans.payGo.run} ceiling on ${facts.plans.payGo.name}`
-  : `Dollar cap, with no time limit on ${facts.plans.payGo.name}`;
+  : 'Your dollar cap. 1 hour unless you set it longer';
 
 function sandbox(facts: TangleFacts): Answer {
   const price = sandboxPriceSentence(facts.rate);

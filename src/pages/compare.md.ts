@@ -22,7 +22,7 @@ export const GET: APIRoute = async () => {
     ...e2bMarkdown(e2bBill(f.rate, FIRST_TOPUP_MIN_USD)),
     '## Sandbox plans and limits',
     '',
-    `A [Tangle coding-agent run](https://tangle.tools/compare/daytona/) ${f.plans.payGo.run ? `stops at your dollar cap, with a ${f.plans.payGo.run} ceiling on Pay as you go` : 'has no time limit; your dollar cap decides when it stops'}. You set sandbox lifetime separately. Daytona v2 allows ${DAYTONA_SESSION}.`,
+    `A [Tangle coding-agent run](https://tangle.tools/compare/daytona/) ${f.plans.payGo.run ? `stops at your dollar cap, with a ${f.plans.payGo.run} ceiling on Pay as you go` : 'stops after 1 hour unless you set `ttlMs` longer; then your dollar cap decides'}. You set sandbox lifetime separately. Daytona v2 allows ${DAYTONA_SESSION}.`,
     '',
     tableMarkdown(SANDBOX_ROWS, sandbox),
     '',

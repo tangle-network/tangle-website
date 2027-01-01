@@ -67,7 +67,7 @@ export const runCeiling = (s) => (s === null ? null : duration(s));
  * @param {PlanLimit[]} limits */
 export function runEnds(limits) {
   const ceilings = [...new Set(limits.map((l) => runCeiling(l.maxAgentRunSeconds)))];
-  if (ceilings.length === 1 && ceilings[0] === null) return 'A coding-agent run has no time limit: it stops when it finishes, at your dollar cap or when your balance runs out.';
+  if (ceilings.length === 1 && ceilings[0] === null) return 'A coding-agent run has no time limit: it stops when it finishes, at your dollar cap or when your balance runs out. The default is 1 hour, and ttlMs sets a longer one.';
   const ceiling = ceilings.length === 1 ? `${ceilings[0]} on every plan` : limits.map((l) => `${runCeiling(l.maxAgentRunSeconds) ?? 'none'} on ${l.name}`).join(', ');
   return `A coding-agent run stops when it finishes or at your dollar cap, with a platform ceiling of ${ceiling}.`;
 }
