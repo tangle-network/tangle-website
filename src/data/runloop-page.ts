@@ -13,7 +13,7 @@ import afterPython from '../../scripts/examples-typecheck/compare/from-runloop.p
 
 export const SCAN = 'curl -fsSO https://tangle.tools/compare/runloop/scan.mjs && node scan.mjs .';
 export const TITLE = 'Runloop alternative: the calls to change, side by side';
-export const DESCRIPTION = 'Runloop’s API address is gone. See what replaces each TypeScript and Python call, what Tangle doesn’t have, and list the changes in your own project.';
+export const DESCRIPTION = 'Runloop’s SDK stops with “Connection error.” because api.runloop.ai is gone. See what replaces each call, what Tangle doesn’t have, and what to change.';
 export const H1 = 'Runloop’s API is gone. Here is what to change.';
 /** What one common machine cost there and costs here. */
 export const priceLine = (page: Awaited<ReturnType<typeof runloopPage>>) => {
@@ -23,7 +23,7 @@ export const priceLine = (page: Awaited<ReturnType<typeof runloopPage>>) => {
 const day = new Date(CHECKED).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 
 export const STATUS = [
-  `We looked on ${day}. \`api.runloop.ai\`, the address Runloop’s SDKs call, no longer has a DNS record, so they stop with \`Connection error.\` In Node the cause reads \`getaddrinfo ENOTFOUND api.runloop.ai\`. The dashboard answers 503.`,
+  `We looked on ${day}. \`api.runloop.ai\`, the address Runloop’s SDKs call, no longer has a DNS record, so both stop with \`Connection error.\`, raised as \`APIConnectionError\`. In Node the cause reads \`getaddrinfo ENOTFOUND api.runloop.ai\`. The dashboard answers 503.`,
   `[Runloop’s notice](${NOTICE}) ended support on 13 November 2026 and has guides for Tensorlake, Modal, Freestyle and the OpenAI Agents API. Devboxes and snapshots can’t be fetched through that address any more, so start from your repository and Dockerfile.`,
 ];
 export const SCAN_TEXT = 'The script reads your project, lists the Runloop calls it finds by file and line, and prints what to write in place of each. It changes nothing and sends nothing. You need Node 20 or later. Add `--json` if an agent reads it.';
