@@ -20,6 +20,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { sourceDigest } from "./example-digest.mjs";
 import { runFailed } from "./run-failed.mjs";
+import { personalDetails } from "./personal-details.mjs";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { hostname, tmpdir } from "node:os";
@@ -359,6 +360,8 @@ function serialize(source: string, record: RunRecord, key?: string) {
     .replace(/proxy-[a-z-]+-token\.[\w-]+/g, "[redacted]")
     .replace(/(approve\.html)#a=[\w.-]+/g, "$1#[redacted]"); // a Hub approval link carries its capability in the fragment
   if ((key && json.includes(key)) || /sk-tan-[A-Za-z0-9]{8,}|eyJ[A-Za-z0-9_-]{20,}\./.test(json)) throw new Error(`${record.source.path}: the record holds a credential; not written.`);
+  const personal = personalDetails(json);
+  if (personal.length) throw new Error(`${record.source.path}: the record names a person (${personal.join(", ")}); not written.`);
   return json;
 }
 

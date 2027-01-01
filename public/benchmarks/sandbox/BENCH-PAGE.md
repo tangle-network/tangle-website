@@ -36,7 +36,7 @@ For a long run, set `ttlMs` and allow enough sandbox lifetime and budget. The de
 
 **The [Tangle plan API](https://id.tangle.tools/v1/plans) lists 100 concurrent sandboxes on Pay as you go.** E2B Hobby lists 10. This is the limit to check when you want a separate sandbox for each open pull request.
 
-At 04:59:19 UTC on December 18, 2026, the [recorded Pay as you go entry](bench/entitlement.json) gave `limits.concurrent` as 100. We used the plan API for this comparison. We did not run a 100-sandbox load test. Request rates, available capacity and funding affect how quickly jobs can start.
+At 04:59:19 UTC on December 18, 2026, the [recorded Pay as you go entry](bench/entitlement.json) gave `limits.concurrent` as 100. We used the plan API for this comparison. Request rates, available capacity and funding affect how quickly jobs can start.
 
 Plan sources checked December 18, 2026 — Tangle *Limits and timeouts*, Coding-agent runs. E2B *Billing & limits*, Hobby column, Max continuous runtime and Concurrent sandboxes. Vercel *Sandbox pricing and quotas*, Hobby column, Max Session Duration.
 
