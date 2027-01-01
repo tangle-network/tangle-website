@@ -106,6 +106,20 @@ test('labelled CLEAN rows stay in the numbers, counted per row, chart and window
   assert.equal(out.trends.find((t) => t.title === 'Fork a snapshot, daily').labels, undefined, 'under 5 samples a day draws no point');
 });
 
+test('each kind of start has its own numbers, an unknown one is in none, and a word the pull does not know stops it', () => {
+  const starts = (kind, times) => times.map((ms) => record('sandbox_create', { provision_ms: ms }, { start_kind: kind }));
+  const others = records.filter((r) => r.journey !== 'sandbox_create');
+  const samples = [...others, ...starts('ready', [100, 110, 120]), ...starts('warm', [900, 910, 920]), ...starts('cold', [5000, 5100, 5200]), ...starts('unknown', [70000]), ...starts(undefined, [80000])];
+  const { status, stderr, out } = pull(lane(2), samples);
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(out.headline.filter((h) => h.of === 'New sandbox').map((h) => [h.label, h.n, h.p50, h.max]),
+    [['New sandbox, ready', 3, 110, 120], ['New sandbox, prepared', 3, 910, 920], ['New sandbox, from nothing', 3, 5100, 5200]]);
+  assert.deepEqual([out.window.starts.warm, out.window.starts.cold, out.window.starts.unknown], [3, 3, 2]);
+  const wrong = pull(lane(2), [...samples, ...starts('starting', [300])]);
+  assert.notEqual(wrong.status, 0);
+  assert.match(wrong.stderr, /start_kind "starting" is none of ready, warm, cold, unknown/);
+});
+
 test('a burst whose one failure was the test client is left out, named, and its p90 kept beside the others', () => {
   const { status, stderr, out } = pull(lane(2));
   assert.equal(status, 0, stderr);

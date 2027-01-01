@@ -4,14 +4,19 @@
 //   cold   nothing was prepared
 // The three take very different times, so a median over them describes none. Every time that begins at the create call is
 // published as one row for each, never together. A record that says 'unknown', or nothing, is in no row, and the page
-// says how many there were.
+// says how many there were. Any other word stops the pull, so a new word never drops runs unseen.
 
 /** What a row's label adds, quickest first. A warm start is never called ready. */
 export const STARTS = /** @type {const} */ ({ ready: 'ready', warm: 'prepared', cold: 'from nothing' });
 export const KINDS = /** @type {(keyof typeof STARTS)[]} */ (Object.keys(STARTS));
 
-/** @param {{ start_kind?: string }} r */
-export const startKind = (r) => KINDS.find((kind) => kind === r.start_kind) ?? 'unknown';
+/** @param {{ start_kind?: string | null }} r */
+export function startKind({ start_kind: word }) {
+  const kind = KINDS.find((k) => k === word);
+  if (kind) return kind;
+  if (word == null || word === 'unknown') return 'unknown';
+  throw new Error(`start_kind "${word}" is none of ${[...KINDS, 'unknown'].join(', ')}`);
+}
 
 const ALWAYS = new Set(['create_to_first_command_ms', 'create_to_first_text_ms', 'create_ms']);
 /**

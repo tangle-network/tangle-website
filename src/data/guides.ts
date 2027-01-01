@@ -19,7 +19,7 @@ import { PROVIDER_KEY } from './router-billing.mjs';
 import { formatUsdCents } from './plans.mjs';
 import { FIRST_TOPUP_MIN_USD, PREPAID } from './first-topup.mjs';
 import { hourLabel, hourlyPrice } from './sandbox-hour.mjs';
-import { oneApiAgents, START_DATES } from './one-api';
+import { COUNTED, START_DATES, oneApiAgents } from './one-api';
 import { MACHINE, MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
 
 export type Block =
@@ -539,7 +539,6 @@ console.log("charged USD", response.usage.cost);`,
 /** /guides/claude-code-codex-one-api/. The agents, their words and their test starts are in one-api.ts. */
 async function oneApi(f: TangleFacts): Promise<Guide> {
   const agents = await oneApiAgents();
-  const runs = agents.reduce((sum, { starts }) => sum + starts, 0);
   const docs = 'https://docs.tangle.tools/sandbox';
   return {
     slug: GUIDE_SLUGS[5],
@@ -556,7 +555,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
         rows: agents.map(({ id, name, ready, warm, cold }) => [name, `\`${id}\``, ...[ready, warm, cold].map((r) => (r ? span(r.p50) : ''))]),
       },
       more: `They come installed. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
-      note: `The times are medians from asking for a sandbox to the agent’s first words, over ${runs} test starts (${START_DATES}). Tangle keeps some sandboxes running and ready to hand over. Others are prepared, and the agent still has to start. With neither, the sandbox starts from nothing. ${TEST_SCOPE} Runs that were disturbed, that we couldn’t verify, or that don’t say how they started are not counted. The same table is [plain data](/coding-agents.json), free to quote.`,
+      note: `The times are medians from asking for a sandbox to the agent’s first words. The first reply arrived in all ${COUNTED.starts} counted starts, across ${COUNTED.agents} agents (${START_DATES}). Tangle keeps some sandboxes running and ready to hand over. Others are prepared, and the agent still has to start. With neither, the sandbox starts from nothing. ${TEST_SCOPE} The table shows the ${agents.length} that have a recorded run on Tangle. Grok was counted too, and so was Hermes over ACP, a second way to run Hermes. A start counts when the test verified it, nothing disturbed it and its record says how it started. The same table is [plain data](/coding-agents.json), free to quote.`,
       file: 'The file that runs any of them',
     },
     card: { job: 'Switch between coding agents', line: 'backend: { type: "codex" }', result: `${agents.length} agents`, text: 'Change one word. The rest of the file stays.' },
