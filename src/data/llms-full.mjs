@@ -102,7 +102,7 @@ export function otherAppsLine(catalog) {
 
 /** One line per /compare/<rival>/ page, from src/data/compare.json, the list that page route is built from. */
 export function compareLines(compare) {
-  return compare.rivals.map((rival) => `- [Tangle vs ${rival.name}](${SITE}/compare/${rival.slug}/): ${rival.sell.headline}`);
+  return compare.rivals.map((rival) => `- [Tangle vs ${rival.name}](${SITE}/compare/${rival.slug}/): ${[rival.sell.headline, rival.llms].filter(Boolean).join(' ')}`);
 }
 
 /** One line per /answers/ page, from src/data/answer-pages.mjs, the list that page route is built from. */

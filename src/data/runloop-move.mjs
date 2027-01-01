@@ -202,7 +202,7 @@ export const GROUPS = [
       {
         id: 'blueprint', label: 'Your own image',
         ts: ['const b = await runloop.blueprint.create({\n  name: "tools", dockerfile });\nawait b.createDevbox()', 'const image = await Image\n  .fromDockerfile(dockerfile)\n  .build({ client: config, tag, registry });\nawait client.create({\n  environment: image.id,\n  runtime: "docker" })'],
-        py: ['b = runloop.blueprint.create(\n  name="tools", dockerfile=dockerfile)\nb.create_devbox()', '# after docker build and docker push\nclient.create(\n  environment="registry.example.com/tools",\n  runtime="docker")'],
+        py: ['b = runloop.blueprint.create(\n  name="tools", dockerfile=dockerfile)\nb.create_devbox()', '# after docker build and docker push\nclient.create(\n  environment="example.com/tools",\n  runtime="docker")'],
         note: 'The image goes to a registry you own. An image that is already in one needs no build: pass its address as `environment`.',
         docs: `${DOCS}/templates-gallery#build-an-image-from-a-dockerfile`,
         find: ['\\bblueprints?\\.(?:create|fromId|from_id|list|list_public|listPublic)', '\\bblueprint_(?:id|name)\\b', '\\b(?:createFromBlueprint|create_from_blueprint)', 'runloop:runloop/', '["\']runloop/[\\w.-]+["\']'],
