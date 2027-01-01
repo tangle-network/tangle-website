@@ -556,8 +556,8 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
         logos: agents.map(({ logo }) => logo),
         rows: agents.map(({ id, name, median, runs }) => [name, `\`${id}\``, median, String(runs)]),
       },
-      more: `They come installed in every sandbox. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
-      note: `First reply is the median time from asking for a new sandbox to the agent’s first words. We ran ${runs} starts in ${f.bench.regions.length} regions (${START_DATES}) with a test model, so a real model’s thinking time comes on top. The same times are [plain data](/agent-start-times.json), free to quote.`,
+      more: `They come installed. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
+      note: `First reply is the median time from asking for a new sandbox to the agent’s first words. The table counts ${runs} starts in ${f.bench.regions.length} regions (${START_DATES}) with a test model, so a real model’s thinking time comes on top. Tangle keeps some sandboxes ready, so some starts are quicker than others, and the median takes them as they came. The same times are [plain data](/agent-start-times.json), free to quote.`,
       file: 'The file that runs any of them',
     },
     card: { job: 'Switch between coding agents', line: 'backend: { type: "codex" }', result: `${agents.length} agents`, text: 'Change one word. The rest of the file stays.' },
@@ -580,7 +580,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
     run: [
       getKey,
       install,
-      { title: 'Run the file', text: 'Save it as `one-api.mts`. It fixes our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours.', command: 'node one-api.mts' },
+      { title: 'Run the file', text: 'Save it as `one-api.mts`. It works on our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours.', command: 'node one-api.mts' },
     ],
     blocks: [
       { h2: 'Two agents, one sandbox' },
@@ -593,7 +593,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
       ] } },
       { p: 'Pass the same `sessionId` again to go on with a conversation.' },
       { h2: 'Who pays for the model' },
-      { p: `You need no Anthropic or OpenAI key, and each agent starts on a model we picked for it. Name another with \`backend.model\`. Model calls go through Tangle Router and come off the same balance as the sandbox. Or connect your [Claude plan](${docs}/cloud-agents-claude-code) or [ChatGPT plan](${docs}/cloud-agents-codex), and that plan pays for the model.` },
+      { p: `You need no Anthropic or OpenAI key. Unless you name a model with \`backend.model\`, the agent starts on a low-cost one we chose, also in Claude Code and Codex. Model calls go through Tangle Router and come off the same balance as the sandbox. Or connect your [Claude plan](${docs}/cloud-agents-claude-code) or [ChatGPT plan](${docs}/cloud-agents-codex), and that plan pays for the model.` },
       { h2: 'What the sandbox costs' },
       { p: `${STANDARD_LABEL} cost ${usd(f.standardHour)} an hour on [shared cores](${PRICING}), billed by the second. ${stoppedCompute}` },
     ],
