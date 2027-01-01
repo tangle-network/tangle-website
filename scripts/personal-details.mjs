@@ -11,19 +11,20 @@ const MAIL = /(?<![\w.%+@/-])[a-z0-9][\w.%+-]*[a-z0-9]@(?:[a-z0-9-]+\.)*[a-z0-9-
 // Folders that belong to a machine, not to a person. The whole name must match: "user" is exempt, "user-smith" is not.
 const HOME = /(?<![\w.)}\]-])\/(?:Users|home)\/(?!(?:agent|user|sandbox|runner|ubuntu|node|you|me|app|Shared)[.-]*(?![\w.-]))[a-z][\w.-]*(?=[/\s"'\\`:]|$)/gi;
 
-export function personalDetails(text) {
+/** `contact` is an address a page may print; a recorded run may not, so the recorder never passes one. */
+export function personalDetails(text, contact = '') {
   // In JSON and in scripts a line break is the two characters "\n"; without this the n would join the word after it.
   const plain = text.replace(/\\+[nrt]/g, '\n').replace(/%40|&#64;|&#x40;|\\u0040/gi, '@');
-  const mail = [...plain.matchAll(MAIL)].filter(([address]) => !PUBLIC_MAIL.test(address)).length;
+  const mail = [...plain.matchAll(MAIL)].filter(([address]) => !PUBLIC_MAIL.test(address) && address.toLowerCase() !== contact).length;
   const home = [...plain.matchAll(HOME)].length;
   return [...(mail ? [`${mail} e-mail address${mail > 1 ? 'es' : ''}`] : []), ...(home ? [`${home} home folder${home > 1 ? 's' : ''}`] : [])];
 }
 
 /** Every file under a folder that names a person, as "path: 2 e-mail addresses". */
-export function personalFiles(dir) {
+export function personalFiles(dir, contact) {
   return readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).flatMap((entry) => {
     const path = join(entry.parentPath, entry.name);
-    const found = personalDetails(readFileSync(path, 'latin1'));
+    const found = personalDetails(readFileSync(path, 'latin1'), contact);
     return found.length ? [`${relative(dir, path)}: ${found.join(', ')}`] : [];
   });
 }

@@ -4,6 +4,7 @@ import type { TangleFacts } from './facts';
 import { PRICE_LIST, SANDBOX_SPEND_CAP } from './facts';
 import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { NO_FREE_CREDIT } from './first-topup.mjs';
+import { CONTACT_MAIL } from './contact.mjs';
 import { ROUTER_ROWS, SANDBOX_ROWS, type Cell, type RouterRow, type SandboxRow } from './rival-facts';
 
 const PRICING = 'https://tangle.tools/pricing/';
@@ -30,7 +31,7 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     egress: { v: `${DEFAULT_EGRESS} ${BLOCKED_EGRESS}`, src: EGRESS_DOCS },
     cap: { v: `${SANDBOX_SPEND_CAP} You can also budget a fleet.`, src: PRICING },
     regions: { v: f.bench.regions.join(' and '), src: BENCHMARKS },
-    byoc: { v: 'Not available; on-premises hosting is planned', src: 'https://tangle.tools/llms.txt' },
+    byoc: { v: `Yes, on request: email ${CONTACT_MAIL}`, src: 'https://tangle.tools/llms.txt' },
     bench: {
       v: `Sandbox creation had ${f.bench.create} (${f.bench.window}). ` +
         `The full suite passed ${f.bench.suite.rate} of runs (${f.bench.passWindow}).`,
@@ -48,7 +49,7 @@ export function tangleRouterCells(f: TangleFacts): Record<RouterRow, Cell> {
     cost: { v: '`usage.cost` in every response whose charge is exact, streamed or not, also in the `X-Tangle-Cost-USD` header on a non-streamed answer', src: ROUTER_RECORD },
     api: { v: 'Yes: `/v1/chat/completions`, plus `/v1/messages` (Anthropic) and `/v1/responses` (OpenAI Responses)', src: 'https://router.tangle.tools/openapi.json' },
     cap: { v: `Dollar budget per key; each call reserves its worst-case cost first, so calls sent together cannot overshoot; refused with 402 at the cap (${f.cap.over} over in the ${f.cap.when} test)`, src: PRICING },
-    hosting: { v: 'Managed; on-premises hosting is planned, not available', src: 'https://tangle.tools/llms.txt' },
+    hosting: { v: `Managed by Tangle, or on your own servers on request: email ${CONTACT_MAIL}`, src: 'https://tangle.tools/llms.txt' },
     data: { v: '`provider.zdr: true` sends a request only to zero-retention providers, and fails when none qualifies', src: ROUTER_RECORD },
   };
 }

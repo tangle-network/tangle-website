@@ -18,6 +18,12 @@ test('somebody\'s home folder is found', () => {
   assert.deepEqual(personalDetails(`cd ${folder}/code && ls "${folder}"`), ['2 home folders']);
 });
 
+test('a page may print the contact address and no other', () => {
+  const contact = ['ada', 'personal.name'].join('@');
+  assert.deepEqual(personalDetails(`Write to ${contact}.`, contact), []);
+  assert.deepEqual(personalDetails(`Write to ${contact} or ${address}.`, contact), ['1 e-mail address']);
+});
+
 test('an address is found whatever its domain ends in', () => {
   for (const domain of ['personal.name', 'personal.design', 'mail.personal.photography', 'personal.xn--p1ai']) {
     assert.deepEqual(personalDetails(`Author: Ada <${['ada', domain].join('@')}>`), ['1 e-mail address'], domain);
