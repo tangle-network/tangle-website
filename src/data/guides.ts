@@ -77,7 +77,7 @@ const BENCH = '/benchmarks/';
 const topup = formatUsdCents(Math.round(FIRST_TOPUP_MIN_USD * 100));
 const getKey = { title: 'Get a key', text: `Add ${topup} of credit and [make a key](https://id.tangle.tools/app/keys). One key pays for sandboxes and for model calls.`, command: 'export TANGLE_API_KEY=your-key' };
 const install = { title: 'Install the SDK', text: 'Do it in a new folder, with Node.js 24 on your machine.', command: `npm install @tangle-network/sandbox@${dependencies['@tangle-network/sandbox']}` };
-const budgetKey = 'Sign in to the [CLI](https://docs.tangle.tools/sandbox/cli/account) with an API key. Put the new key it prints in `TANGLE_API_KEY`.';
+const firstKey = `Add credit, from ${topup}, and [make a key](https://id.tangle.tools/app/keys/new?for=sandbox)`;
 const src = (label: string, url?: string) => (url ? `[${label}](${url})` : label);
 
 function longJobs(f: TangleFacts): Guide {
@@ -114,9 +114,9 @@ function longJobs(f: TangleFacts): Guide {
       text: continueSession.trim(),
     },
     run: [
-      { title: 'Make a key with a budget', text: budgetKey, command: 'tangle keys create coding --product sandbox --budget-usd 10' },
+      { title: 'Make a key with a budget', text: `${firstKey}. Under “other limits”, set “Most in its whole life” to $10.`, command: getKey.command },
       install,
-      { title: 'Run the file', text: 'Save it as `fix-tests.mts`. It works on our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours.', command: 'node fix-tests.mts' },
+      { title: 'Run the file', text: 'Save it as `fix-tests.mts`. It works on our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours. A private one [needs a token](https://docs.tangle.tools/sandbox/git#clone-a-private-repository).', command: 'node fix-tests.mts' },
     ],
     blocks: [
       { h2: 'Continue a longer task' },
@@ -425,7 +425,7 @@ export async function reply(customerId: string, key: string, text: string, messa
 }`,
     },
     run: [
-      { title: 'Make a key for one customer', text: budgetKey, command: 'tangle keys create customer-42 --budget-usd 20' },
+      { title: 'Make a key for one customer', text: `${firstKey}. Set its limit to what all your customers together may spend a month. Put it in \`TANGLE_API_KEY\` and install the [CLI](https://docs.tangle.tools/sandbox/cli#install). It then makes a key for each customer.`, command: 'tangle keys create customer-42 --budget-usd 20' },
       install,
       { title: 'Answer a message', text: 'Save the file as `reply.mts` and call it with that customer’s key.', call: 'await reply("42", key, "Hello", "message-1");' },
     ],
