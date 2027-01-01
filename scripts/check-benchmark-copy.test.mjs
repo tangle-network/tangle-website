@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { formatSpanDuration as time } from '@tangle-network/charts';
+import { oneEach } from '../src/data/benchmarks/measures.mjs';
 import { recordDates } from '../src/data/benchmarks/timing.mjs';
 import { extractCopy } from './extract-copy.mjs';
 
@@ -24,13 +25,14 @@ function result({ p50, p95, max, n }) {
   return `${median} and a ${tail} across ${n} ${n === 1 ? 'run' : 'runs'}`;
 }
 const reply = (name) => result(agents.find(r => r.label === name));
-const creation = `Sandbox creation had ${result(create)}`;
+const created = `${result(create)}, ${oneEach}`;
+const creation = `Sandbox creation had ${created}`;
 const table = `${creation} (${dates}). The full suite passed ${Math.round(rate('Full suite'))}% of runs (${passed}).`;
 const expected = new Map([
   ['compare.md', [table]],
 ]);
 for (const ext of ['.md', '/index.html']) {
-  expected.set(`compare/ai-agent-sandbox-providers${ext}`, [result(create).replace(/^a m/, 'M')]);
+  expected.set(`compare/ai-agent-sandbox-providers${ext}`, [created.replace(/^a m/, 'M')]);
 }
 for (const file of ['llms.txt', 'llms-full.txt']) {
   expected.set(file, [
