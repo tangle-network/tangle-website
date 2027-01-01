@@ -93,7 +93,7 @@ export const LIMIT_ROWS = [
   ['memory', 'Memory per sandbox', (l) => `${l.memoryGB} GiB`],
   ['disk', 'Disk per sandbox', (l) => `${l.diskGB} GiB`],
   ['concurrent', 'Sandboxes running at once', (l) => atOnce(l.concurrent)],
-  ['agent-run', 'Longest coding-agent run', (l) => runCeiling(l.maxAgentRunSeconds) ?? 'No limit'],
+  ['agent-run', 'Longest coding-agent run', (l) => runCeiling(l.maxAgentRunSeconds) ?? 'No limit, 1 hour by default'],
   ['lifetime', 'Sandbox lifetime', () => 'You set it'],
 ];
 
