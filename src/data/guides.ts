@@ -590,7 +590,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
       ] } },
       { p: 'Pass the same `sessionId` again to go on with a conversation.' },
       { h2: 'Who pays for the model' },
-      { p: `You need no Anthropic or OpenAI key. Model calls go through Tangle Router and come off the same balance as the sandbox. Or connect your [Claude plan](${docs}/cloud-agents-claude-code) or [ChatGPT plan](${docs}/cloud-agents-codex), and that plan pays for the model.` },
+      { p: `You need no Anthropic or OpenAI key, and each agent starts on a model we picked for it. Name another with \`backend.model\`. Model calls go through Tangle Router and come off the same balance as the sandbox. Or connect your [Claude plan](${docs}/cloud-agents-claude-code) or [ChatGPT plan](${docs}/cloud-agents-codex), and that plan pays for the model.` },
       { h2: 'What the sandbox costs' },
       { p: `${STANDARD_LABEL} cost ${usd(f.standardHour)} an hour on [shared cores](${PRICING}), billed by the second. ${stoppedCompute}` },
     ],
