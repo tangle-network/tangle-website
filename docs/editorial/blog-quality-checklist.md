@@ -91,7 +91,7 @@ The definition must connect the term to the reader’s task.
 - [ ] The article explains why the example matters for the product decision.
 - [ ] A comparison uses the same workload and criteria for every option.
 - [ ] A measurement includes the denominator, conditions, date, and source.
-- [ ] What a reader needs in order not to be harmed is there, as advice with its number. Our untested steps, weak scores and mistakes are not ([look strong everywhere](https://github.com/tangle-network/brand/blob/main/docs/copy-bible.md#look-strong-everywhere)).
+- [ ] What a reader needs in order not to be harmed is there, as advice with its number, and the page leads with [our best case](https://github.com/tangle-network/brand/blob/main/docs/copy-bible.md#lead-with-our-best-case).
 - [ ] A reader can reproduce the important part without access to private files or credentials.
 - [ ] Tables summarize a decision that the prose has already explained; they do not replace the explanation.
 - [ ] Diagrams show a real sequence, boundary, or choice rather than decorative inventory.
