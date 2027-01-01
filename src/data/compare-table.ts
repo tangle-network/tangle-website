@@ -1,5 +1,4 @@
 // Tangle's column of the compare tables, built from facts.ts, and the Markdown form of any table.
-import { lifecycleSentence } from './benchmarks/lifecycle.mjs';
 import { inlineText, mdCell, where } from './inline';
 import type { TangleFacts } from './facts';
 import { PRICE_LIST, SANDBOX_SPEND_CAP } from './facts';
@@ -35,7 +34,7 @@ export function tangleSandboxCells(f: TangleFacts): Record<SandboxRow, Cell> {
     byoc: { v: `Yes, on request: email ${CONTACT_MAIL}`, src: 'https://tangle.tools/llms.txt' },
     bench: {
       v: `Sandbox creation had ${f.bench.create} (${f.bench.window}). ` +
-        `${f.bench.createRate.sentence} (${f.bench.passWindow}). ${lifecycleSentence}`,
+        `${f.bench.createRate.sentence} (${f.bench.passWindow}).`,
       src: BENCHMARKS,
     },
   };

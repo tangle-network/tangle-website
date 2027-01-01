@@ -45,10 +45,10 @@ const records = [
   record('sandbox_create', { provision_ms: 440 }, { tags: UNREAD_FLEET }),
   record('sandbox_create', { provision_ms: 460 }),
   record('sandbox_create', { provision_ms: 480 }),
-  // Four children: a hold outside the timed call on a passing row, and a material hold on a failing row whose failure stands.
-  record('branch_fanout', { branch_n4_first_command_ms: 300 }, { tags: HOLD_OUTSIDE }),
-  record('branch_fanout', { branch_n4_first_command_ms: 900, pass: false }, { tags: HOLD_FAILED }),
-  record('branch_fanout', { branch_n4_first_command_ms: 320 }),
+  // Resume: a hold outside the timed call on a passing row, and a material hold on a failing row whose failure stands.
+  record('lifecycle_waterfall', { benchmark_preset: 'lifecycle-waterfall', sandbox_profile: 'plain', resume_ms: 300 }, { tags: HOLD_OUTSIDE }),
+  record('lifecycle_waterfall', { benchmark_preset: 'lifecycle-waterfall', sandbox_profile: 'plain', resume_ms: 900, pass: false }, { tags: HOLD_FAILED }),
+  record('lifecycle_waterfall', { benchmark_preset: 'lifecycle-waterfall', sandbox_profile: 'plain', resume_ms: 320 }),
   ...[700, 720, 740].map((ms) => record('create_first_command', { create_to_first_command_ms: ms })),
   ...[1500, 1600, 1700].map((ms) => record('sandbox_run_stream', { benchmark_preset: 'first-text', backend_type: 'codex', model: 'tangle/canary-echo', create_to_first_text_ms: ms, first_token_ms: ms - 400, peak_memory_mb: 150 })),
   ...[2000, 2100, 2200].map((ms) => record('snapshot_fork', { provision_ms: ms })),
@@ -94,11 +94,11 @@ test('labelled CLEAN rows stay in the numbers, counted per row, chart and window
   assert.equal(ready.n, 5);
   assert.deepEqual(ready.labels, { of: 5, contended: 2, fleet_unread: 1 });
   assert.equal(out.headline.find((h) => h.label === 'New sandbox').n, 5);
-  const four = rowOf(out, 'Branching', '4 children');
-  assert.equal(four.n, 3);
-  assert.equal(four.failed, 1);
-  assert.deepEqual(four.labels, { of: 3, client_hold: 2 });
-  assert.deepEqual(panel(out, 'Branching').labels, { of: 6, client_hold: 2 });
+  const resume = rowOf(out, 'Lifecycle, base image', 'Resume');
+  assert.equal(resume.n, 3);
+  assert.equal(resume.failed, 1);
+  assert.deepEqual(resume.labels, { of: 3, client_hold: 2 });
+  assert.deepEqual(panel(out, 'Lifecycle, base image').labels, { of: 3, client_hold: 2 });
   assert.equal(rowOf(out, 'First command', 'Both').labels, undefined);
   assert.equal(panel(out, 'First command').labels, undefined);
   assert.deepEqual(out.window.labels, { of: out.window.samples, contended: 4, fleet_unread: 1, client_hold: 2 });
@@ -177,8 +177,11 @@ test('daily history advances through partial releases, preserves failures and po
 });
 
 test('a failed run counts on the row of the step that failed, and once for the chart', () => {
+  const chain = (fields) => record('lifecycle_waterfall', { benchmark_preset: 'lifecycle-waterfall', sandbox_profile: 'desktop', create_ms: 400, stop_ms: 200, resume_ms: 300, delete_ms: 100, ...fields });
   const check = (name, actual) => ({ pass: false, assertions: [{ name, status: 'fail', actual }] });
-  const samples = [...records,
+  const samples = [...records, chain(), chain(), chain(),
+    chain(check('stop_settled_before_resume', 'the stopped box reads failed, lifecycleState unreported')),
+    chain({ stop_ms: null, resume_ms: null, ...check('stop_completed', 'database is locked') }),
     // A fork that threw carries the time of the sandbox it was copying (7 ms here) and the whole run as its total. That time
     // must reach no published number, and neither may one with a part missing or the wrong files in the fork. A fork that
     // finished keeps its time when a later check fails: its total is the snapshot plus the fork.
@@ -200,6 +203,9 @@ test('a failed run counts on the row of the step that failed, and once for the c
       .map((fields) => record('first_call', { scenario_id: 'first-call.direct.host-agent-fc', ...fields }))];
   const { status, stderr, out } = pull(lane(2), samples);
   assert.equal(status, 0, stderr);
+  const chart = panel(out, 'Lifecycle, desktop image');
+  assert.deepEqual(chart.rows.map((r) => [r.label, r.failed, r.not_reached ?? 0]), [['Create', 0, 0], ['Stop', 2, 0], ['Resume', 0, 1], ['Delete', 0, 0]]);
+  assert.deepEqual([chart.runs, chart.stop_fault, chart.other_failures], [{ attempts: 5, failed: 2, shown: 2 }, { n: 1, resumed: 1 }, [{ step: 'Stop', n: 1 }]]);
   const fork = rowOf(out, 'Snapshots and checkpoints', 'Fork a snapshot');
   assert.deepEqual([fork.n, fork.p50, fork.attempts, fork.failed, fork.not_reached], [10, 2400, 14, 3, 1]);
   const checkpoint = rowOf(out, 'Snapshots and checkpoints', 'Fork a checkpoint');
