@@ -17,7 +17,7 @@ export async function oneApiAgents() {
   const agents = (await loadHarnesses()).flatMap(({ id, name, logo }) => {
     const row = id === 'acp' ? undefined : starts.find((r) => r.label === name);
     if (!row) return [];
-    if (row.failed) throw new Error(`one-api: ${name} has failed starts, and the guide says none failed`);
+    if (row.failed) throw new Error(`one-api: ${name} has starts without a first reply, and the guide says all arrived`);
     return [{ id, name, logo, starts: row.n }];
   }).sort((a, b) => place(a.id) - place(b.id));
   for (const id of first) {

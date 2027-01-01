@@ -16,6 +16,6 @@ export const GET: APIRoute = async ({ site }) => {
     first_run: bench.window.first,
     last_run: bench.window.to,
     regions: bench.window.cells,
-    agents: agents.map(({ id, name, starts }) => ({ agent: name, backend_type: id, test_starts: starts, failed: 0 })),
+    agents: agents.map(({ id, name, starts }) => ({ agent: name, backend_type: id, test_starts: starts, first_reply_arrived: starts })),
   });
 };

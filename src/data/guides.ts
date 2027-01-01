@@ -549,12 +549,12 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
     opening: {
       title: `${agents.length} coding agents, one word each`,
       table: {
-        head: ['Coding agent', 'The word to use', 'Test starts that worked'],
+        head: ['Coding agent', 'The word to use', 'First reply arrived'],
         logos: agents.map(({ logo }) => logo),
         rows: agents.map(({ id, name, starts }) => [name, `\`${id}\``, `${starts} of ${starts}`]),
       },
       more: `They come installed. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
-      note: `In ${runs} test starts (${START_DATES}) the agent got a new sandbox and sent its first reply, with a test model behind it. None of them failed. Runs that were disturbed or that we couldn’t verify are not counted. The same table is [plain data](/coding-agents.json), free to quote.`,
+      note: `In all ${runs} test starts (${START_DATES}) the agent got a new sandbox and its first reply arrived, with a test model behind it. Runs that were disturbed or that we couldn’t verify are not counted. The same table is [plain data](/coding-agents.json), free to quote.`,
       file: 'The file that runs any of them',
     },
     card: { job: 'Switch between coding agents', line: 'backend: { type: "codex" }', result: `${agents.length} agents`, text: 'Change one word. The rest of the file stays.' },
