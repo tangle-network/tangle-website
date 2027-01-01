@@ -219,7 +219,7 @@ const jobs = (list: Provider[], dedicated: string): [string, string][] => {
   const hour = (id: string) => list.find((p) => p.id === id)!;
   const us = hour('tangle'), dearer = dearerThanUs(list);
   return [
-    ['Claude Code, Codex or OpenCode in the cloud', 'They [come installed](https://docs.tangle.tools/sandbox/cloud-agents), with five more agents. One call hands over the task and returns the result and the tokens used.'],
+    ['Claude Code, Codex or OpenCode in the cloud', 'They come installed, with eight more agents, and [one word switches between them](/guides/claude-code-codex-one-api/). One call hands over the task and returns the result and the tokens used.'],
     ['One dollar cap for the whole job', 'Each sandbox gets [its own cap](https://docs.tangle.tools/sandbox/cost) over the machine and its model calls through Tangle Router, together. We found no other provider here with a cap like it.'],
     ['Agents that run all day for less', `${usd(us.busy)} an hour for 2 vCPU and 4 GiB on shared processors, ${dedicated} on dedicated ones. On shared processors that undercuts ${dearer} of the other ${list.length - 1}, whether the agent computes or waits. E2B charges ${usd(hour('e2b').busy)}, Daytona ${usd(hour('daytona').busy)}.`],
     ['Code from strangers', '[Name the Firecracker runtime](https://docs.tangle.tools/sandbox/lifecycle) and you get it or an error.'],

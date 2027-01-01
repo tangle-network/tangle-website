@@ -561,7 +561,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
     steps: {
       text: 'The lines that matter.',
       rows: [
-        { title: 'Pick the agent', result: 'One word', line: 'backend: { type: "claude-code" }, // or "codex", "opencode", "pi"', text: 'Put in `codex`, or any other word from the table. Nothing else in the file changes.' },
+        { title: 'Pick the agent', result: 'One word', line: 'backend: { type: "claude-code" }, // or "codex", "opencode"', text: 'Put in `codex`, or any other word from the table. Nothing else in the file changes.' },
         { title: 'Give it your code', result: 'A copy of its own', line: 'git: { url: "https://github.com/tangle-network/sandbox-demo" },', text: 'The sandbox clones the repository, and the agent works there instead of on your laptop.' },
         { title: 'Cap the cost', result: '$1 at most', line: 'maxSpendUsd: 1,', text: 'At the cap the sandbox stops and keeps its files.' },
         { title: 'Send the task', result: 'Same fields back', line: 'const run = await box.prompt(', text: 'Every agent returns the same fields, such as `success`, `response` and `durationMs`.' },
@@ -580,7 +580,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
       { title: 'Run the file', text: 'Save it as `one-api.mts`. It fixes our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours.', command: 'node one-api.mts' },
     ],
     blocks: [
-      { h2: 'Let one agent check another' },
+      { h2: 'Two agents, one sandbox' },
       { p: `A sandbox can run a different agent in each turn. Let Claude Code write the change, then ask Codex to review it: \`box.prompt("Review the git diff.", { backend: { type: "codex" } })\`. In the terminal, \`tangle agent prompt --harness codex\` does the same.` },
       { h2: 'Three ways to send a task' },
       { table: { head: ['Call', 'What you get'], rows: [
