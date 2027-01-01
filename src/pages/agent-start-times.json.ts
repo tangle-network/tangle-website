@@ -10,7 +10,7 @@ export const GET: APIRoute = async ({ site }) => {
     page: new URL('/guides/claude-code-codex-one-api/', site).href,
     published_by: 'Tangle, which sells these sandboxes',
     quote: 'Free to quote and reuse. Please link to the page.',
-    method: 'Time from the request for a new sandbox to the first text of the agent’s reply. A test model answered at once, so a real model’s thinking time comes on top. Median is the nearest rank.',
+    method: 'Time from the request for a new sandbox to the first text of the agent’s reply. A test model answered at once, so a real model’s thinking time comes on top. Some starts may find a sandbox that was prepared in advance; the runs are not told apart. Only runs the test could verify, with no disturbance, are counted. Median is the nearest rank.',
     model: START_MODEL,
     runtime: bench.window.runtime,
     first_run: bench.window.first,
