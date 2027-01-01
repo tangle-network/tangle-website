@@ -48,6 +48,8 @@ x-tangle-refused-substitutes: google/gemini-2.5-flash-lite
 
 Its ranked substitute for an OpenAI model came from another vendor. Nothing fails when the two differ, so reject answers you did not plan for:
 
+Example request:
+
 ```js
 const { data, response } = await openai.chat.completions.create({ model, messages }).withResponse()
 const served = response.headers.get('x-tangle-served-model') ?? data.model
@@ -60,6 +62,8 @@ On a stream, the first data event names the model that answers, and so does ever
 ## Make substitution an error you can see
 
 Tangle Router takes your own fallback list in the `models` field, tries it in order and returns its answer as a success. Router-picked substitutes are off on Tangle Router unless you turn them on. Require-model refuses every model the router picks on its own.
+
+Example request:
 
 ```js
 {
@@ -199,6 +203,8 @@ Tangle Router fails loudly: on chat responses it names what served, what it cost
 
 An agent can request a key through the setup skill and hand the account owner a link to approve it once. That one key works on chat completions, Responses and Messages, for every product the owner approved.
 
+Example setup:
+
 ```js
 import OpenAI from 'openai'
 import Anthropic from '@anthropic-ai/sdk'
@@ -226,7 +232,7 @@ Start with one self-contained, read-only step, then widen what the agent does.
 
 ## How we tested
 
-The live requests ran on 17 and 18 November 2026 against Tangle Router in production, with test keys. Every request capped output at 64 tokens or fewer.
+The live requests ran against Tangle Router in production on 17 November 2026 between 20:04 and 20:20 UTC (29 HTTP requests: 24 probes and the five in the script above, with one key) and on 18 November between 00:08 and 01:04 UTC, with two more keys. Three models were in scope: `openai/gpt-4o-mini`, `google/gemini-2.5-flash` and `anthropic/claude-haiku-4-5`. The model answers shown came from the first two. Every request capped output at 64 tokens or fewer.
 
 - **Served model.** Successful non-streaming chat responses carried `x-tangle-requested-model` and `x-tangle-served-model`. Streams name the model in their data events and carry no served-model header. The forced fallback above (`gen_01M7P004BN7M3F6003P75KBM0N`) named `gpt-4o-mini` in its first data event and in every chunk after it. A `/v1/responses` request for `gpt-4o-mini` went to OpenAI natively and returned OpenAI's dated id `gpt-4o-mini-2024-07-18`.
 - **Fields.** `provider.require_parameters: true` refuses an unsupported parameter with 400 `unsupported_parameters` before any provider call. A translated Responses request with `previous_response_id` returns 400 `previous_response_not_supported`, as the API reference says. A chat request to `gemini-2.5-flash` with `logprobs: true` returned Google's own 400, passed through. Responses to `gemini-2.5-flash` with `reasoning: { effort: "high" }` answered 200; that the field is dropped comes from the API reference. A forced `get_weather` tool call to `gpt-4o-mini` returned `get_weather({"city":"Paris"})`. Tool-call errors such as `model_requires_responses_for_tools` come from the API reference.

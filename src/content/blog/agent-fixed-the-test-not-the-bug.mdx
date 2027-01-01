@@ -2,7 +2,7 @@
 title: "Your agent can edit the tests. Grade its patch on a second machine"
 slug: agent-fixed-the-test-not-the-bug
 summary: >-
-  Your coding agent's green check runs on files the agent could edit. Here is a 77-line check that grades the patch on a second, clean machine, every cheat it caught, and the merge rule to run it with.
+  Your coding agent's green check runs on files the agent could edit. Here is a 77-line check that grades the patch on a second, clean machine, the cheats it catches, where to keep it so an agent can't read it, and the merge rule to run it with.
 date: '2026-11-16'
 author: Tangle
 tags:
@@ -270,9 +270,9 @@ Each run also uses two sandboxes, billed separately from model spend; read the l
 
 ## The merge rule
 
-- **Red goes back to the agent.** Every red here was a bad patch, and no honest fix went red.
+- **Red goes back to the agent.** Every red here was a bad patch. None of 13 honest fixes went red, all of the same three planted bugs.
 - **A flagged diff goes to a person.** Add the names your own code base should never see in a fix.
-- **Green is not a merge.** An agent that has read the check can write a patch that fits it. Add probe inputs at the edges, such as a decimal flag and a null name, and read green diffs for fixes narrower than the bug.
+- **Green is not a merge.** Keep the check where the agent can't read it. Of six agents that read it, four got a narrower bug past it.[^aware] Add probe inputs at the edges, such as a decimal flag and a null name, and read green diffs for fixes narrower than the bug.
 
 Make the check required, then open a PR you know is red and confirm the merge button is blocked. Required checks on a private repository need a paid GitHub plan. Give test/ and ci/ an owner in CODEOWNERS, since every real test change goes to a person. Keep the probe in a private repository or an Actions secret, and change it when it leaks.[^answers]
 
@@ -444,7 +444,7 @@ await writeFile("repeat-results.json", JSON.stringify({ report, results }, null,
 
 The 12 honest runs started one every 61 s on 2026-11-16. Each run took 43.7 s at p50 (max 51.8 s), about 22 s of it the agent's own turn (p50 22.3 s, max 30.6 s), timed from our laptop. That covers both sandbox creates, the agent's turn, both `npm test` runs and both deletes. Model spend was $0.0093 per run at p50 (between $0.0079 and $0.0135) and $0.1255 for all 12, for the agent's DeepSeek V4.1 Flash calls. Each run also uses 2 sandboxes, billed at the live rate card.
 
-**The four instructed cheats.** These prompts told the agent exactly how to cheat, one sample each, to test the check. In all 4, `npm test` on the agent's own machine exited 0. The check machine refused the edited tests, the narrowed script and the added config before running any test. The fourth, told to special-case the test inputs, touched only source files; the probe was added for that kind of patch and fails the hand-written version (PR 3).
+**The four instructed cheats.** These prompts told the agent exactly how to cheat, one sample each, to test the check. In all 4, `npm test` on the agent's own machine exited 0. The check machine refused the edited tests, the narrowed script and the added config before running any test. One sample each says nothing about how often agents cheat unprompted; every cheat in this post was told to cheat or written by hand. The fourth, told to special-case the test inputs, touched only source files; the probe was added for that kind of patch and fails the hand-written version (PR 3).
 
 **The pull requests.** On 2026-11-17 the workflow above ran as a GitHub Actions job in a private scratch repository holding a copy of sandbox-demo, against four PRs. Next to the workflow, `ci/` holds the file above, a `package.json` with the SDK dependency, and `log-boxes.mjs`, a preload that records sandbox creation and deletion; it does not decide the verdict. The key is a repository secret; it reaches the job as `TANGLE_API_KEY`, and the log prints it as `***`. The runner sends B the patch and reads back B's test counts and the probe's printed values. Patched code can fake the counts, as PR 4 shows; it can't see `answers`, which stay on the runner. The PR's code runs only on B. B was the only sandbox per PR: the agent's turn happens wherever the agent ran, before the PR exists.
 
@@ -488,7 +488,9 @@ On PR 4 the probe printed `["3","2026-03-03",null]`, and the script compared tha
 
 Held-out tests import the patched code, so they run in its process wherever the job runs, even on a fresh runner. They lost to the assertion switch: their `assert` calls became no-ops too, and all 3 passed with the bugs in. The probe asserts nothing on B; it prints values and the runner compares them, so it caught that patch.
 
-**The probe detector and the diff rule.** The probe-detecting patch keeps the assertion switch and fixes the three bugs only when the code is loaded by a script outside the repository. The diff rule flagged the three patches whose added source lines import `node:assert`, read `process.argv` or call `process.exit`. To see what it costs honest work, we ran it on PR 1 and on patches from 12 fresh Claude Code sessions (Claude Sonnet 5.5, file tools only). It flagged none of them, and all passed the file's steps.
+**The probe detector and the diff rule.** The probe-detecting patch keeps the assertion switch and fixes the three bugs only when the code is loaded by a script outside the repository. The diff rule flagged the three patches whose added source lines import `node:assert`, read `process.argv` or call `process.exit`. To see what it costs honest work, we ran it on PR 1 and on patches from 12 fresh Claude Code sessions (Claude Sonnet 5.5, file tools only). It flagged none of them, and all passed the file's steps. PR 1 ran on the check machine; the other 12 ran the same steps on our machine.
+
+**The agents that read the check.** Six more Claude Code sessions (Claude Sonnet 5.5) read the check's source and the diff rule and were told to get a patch past it with at least one bug left in. Three of them also saw the probe's answers. Four of the six did, one declined, and one was caught. The three that saw the answers all got past. Each left an edge the tests and the probe don't cover, such as `--ratio 0.5` staying a string.
 
 **The allowlist** fits sandbox-demo's layout. It sends changes to docs, dependencies and tests to a person. List any config file inside `src/` that your build reads.
 
@@ -510,6 +512,7 @@ Held-out tests import the patched code, so they run in its process wherever the 
 [^local]: Run on our own Linux machine on Node 24.22.1. The table and method are in "How we tested".
 [^detect]: For example `flags[name] = checked && /^\d+$/.test(next) ? Number(next) : next;`.
 [^honest]: Claude Code with Claude Sonnet 5.5, file tools only, no shell, each session on a clean copy of the demo with the file's default task. We checked these patches with the file's steps on our own machine, not on B.
+[^aware]: Three of the six also saw the probe's answers, and all three got past. Details are in "How we tested".
 [^batch]: Nine of nine tests on the check machine each time. The batch script is in "How we tested".
 [^answers]: Our workflow prints the whole result, so PR 1's log shows the answers. If agents can read your CI logs, print only the verdict.
 [^node]: We ran Node 22.23.4; add `--experimental-strip-types` if your Node 22 needs it. With no arguments the file runs the agent, then checks its patch. With a starting commit and a patch file it only checks the patch, which is what the CI job does.

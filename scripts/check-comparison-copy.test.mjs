@@ -63,11 +63,9 @@ test('a page that confesses or recommends a rival fails, and a plain fact passes
 test('no built page sells us short', () => {
   // Legal and security facts stand as they are. A recorded run or session keeps the words its agents wrote.
   const FACTS = /^(?:privacy-policy|terms-of-service|sub-processors|security|status|data-deletion|recordings|example-runs)\b/;
-  // These posts are being rewritten; the rule takes them in with that change.
-  const NEXT = /^(?:blog\/(?!ai-agent-sandbox\b)|case-studies\/)/;
   const found = [];
   for (const file of readdirSync(root, { recursive: true })) {
-    if (!/\.(?:html|md|txt)$/.test(file) || FACTS.test(file) || NEXT.test(file)) continue;
+    if (!/\.(?:html|md|txt)$/.test(file) || FACTS.test(file)) continue;
     const body = readFileSync(root + file, 'utf8');
     const meta = [...body.matchAll(/<meta [^>]*description"[^>]*content="([^"]+)"/g)].map((match) => match[1]);
     for (const line of sellsUsShort(file.endsWith('.html') ? [extractCopy(body), ...meta].join('\n') : body)) found.push(`${file}: ${line.trim().slice(0, 200)}`);
