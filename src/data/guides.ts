@@ -544,7 +544,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
     title: 'Run Claude Code and Codex through one API',
     answer: [
       `One API runs Claude Code, Codex, OpenCode and ${agents.length - 3} more coding agents, each in its own cloud sandbox: change one word to switch.`,
-      'One dollar cap covers the sandbox and its model calls through Tangle Router.',
+      'One dollar cap covers each sandbox and its model calls through Tangle Router.',
     ].join(' '),
     opening: {
       title: `${agents.length} coding agents, one word each`,
