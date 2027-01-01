@@ -52,7 +52,8 @@ function scan(calls, { fs, join, relative }) {
   };
   const change = used.filter((call) => !call.none), none = used.filter((call) => call.none);
   const places = used.reduce((n, call) => n + call.at.length, 0);
-  console.log(`${places} places in ${new Set(used.flatMap((call) => call.at.map(({ file }) => file))).size} files. ${change.length} kinds of call to change, ${none.length} that Tangle has no match for.`);
+  const touched = new Set(used.flatMap((call) => call.at.map(({ file }) => file))).size;
+  console.log(`${places} ${places === 1 ? 'place' : 'places'} in ${touched} ${touched === 1 ? 'file' : 'files'}. Kinds of call to change: ${change.length}. Without a match on Tangle: ${none.length}.`);
   if (change.length) { console.log('\nCHANGE'); change.forEach(show); }
   if (none.length) { console.log('\nNO MATCH ON TANGLE'); none.forEach(show); }
   if (used.length) console.log('\nA call that goes through your own wrapper, or is put together while the program runs, is not in this list.');
