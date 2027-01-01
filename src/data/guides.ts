@@ -516,9 +516,8 @@ function router(f: TangleFacts): Guide {
       rows: [
         { title: 'Use the key with the budget', result: 'Nothing else to set', line: 'apiKey: process.env.TANGLE_API_KEY,', text: 'The limit belongs to the key, so every program that uses it shares one budget.' },
         { title: 'Point it at the Router', result: 'One line', line: 'baseURL: "https://router.tangle.tools/v1",', text: 'Your OpenAI client stays the same. Put in any model name from the [catalog](https://router.tangle.tools/models).' },
-        { title: 'Limit the answer', result: 'Less set aside', line: 'max_tokens: 2000,', text: 'A shorter answer can cost less, so more calls fit into the budget at once. Without this line, the Router may pick a lower limit that fits what is left.' },
         { title: 'Read what it cost', result: `$${call.usd}`, line: 'console.log("charged USD", response.usage.cost);', text: `This is what was taken from your balance. A ${call.model} call cost this much in our test.` },
-        { title: 'Catch the refusal', result: 'HTTP 402', line: 'if (!(error instanceof OpenAI.APIError) || error.status !== 402) throw error;', text: 'Tell your user the limit is reached, or stop the job. Sending the same call again doesn’t help until the key has more budget.' },
+        { title: 'Catch the refusal', result: 'HTTP 402', line: 'if (!(error instanceof OpenAI.APIError) || error.status !== 402) throw error;', text: 'Tell your user the limit is reached, or stop the job. If other calls are still running, try again when they finish: what they didn’t use is free again.' },
       ],
     },
     code: {
@@ -544,7 +543,7 @@ function router(f: TangleFacts): Guide {
       { h2: 'What a refused call says' },
       { p: 'Each of these is an HTTP 402, sent before the call reaches a model.' },
       { table: { head: ['Code', 'What it means', 'What to do'], rows: [
-        ['`key_budget_exhausted`', 'The budget is used up, or this call could cost more than is left', 'Give the key more budget, or use another key'],
+        ['`key_budget_exhausted`', 'The budget is used up, or this call could cost more than is left', 'Wait for calls still running, give the key more budget, or use another key'],
         ['`balance_below_useful_answer`', 'What is left would cut the answer too short to be useful', 'Read the amount in the message, or set a lower `max_tokens`'],
         ['`payment_required`', 'The account has too little credit', `[Add credit](https://id.tangle.tools/app/billing)`],
       ] } },

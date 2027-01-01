@@ -13,7 +13,6 @@ type Charged = OpenAI.ChatCompletion & {
 try {
   const response = (await client.chat.completions.create({
     model: "google/gemini-3.8-flash",
-    max_tokens: 2000,
     messages: [{ role: "user", content: "One sentence on sandboxes." }],
   })) as Charged;
   console.log(response.choices[0].message.content);
