@@ -100,8 +100,8 @@ const details = (f: TangleFacts): Record<string, Cells> => ({
   },
   tangle: {
     start: link(f.bench.create.replace(/^a m/, 'M'), 'https://tangle.tools/benchmarks/'),
-    run: link(f.plans.payGo.run ? `${f.plans.payGo.run} for a coding agent, or until your dollar cap` : 'No limit for a coding agent. Your dollar cap stops it', 'https://docs.tangle.tools/sandbox/limits'),
-    pause: link('Files in the home folder. Running programs stop', 'https://docs.tangle.tools/sandbox/lifecycle'),
+    run: `${link(f.plans.payGo.run ? `${f.plans.payGo.run} for a coding agent, or until your dollar cap` : 'No limit for a coding agent. Your dollar cap stops it', 'https://docs.tangle.tools/sandbox/limits')}. Idle and with no timer set, it ${link('stops within 30 minutes', 'https://docs.tangle.tools/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox')}`,
+    pause: `${link('Files in the home folder', 'https://docs.tangle.tools/sandbox/lifecycle')}, for ${link('at least 30 days with credit, 7 once it runs out', 'https://docs.tangle.tools/sandbox/cost#stopped-sandboxes-and-snapshots')}. Running programs stop`,
     isolation: link('Firecracker microVMs and Docker containers. Name the Firecracker runtime and you get it or an error.', 'https://docs.tangle.tools/sandbox/lifecycle'),
     network: link('Open, a list of hosts, or blocked', 'https://docs.tangle.tools/sandbox/egress'),
     regions: link('Europe and the United States', 'https://tangle.tools/benchmarks/'),
