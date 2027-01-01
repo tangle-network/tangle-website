@@ -235,7 +235,7 @@ const jobs = (f: TangleFacts): [string, string, string][] => [
   ['Claude Code or Codex in the cloud under one dollar cap', 'Tangle', `The agents come installed. [One cap](https://docs.tangle.tools/sandbox/cost) covers the machine and its Tangle Router calls.`],
   ['An agent that goes quiet and must carry on where it was', 'E2B, Blaxel, Daytona, Freestyle', 'A pause [keeps memory and running programs](https://docs.e2b.dev/sandbox/persistence). On Tangle, Vercel and Upstash only files stay.'],
   ['Code from strangers', 'E2B, Vercel', 'Both document [a Firecracker microVM for each sandbox](https://vercel.com/docs/sandbox/concepts/security).'],
-  ['A graphics card', 'Daytona, Northflank, Beam, Modal', 'All four rent an H100 by the hour, from $2.47 at Daytona to $4.29 at Modal. [Tangle has no new leases open](https://docs.tangle.tools/sandbox/gpu-leases).'],
+  ['A graphics card', 'Daytona, Northflank, Beam, Modal', 'All four rent an H100 by the hour, from $2.47 at Daytona, which may interrupt it, to $4.29 at Modal. [Tangle has no new leases open](https://docs.tangle.tools/sandbox/gpu-leases).'],
   ['A long build or test run', 'Modal, Namespace, Daytona, Tangle', 'They took [42, 43, 46 and 48 seconds](https://www.computesdk.com/benchmarks/sandboxes) for the same install and typecheck.'],
   ['100 sandboxes at the same moment', 'Blaxel, Vercel', 'They score [96.6 and 95.4 of 100](https://www.computesdk.com/benchmarks/sandboxes). Tangle scores 74.2.'],
   ['Your own cloud or your own servers', 'E2B, Northflank, Beam', 'E2B’s [code is Apache-2.0](https://github.com/e2b-dev/runtime). Northflank and Beam publish a price for running in your account.'],
