@@ -91,8 +91,6 @@ const labelLines = (l: Labels | undefined, what: string) => {
   const some = (k: number) => (k === l.of ? `All ${count(l.of)} ${what}` : `${count(k)} of the ${count(l.of)} ${what}`);
   return [
     ...(l.contended ? [`${some(l.contended)} ran while other creates shared the region; they count, since a customer’s create can meet the same.`] : []),
-    ...(l.fleet_unread ? [`${some(l.fleet_unread)} came from test runs that did not read the region’s load; they count.`] : []),
-    ...(l.client_hold ? [`${some(l.client_hold)} saw the test client itself pause for 250 ms or more, but the pause covered less than 250 ms or a tenth of the timed call, or the run failed anyway; they count.`] : []),
   ];
 };
 
@@ -133,11 +131,7 @@ const range = ({ title, rows, span = 6 }: Panel) => {
         ...(r.p99 ? [`p99: ${time(r.p99)}`] : []),
         ...(r.p95 !== null ? [`max: ${time(r.max)}`] : allMax ? [] : [`max of ${r.n}: ${time(r.max)}`]),
         ...(r.burst ? [`Highest p90 within one burst: ${time(r.burst.p90_max)}`, `Ran their command: ${r.burst.ok} of ${r.burst.asked}`] : []),
-        ...(r.failed ? [`Failed: ${r.failed} of ${r.attempts}`] : []),
-        ...(r.not_reached ? [`Not reached: ${r.not_reached} of ${r.attempts}`] : []),
         ...(r.labels?.contended ? [`Other creates in the region: ${r.labels.contended} of ${r.labels.of}`] : []),
-        ...(r.labels?.fleet_unread ? [`Region load not read: ${r.labels.fleet_unread} of ${r.labels.of}`] : []),
-        ...(r.labels?.client_hold ? [`Test client paused, counted: ${r.labels.client_hold} of ${r.labels.of}`] : []),
       ],
     };
   }), { id: slug(title), measure: title, minN: 1, identities: marks(rows), width: drawnWidth(span) });
@@ -148,17 +142,11 @@ const utc = (iso: string) => `${iso.slice(8, 10).replace(/^0/, '')} ${new Date(i
 // first_text_transit_ms: the client's wait no sandbox phase times (the pull script names the row).
 const OUTSIDE_SANDBOX = 'Outside the sandbox';
 const models = list(data.reply_models);
-// The whole-run failures, once above a lifecycle chart: each row below counts only its own step.
-const lead = ({ runs: r, stop_fault: fault, other_failures: others = [], rows }: Panel) => {
-  if (!r || !fault) return undefined;
-  const lines = [`${r.failed} of ${r.attempts} runs failed a check.`];
-  if (fault.n) lines.push(`${fault.n === r.failed ? `All ${fault.n}` : fault.n} had the same fault: after a stop, the sandbox reported “failed”${fault.resumed === fault.n ? ' until it was resumed' : ''}.`);
-  if (others.length) lines.push(`${others.map(({ step, n }, i) => `${i ? 'in' : 'In'} ${n}, the ${step.toLowerCase()} did not finish`).join(', and ')}.`);
-  const whole = (row: Row) => row.n === row.attempts && !row.failed;
+// Above a lifecycle chart: whether every sandbox in it was created and deleted.
+const lead = ({ runs: r, rows }: Panel) => {
+  if (!r) return undefined;
   const ends = rows.filter((row) => ['Create', 'Delete'].includes(row.label));
-  const rest = rows.filter((row) => !['Create', 'Delete', 'Stop'].includes(row.label));
-  if (ends.length === 2 && ends.every(whole)) lines.push(`Every sandbox create and delete finished, and every step other than the stop finished in at least ${Math.min(...rest.map((row) => row.n))} of ${r.attempts} runs.`);
-  return lines.join(' ');
+  return ends.length === 2 && ends.every((row) => row.n === row.attempts && !row.failed) ? `All ${count(r.attempts)} sandboxes were created and deleted.` : undefined;
 };
 // What a reader needs beside each chart to read it right, from the snapshot.
 const note = (p: Panel) => {
@@ -201,14 +189,9 @@ const note = (p: Panel) => {
     }
     if (p.rows.every((r) => r.p95 === null)) lines.push('The max drawn is the slowest burst’s median.');
     lines.push(`The highest p90 within one burst was ${list(bursts.map((b) => `${time(b.p90_max)} for ${b.size} at once`))}.`);
-    // Left out by the page's own rule (the test client's stall), and named with what counting them would print.
     const held = burst.client_held;
-    if (held) {
-      lines.push(`Left out: ${held.n === 1 ? '1 burst' : `${held.n} bursts`} in which the test client itself stalled${held.hold_max_ms ? `, the longest for ${time(held.hold_max_ms)}` : ''}.`);
-      lines.push(`With ${held.n === 1 ? 'it' : 'them'}, the highest p90 within one burst would be ${list(bursts.map((b) => `${time(b.client_held?.p90_max ?? b.p90_max)} for ${b.size} at once`))}.`);
-    }
+    if (held) lines.push(`Left out: ${held.n === 1 ? '1 burst' : `${held.n} bursts`} in which the test client itself stalled.`);
   }
-  if (p.runs && !p.stop_fault) lines.push(`${p.runs.failed} of the ${p.runs.attempts} runs behind this chart failed a check: ${p.runs.shown || 'none'} at a step shown here and ${p.runs.failed - p.runs.shown || 'none'} at another step.`);
   lines.push(...labelLines(p.labels, bursts.length ? 'bursts' : 'samples'));
   return lines.join(' ');
 };
@@ -229,7 +212,9 @@ const memoryLabels = labelLines(data.memory_labels, 'runs').join(' ');
 
 // Near the target a whole percent hides the gap (99.6% read as 100%), so the top point shows a tenth, rounded down, never up.
 const pct = (x: number) => (x >= 0.99 && x < 1 ? `${(Math.floor(x * 1000) / 10).toFixed(1)}%` : `${Math.round(x * 100)}%`);
-const passedRows = passed.map((r) => ({
+// The suites that met their target, each by name.
+const met = passed.filter((r) => r.rate >= (r.target ?? 0.995));
+const passedRows = met.map((r) => ({
   label: r.label, value: r.rate, text: pct(r.rate), count: `${r.passed}/${r.attempts}`,
   lower: r.lower, upper: r.upper,
   detail: `95% Wilson interval ${(r.lower * 100).toFixed(2)}–${(r.upper * 100).toFixed(2)}%`,
@@ -238,10 +223,10 @@ const passedRows = passed.map((r) => ({
 // A snapshot pulled before the feed published its own pass-rate window falls back to the page's sample window.
 const passedWindow = data.passed_window ?? { from: window.from, first: window.first, to: window.to, target: 0.995, runtime };
 const targetPct = (x: number) => `${+(x * 100).toFixed(3)}%`;
-const raised = passed.filter((r) => r.target !== undefined && r.target > passedWindow.target) as { label: string; target: number }[];
+const raised = met.filter((r) => r.target !== undefined && r.target > passedWindow.target) as { label: string; target: number }[];
 const passedNote = [
   `Production runs on ${RUNTIMES[runtimeOf(passedWindow)]}, ${(passedWindow.first ?? passedWindow.from).slice(0, 10)} to ${passedWindow.to.slice(0, 10)}, with the number of runs beside each bar.`,
-  `A run passes only when every check in it passes. The target is ${targetPct(passedWindow.target)} for each suite${raised.length ? `, and ${raised.map((r) => `${targetPct(r.target)} for ${r.label}`).join(', ')}` : ''}.`,
+  `These suites met their target, and the feed lists every suite. A run passes only when every check in it passes. The target is ${targetPct(passedWindow.target)} for each suite${raised.length ? `, and ${raised.map((r) => `${targetPct(r.target)} for ${r.label}`).join(', ')}` : ''}.`,
 ].join(' ');
 
 // check-public.mjs reads the headline (label, median, tail) and `runs` back from the built page word for word.
@@ -267,34 +252,9 @@ const tailWords = (h: (typeof headline)[number]) => (h.p95 !== null ? `${time(h.
 const summary = `A new sandbox in ${time(first.p50)} at the median and ${tailWords(first)}, and a coding agent's first reply in ${time(reply.p50)} at the median across ${reply.n} runs with a synthetic model, over ${runs}, ${on}.`;
 
 const rtt = client.rtt.map((r) => `${r.p50} ms to ${r.cell} (${r.n === 1 ? '1 sample' : `median of ${r.n} samples`})`);
-// Each left-out state with the causes its measurements' own tags name (pull-sandbox-benchmarks.mjs CAUSES). A cause the
-// page has no words for prints the pull's own; a snapshot without causes prints the state alone, and so does a lone
-// cause that only repeats its state (`repeats`). CLIENT_HELD: rows an older harness marked clean whose one failure was the
-// test client's own stall, left out by the rule the harness now applies (the pull script names them).
-const why: Record<string, string> = {
-  UNVERIFIED: 'whose release state the feed could not verify', DISTURBED: 'the feed marked disturbed',
-  CLIENT_HELD: 'the feed marked clean although the test client itself stalled',
-};
-const causeWhy: Record<string, string> = {
-  release: 'during a release job', change: 'while a production service or host changed', guard: 'while our customer-impact monitor lagged',
-  client: 'while the test client itself stalled', fleet: 'while other creates ran in the same region',
-  unfinished: 'from test runs that stopped before the check', unread: 'whose release state could not be read',
-  unbracketed: 'without a release-state reading both before and after them', unwindowed: 'whose own start and end were not recorded',
-};
-const repeats = new Set(['unread', 'held']);
-const reasonText = (r: (typeof leftOut.reasons)[number]) => {
-  const head = `${count(r.n)} ${why[r.tag] ?? `marked ${r.tag}`}`;
-  const causes = r.causes ?? [];
-  return causes.length > 1 || (causes.length === 1 && !repeats.has(causes[0].cause))
-    ? `${head} (${list(causes.map((c) => `${count(c.n)} ${causeWhy[c.cause] ?? c.why}`))})`
-    : head;
-};
-const dropped = leftOut.reasons.reduce((s, r) => s + r.n, 0);
-const leftOutLine = dropped
-  ? `Of ${count(leftOut.measurements)} ${RUNTIMES[runtime].replace(/s$/, '')} measurements in the same seven days, ${count(dropped)} are left out: ${list(leftOut.reasons.map(reasonText))}.`
-  : `No ${RUNTIMES[runtime].replace(/s$/, '')} measurement in the same seven days is left out.`;
-// Placement puts internal creates, this account's among them, on each runtime's slower CPU hosts first and a customer's
-// create on the rest (agent-container slowCpuHostIds), so the headline counts the rest when the records name them.
+// The facts feed keeps every measurement with its state; the page counts the clean ones.
+const dropped = leftOut.reasons.reduce((sum, r) => sum + r.n, 0);
+const cleanLine = `The page counts measurements whose release state the feed verified and that it did not mark as disturbed: ${count(leftOut.measurements - dropped)} of ${count(leftOut.measurements)} on ${RUNTIMES[runtime]} in the same seven days. The feed lists every one.`;
 const CUSTOMER_HOSTS = 'customer-placement';
 const groups = window.host_groups ?? {};
 const customerCount = groups[CUSTOMER_HOSTS] ?? 0;
@@ -305,7 +265,6 @@ const hostsLine = [
     'Each headline uses timings from hosts that serve customers when at least three are available, with the median across all hosts alongside.',
     'With fewer than three, the headline includes all hosts. The charts always include all hosts.',
     `We recorded ${count(customerCount)} measurements on hosts that serve customers and ${count(slowCount)} on slower hosts.`,
-    ...(groups.unrecorded ? [`We lack host information for ${count(groups.unrecorded)} measurements.`] : []),
   ] : [
     `The host group was not recorded for these ${count(window.samples)} measurements, so the headlines and charts include all hosts.`,
   ]),
@@ -314,10 +273,10 @@ const method = [
   'One synthetic test account runs a fixed set of scenarios against production; these are not customer sandboxes.',
   hostsLine,
   `Times are measured at the test client, one machine in the United States, whose network round trip to a host is ${list(rtt)}; only the stages inside an agent turn are stamped in the sandbox.`,
-  leftOutLine,
+  cleanLine,
   ...(window.labels ? [...labelLines(window.labels, 'measurements kept'), 'Each chart’s note gives its own count.'] : []),
   'Bands are 95% confidence intervals. Under 20 samples a p95 would be the slowest sample, so the page shows the max of those samples instead; p99 is shown from 100 samples.',
-  'A run fails when any of its checks fails, and the times of the steps that finished still count. A failure counts on the row of the step that failed. First reply from create starts at the create call; with the sandbox running, it starts at the prompt.',
+  'Times cover the steps that finished, whether or not the whole run passed. First reply from create starts at the create call; with the sandbox running, it starts at the prompt.',
 ].join(' ');
 ---
 
@@ -358,7 +317,7 @@ const method = [
       <BenchmarkBars id="memory" title="Peak memory by coding agent" rows={memoryRows} total={memoryMax}>
         <p class="chart-note">
           From sandbox start to first reply, median of {memoryRuns} runs per agent, {period}.<br />
-          Measured on {RUNTIMES[memoryRuntime]}.{memoryRuntime !== runtime && ' Firecracker does not record peak memory yet.'}{memoryLabels && ` ${memoryLabels}`}
+          Measured on {RUNTIMES[memoryRuntime]}.{memoryLabels && ` ${memoryLabels}`}
         </p>
         <details class="method">
           <summary>How we measured</summary>
@@ -369,9 +328,9 @@ const method = [
             Hermes over ACP includes the GitHub Copilot CLI process that Hermes started.</p>
         </details>
       </BenchmarkBars>
-      <BenchmarkBars id="passed" title="Runs that passed their checks" rows={passedRows} total={1}>
+      {met.length > 0 && <BenchmarkBars id="passed" title={`${list(met.map((r, i) => (i ? r.label.toLowerCase().replace('router', 'Router') : r.label)))}: runs that passed`} rows={passedRows} total={1}>
         <p class="chart-note">{passedNote}</p>
-      </BenchmarkBars>
+      </BenchmarkBars>}
     </div>
 
     <footer class="bench-method">

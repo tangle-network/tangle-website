@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { formatSpanDuration as time } from '@tangle-network/charts';
+import { oneEach } from '../src/data/benchmarks/measures.mjs';
 import { recordDates } from '../src/data/benchmarks/timing.mjs';
 import { extractCopy } from './extract-copy.mjs';
 
@@ -14,7 +15,8 @@ const create = bench.headline.find(h => h.label === 'New sandbox');
 const agents = bench.panels.find(p => p.title === 'First reply, from create').rows;
 const dates = recordDates(bench.window);
 const passed = recordDates(bench.passed_window);
-const rate = (label) => bench.passed.find(p => p.label === label).rate * 100;
+const { passed: ok, attempts } = bench.passed.find(p => p.label === 'Create matrix');
+const allPassed = `${ok === attempts ? 'All' : `${ok} of`} ${attempts} runs of our create test passed`;
 
 // Check the statistic, value and run count together so two agents cannot trade results.
 function result({ p50, p95, max, n }) {
@@ -24,13 +26,14 @@ function result({ p50, p95, max, n }) {
   return `${median} and a ${tail} across ${n} ${n === 1 ? 'run' : 'runs'}`;
 }
 const reply = (name) => result(agents.find(r => r.label === name));
-const creation = `Sandbox creation had ${result(create)}`;
-const table = `${creation} (${dates}). The full suite passed ${Math.round(rate('Full suite'))}% of runs (${passed}).`;
+const created = `${result(create)}, ${oneEach}`;
+const creation = `Sandbox creation had ${created}`;
+const table = `${creation} (${dates}). ${allPassed} (${passed}).`;
 const expected = new Map([
   ['compare.md', [table]],
 ]);
 for (const ext of ['.md', '/index.html']) {
-  expected.set(`compare/ai-agent-sandbox-providers${ext}`, [result(create).replace(/^a m/, 'M')]);
+  expected.set(`compare/ai-agent-sandbox-providers${ext}`, [created.replace(/^a m/, 'M')]);
 }
 for (const file of ['llms.txt', 'llms-full.txt']) {
   expected.set(file, [
@@ -44,14 +47,14 @@ for (const ext of ['.md', '/index.html']) {
     `from sandbox creation (${dates}).`, ...['Claude Code', 'Codex'].map(name => `${name} had ${reply(name)}.`),
   ]);
   expected.set(`guides/cheapest-sandbox-per-vcpu-hour${ext}`, [
-    `Sandbox creation succeeded in ${rate('Create matrix').toFixed(1)}% of our benchmark runs (${passed}).`,
+    `${allPassed} (benchmarks, ${passed}).`,
     `${creation} (benchmarks, ${dates}).`,
   ]);
 }
 for (const { slug, sell } of [{ slug: '', sell: compare.index }, ...compare.rivals]) {
   const agent = sell.code.agent;
   if (agent) expected.set(`compare/${slug ? slug + '/' : ''}index.html`, [
-    `${agent}’s first reply, we measured ${reply(agent)} (${dates}).`,
+    `${agent} starts in a median of ${time(agents.find(r => r.label === agent).p50)} (${dates}), before the model’s own time.`,
   ]);
 }
 

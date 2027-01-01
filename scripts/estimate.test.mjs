@@ -93,7 +93,7 @@ test('the receipt adds up at the hourly floor, partial hours and thousands of sa
   const rows = comparisonPrices(custom);
   assert.equal(rows[1].total, null);
   assert.equal(rows[6].total, null);
-  assert.equal(money(rows[4].compute), money((3 / 2 * 0.101 + 7 * 0.0162) * 144000));
+  assert.equal(money(rows[4].compute), money((3 / 2 * 0.1008 + 7 * 0.0162) * 144000));
 });
 
 test('detached volumes are billed once per account while disks are per sandbox', () => {
@@ -114,7 +114,7 @@ test('detached volumes are billed once per account while disks are per sandbox',
     // price to the unrounded EC2 CPU, disk and volume rates.
     assert.equal(money(ec2.total), money(0.10264 * stored.machineHours + disk + volume));
     assert.equal(money(ec2.compute + ec2.disk + ec2.volume), money(ec2.total));
-    assert.equal(money(daytona.total), money((0.101 + 4 * 0.0162) * stored.machineHours));
+    assert.equal(money(daytona.total), money((0.1008 + 4 * 0.0162) * stored.machineHours));
     assert.equal(modal.volume, 0); // Its first 1 TiB of volumes is free.
     assert.equal(money(here.total), money(stored.month));
     assert.equal(e2b.volume, null);

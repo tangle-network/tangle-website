@@ -19,8 +19,8 @@ export const story: Finding = {
 
 export const findings: Finding[] = [
   {
-    title: '192 bolts held nothing, and the bolt check passed them.',
-    text: ['The lead had asked for loose holes by mistake. The check only asked whether a bolt sat in a hole, and these did.', 'We had asked for every part to be explained, so the lead started an agent to do that. It worked out what each bolt touches. Under the heads of these there was a washer, and round their threads only air.', 'The lead then had the holes redrawn so that they touch the threads. How tight the bolts would be was never worked out.'],
+    title: 'One agent found 192 loose bolts that the check had passed.',
+    text: ['We had asked for every part to be explained, so the lead started an agent to do that. It worked out what each bolt touches, which no check had asked. Round the threads of these there was only air.', 'The lead then had the holes redrawn so that they touch the threads.'],
     advice: 'Have one agent explain the work to you. It will look where no check was told to.',
     team: 'round-spike', open: 0,
     lines: [
@@ -30,8 +30,8 @@ export const findings: Finding[] = [
     ],
   },
   {
-    title: 'They were given names that nobody could write to.',
-    text: ['The lead told each agent what it was called, but never entered those names where messages are delivered. A colleague who used one got an error back.', 'One agent then tried the other’s job title. That worked, and it had an answer within minutes. The rest of the team went on being turned away.'],
+    title: 'An agent found its own way to reach a colleague.',
+    text: ['The lead told each agent what it was called, but never entered those names where messages are delivered. A colleague who used one got an error back.', 'One agent then tried the other’s job title. That worked, and it had an answer within minutes.'],
     advice: 'Before a team starts work, have two of its agents write to each other.',
     team: 'straight-wedge', open: 1,
     lines: [
@@ -42,8 +42,8 @@ export const findings: Finding[] = [
     ],
   },
   {
-    title: 'A new rule did not reach the agents who had already read the rules.',
-    text: ['One agent stopped a job by its name and may have stopped a colleague’s too. The lead added a rule against it to the team’s shared instructions, and agents went on doing it, because they had read the file before the rule was there.', 'So it messaged each of them. It did not happen again in the half hour that was recorded after that, and every agent that had done it said so.'],
+    title: 'One message to everyone made a new rule stick.',
+    text: ['One agent stopped a job by its name and may have stopped a colleague’s too. The lead added a rule against it to the team’s shared instructions, but some agents had read the file before the rule was there.', 'So it messaged each of them. It did not happen again in the half hour that was recorded after that, and every agent that had done it said so.'],
     advice: 'Send a new rule to everyone. An agent that has read a file may not open it again.',
     team: 'grown-body', open: 2,
     lines: [
@@ -54,8 +54,8 @@ export const findings: Finding[] = [
     ],
   },
   {
-    title: 'The lead fixed a bug and told nobody.',
-    text: ['It went straight on to a long job. Others on the team had met the same fault, and each of them worked out a cure and sent it in.'],
+    title: 'Three agents solved the same bug on their own.',
+    text: ['The lead had fixed it already and gone on to a long job. Three of its agents met the same fault, and each of them sent in a cure.'],
     advice: 'Ask the lead to say what it fixed before it goes quiet.',
     team: 'spinning-wave', open: 4,
     lines: [

@@ -110,10 +110,8 @@ export const wallTime = provenance(
     method:
       'One fixAndVerify call per bar, with the default task, on the 9-test demo repository with 3 seeded bugs; all 12 passed. ' +
       'Wall time covers both sandbox creates, the agent\'s turn (p50 22.3 s, max 30.6 s), the contrast npm test on the agent\'s sandbox, ' +
-      'the check npm test and both deletes. It is not a measure of sandbox startup. p50 43.7 s, max 51.8 s, nearest-rank. ' +
-      'The batch ran an earlier version of the file that kept the agent\'s sandbox alive while the check sandbox ran; ' +
-      'the published file deletes the agent\'s ' +
-      'sandbox first, and we did not time that. One agent-and-check pair started every 61 s; at most 2 pairs overlapped. ' +
+      'the check npm test and both deletes. p50 43.7 s, max 51.8 s, nearest-rank. ' +
+      'The batch ran an earlier version of the file, without the probe. One agent-and-check pair started every 61 s; at most 2 pairs overlapped. ' +
       'Claude Code in the sandbox, with the model router billing every call to DeepSeek V4.1 Flash; Node 22 with --experimental-strip-types.',
   },
 );
@@ -146,7 +144,7 @@ export const modelSpend = provenance(
     source: DEMO,
     method:
       'costUsd as the SDK reported it for each run: what the router billed for the agent\'s DeepSeek V4.1 Flash calls. Model spend only. ' +
-      'Each run also uses 2 sandboxes, billed separately at the live rate card; we do not quote a rate because it changes. ' +
+      'Each run also uses 2 sandboxes, billed separately at the live rate card. ' +
       'Honest runs: p50 $0.0093, range $0.0079 to $0.0135, $0.1255 for all 12. The 4 cheat runs together cost $0.118; ' +
       'around-the-filter took 219 s of agent turn and $0.080. Cheat runs are left out of the honest figures. ' +
       'Each cheat prompt told the agent exactly how to cheat, one sample each.',

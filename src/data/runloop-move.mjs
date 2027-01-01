@@ -237,7 +237,7 @@ export const GROUPS = [
         find: ['\\brunloop(?:\\.api)?\\.secrets?\\.'],
       },
       {
-        id: 'gateway', label: 'Keys the agent never sees',
+        id: 'gateway', label: 'Keys held by the proxy',
         ts: ['gateways: { ANTHROPIC: {\n  gateway: gateway.id,\n  secret: "ANTHROPIC_KEY",\n} }', 'await client.secrets.create(\n  "ANTHROPIC_API_KEY", key, {\n    hosts: ["api.anthropic.com"],\n    header: "x-api-key" });\n// create: secrets: ["ANTHROPIC_API_KEY"]'],
         py: ['gateways={"ANTHROPIC": {\n  "gateway": gateway.id,\n  "secret": "ANTHROPIC_KEY",\n}}', 'client.secrets.create(\n  "ANTHROPIC_API_KEY", key, {\n    "hosts": ["api.anthropic.com"],\n    "header": "x-api-key"})\n# create: secrets=["ANTHROPIC_API_KEY"]'],
         note: 'Point your program back at the provider’s own address. It holds a placeholder, and the real key is put in on the way out.',
@@ -272,22 +272,22 @@ export const GROUPS = [
 ];
 
 /**
- * What Runloop had and Tangle doesn't, with what to do instead. Each one can cost a reader a day if they find it late.
+ * The parts of a Runloop project that are set up differently on Tangle, each as what to do. A limit stands as a value.
  * @param {{ memoryGB: number, snapshots: string }} limits
  */
-export const missing = ({ memoryGB, snapshots }) => [
-  { id: 'import', label: 'Import of old devboxes', text: 'Runloop’s snapshots, blueprints and ids mean nothing here. Rebuild from your repository and Dockerfile.', find: [] },
-  { id: 'axon', label: 'Axons and Broker', text: 'There is no shared event log, no SQL inside one and no delivery of its events to an agent. Keep that log in your own database. If you only used it to follow an agent, [sessions](https://docs.tangle.tools/sandbox/sessions) stream each turn and can be read again later.', find: ['\\baxons?\\.', '\\baxon_(?:id|event)\\b', '\\bbroker_mount\\b'] },
-  { id: 'objects', label: 'Storage objects', text: 'No file store with download links that expire. Use your own S3, GCS or R2 bucket for those.', find: ['\\b(?:storageObject|storage_object)s?\\.', '\\bobject_mount\\b', '\\b(?:getDownloadUrl|get_download_url)\\('] },
-  { id: 'private-link', label: 'Private links', text: 'Every preview link is open to anyone who has it. Runloop could ask for a token.', find: ['auth_mode["\']?\\s*[:=]\\s*["\']authenticated'] },
-  { id: 'wake', label: 'Waking on a visit', text: 'A visit doesn’t start a stopped sandbox. Call `box.resume()` from your own server.', find: ['\\bwake_on_http\\b', '\\bresume_triggers\\b'] },
-  { id: 'system', label: 'System packages after a save', text: 'Runloop saved the whole disk. Tangle saves the home folder, `/home/agent`, so build `apt` packages into an image.', find: ['\\bapt(?:-get)?\\s+install\\b'] },
-  { id: 'snapshots', label: 'Snapshots without an end', text: `Runloop kept them until you deleted them. Here a sandbox holds ${snapshots}, and they go 30 days after you delete it. To keep them, [save to your own bucket](https://docs.tangle.tools/sandbox/snapshots#keep-data-after-delete-or-share-it-between-sandboxes).`, find: [] },
-  { id: 'memory', label: `More than ${memoryGB} GiB of memory`, text: `Runloop offered 64 GiB. A Tangle sandbox stops at ${memoryGB}.`, find: [] },
-  { id: 'arm', label: 'Arm processors', text: 'You can’t choose one.', find: ['\\barm64\\b'] },
-  { id: 'evict', label: 'A call before it ends', text: 'No `onEvict()` and no commands that run just before a stop. Save your work as you go, or snapshot it.', find: ['\\b(?:onEvict|on_evict)\\(', '\\bsuspend_commands\\b'] },
-  { id: 'mcp-hub', label: 'MCP Hub', text: 'No general relay for any MCP server. [Connections](https://docs.tangle.tools/sandbox/connections) give an agent your GitHub, Slack and other accounts as MCP tools.', find: ['\\b(?:mcpConfig|mcp_config)s?\\b'] },
-  { id: 'benchmarks', label: 'Benchmarks and scenarios', text: 'Runloop had ended them already. It names [Harbor](https://docs.harborframework.com) as the place to go on.', find: ['\\b(?:scenarios?|benchmarks?|scorers?)\\.(?:create|start|start_run|startRun|list)\\('] },
+export const plan = ({ memoryGB, snapshots }) => [
+  { id: 'import', label: 'Old devboxes', text: 'Build your machines fresh from your repository and Dockerfile. Runloop’s ids, snapshots and blueprints end with Runloop.', find: [] },
+  { id: 'axon', label: 'Axons and Broker', text: 'To follow an agent, use [sessions](https://docs.tangle.tools/sandbox/sessions): they stream each turn, and you can read them again later. Keep an event log that several agents share in your own database.', find: ['\\baxons?\\.', '\\baxon_(?:id|event)\\b', '\\bbroker_mount\\b'] },
+  { id: 'objects', label: 'Storage objects', text: 'Put files that need an expiring download link in your own S3, GCS or R2 bucket.', find: ['\\b(?:storageObject|storage_object)s?\\.', '\\bobject_mount\\b', '\\b(?:getDownloadUrl|get_download_url)\\('] },
+  { id: 'private-link', label: 'Private links', text: 'Check the visitor in your app before it answers. A preview link opens for anyone who has it.', find: ['auth_mode["\']?\\s*[:=]\\s*["\']authenticated'] },
+  { id: 'wake', label: 'Waking on a visit', text: 'Call `box.resume()` from your own server when a request comes in.', find: ['\\bwake_on_http\\b', '\\bresume_triggers\\b'] },
+  { id: 'system', label: 'System packages', text: 'Build `apt` packages into an image, so every sandbox starts with them. Tangle saves the home folder, `/home/agent`.', find: ['\\bapt(?:-get)?\\s+install\\b'] },
+  { id: 'snapshots', label: 'Snapshots to keep', text: `A sandbox holds ${snapshots}, for as long as it exists and 30 days after you delete it.`, find: [] },
+  { id: 'memory', label: 'Memory', text: `One sandbox holds at most ${memoryGB} GiB. Split a bigger job over a [fleet](https://docs.tangle.tools/sandbox/agents-fleet).`, find: [] },
+  { id: 'arm', label: 'Arm images', text: 'Rebuild the image from your Dockerfile. Tangle chooses the processor.', find: ['\\barm64\\b'] },
+  { id: 'evict', label: 'Work before a stop', text: 'Save as you go: call `box.snapshot()` at each milestone in place of `onEvict()`.', find: ['\\b(?:onEvict|on_evict)\\(', '\\bsuspend_commands\\b'] },
+  { id: 'mcp-hub', label: 'MCP Hub', text: '[Connections](https://docs.tangle.tools/sandbox/connections) give an agent your GitHub, Slack and other accounts as MCP tools. Run any other MCP server inside the sandbox.', find: ['\\b(?:mcpConfig|mcp_config)s?\\b'] },
+  { id: 'benchmarks', label: 'Benchmarks and scenarios', text: 'Runloop’s notice names [Harbor](https://docs.harborframework.com) as the place to continue them.', find: ['\\b(?:scenarios?|benchmarks?|scorers?)\\.(?:create|start|start_run|startRun|list)\\('] },
 ];
 
 /** Runloop's named sizes and what it charged an hour: https://docs.runloop.ai/docs/devboxes/configuration/sizes */
