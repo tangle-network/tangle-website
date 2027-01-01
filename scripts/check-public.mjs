@@ -12,6 +12,7 @@
 // scripts/public-baseline.json lists copy failures that already existed when the check was added; it only shrinks.
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { personalFiles } from './personal-details.mjs';
 
 const extract = existsSync(new URL('./extract-copy.mjs', import.meta.url))
   ? (await import('./extract-copy.mjs')).extractCopy
@@ -440,6 +441,7 @@ async function distMode(dir, origin) {
   const problems = [
     ...result.links.internal.broken.map((b) => `broken internal link ${b.url} (on ${b.from.slice(0, 3).join(', ')}${b.from.length > 3 ? `, +${b.from.length - 3}` : ''})`),
     ...belowPattern(redirects).map((from) => `redirect ${from} stands below a pattern in public/_redirects: move every line with * or :name to the end`),
+    ...personalFiles(dir).map((found) => `a published file names a person: ${found}`),
     ...result.claims.mismatches.map((m) => `claim mismatch [${m.id}] ${m.page}: "${m.claim}" expected ${m.expected}; found ${m.found}`),
     ...fresh.map((f) => `copy ${f.kind} (${f.rule}) on ${f.page}: "${f.text}"`),
   ];
