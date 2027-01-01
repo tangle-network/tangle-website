@@ -61,6 +61,7 @@ const northflank = {
 const e2b = { cpus: [1, 2, 4, 6, 8, 16, 32], memory: [1, 2, 4, 8, 16, 32], defaultDisk: 20, disk: 50 };
 
 // https://www.daytona.io/pricing, "On-demand" — Linux per physical core of AMD Zen 3 (2 vCPUs) and per GiB-hour.
+// The core rate is worked out from the page's 30% off rate, $0.0706: $0.1008 * 0.7 = $0.07056.
 // Ephemeral SSD is $0.000, and its own estimator counts disk at $0. Persistent block disk is $0.000108 per GiB-hour.
 // https://www.daytona.io/docs/billing/ — reserved disk still bills while stopped.
 // https://www.daytona.io/docs/volumes/ — shared volumes included.

@@ -76,7 +76,7 @@ export async function runloopMarkdown() {
     '## Sizes and prices', '',
     '| Runloop size | It was | Runloop an hour | On Tangle | Tangle an hour |', '|---|---|---|---|---|',
     ...page.sizes.map((s) => `| ${[`\`${s.name}\``, s.was, s.usd, s.now, s.price].map(mdCell).join(' | ')} |`), '',
-    `Runloop’s prices are from [its size list](${page.sizesSrc}). Tangle’s are for shared cores, from [its price list](https://sandbox.tangle.tools/v1/pricing/sandboxes).`, '',
+    `Runloop’s prices are from [its size list](${page.sizesSrc}). Tangle’s are for shared cores, from [its price list](https://sandbox.tangle.tools/v1/pricing/sandboxes). See also [Tangle beside 14 other providers](https://tangle.tools/compare/ai-agent-sandbox-providers/).`, '',
     '## One whole program', '',
     ...fence('ts', after), ...fence('python', afterPython),
     startNowMarkdown('compare-runloop-md'),
