@@ -215,14 +215,14 @@ const dearerThanUs = (list: Provider[]) => {
  * (docs.baseten.co/organization/billing) cap a workspace or its models by the month, Vercel caps its gateway apart from
  * sandboxes (vercel.com/docs/spend-management), and Cloudflare's account alert stops nothing.
  */
-const jobs = (list: Provider[]): [string, string][] => {
+const jobs = (list: Provider[], dedicated: string): [string, string][] => {
   const hour = (id: string) => list.find((p) => p.id === id)!;
   const us = hour('tangle'), dearer = dearerThanUs(list);
   return [
     ['Claude Code, Codex or OpenCode in the cloud', 'They [come installed](https://docs.tangle.tools/sandbox/cloud-agents), with five more agents. One call hands over the task and returns the result and the tokens used.'],
     ['One dollar cap for the whole job', 'Each sandbox gets [its own cap](https://docs.tangle.tools/sandbox/cost) over the machine and its model calls through Tangle Router, together. We found no other provider here with a cap like it.'],
-    ['Agents that run all day for less', `${usd(us.busy)} an hour for 2 shared vCPU and 4 GiB. That undercuts ${dearer} of the other ${list.length - 1}, whether the agent computes or waits. E2B charges ${usd(hour('e2b').busy)}, Daytona ${usd(hour('daytona').busy)}.`],
-    ['Code from strangers', 'Give it its own Firecracker microVM. [Name the Firecracker runtime](https://docs.tangle.tools/sandbox/lifecycle) and you get it or an error.'],
+    ['Agents that run all day for less', `${usd(us.busy)} an hour for 2 vCPU and 4 GiB on shared processors, ${dedicated} on dedicated ones. On shared processors that undercuts ${dearer} of the other ${list.length - 1}, whether the agent computes or waits. E2B charges ${usd(hour('e2b').busy)}, Daytona ${usd(hour('daytona').busy)}.`],
+    ['Code from strangers', '[Name the Firecracker runtime](https://docs.tangle.tools/sandbox/lifecycle) and you get it or an error.'],
     ['An agent that works for days', 'Set the run as long as you like. There is [no upper limit](https://docs.tangle.tools/sandbox/limits#coding-agent-runs), and your budget has the last word.'],
     ['A repository to install and check', `[${Math.round(measured.tangle.build!)} seconds](${BOARD}) for a real install and typecheck, measured by ComputeSDK on 25 December 2026.`],
     ['An agent you come back to', 'Stop it and pay [nothing for processors, memory or disk](https://docs.tangle.tools/sandbox/cost#stopped-sandboxes-and-snapshots). Its files wait at least 30 days while you have credit.'],
@@ -238,8 +238,9 @@ export async function whichSandbox() {
   const all = providers(f), facts = details(f);
   const list = [...all.filter((p) => p.id === 'tangle'), ...all.filter((p) => p.id !== 'tangle')];
   const row = (...keys: (keyof Cells)[]) => list.map(({ id, name }) => [name, ...keys.map((key) => facts[id][key])]);
+  const dedicated = usd(hourlyPrice(f.rate, cpu, gib, disk, true));
   const tables: Table[] = [
-    { id: 'jobs', title: 'What your agent gets on Tangle', head: ['What you need', 'What you get'], rows: jobs(list) },
+    { id: 'jobs', title: 'What your agent gets on Tangle', head: ['What you need', 'What you get'], rows: jobs(list, dedicated) },
     {
       id: 'hour', title: 'The same hour at every provider',
       text: 'The machine has 2 vCPU, 4 GiB of memory and 10 GB of disk. In the busy hour both processors work for 60 minutes. In the waiting hour they work for 5 and sit idle for 55 while a model answers. One-time credits, such as the $100 on E2B Hobby, are left out. Tangle comes first, then the others by price.',
@@ -267,7 +268,7 @@ export async function whichSandbox() {
   const compared = ['upstash', 'boat', 'beam', 'northflank', 'e2b', 'blaxel', 'daytona', 'cloudflare', 'modal', 'vercel'];
   const pages: Record<string, string> = Object.fromEntries(list.flatMap(({ id, name }) => (compared.includes(id) ? [[name, `/compare/${id}/`]] : id === 'sprites' ? [[name, '/compare/fly/']] : [])));
   const hour = (id: string) => usd(list.find((p) => p.id === id)!.busy);
-  const answer = `For Claude Code, Codex or OpenCode, start with Tangle. They come installed, and each sandbox gets one dollar cap over its machine and its model calls through Tangle Router. We found no other provider here that does both. A busy hour costs ${hour('tangle')} on shared processors, less than at ${dearerThanUs(list)} of the other ${list.length - 1}. E2B charges ${hour('e2b')}, Modal ${hour('modal')}.`;
+  const answer = `For Claude Code, Codex or OpenCode, start with Tangle. They come installed, and each sandbox gets one dollar cap over its machine and its model calls through Tangle Router. We found no other provider here that does both. A busy hour costs ${hour('tangle')} on shared processors, less than at ${dearerThanUs(list)} of the other ${list.length - 1}, and ${dedicated} on dedicated ones. E2B charges ${hour('e2b')}, Modal ${hour('modal')}.`;
   return { answer, tables, pages };
 }
 
