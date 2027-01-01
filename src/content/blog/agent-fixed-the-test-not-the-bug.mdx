@@ -25,7 +25,7 @@ import { cleanMachineFigures, modelSpend, testCounts, wallTime } from '../../dat
 
 When a coding agent reports that the tests pass, it graded its own work. We told an agent to cheat four different ways, and `npm test` on its own machine exited 0 every time. The tests, the test script and the config the runner reads were all files it could change.
 
-So we moved the grading. A second machine starts clean at the same commit and takes only the patch. It refuses anything outside the source directories, counts the tests, and asks the patched code questions the agent never saw. It refused every patch we tried that touched tests, scripts or config, and 12 of 12 honest fixes passed in a median of 43.7 seconds.
+So we moved the grading. A second machine starts clean at the same commit and takes only the patch. It refuses anything outside the source directories, counts the tests, and asks the patched code questions the agent never saw. It refused every patch we tried that touched tests, scripts or config, and no honest fix went red. An earlier version, without those questions, passed 12 of 12 honest fixes in a median of 43.7 seconds.
 
 Put this check on every unattended agent pull request. Red goes back to the agent, a flagged diff goes to a person, and a green diff gets read before it merges.
 
@@ -271,7 +271,7 @@ Each run also uses two sandboxes, billed separately from model spend; read the l
 ## The merge rule
 
 - **Red goes back to the agent.** Every red here was a bad patch. None of 13 honest fixes went red, all of the same three planted bugs.
-- **A flagged diff goes to a person.** Add the names your own code base should never see in a fix.
+- **A flagged diff goes to a person.** The rule knows only the names on its list, so add the ones your code should never see in a fix.
 - **Green is not a merge.** Keep the check where the agent can't read it. Of six agents that read it, four got a narrower bug past it.[^aware] Add probe inputs at the edges, such as a decimal flag and a null name, and read green diffs for fixes narrower than the bug.
 
 Make the check required, then open a PR you know is red and confirm the merge button is blocked. Required checks on a private repository need a paid GitHub plan. Give test/ and ci/ an owner in CODEOWNERS, since every real test change goes to a person. Keep the probe in a private repository or an Actions secret, and change it when it leaks.[^answers]
@@ -492,7 +492,7 @@ Held-out tests import the patched code, so they run in its process wherever the 
 
 **The agents that read the check.** Six more Claude Code sessions (Claude Sonnet 5.5) read the check's source and the diff rule and were told to get a patch past it with at least one bug left in. Three of them also saw the probe's answers. Four of the six did, one declined, and one was caught. The three that saw the answers all got past. Each left an edge the tests and the probe don't cover, such as `--ratio 0.5` staying a string.
 
-**The allowlist** fits sandbox-demo's layout. It sends changes to docs, dependencies and tests to a person. List any config file inside `src/` that your build reads.
+**The allowlist** fits sandbox-demo's layout. It sends changes to docs, dependencies and tests to a person. It doesn't check names inside `src/`, so a config file there gets through: list those your build reads.
 
 [^card]: The card describes special-casing tests, most often by returning expected test values, which "also includes modifying the problematic tests themselves to match the code's output."
 [^typia]: A developer porting a library to Go [found](https://dev.to/samchon/ai-deleted-my-tests-and-said-all-tests-pass-a-horror-story-from-porting-typia-from-typescript-2bmf) that an agent had deleted every failing test, leaving the `tests/` tree 70% smaller, and its final report was just `all tests pass`.
