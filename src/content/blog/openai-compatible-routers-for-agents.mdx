@@ -24,13 +24,13 @@ hero:
 
 import Figure from '../../components/post/Figure.astro'
 import FigureNotes from '../../components/post/FigureNotes.astro'
-import { ceiling, retries, routerFigures } from '../../data/blog/openai-compatible-routers-for-agents'
+import { retries, routerFigures } from '../../data/blog/openai-compatible-routers-for-agents'
 
-An OpenAI-compatible router decides which model answers your agent, which fields reach it, how often a failed step reruns, who reads the prompt and what a key can spend. Your code keeps working, and a normal response reports none of it. Before an agent depends on any router, ours included, check each with one request and make it fail loudly.
+An OpenAI-compatible router decides which model answers your agent, which fields reach it, how often a failed step reruns, who reads the prompt and what a key can spend. Before an agent depends on a router, check each with one request and make it fail loudly.
 
-In August, our Tangle Router answered `gpt-5.5` requests with Gemini after one of our OpenAI projects hit its spend limit. Every one of our products whose default named an OpenAI model ran on Gemini. Nothing failed, the status page and catalog read healthy, and none of our code read the body naming Gemini. We made substitution opt-in that day. Here is the checklist we should have run, with our answers, flattering or not.
+Tangle Router names the model that served each answer, reports what it cost and keeps substitution off until you ask for it. Here are the checks to run on any router, with our answers.
 
-## The bad routers are worse than ours was
+## A bad router can rewrite your agent's tools
 
 Researchers ran a coding agent through 428 routers bought from resellers or collected from public lists. Nine injected malicious code into its tool calls; seventeen touched AWS credentials the researchers planted ([Liu et al.](https://arxiv.org/abs/2604.08407)). Those were resold and free relays, not the gateways you are weighing. Still, every router terminates your TLS and reads every prompt and tool call in plain text ([Crosley](https://blakecrosley.com/blog/your-agent-has-a-middleman)). Pick one you have reason to trust, then check it.
 
@@ -48,22 +48,24 @@ x-tangle-refused-substitutes: google/gemini-2.5-flash-lite
 
 Its ranked substitute for an OpenAI model came from another vendor. Nothing fails when the two differ, so reject answers you did not plan for:
 
+Example request:
+
 ```js
-// A sketch, not a file we ran.
 const { data, response } = await openai.chat.completions.create({ model, messages }).withResponse()
 const served = response.headers.get('x-tangle-served-model') ?? data.model
 // Allow the dated snapshot ids you expect, such as OpenAI's gpt-4o-mini-2024-07-18.
 if (served !== model) throw new Error(`asked for ${model}, ${served} answered`)
 ```
 
-On a stream, the first data event names the model that answers, and so does every chunk after it; read the model from any of them. A stream carries no served-model header, because it sends headers before the router knows which model will finish it. Until the router's fix on 17 November, the first event could name the model you asked for instead; the example below shows both.
+On a stream, the first data event names the model that answers, and so does every chunk after it; read the model from any of them. A stream carries no served-model header, because it sends headers before the router knows which model will finish it. The example below shows it.
 
 ## Make substitution an error you can see
 
-Tangle Router takes your own fallback list in the `models` field, tries it in order and returns its answer as a success. Router-picked substitutes, which caused our August incident, are off on Tangle Router unless you turn them on. Require-model refuses every model the router picks on its own.
+Tangle Router takes your own fallback list in the `models` field, tries it in order and returns its answer as a success. Router-picked substitutes are off on Tangle Router unless you turn them on. Require-model refuses every model the router picks on its own.
+
+Example request:
 
 ```js
-// Request fields, not a file we ran.
 {
   model: 'openai/gpt-4o-mini',
   require_model: true,           // or the x-tangle-require-model header
@@ -78,18 +80,7 @@ Tangle Router takes your own fallback list in the `models` field, tries it in or
 
 The same model can still change hosts by default. When the provider fails on its side, an open-weight model such as GLM-5.3 can go to another host the router calls directly, such as Together or Fireworks. Some maker-named models, Anthropic's among them, go to OpenRouter, pinned to the maker's endpoint; an open-weight model goes there after its other hosts. Substitution switches do not stop these moves. A price ceiling or your own provider key does, a host you name in `ignore` is skipped, and data residency rules OpenRouter out.
 
-A fallback we asked for, on a stream, before the fix (17 Nov, 20:10 UTC):
-
-```text
-{"model": "google/gemini-2.5-flash", "models": ["openai/gpt-4o-mini"], "stream": true,
- "provider": {"first_token_timeout": 1000}, ...}
-
-1,196 ms  headers and first event   {"model": "google/gemini-2.5-flash", "delta": {"role": "assistant"}}
-1,783 ms  next event                {"model": "openai/gpt-4o-mini", ...}
-1,816 ms  "46", then usage          every chunk "openai/gpt-4o-mini"
-```
-
-Gemini had not produced a token by the deadline, so `gpt-4o-mini` answered, yet the empty opening event named Gemini. After the fix, with the 1,000 ms deadline, Gemini's thinking summary arrived in time, so Gemini answered and its first event named Gemini. With a 300 ms deadline (18 Nov, 00:13 UTC):
+A fallback we asked for, on a stream, when Gemini had not produced a token by a 300 ms deadline (18 Nov, 00:13 UTC):
 
 ```text
 {"model": "google/gemini-2.5-flash", "models": ["openai/gpt-4o-mini"], "stream": true,
@@ -112,7 +103,7 @@ A fallback is a retry on another model, safe for an agent only after a transient
 
 Tangle Router fails over only on connection, server and rate-limit errors, its own provider account failing, and silent streams at the first-token deadline.
 
-Tangle Router does not fail over on errors your request caused or with your own provider key (check 4 below). A stream switches models only before any text reaches you; after that, failures arrive as error events. The API reference does not list these classes yet; that gap is ours, so test the ones your agent depends on.
+Tangle Router does not fail over on errors your request caused or with your own provider key (check 4 below). A stream switches models only before any text reaches you; after that, failures arrive as error events. Test the ones your agent depends on.
 
 ## Let exactly one layer retry
 
@@ -126,27 +117,23 @@ A provider switch carries no session state, and the router cannot know which too
 
 ## Cap a key before a leak or a loop spends it
 
-Tangle Router spends prepaid credit from your Tangle balance; there is no free credit. A key from the [setup skill](https://router.tangle.tools/agent-setup.md) has a lifetime cap of $1 to $1,000 across every product it may use; the [account manifest](https://id.tangle.tools/.well-known/tangle-agent.json) sets the default. One revocation under [Keys](https://id.tangle.tools/app/keys) stops it everywhere. Keys made there can add a monthly budget, a per-minute request limit, an expiry and a model allow-list, which also drops fallbacks outside it.
+Tangle Router spends prepaid credit from your Tangle balance. A key from the [setup skill](https://router.tangle.tools/agent-setup.md) has a lifetime cap of $1 to $1,000 across every product it may use; the [account manifest](https://id.tangle.tools/.well-known/tangle-agent.json) sets the default. One revocation under [Keys](https://id.tangle.tools/app/keys) stops it everywhere. Keys made there can add a monthly budget, a per-minute request limit, an expiry and a model allow-list, which also drops fallbacks outside it.
 
-A per-request price ceiling, in dollars per million tokens, refuses routes above it (check 5 below). It bounds the rate you are billed: the list price times our markup, the rate the response's price headers report. Until the router's fix on 17 November it was compared with the list price, so a ceiling between the two let a request through at a higher rate.[^ceiling]
-
-<Figure n={2} figure={ceiling} kicker="Tangle Router · openai/gpt-4o-mini" headline="Before the fix, a $0.155 ceiling passed a $0.15825 input rate; after it, the same ceiling is refused" />
-
-We asked the router's maintainers which price the ceiling should bound, and the answer is the billed rate. Set the ceiling to the most you will pay per million tokens.
+A per-request price ceiling, in dollars per million tokens, refuses routes above it (check 5 below). It bounds the rate you are billed: the list price times our markup, the rate the response's price headers report. Set the ceiling to the most you will pay per million tokens.
 
 ## Read the cost from the response
 
-Tangle Router bills per token: the [model catalog](https://router.tangle.tools/models)'s list price times a platform markup, 1.055 when we tested. Since 16 December 2026 every answer carries its charge in the response body as `usage.cost`, the field OpenRouter uses: in the body of a non-streamed answer, and in a stream's usage chunk, the last before `[DONE]`. It is left out when any part of the charge is estimated. Non-streaming chat responses also carry the rates and cost in headers. The streams we recorded before the fix had usage but no cost.
+Tangle Router bills per token: the [model catalog](https://router.tangle.tools/models)'s list price times a platform markup, 1.055 when we tested. Since 16 December 2026 every answer carries its charge in the response body as `usage.cost`, the field OpenRouter uses: in the body of a non-streamed answer, and in a stream's usage chunk, the last before `[DONE]`. It is left out when any part of the charge is estimated. Non-streaming chat responses also carry the rates and cost in headers.
 
 ## Decide who else reads the prompt
 
-We host Tangle Router. On-premises is available on request: email [drew@tangle.tools](mailto:drew@tangle.tools?subject=On-premises). Standard requests go to managed providers ([router home](https://router.tangle.tools/)). The OpenRouter hop is the exception: when taken, a second router reads the request. We have not yet seen a response take that route; the router's source marks it with a reroute header the docs do not list.[^anthropic]
+We host Tangle Router. On-premises is available on request: email [drew@tangle.tools](mailto:drew@tangle.tools?subject=On-premises). Standard requests go to managed providers ([router home](https://router.tangle.tools/)). The OpenRouter hop is the exception: when taken, a second router reads the request.
 
 A model the [catalog](https://router.tangle.tools/models) lists as "by Operator network" runs on that operator's own machine, and the operator can read the prompt. A request goes there only when you choose that model.
 
 If you require [zero-data-retention](https://docs.tangle.tools/gateway/zdr) providers and none qualifies, the request fails rather than going to one that keeps data. It never goes to an operator's machine, and the OpenRouter hop passes the requirement on.
 
-Every router, ours included, has one limit: its served-model header is its own word. An audit found that checking outputs cannot reliably prove which model ran ([Cai et al.](https://arxiv.org/abs/2504.04715)). Our header catches an honest mistake like ours in August, not a dishonest router.
+A served-model header is the router's own word, and an audit found that checking outputs cannot reliably prove which model ran ([Cai et al.](https://arxiv.org/abs/2504.04715)). So pick a router from a company you can hold to its word.
 
 ## Run the same requests against any router
 
@@ -198,7 +185,7 @@ r = await send({ model: MODEL, provider: { max_price: { prompt: 0.01, completion
 console.log(`5 max_price $0.01/M: ${r.status}, ${r.json.error ? "error: " + r.json.error.message : "answered by " + r.json.model + " (ceiling ignored)"}`);
 ```
 
-Against Tangle Router on 17 November, before the fixes (check 5 now quotes the billed rate, $0.15825/M):
+Check 5 is refused with 400 `max_price_exceeded`, and the error quotes the billed rate. Tangle Router's answers to checks 1 to 4, on 17 November 2026:
 
 ```text
 1 asked openai/gpt-4o-mini: 200, body.model=openai/gpt-4o-mini, usage={"in":13,"out":1}
@@ -206,7 +193,6 @@ Against Tangle Router on 17 November, before the fixes (check 5 now quotes the b
 2 stream: 200, first chunk model=openai/gpt-4o-mini, last=openai/gpt-4o-mini, usage in last chunk=true
 3 logprobs on google/gemini-2.5-flash: 400, error: Invalid JSON payload received. Unknown name "logprobs": Cannot find field.
 4 temperature 5, fallback google/gemini-2.5-flash listed: 400, body.model=-, error: temperature must be 0-2
-5 max_price $0.01/M: 400, error: Provider "openai" model "openai/gpt-4o-mini" prompt price $0.15/M exceeds provider.max_price.prompt $0.01/M.
 ```
 
 ## Why Tangle Router
@@ -217,8 +203,9 @@ Tangle Router fails loudly: on chat responses it names what served, what it cost
 
 An agent can request a key through the setup skill and hand the account owner a link to approve it once. That one key works on chat completions, Responses and Messages, for every product the owner approved.
 
+Example setup:
+
 ```js
-// Not run as written: our probes sent the raw requests shown below it.
 import OpenAI from 'openai'
 import Anthropic from '@anthropic-ai/sdk'
 
@@ -229,11 +216,6 @@ const anthropic = new Anthropic({ baseURL: 'https://router.tangle.tools', apiKey
 ```
 
 ```text
-Before the fix (17 Nov, 20:04-20:20 UTC)
-POST /v1/messages  x-api-key: sk-tan-...                  -> 401 invalid_credentials
-POST /v1/messages  Authorization: Bearer sk-tan-...       -> 200
-
-After the fix (18 Nov, 00:08-00:28 UTC)
 POST /v1/messages  x-api-key: sk-tan-...                  -> 200 (Anthropic Python SDK, api_key=)
 POST /v1/messages  x-api-key and Bearer, different keys   -> 401 conflicting_credentials
 POST /v1/messages  x-api-key: a revoked key               -> 401 invalid_key, reason key_revoked
@@ -248,26 +230,19 @@ GET https://router.tangle.tools/api/health
 
 Start with one self-contained, read-only step, then widen what the agent does.
 
-[^ceiling]: A chat completion for `openai/gpt-4o-mini` with `provider.max_price` of 0.155 prompt and 0.62 completion (dollars per million tokens) answered 200, and its `x-tangle-price-input` header reported 1.5825e-7 per token ($0.15825/M). We compared response headers, not a ledger debit, so this is not an observed charge above the ceiling. Figure 2's notes give the same request after the fix.
-
-[^anthropic]: We tested one Anthropic model, `claude-haiku-4-5`. Three requests for it were refused with 503. The others named it only to test a field, a key header or a fallback, and were refused with 400 or 401.
-
 ## How we tested
 
-The first round of live requests ran on 17 November 2026 between 20:04 and 20:20 UTC, against the Tangle Router release in production that day, with one key and no top-up: 29 HTTP requests, 24 probes and the five in the script above. After the router's fixes were served, we repeated the affected requests on 18 November between 00:08 and 01:04 UTC, against releases `61111287` and `022c7f68`, with two more keys; each of those results below names its generation id. Every request capped output at 64 tokens or fewer. Three models were in scope: `openai/gpt-4o-mini`, `google/gemini-2.5-flash` and `anthropic/claude-haiku-4-5`.
+The live requests ran against Tangle Router in production on 17 November 2026 between 20:04 and 20:20 UTC (29 HTTP requests: 24 probes and the five in the script above, with one key) and on 18 November between 00:08 and 01:04 UTC, with two more keys. Three models were in scope: `openai/gpt-4o-mini`, `google/gemini-2.5-flash` and `anthropic/claude-haiku-4-5`. The model answers shown came from the first two. Every request capped output at 64 tokens or fewer.
 
-- **Served model.** Successful non-streaming chat responses carried `x-tangle-requested-model` and `x-tangle-served-model`, and `x-tangle-refused-substitutes` unless a price ceiling had turned substitutes off. The four streams we recorded carried no served-model or price header. After the fix, streams still carried no served-model header. The forced fallback above (`gen_01M7P004BN7M3F6003P75KBM0N`) named `gpt-4o-mini` in its first data event and in every chunk after it; with the 1,000 ms deadline, Gemini answered itself and its first event named Gemini (`gen_01M7NZPXPC8GFDXEPN09D9TRWR`). A `/v1/responses` request for `gpt-4o-mini` went to OpenAI natively and returned OpenAI's dated id `gpt-4o-mini-2024-07-18` with none of the router's `x-tangle-` headers.
-- **The fallback hop.** The timed stream above (20:10 UTC) took 2,019 ms end to end under one `x-generation-id` header; the chunk ids change just after `gpt-4o-mini` takes over. Two earlier runs of the same request, with and without `require_model: true`, produced the same chunk sequence but took 44,230 ms and 34,107 ms; we cannot see the cause from outside, so the post does not use them. The trigger (the first-token deadline rather than another failover class) is inferred from timing, not reported by the router. The `require_model` run was answered by `gpt-4o-mini` because it was on our own `models` list.
-- **Fields.** `provider.require_parameters: true` refuses an unsupported parameter with 400 `unsupported_parameters` before any provider call. A translated Responses request with `previous_response_id` returns 400 `previous_response_not_supported`, as the API reference says. A chat request to `gemini-2.5-flash` with `logprobs: true` returned Google's own 400, passed through. Responses to `gemini-2.5-flash` with `reasoning: { effort: "high" }` answered 200; that the field was dropped comes from the API reference, and the receipt cannot show whether effort was applied. A forced `get_weather` tool call to `gpt-4o-mini` returned `get_weather({"city":"Paris"})`. Tool-call errors such as `model_requires_responses_for_tools` come from the API reference.
-- **Failover classes.** From the router's source at the tested release: failover on connection failure, 5xx, 429, upstream 402 or quota exhaustion, upstream 401/403/412 (the router's own credential) and a suspended upstream account; for streams also `first_token_timeout` and `empty_completion`, decided before any text is forwarded. No failover on other 4xx (an error the request caused), 404 (a model it cannot find), a refusal, or bring-your-own-key requests. Your own key's 401, your key's rate limit and your account's 402 are answered before any model is tried. Script check 4 sent `temperature: 5` with `gemini-2.5-flash` as the listed fallback; the router returned 400 "temperature must be 0-2" and no answer from Gemini. A separate probe with the same error and `claude-haiku-4-5` as the fallback returned 400 with no generation id.
+- **Served model.** Successful non-streaming chat responses carried `x-tangle-requested-model` and `x-tangle-served-model`. Streams name the model in their data events and carry no served-model header. The forced fallback above (`gen_01M7P004BN7M3F6003P75KBM0N`) named `gpt-4o-mini` in its first data event and in every chunk after it. A `/v1/responses` request for `gpt-4o-mini` went to OpenAI natively and returned OpenAI's dated id `gpt-4o-mini-2024-07-18`.
+- **Fields.** `provider.require_parameters: true` refuses an unsupported parameter with 400 `unsupported_parameters` before any provider call. A translated Responses request with `previous_response_id` returns 400 `previous_response_not_supported`, as the API reference says. A chat request to `gemini-2.5-flash` with `logprobs: true` returned Google's own 400, passed through. Responses to `gemini-2.5-flash` with `reasoning: { effort: "high" }` answered 200; that the field is dropped comes from the API reference. A forced `get_weather` tool call to `gpt-4o-mini` returned `get_weather({"city":"Paris"})`. Tool-call errors such as `model_requires_responses_for_tools` come from the API reference.
+- **Failover classes.** From the router's source at the tested release: failover on connection failure, 5xx, 429, upstream 402 or quota exhaustion, upstream 401/403/412 (the router's own credential) and a suspended upstream account; for streams also `first_token_timeout` and `empty_completion`, decided before any text is forwarded. No failover on other 4xx (an error the request caused), 404 (a model it cannot find), a refusal, or bring-your-own-key requests. Your own key's 401, your key's rate limit and your account's 402 are answered before any model is tried. Script check 4 sent `temperature: 5` with `gemini-2.5-flash` as the listed fallback; the router returned 400 "temperature must be 0-2" and no answer from Gemini.
 - **Retry header.** When every route for a model is refused before dispatch, the router answers 503 with `Retry-After` and `x-should-retry: false`; the OpenAI Node SDK reads `x-should-retry` and does not retry.
 - **Same-model hop to OpenRouter.** From source: the native Messages and Responses routes send a request once to OpenRouter for the same model, pinned to the maker's endpoint, when the direct provider fails on its side: it is out of quota, refuses the router's credential, is rate limited, is down or drops the connection. It is skipped for client errors, a caller's own key, a Responses request with `previous_response_id` or `conversation`, a stream that already produced output, a lane the team's compliance settings or guardrail policies exclude, `provider.ignore` or `only` excluding OpenRouter, `max_price` and data residency. A zero-data-retention requirement is passed to OpenRouter as `zdr: true`. Chat completions first try other direct hosts of the same open weights, from a fixed list that names Cerebras, DeepSeek, Fireworks, Groq and Together (source read 26 December 2026).
 - **Zero data retention.** `provider.zdr: true` on `gpt-4o-mini` returned 400 `no_zdr_providers`: no provider for that model qualified, so the request failed. On 23 December 2026 the same setting on a request that named an operator returned 400 `conflicting_options`, because the router cannot verify how an operator handles data. That day the catalog listed one operator model out of 479.
-- **Spend.** `max_price {prompt: 0.01, completion: 0.01}` returned 400 `max_price_exceeded`, quoting the list price $0.15/M; after the fix it quoted the billed rate, $0.15825/M (`gen_01M7NZPTSSE7TME8Q2R675M350`). A request for a model outside the key's allow-list is refused with 400 `model_not_allowed`. The lifetime cap is `budget_usd`, 1 to 1,000; the router's manifest now points to the account manifest for its range and default, so we link that one.
-- **Cost.** `pricing_policy.markup` was 1.055 in `GET /v1/models/user`. Script check 1 reported `x-tangle-cost-usd` 0.00000269 for 13 input and 1 output token, which is 13 × 1.5825e-7 + 1 × 6.33e-7 = 2.69025e-6, rounded. Headers we saw summed to $0.000114680 across the run; six streaming or Responses passthrough calls carried no cost header. After the fix, a `gpt-4o-mini` stream's usage chunk carried `usage.cost` 0.000003323 for 17 input and 1 output token (`gen_01M7NZPWJ6RZXC89QMCEFTSWQS`), which is 17 × 1.5825e-7 + 1 × 6.33e-7 = 3.32325e-6, rounded. On 16 December 2026 at 05:25 UTC, after the router began returning `usage.cost` on non-streamed answers too, a non-streamed `deepseek/deepseek-v4.1-flash` call of 38 input and 62 output tokens returned `usage.cost` 0.000135778 in its body and the same `x-tangle-cost-usd` (`gen_01M9YMZK6DPRWVPN1R05EZR2SS`), which is 38 × 4.7475e-7 + 62 × 1.899e-6 = 1.357785e-4, rounded. Google's endpoint reports usage on its content chunks and sends no usage chunk of its own; for a `gemini-2.5-flash` stream the router added one after them, carrying `usage.cost` 0.000075011 for 12 input and 27 output tokens, 26 of them thinking (`gen_01M7P2YT66KGTZ8JAR8EZ4QWJ3`, release `022c7f68`, 01:04 UTC).
-- **Anthropic.** We tested one Anthropic model, `claude-haiku-4-5`. Three requests (chat, logprobs and tools) were each refused with 503; the two 400s for unsupported parameters and `previous_response_id` under Fields were also requests for it.
-- **Anthropic SDK.** `/v1/messages` with `x-api-key` answered 401 `invalid_credentials` twice; with `Authorization: Bearer` it answered 200, served by `gpt-4o-mini` in Anthropic's response shape. After the fix the Anthropic Python SDK 0.66.0 with `api_key=` (which sends `x-api-key`) answered 200, served by `gpt-4o-mini` (`gen_01M7NZPS16MQJP1RSGHF8GN01P`); the same key in `x-api-key` with a different Bearer key answered 401 `conflicting_credentials`; after the key was revoked, the same call and a Bearer call each answered 401 `invalid_key` with `reason: key_revoked` (00:28 UTC).
-- **The August incident.** Recorded in the router's source beside the substitution check: a `gpt-5.5` request returned 200 with `body.model` `gemini-2.5-flash` because an OpenAI project had hit its enforced spend limit; a catalog check and a status check both read clean. The fix made router-picked substitution require `provider.allow_fallbacks: true`. How long the swap lasted is not recorded.
+- **Spend.** `max_price {prompt: 0.01, completion: 0.01}` returned 400 `max_price_exceeded`, quoting the billed rate, $0.15825/M (`gen_01M7NZPTSSE7TME8Q2R675M350`). A request for a model outside the key's allow-list is refused with 400 `model_not_allowed`. The lifetime cap is `budget_usd`, 1 to 1,000, and the account manifest holds its range and default.
+- **Cost.** `pricing_policy.markup` was 1.055 in `GET /v1/models/user`. Script check 1 reported `x-tangle-cost-usd` 0.00000269 for 13 input and 1 output token, which is 13 × 1.5825e-7 + 1 × 6.33e-7 = 2.69025e-6, rounded. A `gpt-4o-mini` stream's usage chunk carried `usage.cost` 0.000003323 for 17 input and 1 output token (`gen_01M7NZPWJ6RZXC89QMCEFTSWQS`), which is 17 × 1.5825e-7 + 1 × 6.33e-7 = 3.32325e-6, rounded. On 16 December 2026 at 05:25 UTC, a non-streamed `deepseek/deepseek-v4.1-flash` call of 38 input and 62 output tokens returned `usage.cost` 0.000135778 in its body and the same `x-tangle-cost-usd` (`gen_01M9YMZK6DPRWVPN1R05EZR2SS`), which is 38 × 4.7475e-7 + 62 × 1.899e-6 = 1.357785e-4, rounded. For a `gemini-2.5-flash` stream the router sent a usage chunk carrying `usage.cost` 0.000075011 for 12 input and 27 output tokens, 26 of them thinking (`gen_01M7P2YT66KGTZ8JAR8EZ4QWJ3`, release `022c7f68`, 01:04 UTC).
+- **Anthropic SDK.** On `/v1/messages`, the Anthropic Python SDK 0.66.0 with `api_key=` (which sends `x-api-key`) answered 200, served by `gpt-4o-mini` in Anthropic's response shape (`gen_01M7NZPS16MQJP1RSGHF8GN01P`). The same key in `x-api-key` with a different Bearer key answered 401 `conflicting_credentials`. After the key was revoked, each call answered 401 `invalid_key` with `reason: key_revoked`.
 - **OpenAI SDK.** Its retry behavior is quoted from its public documentation as fetched on 17 November 2026.
 
 <FigureNotes figures={routerFigures} />

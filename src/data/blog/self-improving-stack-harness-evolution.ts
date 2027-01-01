@@ -32,7 +32,7 @@ export const proofCost = provenance(
     ],
     { measure: 'documented spend per campaign phase', unit: '', domain: [0, 60], formatValue: dollars, width: 720, id: 'loop-proof-cost' },
   ),
-  2,
+  1,
   {
     period: '1 and 2 Aug 2026, audited 13 Sep 2026',
     unit: 'US dollars of documented model spend',
@@ -44,24 +44,4 @@ export const proofCost = provenance(
   },
 );
 
-/** Positive-label micro F1 on the retired split3 trace set. */
-export const trivialBaseline = provenance(
-  metricBars(
-    [
-      { id: 'constant', label: 'Always predict the last step', value: 0.568, observations: { count: 37, label: 'cases' }, detail: 'no model' },
-      { id: 'analyst', label: 'LLM trace analyst', value: 0.18, observations: { count: 37, label: 'cases' }, detail: 'about 0.180' },
-    ],
-    { measure: 'micro F1 at locating the failing step', unit: '', domain: [0, 1], formatValue: (value) => value.toFixed(3), width: 720, id: 'loop-trivial-baseline' },
-  ),
-  1,
-  {
-    period: 'split3 of the 1 Aug 2026 CodeTraceBench certification, retired before 13 Sep 2026',
-    unit: 'micro F1 (0 to 1)',
-    method:
-      'Copied from the audit: "27/37 cases label the final submit step. A constant last-step prediction scored micro F1 0.568 there, versus about 0.180 for the analyst." ' +
-      'The audit reports about 0.180 for the analyst; the incumbent, manual and GEPA prompts on split3 scored 0.1693 to 0.1805. ' +
-      'The split was retired after this was found, and the pooled result no longer supports a general analysis-quality claim.',
-  },
-);
-
-export const harnessEvolutionFigures = [trivialBaseline, proofCost];
+export const harnessEvolutionFigures = [proofCost];

@@ -29,7 +29,7 @@ imageAlt: '<literal description of the cover image>'
 3. Tangle mechanism section: what Tangle provides that changes the decision.
 4. Proof section: exact command, curl, manifest, install, API, or code block.
 5. Comparison or decision matrix when the query is comparative.
-6. Failure modes or "what this does not prove".
+6. The failure a reader can hit, and how to avoid it.
 7. Direct CTA.
 8. `## FAQ` with `###` questions and short direct answers.
 

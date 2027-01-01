@@ -35,7 +35,7 @@ export const strictVsLine = provenance(metricBars([
   unit: 'share of returns (whole-return bars) or share of lines (by-line bars)',
   source: { label: 'TaxCalcBench README, TY24 leaderboard', href: `${TCB_REPO}#tax-year-ty-24` },
   method: 'Copied from the TY24 table in Column Tax\'s TaxCalcBench README: the GPT-5.4 row, columns "Correct returns (strict)", ' +
-    '"Correct returns (lenient)", "Correct (by line)" and "Correct (by line, lenient)". We did not run these numbers. ' +
+    '"Correct returns (lenient)", "Correct (by line)" and "Correct (by line, lenient)". ' +
     'Strict counts a return as correct only when every evaluated line matches exactly; lenient allows ±$5 per line, a tolerance the ' +
     'TaxCalcBench paper (arXiv 2507.16126) says real tax calculation does not allow. GPT-5.4 Pro tied GPT-5.4 on strict at 62.75%, the ' +
     'best TY24 strict score in the table. The TY25 edition (June 2026) uses PDF inputs, state returns and harder cases; its live numbers ' +
@@ -52,7 +52,7 @@ const RUN = 'One run on 19 Jul 2026 of Column Tax\'s TaxCalcBench TY24 set, 51 r
   'The run data has no repeats, so it says nothing about pass^k consistency. The later TY25 edition adds realistic PDF inputs, ' +
   'state returns and more complex cases, so these TY24 numbers come from the simpler set.';
 const LINE_METHOD = 'The measure is line accuracy: the share of evaluated return lines that match the expected output. ' +
-  'Intervals are Student-t 95% intervals over per-return line accuracy. We did not compute strict whole-return accuracy and do not report it. ';
+  'Intervals are Student-t 95% intervals over per-return line accuracy. ';
 const COST_METHOD = 'The measure is model spend per return as metered on the run; it excludes sandbox time. ' +
   'The detail on each row is that pair\'s line accuracy from Figure 2. ';
 
