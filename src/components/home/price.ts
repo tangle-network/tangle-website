@@ -1,4 +1,5 @@
 import { hourlyPrice, hourLabel, STANDARD_MACHINE, sandboxPriceSentence } from '../../data/sandbox-hour.mjs';
+import { checkedRates } from '../../data/rate-check.mjs';
 export { hourlyPrice, sandboxPriceSentence };
 export const hourText = hourLabel;
 
@@ -21,12 +22,7 @@ export function sandboxRates(): Promise<Rates> {
 async function readRates(): Promise<Rates> {
   const response = await fetch('https://sandbox.tangle.tools/v1/pricing/sandboxes');
   if (!response.ok) throw new Error(`Sandbox pricing returned ${response.status}`);
-  const pool = (await response.json()).pools?.general;
-  const required: (keyof Rates)[] = ['cpuCoreHourUsd', 'dedicatedCpuCoreHourUsd', 'memoryGBHourUsd', 'diskGBHourUsd', 'minChargeHourUsd'];
-  if (!pool || !required.every(key => Number.isFinite(pool[key]) && pool[key] >= 0)) {
-    throw new Error('Incomplete sandbox rate card');
-  }
-  return pool;
+  return checkedRates<Rates>((await response.json()).pools?.general);
 }
 
 /** The example machine displayed by the shared estimator. */

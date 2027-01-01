@@ -7,6 +7,7 @@ import { dependencies } from '../../scripts/examples-typecheck/package.json';
 import sandboxUntrusted from '../../scripts/examples-typecheck/guides/sandbox-untrusted.mts?raw';
 import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
 import installFirst from '../../scripts/examples-typecheck/guides/install-first.mts?raw';
+import oneApiFile from '../../scripts/examples-typecheck/guides/one-api.mts?raw';
 import sandboxUntrustedPy from '../../scripts/examples-typecheck/guides/sandbox-untrusted.py?raw';
 import { runCeiling, LIMITS_URL } from './plan-limits.mjs';
 import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
@@ -16,6 +17,7 @@ import { PROVIDER_KEY } from './router-billing.mjs';
 import { formatUsdCents } from './plans.mjs';
 import { FIRST_TOPUP_MIN_USD, PREPAID } from './first-topup.mjs';
 import { hourLabel, hourlyPrice } from './sandbox-hour.mjs';
+import { oneApiAgents, START_DATES } from './one-api';
 import { MACHINE, MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
 
 export type Block =
@@ -69,6 +71,7 @@ export const GUIDE_SLUGS = [
   'cheapest-sandbox-per-vcpu-hour',
   'sandbox-per-customer-billing',
   'openai-compatible-router-per-request-cost',
+  'claude-code-codex-one-api',
 ] as const;
 
 const CAP_DETAILS = `${SANDBOX_CAP_BEHAVIOR} A key budget and an empty paid balance stop running sandboxes the same way.`;
@@ -531,11 +534,80 @@ console.log("charged USD", response.usage.cost);`,
   };
 }
 
+/** /guides/claude-code-codex-one-api/. The agents, their words and their measured starts are in one-api.ts. */
+async function oneApi(f: TangleFacts): Promise<Guide> {
+  const agents = await oneApiAgents();
+  const runs = agents.reduce((sum, { runs }) => sum + runs, 0);
+  const docs = 'https://docs.tangle.tools/sandbox';
+  return {
+    slug: GUIDE_SLUGS[5],
+    title: 'Run Claude Code and Codex through one API',
+    answer: [
+      `One API runs Claude Code, Codex, OpenCode and ${agents.length - 3} more coding agents, each in its own cloud sandbox: change one word to switch.`,
+      'One dollar cap covers the sandbox and its model calls through Tangle Router.',
+    ].join(' '),
+    opening: {
+      title: `${agents.length} coding agents, one word each`,
+      table: {
+        head: ['Coding agent', 'The word to use', 'First reply', 'Runs'],
+        logos: agents.map(({ logo }) => logo),
+        rows: agents.map(({ id, name, median, runs }) => [name, `\`${id}\``, median, String(runs)]),
+      },
+      more: `They come installed in every sandbox. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
+      note: `First reply is the median time from asking for a new sandbox to the agent’s first words. We ran ${runs} starts in ${f.bench.regions.length} regions (${START_DATES}) with a test model, so a real model’s thinking time comes on top. The same times are [plain data](/agent-start-times.json), free to quote.`,
+      file: 'The file that runs any of them',
+    },
+    card: { job: 'Switch between coding agents', line: 'backend: { type: "codex" }', result: `${agents.length} agents`, text: 'Change one word. The rest of the file stays.' },
+    steps: {
+      text: 'The lines that matter.',
+      rows: [
+        { title: 'Pick the agent', result: 'One word', line: 'backend: { type: "claude-code" }, // or "codex", "opencode", "pi"', text: 'Put in `codex`, or any other word from the table. Nothing else in the file changes.' },
+        { title: 'Give it your code', result: 'A copy of its own', line: 'git: { url: "https://github.com/tangle-network/sandbox-demo" },', text: 'The sandbox clones the repository, and the agent works there instead of on your laptop.' },
+        { title: 'Cap the cost', result: '$1 at most', line: 'maxSpendUsd: 1,', text: 'At the cap the sandbox stops and keeps its files.' },
+        { title: 'Send the task', result: 'Same fields back', line: 'const run = await box.prompt(', text: 'Every agent returns the same fields, such as `success`, `response` and `durationMs`.' },
+        { title: 'Check the work', result: 'Your tests decide', line: 'const tests = await box.exec("npm test");', text: 'Your own command runs in the same sandbox when the agent is done.' },
+      ],
+    },
+    code: {
+      lang: 'ts',
+      name: 'one-api.mts',
+      note: `The file prints the sandbox ID. [Resume the sandbox](${docs}/sessions#continue-after-a-stop) with it to go on later. The docs have [the same in Python and for the terminal](${docs}/cloud-agents#give-an-agent-a-task).`,
+      text: oneApiFile.trim(),
+    },
+    run: [
+      getKey,
+      install,
+      { title: 'Run the file', text: 'Save it as `one-api.mts`. It fixes our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours.', command: 'node one-api.mts' },
+    ],
+    blocks: [
+      { h2: 'Let one agent check another' },
+      { p: `A sandbox can run a different agent in each turn. Let Claude Code write the change, then ask Codex to review it: \`box.prompt("Review the git diff.", { backend: { type: "codex" } })\`. In the terminal, \`tangle agent prompt --harness codex\` does the same.` },
+      { h2: 'Three ways to send a task' },
+      { table: { head: ['Call', 'What you get'], rows: [
+        ['`box.prompt()`', 'The finished answer, once the agent is done'],
+        ['`box.streamPrompt()`', `Each [piece of text and each tool call](${docs}/streaming) as it happens`],
+        ['`box.dispatchPrompt()`', `An ID right away. [Collect the answer later](${docs}/sessions), from any program`],
+      ] } },
+      { p: 'Pass the same `sessionId` again to go on with a conversation.' },
+      { h2: 'Who pays for the model' },
+      { p: `You need no Anthropic or OpenAI key. Model calls go through Tangle Router and come off the same balance as the sandbox. Or connect your [Claude plan](${docs}/cloud-agents-claude-code) or [ChatGPT plan](${docs}/cloud-agents-codex), and that plan pays for the model.` },
+      { h2: 'What the sandbox costs' },
+      { p: `${STANDARD_LABEL} cost ${usd(f.standardHour)} an hour on [shared cores](${PRICING}), billed by the second. ${stoppedCompute}` },
+    ],
+    faq: [
+      { q: 'Can the same code run Claude Code and Codex?', a: 'Yes. Set `backend.type` to `claude-code` or `codex`. You create the sandbox, send the task and read the result the same way.' },
+      { q: 'Which coding agents can I run?', a: `${agents.map(({ name }) => name).join(', ')}.` },
+      { q: 'Where does the agent run?', a: 'In a Tangle cloud sandbox. Your own program only sends the task and reads the answer.' },
+      { q: 'Can I cap what each agent spends?', a: `Yes, with \`maxSpendUsd\` for each sandbox. To cap several at once, [give the key a budget](${guidePath(GUIDE_SLUGS[0])}).` },
+    ],
+  };
+}
+
 let guides: Promise<Guide[]> | undefined;
 
 export function loadGuides(): Promise<Guide[]> {
-  guides ??= tangleFacts().then((f) => [
-    longJobs(f), untrusted(), machinePrice(f), perCustomer(f), router(f),
+  guides ??= tangleFacts().then(async (f) => [
+    longJobs(f), await oneApi(f), untrusted(), machinePrice(f), perCustomer(f), router(f),
   ]);
   return guides;
 }
