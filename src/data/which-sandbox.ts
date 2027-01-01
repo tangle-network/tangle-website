@@ -95,7 +95,7 @@ const details = (f: TangleFacts): Record<string, Cells> => ({
     network: link('All, none, or a list of hosts and addresses', 'https://docs.beam.cloud/v2/sandbox/networking'),
     regions: link('United States unless you choose another', 'https://docs.beam.cloud/v2/security/security'),
     gpu: `RTX 4090 ${link('$0.69', 'https://www.beam.cloud/pricing')}, H100 $3.50 an hour`,
-    own: `Yes, at ${link('$0.019', 'https://www.beam.cloud/pricing')} per vCPU-hour in your cloud, or on [your own hardware](https://docs.beam.cloud/v2/scaling/pools)`, code: NOT_STATED,
+    own: `Yes, at ${link('$0.019', 'https://www.beam.cloud/pricing')} per vCPU-hour and $0.009 per GB-hour in your cloud, or on [your own hardware](https://docs.beam.cloud/v2/scaling/pools)`, code: NOT_STATED,
     pick: 'Choose Beam when cheap shared processors and graphics cards should come from one account.',
   },
   tangle: {
@@ -111,7 +111,7 @@ const details = (f: TangleFacts): Record<string, Cells> => ({
   },
   northflank: {
     start: link('0.8 seconds', 'https://northflank.com/product/sandboxes'),
-    run: link('Hours to weeks, by its own account', 'https://northflank.com/product/sandboxes'),
+    run: link('No limit. It runs until you delete it', 'https://northflank.com/product/sandboxes'),
     pause: link('Files on an attached volume. Running programs stop', 'https://northflank.com/docs/v1/application/sandboxes/configure-and-manage-sandboxes'),
     isolation: link('A microVM each, or gVisor with a graphics card', 'https://northflank.com/docs/v1/application/sandboxes/sandboxes-on-northflank-cloud'),
     network: link('Allowed domains', 'https://northflank.com/product/sandboxes'),
