@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { formatSpanDuration as time } from '@tangle-network/charts';
+import { lifecycleSentence } from '../src/data/benchmarks/lifecycle.mjs';
 import { oneEach } from '../src/data/benchmarks/measures.mjs';
 import { recordDates } from '../src/data/benchmarks/timing.mjs';
 import { extractCopy } from './extract-copy.mjs';
@@ -30,7 +31,7 @@ const created = `${result(create)}, ${oneEach}`;
 const creation = `Sandbox creation had ${created}`;
 const table = `${creation} (${dates}). ${allPassed} (${passed}).`;
 const expected = new Map([
-  ['compare.md', [table]],
+  ['compare.md', [table, lifecycleSentence]],
 ]);
 for (const ext of ['.md', '/index.html']) {
   expected.set(`compare/ai-agent-sandbox-providers${ext}`, [created.replace(/^a m/, 'M')]);
@@ -38,7 +39,7 @@ for (const ext of ['.md', '/index.html']) {
 for (const file of ['llms.txt', 'llms-full.txt']) {
   expected.set(file, [
     `Production benchmarks (${recordDates(bench.window, 'iso')}). ${bench.window.samples.toLocaleString('en-US')} measurements from ${bench.window.runs} test-suite`,
-    `First replies used ${bench.reply_models.join(' and ')}`,
+    `First replies used ${bench.reply_models.join(' and ')}`, lifecycleSentence,
     ...bench.headline.slice(0, 3).map(h => `${h.label} had ${result(h)}.`),
   ]);
 }
@@ -71,7 +72,7 @@ test('public speed claims agree with src/data/benchmarks/sandbox.json', () => {
     }
     copy = copy.replace(/[ \t]+/g, ' ');
     const claims = [...(expected.get(file) ?? [])];
-    if (html && copy.includes('Published startup figure')) claims.push(table);
+    if (html && copy.includes('Published startup figure')) claims.push(table, lifecycleSentence);
     for (const claim of claims) {
       if (!copy.includes(claim)) problems.push(`${file} should say "${claim}"`);
       copy = copy.replace(claim, '');

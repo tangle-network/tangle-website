@@ -65,6 +65,3 @@ export function timeOf(r, field) {
 
 /** A step's own failures. One whose record names no step counts here, so no failure drops out of the page. */
 export const failedHere = (r, field) => ['here', 'unnamed'].includes(stepResult(r, field));
-
-/** After a stop the sandbox read "failed" instead of stopped. */
-export const stopFault = (r) => failedChecks(r).some((a) => a.name === 'stop_settled_before_resume' && /\breads failed\b/.test(a.actual));
