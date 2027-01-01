@@ -51,7 +51,7 @@ for (const ext of ['.md', '/index.html']) {
 for (const { slug, sell } of [{ slug: '', sell: compare.index }, ...compare.rivals]) {
   const agent = sell.code.agent;
   if (agent) expected.set(`compare/${slug ? slug + '/' : ''}index.html`, [
-    `${agent}’s first reply, we measured ${reply(agent)} (${dates}).`,
+    `${agent} starts in a median of ${time(agents.find(r => r.label === agent).p50)} (${dates}), before the model’s own time.`,
   ]);
 }
 
