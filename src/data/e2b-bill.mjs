@@ -39,7 +39,7 @@ export function e2bBill(rate, firstTopup) {
   const perSecond = (n) => '$' + Number(n.toFixed(7));
   const e2bMath = `E2B's published rates (${E2B_PRICING.replace(/^https:\/\//, '')}) are ${perSecond(E2B_CPU_SECOND)} per vCPU and ${perSecond(E2B_GIB_SECOND)} per GiB of memory each second. For ${cpu} vCPU and ${memoryGB} GiB, that is ${perSecond(cpu * E2B_CPU_SECOND)} for CPU and ${perSecond(memoryGB * E2B_GIB_SECOND)} for memory each second, or ${usd(hobby)} for ${hours} hours.`;
   const machine = `${cpu} shared vCPU, ${memoryGB} GiB memory, ${diskGB} GiB disk`;
-  const diskNote = 'E2B Hobby includes 10 GiB of disk, 25 GiB on request. Rates are before its one-time $100 credit.';
+  const diskNote = 'E2B Hobby includes 10 GiB of disk, 25 GiB on request.';
   const lead = `${hours} sandbox hours cost ${usd(price)} on Tangle with ${machine}.`;
   const shapes = `For the same CPU and memory, E2B charges ${usd(hobby)}. ${diskNote}`;
   return {
