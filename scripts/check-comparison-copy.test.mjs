@@ -38,7 +38,7 @@ test('comparison pages and their shared tables keep pricing links and plan recom
 // Our pages sell Tangle: no confession, no untested step, no rival recommended. The rule is in the brand copy bible, under
 // Rivals. Say what the reader gets, or leave the line out; never turn "we have not run this" into a claim that we did.
 const compare = JSON.parse(readFileSync('src/data/compare.json', 'utf8'));
-const RIVAL = `(?:${[...compare.rivals.map(({ name }) => name.split(' ')[0]), 'Blaxel', 'Freestyle', 'Tensorlake', 'Namespace', 'OpenRouter'].join('|').replaceAll('.', '\\.')})`;
+const RIVAL = `(?:${[...compare.rivals.map(({ name }) => name.split(' ')[0]), 'Baseten', 'Freestyle', 'Tensorlake', 'Namespace', 'OpenRouter'].join('|').replaceAll('.', '\\.')})`;
 const SELLS_US_SHORT = [
   /\b(?:we|I)(?: still| also)? (?:(?:have|had|did|do|can|could)(?: not|n['’]t)|cannot)(?: yet| deliberately)? (?:re-?run|run|measured?|test(?:ed)?|record(?:ed)?|document(?:ed)?|verif(?:y|ied)|confirm(?:ed)?|check(?:ed)?|tr(?:y|ied)|say|tell|see|know|seen)\b/i,
   /\b(?:that|this|it|which) (?:was|is) (?:our|my)(?: own)? (?:mistake|fault|error)\b|\b(?:we|I) got (?:this|that|it|\w+) wrong\b/i,
