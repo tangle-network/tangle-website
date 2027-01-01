@@ -12,7 +12,7 @@ export const MD_PATH = '/compare/ai-agent-sandbox-providers.md';
 export const TITLE = 'Which sandbox for my AI agent? 15 providers compared';
 export const DESCRIPTION = 'Prices, start times, run limits, pausing, isolation, regions and graphics cards at 15 agent sandbox providers, each linked to its source.';
 export const H1 = 'Which sandbox for my agent?';
-export const ANSWER = 'No single sandbox wins. Upstash Box is the cheapest to keep on. E2B keeps running programs through a pause, and its code is open. Modal ran a measured build fastest and rents graphics cards. Vercel runs in 19 regions. Choose Tangle when one dollar cap has to cover your coding agent’s machine and its model calls.';
+export const ANSWER = 'No single sandbox wins. Upstash Box is the cheapest to keep on. E2B keeps running programs through a pause, and its code is open. Modal ran a measured build fastest of the 13 here, and rents graphics cards. Vercel runs in 19 regions. Choose Tangle when one dollar cap has to cover your coding agent’s machine and its model calls.';
 
 const HOUR = 3600;
 const usd = (amount: number) => hourLabel(amount);
@@ -34,7 +34,7 @@ const providers = (f: TangleFacts): Provider[] => {
   const cloudflare = HOUR * (gib * 0.0000025 + disk * 0.00000007);
   const modal = { core: HOUR * 0.00003942, gib: HOUR * 0.00000667 };
   return [
-    { id: 'upstash', name: 'Upstash Box', cpu: '$0.10 while busy', memory: 'Free', billed: 'Processor time used, or a fixed hourly price for a box kept on', busy: 0.0111, waiting: 0.0111, how: `A small box kept on. Billed by use, the busy hour is ${usd(cpu * 0.1)} and the waiting hour ${usd(activeCpu * 0.1)}.`, src: 'https://upstash.com/pricing/box' },
+    { id: 'upstash', name: 'Upstash Box', cpu: '$0.10 while busy', memory: 'Free', billed: 'Processor time used, or a fixed hourly price for a box kept on', busy: 0.0111, waiting: 0.0111, how: `A small box kept on. Billed by use, before disk, the busy hour is ${usd(cpu * 0.1)} and the waiting hour ${usd(activeCpu * 0.1)}.`, src: 'https://upstash.com/pricing/box' },
     { id: 'boat', name: 'boat.dev', cpu: '$0.018 for 2 vCPU and 4 GB', memory: 'Included', billed: 'Time running', busy: 0.018, waiting: 0.018, how: 'Its small machine, with 51 GB of disk. Plans start at $20 a month.', src: 'https://docs.boat.dev/pricing.md' },
     { id: 'beam', name: 'Beam', cpu: '$0.011 shared, $0.05 Performance', memory: '$0.0055 shared, $0.01 Performance', billed: 'Time running', busy: cpu * 0.011 + gib * 0.0055, waiting: cpu * 0.011 + gib * 0.0055, how: `Shared processors. On Performance, the tier new accounts start on, it is ${usd(cpu * 0.05 + gib * 0.01)}.`, src: 'https://www.beam.cloud/pricing' },
     { id: 'tangle', name: 'Tangle', cpu: `${f.cpu} shared, $${f.rate.dedicatedCpuCoreHourUsd} dedicated`, memory: f.memory, billed: `Time running, ${f.minimum} an hour at least`, busy: tangle, waiting: tangle, how: `Shared processors. With dedicated ones it is ${usd(hourlyPrice(f.rate, cpu, gib, disk, true))}.`, src: PRICE_LIST },
@@ -44,7 +44,7 @@ const providers = (f: TangleFacts): Provider[] => {
     { id: 'blaxel', name: 'Blaxel', cpu: 'Included with memory', memory: usd(HOUR * 0.0000115), billed: 'Memory while awake', busy: HOUR * gib * 0.0000115, waiting: HOUR * gib * 0.0000115, how: '4 GB brings 2 processors. Asleep, it bills only the stored snapshot.', src: 'https://blaxel.ai/pricing' },
     { id: 'daytona', name: 'Daytona', cpu: '$0.101 for a core of 2 vCPU', memory: '$0.0162', billed: 'Time running', busy: (cpu / 2) * 0.101 + gib * 0.0162, waiting: (cpu / 2) * 0.101 + gib * 0.0162, how: 'On demand, on AMD Zen 3. A machine it may interrupt costs 30% less.', src: 'https://www.daytona.com/pricing' },
     { id: 'sprites', name: 'Fly.io Sprites', cpu: '$0.0385 while busy', memory: '$0.021875', billed: 'Processor time and memory used', busy: cpu * 0.0385 + sprites, waiting: activeCpu * 0.0385 + sprites, how: 'With all 4 GiB in use. Asleep, it bills only stored data.', src: 'https://docs.fly.io/sprites/sprites-2/overview' },
-    { id: 'namespace', name: 'Namespace', cpu: '$0.09 with 2 GB of memory', memory: 'Included', billed: 'Time running, by the minute', busy: 60 * 0.003, waiting: 60 * 0.003, how: `The pay-as-you-go rate. Minutes inside a monthly plan come to ${usd(60 * 0.002)}.`, src: 'https://namespace.so/pricing' },
+    { id: 'namespace', name: 'Namespace', cpu: '$0.09 with 2 GB of memory', memory: 'Included', billed: 'Time running, by the minute', busy: 60 * 0.003, waiting: 60 * 0.003, how: `An Instance, which has no pause. Inside a monthly plan it is ${usd(60 * 0.002)}. A Devbox, which keeps its files, starts at ${usd(60 * 0.004)}.`, src: 'https://namespace.so/pricing' },
     { id: 'cloudflare', name: 'Cloudflare', cpu: '$0.072 while busy', memory: '$0.009', billed: 'Processor time used, memory and disk while running', busy: HOUR * cpu * 0.00002 + cloudflare, waiting: HOUR * activeCpu * 0.00002 + cloudflare, how: 'A custom size, past the monthly allowance. Needs the $5 Workers plan.', src: 'https://developers.cloudflare.com/containers/platform/pricing/' },
     { id: 'tensorlake', name: 'Tensorlake', cpu: '$0.07 while busy', memory: '$0.015', billed: 'Processor time used, and a fifth of it when idle', busy: cpu * 0.07 + gib * 0.015 + disk * 0.0002, waiting: (activeCpu + cpu * 0.2 * (1 - active)) * 0.07 + gib * 0.015 + disk * 0.0002, how: `On credits. On the $250 plan the busy hour is ${usd(cpu * 0.042 + gib * 0.009 + disk * 0.0001)}.`, src: 'https://www.tensorlake.ai/pricing' },
     { id: 'modal', name: 'Modal', cpu: `${usd(modal.core)} for a core of 2 vCPU`, memory: usd(modal.gib), billed: 'What you reserve or use, whichever is higher', busy: (cpu / 2) * modal.core + gib * modal.gib, waiting: ((activeCpu / 2) + 0.125 * (1 - active)) * modal.core + gib * modal.gib, how: 'With no processors reserved, an idle sandbox bills an eighth of a core.', src: 'https://modal.com/pricing' },
@@ -69,8 +69,8 @@ type Cells = { start: string; run: string; pause: string; isolation: string; net
 const details = (f: TangleFacts): Record<string, Cells> => ({
   upstash: {
     start: NOT_STATED,
-    run: link('No limit for a box kept on. Others pause after 6 idle hours', 'https://upstash.com/docs/box/overall/how-it-works'),
-    pause: link('Files. Running programs stop', 'https://upstash.com/docs/box/overall/snapshots'),
+    run: link('No limit for a box kept on. Others pause after 6 idle hours, or 1 on Free', 'https://upstash.com/docs/box/overall/how-it-works'),
+    pause: link('Files. Running programs stop', 'https://upstash.com/box'),
     isolation: link('A container each', 'https://upstash.com/docs/box/overall/security'),
     network: link('All, none, or a list of domains and addresses', 'https://upstash.com/docs/box/overall/network-policy'),
     regions: link('1: AWS us-east-1', 'https://upstash.com/box'),
@@ -88,19 +88,19 @@ const details = (f: TangleFacts): Record<string, Cells> => ({
     pick: 'Choose boat.dev when you want a whole virtual machine for cents and can pay $20 a month up front. It was the slowest of the 13 providers here in the measured build.',
   },
   beam: {
-    start: link('Under a second', 'https://docs.beam.cloud/v2/sandbox/overview'),
+    start: link('Half a second', 'https://www.beam.cloud/'),
     run: `${link('No limit', 'https://docs.beam.cloud/v2/sandbox/configuration')} with \`keep_warm_seconds=-1\``,
     pause: link('Its virtual machines keep memory and disk. Sandboxes save snapshots', 'https://docs.beam.cloud/v2/vm/lifecycle'),
     isolation: `${link('A container each', 'https://docs.beam.cloud/v2/vm/overview')}, or a microVM with \`use_vm=True\``,
     network: link('All, none, or a list of hosts and addresses', 'https://docs.beam.cloud/v2/sandbox/networking'),
     regions: link('United States unless you choose another', 'https://docs.beam.cloud/v2/security/security'),
     gpu: `RTX 4090 ${link('$0.69', 'https://www.beam.cloud/pricing')}, H100 $3.50 an hour`,
-    own: link('Yes, through a compute pool', 'https://docs.beam.cloud/v2/scaling/pools'), code: NOT_STATED,
+    own: `Yes, at ${link('$0.019', 'https://www.beam.cloud/pricing')} per vCPU-hour in your cloud, or on [your own hardware](https://docs.beam.cloud/v2/scaling/pools)`, code: NOT_STATED,
     pick: 'Choose Beam when cheap shared processors and graphics cards should come from one account.',
   },
   tangle: {
     start: link(f.bench.create.replace(/^a m/, 'M'), 'https://tangle.tools/benchmarks/'),
-    run: `${link(f.plans.payGo.run ? `${f.plans.payGo.run} for a coding agent, or until your dollar cap` : 'No limit for a coding agent. Your dollar cap stops it', 'https://docs.tangle.tools/sandbox/limits')}. Idle and with no timer set, it ${link('stops within 30 minutes', 'https://docs.tangle.tools/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox')}`,
+    run: `${link(f.plans.payGo.run ? `1 hour unless you raise it, ${f.plans.payGo.run} at most` : '1 hour unless you raise it, then no limit but your dollar cap', 'https://docs.tangle.tools/sandbox/limits')}. Idle and with no timer set, it ${link('stops within 30 minutes', 'https://docs.tangle.tools/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox')}`,
     pause: `${link('Files in the home folder', 'https://docs.tangle.tools/sandbox/lifecycle')}, for ${link('at least 30 days with credit, 7 once it runs out', 'https://docs.tangle.tools/sandbox/cost#stopped-sandboxes-and-snapshots')}. Running programs stop`,
     isolation: link('Firecracker microVMs and Docker containers. Name the Firecracker runtime and you get it or an error.', 'https://docs.tangle.tools/sandbox/lifecycle'),
     network: link('Open, a list of hosts, or blocked', 'https://docs.tangle.tools/sandbox/egress'),
@@ -111,7 +111,7 @@ const details = (f: TangleFacts): Record<string, Cells> => ({
   },
   northflank: {
     start: link('0.8 seconds', 'https://northflank.com/product/sandboxes'),
-    run: NOT_STATED,
+    run: link('Hours to weeks, by its own account', 'https://northflank.com/product/sandboxes'),
     pause: link('Files on an attached volume. Running programs stop', 'https://northflank.com/docs/v1/application/sandboxes/configure-and-manage-sandboxes'),
     isolation: link('A microVM each, or gVisor with a graphics card', 'https://northflank.com/docs/v1/application/sandboxes/sandboxes-on-northflank-cloud'),
     network: link('Allowed domains', 'https://northflank.com/product/sandboxes'),
@@ -122,10 +122,10 @@ const details = (f: TangleFacts): Record<string, Cells> => ({
   },
   freestyle: {
     start: link('65 ms', 'https://www.freestyle.sh/'),
-    run: NOT_STATED,
+    run: link('Days or weeks, by its own account', 'https://www.freestyle.sh/'),
     pause: link('Memory, running programs and files', 'https://www.freestyle.sh/docs/vms/lifecycle'),
     isolation: link('A virtual machine each', 'https://www.freestyle.sh/docs/vms'),
-    network: link('Firewall rules that allow traffic', 'https://www.freestyle.sh/docs/vms/network/firewall'),
+    network: link('Closed until your firewall rules allow it', 'https://www.freestyle.sh/docs/vms/network/firewall'),
     regions: NOT_STATED,
     gpu: link('Beta, on request', 'https://www.freestyle.sh/docs/guides/run-gpu-workloads-in-a-sandbox'),
     own: link('No, but it rents you dedicated servers', 'https://www.freestyle.sh/metal'), code: NOT_STATED,
@@ -133,7 +133,7 @@ const details = (f: TangleFacts): Record<string, Cells> => ({
   },
   e2b: {
     start: NOT_STATED,
-    run: link('1 hour on Hobby, 24 hours on Pro. A pause starts the count again', 'https://docs.e2b.dev/faq/sandbox-lifetime'),
+    run: link('1 hour on Hobby, 24 hours on Pro, longer on Enterprise. A pause starts the count again', 'https://docs.e2b.dev/faq/sandbox-lifetime'),
     pause: link('Memory, running programs and files, until you delete it', 'https://docs.e2b.dev/sandbox/persistence'),
     isolation: link('A Firecracker microVM each', 'https://github.com/e2b-dev/runtime'),
     network: link('On, off, or lists of domains and addresses', 'https://docs.e2b.dev/network/internet-access'),
@@ -179,11 +179,11 @@ const details = (f: TangleFacts): Record<string, Cells> => ({
   },
   namespace: {
     start: NOT_STATED,
-    run: link('3 hours on Developer, 24 hours on Business', 'https://namespace.so/docs/devbox/lifecycle'),
-    pause: link('Files. Running programs stop', 'https://namespace.so/docs/devbox/persistence'),
+    run: link('A Devbox: 3 hours on Developer, 24 hours on Business', 'https://namespace.so/docs/devbox/lifecycle'),
+    pause: link('A Devbox keeps files, and running programs stop. An Instance is deleted at its deadline', 'https://namespace.so/docs/devbox/persistence'),
     isolation: link('A virtual machine each', 'https://namespace.so/docs/platform/instances/'),
     network: link('A list of allowed domains', 'https://namespace.so/docs/platform/instances/egress-policy'),
-    regions: NOT_STATED, gpu: NOT_STATED, own: NOT_STATED, code: NOT_STATED,
+    regions: link('You choose a continent or a datacenter', 'https://namespace.so/docs/platform/instances/machines'), gpu: NOT_STATED, own: NOT_STATED, code: NOT_STATED,
     pick: 'Choose Namespace when your agent builds for macOS or Windows, or your GitHub builds already run there.',
   },
   cloudflare: {
@@ -235,11 +235,11 @@ const jobs = (f: TangleFacts): [string, string, string][] => [
   ['Claude Code or Codex in the cloud under one dollar cap', 'Tangle', `The agents come installed. [One cap](https://docs.tangle.tools/sandbox/cost) covers the machine and its Tangle Router calls.`],
   ['An agent that goes quiet and must carry on where it was', 'E2B, Blaxel, Daytona, Freestyle', 'A pause [keeps memory and running programs](https://docs.e2b.dev/sandbox/persistence). On Tangle, Vercel and Upstash only files stay.'],
   ['Code from strangers', 'E2B, Vercel', 'Both document [a Firecracker microVM for each sandbox](https://vercel.com/docs/sandbox/concepts/security).'],
-  ['A graphics card', 'Modal, Northflank, Daytona', 'All three rent an H100 by the hour. [Tangle has no new leases open](https://docs.tangle.tools/sandbox/gpu-leases).'],
+  ['A graphics card', 'Daytona, Northflank, Beam, Modal', 'All four rent an H100 by the hour, from $2.47 at Daytona to $4.29 at Modal. [Tangle has no new leases open](https://docs.tangle.tools/sandbox/gpu-leases).'],
   ['A long build or test run', 'Modal, Namespace, Daytona, Tangle', 'They took [42, 43, 46 and 48 seconds](https://www.computesdk.com/benchmarks/sandboxes) for the same install and typecheck.'],
   ['100 sandboxes at the same moment', 'Blaxel, Vercel', 'They score [96.6 and 95.4 of 100](https://www.computesdk.com/benchmarks/sandboxes). Tangle scores 74.2.'],
-  ['Your own cloud or your own servers', 'E2B, Northflank', 'E2B’s [code is Apache-2.0](https://github.com/e2b-dev/runtime). Northflank publishes a price for running in your account.'],
-  ['A session longer than 24 hours', 'boat.dev, Sprites, Tangle', `boat.dev and Sprites can stay on without an end. ${f.plans.payGo.run ? `A Tangle agent run ends after ${f.plans.payGo.run}` : 'A Tangle agent run ends at [your dollar cap](https://docs.tangle.tools/sandbox/limits)'}.`],
+  ['Your own cloud or your own servers', 'E2B, Northflank, Beam', 'E2B’s [code is Apache-2.0](https://github.com/e2b-dev/runtime). Northflank and Beam publish a price for running in your account.'],
+  ['A session longer than 24 hours', 'boat.dev, Sprites, Upstash Box, Beam', `All four can stay on without an end, as can the higher tiers of Blaxel and Tensorlake. A Tangle agent run ends after 1 hour unless you [raise it](https://docs.tangle.tools/sandbox/limits).`],
   ['Close to users on several continents', 'Vercel, Northflank', 'They run in [19](https://vercel.com/docs/sandbox/concepts/regions) and [17](https://northflank.com/docs/v1/application/run/deploy-to-a-region) regions.'],
   ['macOS or Windows', 'Daytona, Namespace', 'Both sell [virtual machines with either system](https://namespace.so/docs/platform/instances/).'],
 ];
