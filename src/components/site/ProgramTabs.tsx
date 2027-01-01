@@ -57,11 +57,11 @@ export default function ProgramTabs({ label, programs, lines: fixed, children }:
 }
 
 /** One choice that changes the program, drawn as names with their marks. */
-export function ProgramChoice({ label, options, value, onChange }: { label: string; options: { id: string; name: string; mark: ReactNode }[]; value: string; onChange: (id: string) => void }) {
+export function ProgramChoice({ label, options, value, onChange }: { label: string; options: { id: string; name: string; note?: string; mark: ReactNode }[]; value: string; onChange: (id: string) => void }) {
   return (
     <div className="programs-choice" role="group" aria-label={label}>
       <h3>{label}</h3>
-      <div>{options.map((o) => <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>{o.mark}{o.name}</button>)}</div>
+      <div>{options.map((o) => <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>{o.mark}<span>{o.name}{o.note && <> <small>{o.note}</small></>}</span></button>)}</div>
     </div>
   );
 }

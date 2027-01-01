@@ -50,7 +50,7 @@ pnpm "$build" || exit $?
 version=$(node -p 'require("./scripts/examples-typecheck/package.json").dependencies.playwright')
 installed=$(node -p 'try { require("./scripts/examples-typecheck/node_modules/playwright/package.json").version } catch { "" }')
 if [ "$installed" != "$version" ]; then
-  (cd scripts/examples-typecheck && npm ci --no-audit --no-fund --silent) || exit $?
+  (cd scripts/examples-typecheck && npm ci --no-audit --no-fund --loglevel=error) || exit $?
 fi
 
 mounts=(-v "$PWD:/repo" -v "$out:/out")
