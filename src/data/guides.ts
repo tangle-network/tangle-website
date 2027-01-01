@@ -377,7 +377,7 @@ console.log(result.stdout);`,
       },
     ],
     faq: [
-      { q: 'Does an agent that mostly waits cost less?', a: 'At some providers. Fly.io Sprites, Cloudflare and Vercel Sandbox bill the processor time used, so an agent waiting for a model costs less there than the table shows. Tangle bills by the second until the sandbox stops.' },
+      { q: 'Does an agent that mostly waits cost less?', a: 'At some providers. [Fly.io Sprites](/compare/fly/), [Cloudflare](/compare/cloudflare/) and Vercel Sandbox bill the processor time used, so an agent waiting for a model costs less there than the table shows. Tangle bills by the second until the sandbox stops.' },
       { q: 'Is the hourly minimum a minimum billed time?', a: `No. It is a floor on the hourly rate: a sandbox bills by the second at the larger of its resource rate and ${f.minimum} an hour.` },
       { q: 'Does a stopped sandbox cost anything?', a: `${stoppedCompute} ${stoppedGpu} ${stoppedFiles}` },
       { q: 'How many sandboxes can run at once?', a: `${f.plans.payGo.atOnce} on ${f.plans.payGo.name}. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.` },
