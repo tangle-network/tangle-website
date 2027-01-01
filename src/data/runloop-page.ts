@@ -29,7 +29,6 @@ export const STATUS = [
 export const SCAN_TEXT = 'The script reads your project, lists the Runloop calls it finds by file and line, and prints what to write in place of each. It changes nothing and sends nothing. You need Node 20 or later. Add `--json` if an agent reads it.';
 export const PROMPT = 'Read https://tangle.tools/compare/runloop.md. Run its script on this project and show me the list. Tell me first which parts have no match on Tangle. Then change one file, and wait for my yes before the rest.';
 export const MISSING_TEXT = 'Read this before you change any code. If your product needs one of these, plan for it first.';
-export const ELSEWHERE = 'Prices and limits of [15 providers in one table](https://tangle.tools/compare/ai-agent-sandbox-providers/).';
 export const PROGRAMS = { ts: [before, after], py: [beforePython, afterPython] } as const;
 
 export async function runloopLimits() {
@@ -64,7 +63,6 @@ export async function runloopMarkdown() {
     '## List the changes in your project', '', SCAN_TEXT, '', ...fence('bash', SCAN),
     '## What Tangle doesn’t have', '', MISSING_TEXT, '',
     ...page.missing.map(({ label, text }) => `- **${label}.** ${text}`), '',
-    ELSEWHERE, '',
     ...page.groups.flatMap((group) => [
       `## ${group.title}`, '',
       ...group.moves.flatMap(({ label, ts, py, note, docs }) => [
