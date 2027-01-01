@@ -425,8 +425,8 @@ function perCustomer(f: TangleFacts): Guide {
           ['A price you can plan with', 'Billed by the second', `${usd(f.standardHour)} an hour for ${STANDARD_LABEL} on [shared cores](${PRICING})`],
         ],
       },
-      more: `When a customer’s budget is used up, the agent’s model calls are refused, its sandbox stops with its files kept, and your backend gets the code [\`KEY_BUDGET_EXHAUSTED\`](${docs}/cost#when-a-payment-is-refused) for the next message until you raise the budget.`,
-      note: `These are our own test customers. The ${word} agents and the conversation used ${run.model}, and the budget test used ${budget.model}. The same numbers are [plain data](/customer-agents.json), free to quote.`,
+      more: `When a customer’s budget is used up, the agent’s model calls are refused and its [sandbox stops with its files kept](${docs}/cost#cap-what-can-be-spent).`,
+      note: `These are three separate tests of our own, with test customers. The ${word} agents and the conversation used ${run.model}, and the budget test used ${budget.model}. The same numbers are [plain data](/customer-agents.json), free to quote.`,
       file: 'The file that answers one customer',
     },
     card: { job: 'Run agents for your users', line: 'instances.ensure({ key: "customer:42" })', result: usd(CUSTOMERS.averageUsd), text: `For one test customer’s sandbox and model calls, on average over ${count}.` },
@@ -434,10 +434,10 @@ function perCustomer(f: TangleFacts): Guide {
       text: 'The lines that matter.',
       rows: [
         { title: 'Name it after them', result: 'Always the same one', line: 'key: `customer:${customerId}`,', text: 'The first message makes the sandbox. The next one finds it, wakes it if it stopped, and replaces it if somebody deleted it.' },
-        { title: 'Use their key', result: 'Their own money', line: 'const client = new Sandbox({ apiKey: customerKey, baseUrl: "https://sandbox.tangle.tools" });', text: 'Everything this customer’s agent does comes off the budget of this key.' },
+        { title: 'Use their key', result: 'Their own money', line: 'const client = new Sandbox({ apiKey: customerKey, baseUrl: "https://sandbox.tangle.tools" });', text: 'This customer’s machine time and model calls come off the budget of this key.' },
         { title: 'Pick the model', result: 'One line', line: 'model: { model: "deepseek/deepseek-v4.1-flash" },', text: 'Put in any other model from Tangle Router. The rest of the file stays.' },
         { title: 'Wait for the answer', result: 'One per message', line: 'while (turn.state === "running") {', text: 'Ask again with the same message ID, and you get that answer and never a second one.' },
-        { title: 'The budget is used up', result: 'Your own words', line: 'return "Your budget is used up.";', text: 'The customer reads your sentence instead of an error.' },
+        { title: 'They go quiet', result: 'Stops after 15 minutes', line: 'idleTimeoutSeconds: 900,', text: `${stoppedCompute} Its files stay.` },
       ],
     },
     code: {
@@ -457,7 +457,7 @@ function perCustomer(f: TangleFacts): Guide {
       { h2: 'How to bill your customers' },
       {
         list: [
-          `Read the lines of each customer’s sandbox and charge them in your own billing, at your own price. The docs show [what each customer used](${docs}/cost#see-what-each-of-your-customers-used).`,
+          `Read the lines of each customer’s sandbox and charge them in your own billing, at your own price. The docs show how to [count each customer’s compute with a tag](${docs}/cost#see-what-each-of-your-customers-used).`,
           `For a total per customer, group the ledger by sandbox: \`${f.fleet.ledger}\`.`,
         ],
       },
