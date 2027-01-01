@@ -71,7 +71,7 @@ The worker performs all of the following in the same turn:
 4. explain every Tangle-native term before relying on it;
 5. add a real narrative or concrete workflow, not a list of slogans;
 6. include a public, runnable command, API, manifest, or toy example when the topic permits;
-7. include limits, failure behavior, and the next decision;
+7. include the failure a reader can hit, how to avoid it, and the next decision;
 8. preserve public slugs and valid frontmatter;
 9. run `git diff --check` plus the narrowest available blog audit or link check;
 10. report changed paths, raw word counts, checks run, and any unverified claims.
@@ -96,7 +96,7 @@ Every rewritten post must pass the following reader test:
 - Tangle's role is concrete: a public SDK, Sandbox, Router, Browser Agent, manifest, or observable result.
 - At least one artifact supports the argument: code, command, request/response shape, table, diagram, trace, screenshot, or measured result.
 - The post distinguishes observed behavior, proposal, and illustrative toy code.
-- Failure and limits are explained before the ending.
+- The failure a reader can hit, and how to avoid it, comes before the ending.
 - The ending tells the reader what to choose, test, deploy, or avoid.
 - The post has useful internal links and public primary sources without keyword stuffing.
 
