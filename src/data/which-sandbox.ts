@@ -209,19 +209,22 @@ const dearerThanUs = (list: Provider[]) => {
   return list.filter((p) => p.busy > us.busy && p.waiting > us.waiting).length;
 };
 
-/** What somebody who runs coding agents needs, and what Tangle gives them. */
+/**
+ * What somebody who runs coding agents needs, and what Tangle gives them. The cap claim was checked on 1 January 2027 at the
+ * providers here that sell machines and model calls both: Modal (modal.com/docs/guide/budgets) and Baseten
+ * (docs.baseten.co/organization/billing) cap a workspace or its models by the month, Vercel caps its gateway apart from
+ * sandboxes (vercel.com/docs/spend-management), and Cloudflare's account alert stops nothing.
+ */
 const jobs = (list: Provider[]): [string, string][] => {
   const hour = (id: string) => list.find((p) => p.id === id)!;
   const us = hour('tangle'), dearer = dearerThanUs(list);
-  const secs = (id: string) => Math.round(measured[id].build!);
-  const built = Object.values(measured).flatMap(({ build }) => build ?? []);
   return [
     ['Claude Code, Codex or OpenCode in the cloud', 'They [come installed](https://docs.tangle.tools/sandbox/cloud-agents), with five more agents. One call hands over the task and returns the result and the tokens used.'],
     ['One dollar cap for the whole job', 'Each sandbox gets [its own cap](https://docs.tangle.tools/sandbox/cost) over the machine and its model calls through Tangle Router, together. We found no other provider here with a cap like it.'],
     ['Agents that run all day for less', `${usd(us.busy)} an hour for 2 shared vCPU and 4 GiB. That undercuts ${dearer} of the other ${list.length - 1}, whether the agent computes or waits. E2B charges ${usd(hour('e2b').busy)}, Daytona ${usd(hour('daytona').busy)}.`],
     ['Code from strangers', 'Give it its own Firecracker microVM. [Name the Firecracker runtime](https://docs.tangle.tools/sandbox/lifecycle) and you get it or an error.'],
     ['An agent that works for days', 'Set the run as long as you like. There is [no upper limit](https://docs.tangle.tools/sandbox/limits#coding-agent-runs), and your budget has the last word.'],
-    ['A repository to install and check', `[${secs('tangle')} seconds](${BOARD}) for a real install and typecheck, ahead of ${built.filter((t) => t > measured.tangle.build!).length} of the ${built.length} measured here. E2B took ${secs('e2b')} and Vercel ${secs('vercel')}.`],
+    ['A repository to install and check', `[${Math.round(measured.tangle.build!)} seconds](${BOARD}) for a real install and typecheck, measured by ComputeSDK on 25 December 2026.`],
     ['An agent you come back to', 'Stop it and pay [nothing for processors, memory or disk](https://docs.tangle.tools/sandbox/cost#stopped-sandboxes-and-snapshots). Its files wait at least 30 days while you have credit.'],
     ['An agent that may reach only what you allow', 'Open the network, allow a list of hosts or block it, and [change that while the agent works](https://docs.tangle.tools/sandbox/egress).'],
     ['Your own servers', 'We set Tangle up on your servers [on request](https://tangle.tools/llms.txt).'],
