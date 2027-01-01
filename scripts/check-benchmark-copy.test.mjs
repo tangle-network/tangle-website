@@ -29,6 +29,9 @@ const table = `${creation} (${dates}). The full suite passed ${Math.round(rate('
 const expected = new Map([
   ['compare.md', [table]],
 ]);
+for (const ext of ['.md', '/index.html']) {
+  expected.set(`compare/ai-agent-sandbox-providers${ext}`, [result(create).replace(/^a m/, 'M')]);
+}
 for (const file of ['llms.txt', 'llms-full.txt']) {
   expected.set(file, [
     `Production benchmarks (${recordDates(bench.window, 'iso')}). ${bench.window.samples.toLocaleString('en-US')} measurements from ${bench.window.runs} test-suite`,
