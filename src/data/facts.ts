@@ -3,6 +3,7 @@
 // publishes (plans.mjs, checked before every deploy), the record /benchmarks draws, and the production cap test /pricing
 // shows. A guide or table prints these values and never types a Tangle number of its own.
 import { formatSpanDuration } from '@tangle-network/charts';
+import { oneEach } from './benchmarks/measures.mjs';
 import { recordDates, timing } from './benchmarks/timing.mjs';
 import bench from './benchmarks/sandbox.json';
 import cap from '../components/home/runs/cap-receipt.json';
@@ -68,7 +69,7 @@ export async function tangleFacts() {
     bench: {
       window: recordDates(bench.window),
       passWindow: recordDates(bench.passed_window),
-      create: timing(created),
+      create: `${timing(created)}, ${oneEach}`,
       replyModels: bench.reply_models.join(' and '),
       suite: { rate: pct(suite), passed: suite.passed.toLocaleString('en-US'), attempts: suite.attempts.toLocaleString('en-US') },
       createRate: {
