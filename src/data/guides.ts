@@ -490,7 +490,7 @@ function router(f: TangleFacts): Guide {
     title: 'Cap LLM spend per API key: a hard dollar limit that holds',
     answer: [
       'Give the key a dollar budget.',
-      'Before each call, Tangle Router sets aside the most that call could cost, and refuses the call if the budget can’t cover it.',
+      'For each call, Tangle Router sets aside the most it could cost, and refuses the call if the budget can’t cover it.',
       `In our test, one key with a ${budget} budget paid for ${machines} sandboxes and got ${test.modelCalls} model calls at the same moment: ${test.answered} were answered, ${test.refused} were refused, and ${charged} was charged in all.`,
       `An answered call also [tells you what it cost](${page}#what-the-cost-looks-like).`,
     ].join(' '),
@@ -500,9 +500,9 @@ function router(f: TangleFacts): Guide {
         head: ['What you need', 'On Tangle', 'What we measured'],
         rows: [
           ['A limit that holds', 'A dollar budget on the key', `${budget} budget: ${charged} charged, ${usd(test.overshootUsd, 2)} over, on ${test.day}`],
-          ['No overshoot when calls arrive together', 'Each call sets aside its highest cost before it runs', `${test.modelCalls} calls sent within ${test.sentWithin} seconds: ${test.answered} answered, ${test.refused} refused`],
-          ['A refusal your code can read', 'HTTP 402 with the code `key_budget_exhausted`', `All ${test.refused} refused calls got it, and none was charged`],
-          ['One limit for models and machines', 'The same key pays for Tangle Router calls and sandboxes', `${usd(test.byType.inference.usd, 3)} for model calls and ${usd(test.byType.compute.usd, 3)} for ${test.machines} sandboxes`],
+          ['No overshoot when calls arrive together', 'Each call sets aside its highest cost before you get an answer', `${test.modelCalls} calls sent within ${test.sentWithin} seconds: ${test.answered} answered, ${test.refused} refused`],
+          ['A refusal your code can read', 'HTTP 402 with a code, such as `key_budget_exhausted`', `All ${test.refused} refused calls got it, and none was charged`],
+          ['One limit for models and machines', 'A key that may use both pays for Tangle Router calls and sandboxes', `${usd(test.byType.inference.usd, 3)} for model calls and ${usd(test.byType.compute.usd, 3)} for ${test.machines} sandboxes`],
           ['The cost of each call', '`usage.cost` in the answer', `$${call.usd} for ${call.inputTokens} tokens in and ${call.outputTokens} out, on ${call.model}`],
         ],
       },
@@ -527,7 +527,7 @@ function router(f: TangleFacts): Guide {
       text: keyBudgetFile.trim(),
     },
     run: [
-      { title: 'Make a key with a budget', text: `Add credit, from ${topup}, and [make a key](https://id.tangle.tools/app/keys/new?for=model). Under “other limits”, set “Most in its whole life” to $25.`, command: getKey.command },
+      { title: 'Make a key with a budget', text: `Add credit, from ${topup}, and [make a key](https://id.tangle.tools/app/keys/new?for=model). Under “other limits”, set “Most in its whole life” to $25. The page also suggests a monthly limit. Empty it if you want only this one.`, command: getKey.command },
       { title: 'Install OpenAI’s client', text: install.text, command: `npm install openai@${dependencies.openai}` },
       { title: 'Run the file', text: 'Save it as `ask.mts`.', command: 'node ask.mts' },
     ],
@@ -541,10 +541,10 @@ function router(f: TangleFacts): Guide {
       ] } },
       { p: 'Our test used a budget for the key’s whole life. A key that was made with another key also counts against the budget of that one.' },
       { h2: 'What a refused call says' },
-      { p: 'Each of these is an HTTP 402, sent before the call reaches a model.' },
+      { p: 'Each of these is an HTTP 402. You get it instead of an answer, and the call costs you nothing.' },
       { table: { head: ['Code', 'What it means', 'What to do'], rows: [
-        ['`key_budget_exhausted`', 'The budget is used up, or this call could cost more than is left', 'Wait for calls still running, give the key more budget, or use another key'],
-        ['`balance_below_useful_answer`', 'What is left would cut the answer too short to be useful', 'Read the amount in the message, or set a lower `max_tokens`'],
+        ['`key_budget_exhausted`', 'The budget is used up, or a call with a low `max_tokens` could still cost more than is left', 'Wait for calls still running, give the key more budget, or use another key'],
+        ['`balance_below_useful_answer`', 'The key’s budget or your credit has something left, but too little for a useful answer. You mostly see it when you set no `max_tokens`', 'Set the lower `max_tokens` the message names, or add budget or credit'],
         ['`payment_required`', 'The account has too little credit', `[Add credit](https://id.tangle.tools/app/billing)`],
       ] } },
       { h2: 'What the cost looks like' },
@@ -553,7 +553,7 @@ function router(f: TangleFacts): Guide {
       { table: { head: ['Tangle Router', 'What it does', 'Source'], rows: ROUTER_ROWS.map(([id, label]) => [label, cells[id].v, cells[id].src ? src(where(cells[id].src), cells[id].src) : '']) } },
     ],
     faq: [
-      { q: 'How do I cap LLM spend per API key?', a: `With Tangle Router, give the key a dollar budget: each call has its highest possible cost set aside before it runs, and is refused with HTTP 402 if the budget can’t cover it. In our test, a key with a ${budget} budget got ${test.modelCalls} calls at the same moment, was charged ${charged} and never went over.` },
+      { q: 'How do I cap LLM spend per API key?', a: `With Tangle Router, give the key a dollar budget: the highest possible cost of each call is set aside, and the call is refused with HTTP 402 if the budget can’t cover it. In our test, a key with a ${budget} budget got ${test.modelCalls} calls at the same moment, was charged ${charged} and never went over.` },
       { q: 'Can each of my users have a limit?', a: `Yes, with a key for each user. The guide to [running agents for your users](${guidePath(GUIDE_SLUGS[3])}) shows it.` },
       { q: 'Can one limit cover sandboxes too?', a: 'Yes, when the key may use both. Its one budget then pays for the sandboxes and for calls through Tangle Router.' },
       { q: 'How do I see what one request cost?', a: 'Read `usage.cost` in the response: in the body of a non-streamed answer, or in the last usage chunk of a stream. It is there on chat completions, the Responses API and Messages alike. A non-streamed answer also sends the same amount in the `X-Tangle-Cost-USD` header.' },
