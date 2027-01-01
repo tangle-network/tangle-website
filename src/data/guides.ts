@@ -552,7 +552,6 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
       title: `${agents.length} coding agents, one word each`,
       table: {
         head: ['Coding agent', 'The word to use', 'First reply arrived'],
-        logos: agents.map(({ logo }) => logo),
         rows: agents.map(({ id, name, starts }) => [name, `\`${id}\``, `${starts} of ${starts}`]),
       },
       more: `They come installed. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
@@ -592,7 +591,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
       ] } },
       { p: 'Pass the same `sessionId` again to go on with a conversation.' },
       { h2: 'Who pays for the model' },
-      { p: `You need no Anthropic or OpenAI key. Name a model with \`backend.model\`, or \`--model\` in the terminal. Without one, every agent starts on a low-cost model, Claude Code too. Model calls go through Tangle Router and come off the same balance as the sandbox. Or connect your [Claude plan](${docs}/cloud-agents-claude-code) or [ChatGPT plan](${docs}/cloud-agents-codex), and that plan pays for the model.` },
+      { p: `Name a model with \`backend.model\`, or \`--model\` in the terminal. Without one, every agent starts on a low-cost model. Model calls through Tangle Router come off the same balance as the sandbox. For Claude models in Claude Code, [sign in inside the sandbox](${docs}/own-plan#claude-code) with your own Claude plan. Codex can use your [ChatGPT plan](${docs}/cloud-agents-codex). Your plan then pays for the model.` },
       { h2: 'What the sandbox costs' },
       { p: `${STANDARD_LABEL} cost ${usd(f.standardHour)} an hour on [shared cores](${PRICING}), billed by the second. ${stoppedCompute}` },
     ],
@@ -622,7 +621,6 @@ function parallel(f: TangleFacts): Guide {
       title: `${word} tasks, ${RUN.seconds} seconds`,
       table: {
         head: ['Task', 'Coding agent', 'Time', 'Tests passing', 'Cost'],
-        logos: RUN.rows.map(({ logo }) => logo),
         rows: RUN.rows.map((row) => [row.task, row.agent, `${row.seconds.toFixed(1)} s`, row.changedCode ? `${RUN.before} before, ${row.passing} after` : 'Answered a question', usd(row.machineUsd + row.modelUsd)]),
       },
       more: `The ${count} sandboxes cost ${usd(RUN.machineUsd)} together, and the model calls ${usd(RUN.modelUsd)}.`,
@@ -663,7 +661,7 @@ function parallel(f: TangleFacts): Guide {
     ],
     faq: [
       { q: 'Can Claude Code and Codex run at the same time?', a: `Yes. Each agent in the list names its own \`harness\`. [Eleven coding agents](${guidePath(GUIDE_SLUGS[5])}) work the same way.` },
-      { q: 'Which model do the agents use?', a: 'Name one with `model` beside the agent. Without it, every agent starts on a low-cost model, Claude Code too.' },
+      { q: 'Which model do the agents use?', a: 'Name one with `model` beside the agent. Without it, every agent starts on a low-cost model.' },
       { q: 'What does each agent cost?', a: 'When every agent is done, the `fleet.finished` event lists each result with `costUsd`: what its own sandbox was charged, model calls included. `fleet.spend()` has the total.' },
       { q: 'What if the budget runs out?', a: 'An agent that reaches it ends with the status `budget_exhausted`. Set the budget well above what you expect to spend, because each running model call reserves the most it could cost.' },
       { q: 'How long can they work?', a: `As long as you set. See [the run limits](${LIMITS_URL}).` },

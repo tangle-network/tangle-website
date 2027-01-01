@@ -1,7 +1,6 @@
 // The recorded run on /guides/run-coding-agents-in-parallel/ and in /parallel-agents.json: twelve agents at once on production,
 // each in its own sandbox. The amounts are the billing record's own lines, which the recording names as its source.
 import fleet from '../components/home/runs/fleet-12.json';
-import { harnessLogoFiles } from './harnesses';
 
 const names: Record<string, string> = { 'claude-code': 'Claude Code', opencode: 'OpenCode' };
 const sum = (key: 'machineUsd' | 'modelUsd') => fleet.rows.reduce((total, row) => total + row[key], 0);
@@ -19,11 +18,11 @@ export const RUN = {
   machineUsd: sum('machineUsd'),
   modelUsd: sum('modelUsd'),
   rows: fleet.rows.map((row) => {
-    const agent = names[row.agent], logo = harnessLogoFiles[row.agent];
-    if (!agent || !logo) throw new Error(`parallel-run: no name or logo for "${row.agent}"`);
+    const agent = names[row.agent];
+    if (!agent) throw new Error(`parallel-run: no name for "${row.agent}"`);
     if (row.outcome !== 'success') throw new Error(`parallel-run: "${row.label}" did not finish, and the page says every agent did`);
     return {
-      task: row.label, agent, logo: `/images/harness/${logo}`, seconds: (row.end - row.start) / 1000,
+      task: row.label, agent, seconds: (row.end - row.start) / 1000,
       changedCode: !row.answer, passing: row.tests.pass, failing: row.tests.fail, machineUsd: row.machineUsd, modelUsd: row.modelUsd,
     };
   }).sort((a, b) => a.seconds - b.seconds),

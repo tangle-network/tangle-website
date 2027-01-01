@@ -17,10 +17,10 @@ export const START_DATES = recordDates(bench.window);
 export const START_MODEL = bench.reply_models.join(' and ');
 
 export async function oneApiAgents() {
-  const agents = (await loadHarnesses()).flatMap(({ id, name, logo }) => {
+  const agents = (await loadHarnesses()).flatMap(({ id, name }) => {
     const row = id === 'acp' ? undefined : starts.find((r) => r.label === name);
     if (!row) return [];
-    return [{ id, name, logo, starts: row.n }];
+    return [{ id, name, starts: row.n }];
   }).sort((a, b) => place(a.id) - place(b.id));
   for (const id of first) {
     if (!agents.some((agent) => agent.id === id)) throw new Error(`one-api: no test starts for ${id}`);
