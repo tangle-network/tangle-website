@@ -18,7 +18,7 @@ import { PROVIDER_KEY } from './router-billing.mjs';
 import { formatUsdCents } from './plans.mjs';
 import { FIRST_TOPUP_MIN_USD, PREPAID } from './first-topup.mjs';
 import { diskSince, hourLabel, hourlyPrice } from './sandbox-hour.mjs';
-import { oneApiAgents, START_DATES } from './one-api';
+import { COUNTED, START_DATES, oneApiAgents } from './one-api';
 import { RUN } from './parallel-run';
 import { MACHINE, MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
 
@@ -540,7 +540,6 @@ console.log("charged USD", response.usage.cost);`,
 /** /guides/claude-code-codex-one-api/. The agents, their words and their test starts are in one-api.ts. */
 async function oneApi(f: TangleFacts): Promise<Guide> {
   const agents = await oneApiAgents();
-  const runs = agents.reduce((sum, { starts }) => sum + starts, 0);
   const docs = 'https://docs.tangle.tools/sandbox';
   return {
     slug: GUIDE_SLUGS[5],
@@ -557,7 +556,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
         rows: agents.map(({ id, name, starts }) => [name, `\`${id}\``, `${starts} of ${starts}`]),
       },
       more: `They come installed. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
-      note: `In all ${runs} test starts (${START_DATES}) the agent got a new sandbox and its first reply arrived, with a test model behind it. Runs that were disturbed or that we couldn’t verify are not counted. The same table is [plain data](/coding-agents.json), free to quote.`,
+      note: `The first reply arrived in all ${COUNTED.starts} counted starts, across ${COUNTED.agents} agents (${START_DATES}), with a test model behind it. The table shows the ${agents.length} that have a recorded run on Tangle. Grok was counted too, and so was Hermes over ACP, a second way to run Hermes. A start counts when the test verified it and nothing disturbed it. The same table is [plain data](/coding-agents.json), free to quote.`,
       file: 'The file that runs any of them',
     },
     card: { job: 'Switch between coding agents', line: 'backend: { type: "codex" }', result: `${agents.length} agents`, text: 'Change one word. The rest of the file stays.' },
