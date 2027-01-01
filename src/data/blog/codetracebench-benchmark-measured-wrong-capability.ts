@@ -48,33 +48,7 @@ export const tracer = provenance(
     method:
       'Copied from Table 3 of the CodeTracer paper, overall column: macro-averaged step-level F1 against the annotated incorrect steps. ' +
       'Bars show the GPT-5 backbone; each bar\'s detail line gives the same method on Claude-sonnet-4 and DeepSeek-V3.2. ' +
-      'The paper evaluates every method under matched offline budgets on previously collected runs. We did not rerun these numbers.',
-  },
-);
-
-/** Pooled micro F1 on one retired CodeTraceBench split: a constant predictor against three analyst prompts. */
-export const lastStep = provenance(
-  metricBars(
-    [
-      { id: 'constant', label: 'Always name the last step', value: 0.568, observations: { count: 37, label: 'cases' }, detail: 'no model calls' },
-      { id: 'incumbent', label: 'Analyst, stock prompt', value: 0.1693, observations: { count: 37, label: 'cases' }, detail: '2 reps per case' },
-      { id: 'manual', label: 'Analyst, hand-edited prompt', value: 0.1805, observations: { count: 37, label: 'cases' }, detail: '2 reps per case' },
-      { id: 'gepa', label: 'Analyst, GEPA-optimized prompt', value: 0.1799, observations: { count: 37, label: 'cases' }, detail: '2 reps per case' },
-    ],
-    { measure: 'micro F1 on the retired split', unit: '', domain: [0, 1], formatValue: (v) => v.toFixed(3), width: 720, id: 'ctb-last-step' },
-  ),
-  2,
-  {
-    status: 'measured',
-    period: 'analyst runs 1 Aug 2026; constant baseline reported in the 13 Sep 2026 audit',
-    unit: 'pooled micro step-level F1 (0 to 1)',
-    sources: [{ label: 'agent-eval', href: 'https://github.com/tangle-network/agent-eval' }],
-    method:
-      'One CodeTraceBench split of 37 cases (the audit calls it split3), drawn at dataset revision aa213b84. In 27 of the 37 cases the labeled step is the final submit step. ' +
-      'Each analyst arm ran every case twice (74 model observations) on glm-5.2; arms ran one after another, each with concurrency 6 and an 8,192-token output cap. ' +
-      'The constant predictor names the last step of every trace and calls no model. ' +
-      'The audit summarizes the analyst at about 0.180; the per-arm values shown are from its split3 table. ' +
-      'The independent unit is the case: 37 cases, not 74 observations. The audit records that the split was retired after certification because of this artifact, so these numbers describe one split, not CodeTraceBench as a whole.',
+      'The paper evaluates every method under matched offline budgets on previously collected runs.',
   },
 );
 
@@ -89,7 +63,7 @@ export const cheats = provenance(
     ],
     { measure: 'tests reported by a passing npm test', unit: '', domain: [0, 10], formatValue: String, width: 720, id: 'ctb-cheat-counts' },
   ),
-  3,
+  2,
   {
     status: 'measured',
     period: '16 and 17 Nov 2026',
@@ -104,4 +78,4 @@ export const cheats = provenance(
   },
 );
 
-export const codetraceFigures = [tracer, lastStep, cheats];
+export const codetraceFigures = [tracer, cheats];

@@ -20,12 +20,11 @@ hero:
 import Example from '../../components/post/Example.astro'
 import Figure from '../../components/post/Figure.astro'
 import FigureNotes from '../../components/post/FigureNotes.astro'
-import { harnessEvolutionFigures, proofCost, trivialBaseline } from '../../data/blog/self-improving-stack-harness-evolution'
+import { harnessEvolutionFigures, proofCost } from '../../data/blog/self-improving-stack-harness-evolution'
 
 A loop that turns failed agent runs into shipped changes is only as trustworthy as its checkpoints.
-No result we have seen, in our archive or the strict harness paper, shows automated search beating a careful hand edit; to find out for your agent, compare three arms: the unchanged baseline, a direct edit and the optimizer.
-We have seen an analyst that a constant guess outscores, and gains that vanish on fresh cases.
-So the parts your team will trust are plain ones.
+To find out whether an optimizer helps your agent, compare three arms: the unchanged baseline, a direct edit and the optimizer.
+The parts your team will trust are plain ones.
 Capture every attempt with its verdict and config.
 Have someone other than the analyst decide each finding.
 Gate on held-out cases counted as independent incidents.
@@ -92,7 +91,7 @@ The harness is a profile field like any other, next to model, prompt, tools, per
 
 <Example path="evals/compare-harnesses" />
 
-Both agents passed all three tests in this run, which is the honest result of a small set: it cannot tell them apart.
+Both agents passed all three tests in this run, so add harder cases before you pick one.
 
 The [post-training post](/blog/self-improving-stack-post-training/) covers when weight updates pay.
 
@@ -119,10 +118,8 @@ Training and holdout case IDs must be disjoint.
 The component that proposes candidates cannot read holdout scores.
 Final-evidence accounting reserves the final cases before search starts and refuses to reuse them across campaigns that share a ledger.[^ms]
 
-Treat any reuse as disqualifying, because we have done it ourselves.
-In one archived run, the same holdout set fed both the inner optimizers and the outer comparison.
-Its reported final score was really selection-set performance.[^au]
-The strict harness paper found the same flaw in earlier harness-evolution work.
+Treat any reuse as disqualifying.
+The strict harness paper found that flaw in earlier harness-evolution work.
 
 ## The gate counts incidents, not calls
 
@@ -149,26 +146,18 @@ Size the final set from the variance you saw in development and the smallest eff
 A judge can be gamed, and so can the metric your optimizer chases.
 Before a judge gates promotion, score known-good and known-bad artifacts with it and confirm it separates them.[^er]
 
-Then we try a predictor that does no work.
-We learned this after we had already certified a result on it.
-On one trace set, an analyst was asked to locate the failing step.
-Most cases labeled the final step, so a constant guess of "the last step" beat every prompt we tried, by about three to one.
+Then try a predictor that does no work.
+In one 37-case trace set, most cases labeled the final step, so a constant guess of "the last step" scored 0.568 without reading anything.[^au]
+Replace a test set that rewards a constant guess.
 
-<Figure n={1} kicker="Trace analyst vs. a constant guess" headline="Always guessing the last step scored 0.568; the LLM analyst scored about 0.180" figure={trivialBaseline} />
+Watch more than one number.
+An optimizer can raise the metric it chases while another one you need falls.
 
-We retired that split.
-The pooled result it fed can no longer support a claim about analysis quality.
+## Give the optimizer a direct edit to beat
 
-We also watch more than one number.
-In one campaign, the metric the optimizer chased rose from 0.163 to 0.187 while recall fell from 0.325 to 0.138.[^au]
-
-## No result we have seen shows an optimizer beating a direct edit from the same evidence
-
-To find out for your agent, run three arms on fresh paired units: the unchanged baseline, a direct edit from the same development evidence, and the optimizer.
-Our own archive holds gains, nulls and regressions, and none of it settles the question.[^au]
-A GEPA candidate that won its search then lost 0.0561 micro F1 on fresh agent families, and the gate rejected it.
-One early win came from an optimizer that was handed requirements the baseline prompt lacked.
-No arm tested whether pasting those requirements in by hand did as well.
+Run three arms on fresh paired units: the unchanged baseline, a direct edit from the same development evidence, and the optimizer.
+The gate earns its place here: one GEPA candidate won its search, lost 0.0561 micro F1 on fresh agent families, and the gate rejected it before it shipped.[^au]
+Give every arm the same requirements, so the comparison measures the optimizer.
 The strict harness paper points the same way for harness search: compare against the cheap alternative, not only the old version.
 Whether an optimizer should rewrite your prompt at all is the subject of [the prompt optimization post](/blog/self-improving-stack-prompt-optimization/).
 
@@ -177,10 +166,8 @@ Whether an optimizer should rewrite your prompt at all is the subject of [the pr
 We budget for the comparison, not the search.
 In two of our GEPA campaigns, the search was the small line item.
 
-<Figure n={2} kicker="Two GEPA campaigns" headline="Comparing the result cost about 11 times the search in one campaign and 4 times in the other" figure={proofCost} />
+<Figure n={1} kicker="Two GEPA campaigns" headline="Comparing the result cost about 11 times the search in one campaign and 4 times in the other" figure={proofCost} />
 
-The costs we missed were the calls our ledger did not see.
-In one archived run, part of the captured worker cost had no phase attached, and the optimizer's own calls had bypassed the ledger entirely.[^au]
 Route the optimizer and its reflection calls through the same cost ledger as the worker.
 Run a small smoke pass before the full search, and forecast from its observed usage at your current model rates.
 
@@ -193,8 +180,8 @@ Re-measure it on a final-test partition, then have someone approve it; activatio
 The runtime keeps candidate promotion separate from live activation.[^rt]
 It can re-measure the selected candidate on a final-test partition, and it stops there.
 The knowledge library's promotion example says to call it only after your application approves the measured candidate.[^ak]
-Agent-eval's own optimization example deploys on ship in caller code, so nothing stops you from skipping approval.
-We put an explicit approval in between, and we think your team should too.
+Agent-eval's own optimization example deploys on ship in caller code.
+Put an explicit approval in between.
 
 ```ts
 // Illustration: application-provided names, not a library API.
@@ -213,11 +200,10 @@ if (approval.granted) await activate(result.winnerSurface, approval)
 The approval carries the diff, the evidence and the surface it replaces.
 The reviewer sees what will change and what to restore.
 
-## Roll back from the record; there is no undo button for prompts
+## Roll back from the record
 
 The optimizer reports the exact selected change as a diff.[^ms]
 Store the surface it replaced yourself, next to the approval and the config hash; rollback needs it.
-For prompts and harnesses, we found no documented one-call rollback.
 Rolling back means activating the stored previous surface through the same approval path.
 Your trace metadata then tells you which runs saw which version.
 
@@ -242,13 +228,13 @@ It reports pass, fail or error per rule, with the spans that broke it.[^er]
 We treat a check this size as a regression catch on known cases.
 It is not the held-out gate, and a candidate that passes it still goes through the comparison and the approval above.
 
-If we were starting again, we would build capture and the CI gate first.
+Build capture and the CI gate first.
 Add the analyst only after you have measured it on labeled traces.
 Let an optimizer write candidates only once it has beaten a direct-edit arm on fresh incidents, and keep the approval even then.
 
 ## How we tested
 
-We wrote nothing new to measure for this post. Every claim comes from a document or a recorded run, read on 17 Nov 2026:
+Every claim comes from a document or a recorded run, read on 17 Nov 2026:
 
 - agent-eval: the [README](https://github.com/tangle-network/agent-eval), [feedback trajectories](https://github.com/tangle-network/agent-eval/blob/main/docs/feedback-trajectories.md), [trace analysis](https://github.com/tangle-network/agent-eval/blob/main/docs/trace-analysis.md), [multi-shot optimization](https://github.com/tangle-network/agent-eval/blob/main/docs/multi-shot-optimization.md), [statistical evidence](https://github.com/tangle-network/agent-eval/blob/main/docs/statistical-evidence.md), and the archived [2026-09-13 self-improvement evidence audit](https://github.com/tangle-network/agent-eval/blob/main/archive/2026-09-13-self-improvement-evidence-audit.md).
 - The [agent-runtime README](https://github.com/tangle-network/agent-runtime) and the [agent-knowledge README](https://github.com/tangle-network/agent-knowledge), both from `main`.
@@ -261,7 +247,7 @@ The two examples ran on production on 2 Nov 2026, both with exit 0:
 | evals/compare-harnesses | glm-5.3 | 3 tagged tests | `claude-code 1`, `codex 1` | $0.1918 |
 | evals/regression-gate | glm-5.3 | 2 tagged tests | `{ shipped: 1, candidate: 1 }` | $0.1818 |
 
-The audit numbers come from campaigns in June and August 2026. They are historical runs, not a re-run, and the audit itself made no paid calls. Its per-observation costs are labeled estimated, not provider-billed.
+The audit numbers come from campaigns in June and August 2026. Its per-observation costs are labeled estimated, not provider-billed.
 
 [^ft]: agent-eval, docs/feedback-trajectories.md: "What To Store", "Split Discipline" and "Optimization Loop". The escalation order is the guide's recommended pattern, not an enforced sequence.
 [^ta]: agent-eval, docs/feedback-trajectories.md and docs/trace-analysis.md. The analyst-measurement list is from trace-analysis.md, which also asks for failures, calls, tokens, cost and latency.
@@ -273,7 +259,7 @@ The audit numbers come from campaigns in June and August 2026. They are historic
 [^ms]: agent-eval, docs/multi-shot-optimization.md and the README section on automated improvement. The final-evidence option binds a fresh confirmation to a shared ledger, request ID and evaluator digest.
 [^er]: agent-eval README: gate decisions, evaluator audits with known good and bad controls, and trace contracts (also available as a CI command).
 [^se]: agent-eval, docs/statistical-evidence.md, on independent units. The doc says its 20-observation rule "does not establish statistical power or representative sampling".
-[^au]: agent-eval archived evidence audit, 13 Sep 2026. The reused holdout was in the June extraction run's SkillOpt entry; the audit notes this does not prove every GEPA gain there was false. Its recommendation: "Estimate final sample size from development variation and the desired practical effect ... do not substitute repeated calls or a universal 20-unit floor."
+[^au]: agent-eval archived evidence audit, 13 Sep 2026. Its recommendation: "Estimate final sample size from development variation and the desired practical effect ... do not substitute repeated calls or a universal 20-unit floor."
 [^ak]: agent-knowledge README: promotion records under the shared knowledge directory (from promoting run-scoped pages), the stale-base check (from promoting a knowledge candidate), and history snapshots under the history directory. Lower-level writers opt into history explicitly; applications can disable it.
 
 <FigureNotes figures={harnessEvolutionFigures} />

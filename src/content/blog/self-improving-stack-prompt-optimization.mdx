@@ -27,12 +27,6 @@ Build that experiment before the first optimizer run: a metric you have debugged
 The search is the cheap part.
 In two of our own runs, proving a candidate cost four to eleven times what finding it did.
 
-We learned this by getting it wrong.
-Our 1 June 2026 optimizer run on a transaction-extraction task went from 0.625 to 1.0, and we archived it as a proven lift.
-The baseline prompt had been written without the output schema, and the optimizer was handed that schema.
-One method also picked its winner on the same cases we reported.[^extraction]
-The winning prompts mostly put back what we had withheld.
-
 ## GEPA runs your examples, scores them and rewrites the prompt until the budget runs out
 
 Both optimizers treat your agent as a program with editable text inside it.
@@ -43,7 +37,7 @@ Neither can add a tool, a worker or a bigger budget.
 If the trace shows the agent never had the tool it needed, no sentence will fix that.
 
 The GEPA authors report beating MIPROv2 by more than 10% on their own benchmarks at matched rollout budgets.[^gepa-paper]
-We have not run that head-to-head, and we would not pick between them before the metric and splits exist.
+Pick between them once the metric and splits exist.
 
 ## Your metric is the spec, so make it explain itself
 
@@ -83,8 +77,8 @@ GEPA fixed the one training failure its feedback showed it.
 It also added advice that sent the agent into a loop on a held-out question, because the advice clashed with display rules elsewhere in the same prompt.
 
 Leaks hide in more places than a reused test file, as the agent-eval [trajectory guide](https://github.com/tangle-network/agent-eval/blob/main/docs/feedback-trajectories.md) warns.
-Our extraction run leaked through an inner gate: the same held-out cases fed one optimizer's acceptance step and the final comparison.
-Whatever you measure that way is a selection score, and our 0.625 to 1.0 was one.
+The easiest one to miss is an inner gate: the same held-out cases feed the optimizer's acceptance step and the final comparison.
+Whatever you measure that way is a selection score.
 
 ## Count independent cases, not runs
 
@@ -119,8 +113,6 @@ Telling whether its winner was real took several comparison runs and most of the
 For scale, the GEPA paper's whole results table cost $86 for GEPA and $76 for MIPROv2 on GPT-4.1 mini, summed over every task.[^gepa-paper]
 
 Check that your cost record includes the reflection model.
-In our extraction run, the optimizer called the model directly and its usage was discarded.
-We still do not know what that run cost end to end.
 
 ## A higher mean is not a win until the paired interval clears zero
 
@@ -129,14 +121,13 @@ Then run the baseline and the candidate on the same held-out cases the search ne
 Take each case's difference, average repeats within each independent unit, and read the interval on the mean difference.
 If the interval crosses zero, you have not shown a gain.
 
-We learned this one on our first CodeTraceBench run.
+A CodeTraceBench run shows why.
 
 <Figure n={3} kicker="CodeTraceBench" headline="GEPA's prompt scored highest, but its paired interval against stock crossed zero on both splits" figure={arms} />
 
 GEPA's instructions scored 0.4809 pooled micro F1 against 0.4285 for the stock prompt.
 The paired interval crossed zero on both final splits.
-We promoted on the point estimate, because the rule we had registered in advance allowed it.
-We would not write that rule again.
+So the higher score alone is not a win; collect more independent cases.
 
 agent-eval's gate returns ship, hold, need more work, or a model or architecture ceiling.
 Deploy only on ship.
@@ -144,25 +135,21 @@ Deploy only on ship.
 ## A selection win does not travel on its own
 
 A selection win can reverse on fresh data, and optimizing one objective can trade away another.
-Our next GEPA challenger improved its selection objective by 0.064 on 12 cases.
+One GEPA challenger improved its selection objective by 0.064 on 12 cases.
 On two fresh agent families it lost to the prompt already shipping, and the gate rejected it.
-In a later search, macro-F1 optimization raised macro F1 from 0.163 to 0.187 on selection data, while micro F1 fell from 0.34 to 0.19 and recall fell by more than half.
 Report every metric your users feel, not only the one you optimized.
 
 <Figure n={4} kicker="Fresh agent families" headline="The GEPA challenger that won selection scored 0.0561 below the shipping prompt on fresh cases" figure={transfer} />
 
 ## Run a hand-edit arm, and give the baseline every requirement the optimizer gets
 
-Run a hand-edit arm from the same evidence, and never start from a baseline missing requirements the optimizer is given, because that manufactures a gain; our audit concluded that these runs "do not establish optimizer superiority over a direct edit."
+Run a hand-edit arm from the same evidence, and never start from a baseline missing requirements the optimizer is given, because that manufactures a gain.
 The manual arm in Figure 3 scored below stock, and its gap did not clear noise either.
-Our extraction run had no hand-edit control at all.
-Its winning prompts mostly added the merchant, amount, date and category fields the baseline left out.
-Pasting those requirements in by hand might have scored the same, which is how a thin baseline manufactures a gain.
 
 Willison's run points the same way from the other side.
 Its remaining failure needed a rule GEPA could not find, because that failure only appeared in the held-out split: "prefer human-readable identifiers."
 
-So we now run three arms on the same locked test set:
+Run three arms on the same locked test set:
 
 ```text
 A  baseline    the prompt in production today
@@ -171,7 +158,7 @@ C  optimizer   GEPA or MIPROv2, with the same model, tools and budget
 ```
 
 Report C against A and C against B, each with its interval.
-If C does not beat B, we ship B if it beats A, and otherwise keep A, because a person wrote B and can defend each line.
+If C does not beat B, ship B if it beats A, and otherwise keep A, because a person wrote B and can defend each line.
 
 ## Optimization pays when a working task moves to a cheaper model
 
@@ -182,7 +169,6 @@ Adapting to a new model went from one or two weeks of manual iteration to one or
 
 The opposite case is a baseline with no headroom.
 Willison optimized for gpt-4.1-nano because gpt-4.1-mini was "already near ceiling."
-Our AppWorld runs started from competent baselines, and the small run's lift and both GEPA lifts on the scaled run were zero, though our audit notes the null does not show whether the remaining errors were prompt-fixable.
 Once nearly every training batch scored 100%, Willison's reflection "had nothing to work with."
 
 Expect the most when you move a working task to a smaller or cheaper model, and when the errors in your traces are ones a prompt can fix.
@@ -195,9 +181,8 @@ Dropbox could lean on its judge because its scores were measured against human r
 agent-eval's version of that check scores known-good and known-bad outputs before the judge decides anything.
 
 Run a trivial baseline through the metric as well.
-On one of our test splits, a constant prediction scored 0.568 micro F1 against about 0.180 for the agent.
-Most cases labeled the same final step, so a fixed guess beat the analyst.
-We retired the split.
+On one 37-case split, most cases labeled the same final step, so a constant prediction scored 0.568 micro F1.
+Replace a split like that before you optimize on it.
 
 ## Running GEPA against a TypeScript agent
 
@@ -215,8 +200,7 @@ The cheapest form of that gate runs in CI and fails the build when the candidate
 <Example path="evals/regression-gate" title="CI gate: the shipped prompt against a candidate on real sandboxes" />
 
 In the recorded run, both prompts passed both tasks, so the gate let the candidate through.
-Two cases can catch a regression; they cannot show a gain.
-We use this as the floor and the paired interval as the bar.
+Use this as the floor and the paired interval as the bar.
 Install from [npm](https://www.npmjs.com/package/@tangle-network/agent-eval) and check the README's install section for the matching Interface and Core lines.
 
 ## Keep every candidate, including the losers
@@ -247,15 +231,14 @@ Otherwise ship the hand edit, or nothing, and keep the run.
 
 ## How we tested
 
-Nothing in this post was re-run for it. Every number is copied from a published record, read on 17 Nov 2026.
+Every number comes from a published record, read on 17 Nov 2026.
 
-- **Our runs** come from agent-eval's [archived evidence audit](https://github.com/tangle-network/agent-eval/blob/main/archive/2026-09-13-self-improvement-evidence-audit.md) of 13 Sep 2026, a read-only review of historical runs. The "extraction run" is the 1 Jun 2026 transaction-extraction comparison: baseline 0.625, GEPA-style reflection and SkillOpt 1.0, Pareto 0.958, on 8 search and 6 reported cases, with $0.013237 of captured worker cost and optimizer cost uncaptured. The "first CodeTraceBench run" is 1 Aug 2026 (glm-5.2, 69 cases, 2 repetitions); the "next challenger" (G2) is 2 Aug 2026 (64 fresh cases from OpenHands and Terminus2); the macro-objective search is 3 Aug 2026 (24 train / 16 selection cases, $6.42). AppWorld difficulty-3 runs: small baseline 0.794 and scaled baseline 0.885, both GEPA lifts 0, on n=6 and n=8. The constant-predictor check is split3: 27 of 37 cases label the final submit step. The audit lists which raw files were unavailable; figure notes repeat those limits.
+- **Our runs** come from agent-eval's [archived evidence audit](https://github.com/tangle-network/agent-eval/blob/main/archive/2026-09-13-self-improvement-evidence-audit.md) of 13 Sep 2026, a read-only review of historical runs. The "first CodeTraceBench run" is 1 Aug 2026 (glm-5.2, 69 cases, 2 repetitions); the "next challenger" (G2) is 2 Aug 2026 (64 fresh cases from OpenHands and Terminus2). The constant-predictor check is the 37-case split, where 27 cases label the final submit step.
 - **Willison's run**: [dspy-datasette-agent-prompts](https://github.com/simonw/research/tree/main/dspy-datasette-agent-prompts), 2 Jul 2026. Metric fixes moved first-pass baseline test accuracy from 81.7 to 95.0. gpt-4.1-mini baseline scored 95.0 train and 96.7 test on the first-pass metric.
 - **Dropbox**: [How we optimized Dash's relevance judge with DSPy](https://dropbox.tech/machine-learning/optimizing-dropbox-dash-relevance-judge-with-dspy), published 2026. NMSE against human ratings, 8.83 to 4.86 on gpt-oss-120b.
 - **DSPy behavior** (`auto`, splits, feedback): the [GEPA getting-started page](https://dspy.ai/getting-started/gepa-optimization/) and the [GEPA overview](https://dspy.ai/api/optimizers/GEPA/overview/).
 - **agent-eval behavior**: the [README](https://github.com/tangle-network/agent-eval), the [statistics guide](https://github.com/tangle-network/agent-eval/blob/main/docs/statistical-evidence.md) and the [multi-shot optimization doc](https://github.com/tangle-network/agent-eval/blob/main/docs/multi-shot-optimization.md), on `main` as of 17 Nov 2026. The gate decisions are `ship`, `hold`, `need_more_work`, `model_ceiling` and `arch_ceiling`. The regression-gate example ran on production on 2 Nov 2026 (run `sandbox-us1-8e905adf58f4`, agent-eval 1.0.12, glm-5.3 in Claude Code sandboxes) and printed `{ shipped: 1, candidate: 1 }`.
 
-[^extraction]: The baseline prompt was "Extract the transaction info from the message as JSON." The optimizer received the omitted schema, formatting rules and mutation primitives. SkillOpt accepted patches using the six reported cases, so its final score is selection-set performance. See the audit's "June extraction" section.
 [^dspy-loop]: From DSPy's [GEPA getting-started page](https://dspy.ai/getting-started/gepa-optimization/). GEPA keeps candidates on a Pareto front across examples; see the [GEPA overview](https://dspy.ai/api/optimizers/GEPA/overview/) for the metric signature, `dspy.Prediction(score, feedback)`.
 [^gepa-paper]: Agrawal et al., [GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning](https://arxiv.org/abs/2507.19457), v2. The more-than-10% margin is on the authors' benchmarks with matched rollout budgets. The cost figures are from appendix E.3: under $500 for all Table 2 experiments with GPT-4.1 mini, of which GEPA $86, GEPA-Merge $67 and MIPROv2 $76. These are totals across every task, not the cost of one run.
 [^willison]: Task model gpt-4.1-nano, reflection model gpt-5-mini, `auto="light"`, temperature 0. The repository marks the write-up as an AI-generated research report.

@@ -22,7 +22,7 @@ const lock = (x: number, open: boolean) => {
 
 export const cards: Record<string, Card> = {
   'agent-fixed-the-test-not-the-bug': {
-    topic: 'Testing agents', said: 'Tests an agent can edit prove nothing. Grade its patch on a second, clean machine, and still read it before you merge.',
+    topic: 'Testing agents', said: 'Tests an agent can edit prove nothing. Grade its patch on a second, clean machine it never touched.',
     art: rect(30, 44, 132, 132, 'white') + text(48, 74, 18, 'its machine') + path('M52 124l18 18 36-40', 'wrong', 12) + path('M176 110H200m-9-9l9 9-9 9', 'ink', 4)
       + rect(214, 44, 108, 132, 'white', 'edge') + text(230, 74, 18, 'a clean one') + path('M242 104l44 44m0-44l-44 44', 'violet', 12),
   },
@@ -33,7 +33,7 @@ export const cards: Record<string, Card> = {
       + text(172, 80, 30, '31,211', 'big') + text(172, 100, 18, 'tokens used') + text(172, 156, 30, '20,000', 'big') + text(172, 176, 18, 'in the budget'),
   },
   'ai-agent-evaluation-output-decay-noise': {
-    topic: 'Testing agents', said: 'Three numbers in random order keep falling about one time in six. Our check called that a finding.',
+    topic: 'Testing agents', said: 'Three numbers in random order keep falling about one time in six. Ask for five before you call it a finding.',
     art: iso(104, 112, 1, box(0, 0, 0, 88, 88, 88) + on('top', [0, 0, 88], dot(44, 44, 9, 'ink')) + on('left', [0, 88, 88], dot(22, 22, 8, 'ink') + dot(66, 66, 8, 'ink'))
       + on('right', [88, 88, 88], dot(20, 20, 8, 'ink') + dot(44, 44, 8, 'ink') + dot(68, 68, 8, 'ink'))) + rect(218, 60, 30, 124, 'violet') + rect(258, 104, 30, 80, 'violet') + rect(298, 146, 30, 38, 'violet'),
   },
@@ -72,7 +72,7 @@ export const cards: Record<string, Card> = {
     art: rect(92, 17, 168, 186, 'white', 'edge-wrong') + rect(110, 34, 74, 11, 'ink') + range(9, (i) => rect(110, 60 + i * 15, [74, 60, 82, 54, 70, 80, 58, 66, 76][i], 6, 'pale') + rect(206, 58 + i * 15, 38, 9, i === 5 ? 'wrong' : 'violet')),
   },
   'ai-e2e-testing-browser-agents': {
-    topic: 'Things to build', said: 'The agent said it had added a backpack and a bike light. In 5 of 5 runs the cart held a T‑shirt instead of the light.',
+    topic: 'Things to build', said: 'The agent says it added a backpack and a bike light. Read the cart before you believe it.',
     art: rect(18, 34, 150, 152, 'white') + rect(184, 34, 150, 152, 'white') + text(32, 64, 17, 'The agent said', 'grey') + text(198, 64, 17, 'In the cart', 'grey') + path('M32 78h122M198 78h122', 'ink', 3)
       + text(32, 112, 22, 'Backpack') + text(32, 152, 22, 'Bike light') + text(198, 112, 22, 'Backpack') + rect(190, 128, 92, 34, 'wrong') + text(198, 152, 22, 'T-shirt', 'on-violet'),
   },

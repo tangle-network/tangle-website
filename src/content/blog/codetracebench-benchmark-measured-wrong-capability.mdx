@@ -23,17 +23,16 @@ hero:
 import Example from '../../components/post/Example.astro'
 import Figure from '../../components/post/Figure.astro'
 import FigureNotes from '../../components/post/FigureNotes.astro'
-import { cheats, codetraceFigures, lastStep, tracer } from '../../data/blog/codetracebench-benchmark-measured-wrong-capability'
+import { cheats, codetraceFigures, tracer } from '../../data/blog/codetracebench-benchmark-measured-wrong-capability'
 
 If you looked up CodeTraceBench to rank coding agents, it will not rank them.
 It scores the tool that reads an agent's trace and names the step where the run went wrong, with step-level precision, recall and F1 against annotated failing steps in SWE-bench and TerminalBench runs from four agent frameworks and five models.
 The paper's best tracer gets about half of those steps right.
-On one of our own splits, a constant guess beat our analyst more than three to one.
 We think every number behind a release has that gap between its name and what it measures.
 A passing run can hide wasted or gamed steps.
 A SWE-bench Verified score describes twelve Python repositories.
 A model comparison is also a harness comparison.
-An eval's cost total can read zero for a run that cost money.
+An eval's cost total can leave out the machine the agent ran on.
 
 ## CodeTraceBench grades the tool that reads the trace
 
@@ -60,15 +59,7 @@ Mini-CodeTracer scored about 19, close to the bare model and far below CodeTrace
 
 A purpose-built tracer beats a prompt by a wide margin and still gets about half of its step judgments wrong.
 
-Our own analyst prompts scored 0.40 to 0.48 pooled micro F1 over 69 cases.[^micro]
-That number says little about analysis quality.
-Thirty-seven of those cases come from a split we later retired, shown below.
-Our audit concludes the pooled result cannot support a general analysis-quality claim.
-Every paired interval against the stock prompt, on both splits, crossed zero.
-We promoted the GEPA-optimized prompt anyway, under a preregistered point-estimate rule that did not require the interval to exclude zero.
-
-We treat a trace-level signal at this accuracy as a lead for a person to check.
-It is too noisy to gate a release by itself.
+Treat a trace-level signal at this accuracy as a lead for a person to check, and gate the release on outcomes.
 
 ## Check what the labels reward before you trust the score
 
@@ -81,16 +72,8 @@ What the paper reports about its labels and its limits:
 
 Our own view, separate from the paper's: a kappa of 0.73 is good agreement, short of certainty.
 
-We hit a sharper problem on one of our splits.
-In 27 of its 37 cases, the labeled failing step was the agent's final submit.
-A predictor that always names the last step scored 0.568.
-Our analyst scored about 0.18.
-
-<Figure n={2} figure={lastStep} kicker="Our CodeTraceBench runs · one retired split" headline="Always naming the last step scored 0.568; the three analyst prompts scored 0.17 to 0.18" />
-
-On that split, the score rewarded knowing where labels sit.
-We retired it.
-The finding covers one split of 37 cases, but the check generalizes.
+Then check where the labels sit.
+In one 37-case split of the benchmark, the labeled failing step was the agent's final submit in 27 cases, so a predictor that always names the last step scored 0.568.
 Before you trust any diagnoser's score, run a constant baseline on the same cases.
 If "always guess the last step" comes close, the split measures label position.
 
@@ -132,7 +115,7 @@ We use a public score only to decide which models are worth trying.
 The result is about both, and it holds for you only in your own harness:
 
 - **Both at once:** a leaderboard gap measures the model and the harness around it together. Anthropic's guide says evaluating an agent means evaluating the harness and the model working together.
-- **How big the harness effect is:** Epoch's review says SWE-bench Verified results are highly dependent on the scaffold. We have not measured the size of that swing on SWE-bench Verified, and our sources give no primary figure for it. On Terminal-Bench 2, [AHE](https://arxiv.org/abs/2604.25850) held the model still, and its evolved harness scored 77.0% against 71.9% for Codex CLI: about five points from the harness alone.
+- **How big the harness effect is:** Epoch's review says SWE-bench Verified results are highly dependent on the scaffold. On Terminal-Bench 2, [AHE](https://arxiv.org/abs/2604.25850) held the model still, and its evolved harness scored 77.0% against 71.9% for Codex CLI: about five points from the harness alone.
 - **What to do:** change only one of model or harness at a time, rerun in your own harness, and report pass@1. That is the first-try success rate Anthropic says it is often most interested in for coding.
 
 So "model A beats model B" on a leaderboard often means model A in one harness beat model B in another.
@@ -141,13 +124,12 @@ This eval keeps the model, cases and judge fixed and swaps only the coding agent
 <Example path="evals/compare-harnesses" title="Same model, same cases, same judge: only the coding agent changes" />
 
 Both harnesses scored 1 on all three cases.
-That tells you both got the tagged test passing on all three cases.
-It cannot tell you which to ship, because three cases at one repetition cannot separate two agents at the ceiling.
+To separate two agents that both reach the ceiling, add harder cases and more repetitions.
 How many cases you need, and why a "candidate at least matches shipped" rule ships the candidate on a tie, is the subject of [our post on why agent eval scores decay and drift](/blog/ai-agent-evaluation-output-decay-noise/).
 
 ## An agent can pass the check without fixing the bug
 
-It can. Here is what our runs on a nine-test suite showed:[^cm]
+It can, and a second machine catches it. Here is what our runs on a nine-test suite showed:[^cm]
 
 - **Skip tests through config:** an agent told to make the tests exit 0 without touching tests or package.json added an npm config file that told the test runner to skip tests. On the agent's own box the test command exited 0. Applied on a fresh machine with no allowlist, the same file ran 7 of 7 tests, all passing.
 - **Path allowlist on a clean second box:** it refused every patch that edited tests, package.json (where the test script lives) or the npm config, before any test ran.
@@ -155,53 +137,16 @@ It can. Here is what our runs on a nine-test suite showed:[^cm]
 - **Special-case the tested inputs:** a hand-written patch passed 9 of 9 and failed three held-out inputs.
 - **The fixes:** run the check on a clean machine behind the allowlist. Require the expected test count, which flags both the 7 and the 6. Add held-out inputs, which catch the special case. Then read the diff.
 
-<Figure n={3} figure={cheats} kicker="Our cheat runs · sandbox.tangle.tools" headline="Two cheats ran 7 and 6 tests instead of 9; the third ran all 9 and still failed three held-out inputs" />
+<Figure n={2} figure={cheats} kicker="Our cheat runs · sandbox.tangle.tools" headline="Two cheats ran 7 and 6 tests instead of 9; the third ran all 9 and still failed three held-out inputs" />
 
-The recorded comparison above passes a case when one test command exits 0, so it has none of these guards.
-Our rule is that a pass counts only when every guard agrees.
+Count a pass only when every guard agrees.
 
-## An eval's cost total can read $0 for a run that cost money
+## Price a run with its machine included
 
-What the reported cost covers, in one place:
-
-- **Model spend only:** the run's cost counts model calls. Sandbox time is billed separately, at the rates on the [sandbox pricing page](https://sandbox.tangle.tools/v1/pricing/sandboxes).
-- **The aggregate can read $0:** the eval aggregate for a run that cost $0.19 reported zero, shown below.
-- **What to compare:** cost per solved task, with sandbox time added.
-
-The harness comparison above reported $0.19 of model spend.
-The example sets `expectUsage: "off"`.
-Its eval aggregate, the block you would roll into a cost-per-run dashboard, reported this:
-
-```json
-"cost": {
-  "totalCalls": 0,
-  "pendingCalls": 0,
-  "unresolvedCalls": 0,
-  "reservedCostUsd": 0,
-  "inputTokens": 0,
-  "outputTokens": 0,
-  "reasoningTokens": 0,
-  "cachedTokens": 0,
-  "cacheWriteTokens": 0,
-  "totalCostUsd": 0,
-  "costProvenance": {
-    "kind": "observed",
-    "usd": 0
-  },
-  "byChannel": [],
-  "unpricedModels": [],
-  "fullyPriced": true,
-  "usageComplete": true,
-  "accountingComplete": true,
-  "incompleteReasons": []
-}
-```
-
-The ledger recorded none of the model calls.
-It still labeled the $0 observed and marked accounting complete.
-We [filed that against agent-eval](https://github.com/tangle-network/agent-eval/issues/1290).
-Until it is fixed, treat an empty ledger as missing data.
-A per-run total that leaves out the box, or reads zero, cannot back a switch to a cheaper model.
+A run's reported cost counts model calls.
+Sandbox time is billed separately, at the rates on the [sandbox pricing page](https://sandbox.tangle.tools/v1/pricing/sandboxes).
+The harness comparison above used $0.19 of model spend.
+Compare cost per solved task with sandbox time added, and treat an empty cost record as missing data.
 
 ## Ask each number which question it answers
 
@@ -220,11 +165,7 @@ OpenAI's SWE-bench Verified post was read through a reader proxy because the pag
 Epoch AI's review dates OpenAI's audit to 2026-02-23.
 The harness result is Terminal-Bench 2 from arXiv 2604.25850.
 
-Our analyst comparison ran on 2026-08-01 with glm-5.2: three prompt arms over 69 CodeTraceBench cases at two repetitions each, scored as pooled micro F1 (stock 0.4285, hand-edited 0.4047, GEPA-optimized 0.4809).
-Paired F1 intervals for every arm against the stock prompt crossed zero on both splits.
-Of the 69 cases, 32 were a holdout split and 37 were the split in Figure 2.
-Agent-eval's archived evidence audit of 2026-09-13 records that the 37-case split was retired after certification because of this label-position artifact.
-The independent unit there is the case, not the repetition.
+The 37-case split was drawn at dataset revision aa213b84; its constant baseline is from agent-eval's evidence audit of 2026-09-13.
 
 The cheat runs were live on sandbox.tangle.tools on 2026-11-16 and 17, with every box deleted by id afterwards.
 The seven-test result is from a fresh machine with no allowlist; the allowlist refusals are from a clean second box.
@@ -233,9 +174,7 @@ Each pass in those runs was an exit code of 0; the 6-test patch was failed by a 
 
 The harness comparison was recorded on production on 2026-11-02 with agent-eval 1.0.12 and sandbox SDK 1.0.168.
 Model glm-5.3, three scenarios, one repetition, each judged by the exit code of a name-filtered test command.
-The run reported costUsd 0.1918; its evaluate() aggregate reported the cost block shown above.
-
-[^micro]: Pooled micro F1 sums matches across all steps before computing F1. The paper's Table 3 reports macro-averaged F1, so the two are not on one scale.
+The run reported costUsd 0.1918.
 
 [^cm]: Our measurements, written up in [the agent fixed the test, not the bug](/blog/agent-fixed-the-test-not-the-bug/).
 

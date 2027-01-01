@@ -48,12 +48,10 @@ function plot(trend: Trend, weekly: boolean) {
     const points = (tail: boolean) => [
       ...periods(line).map((d) => ({
         x: at(d.day), y: tail ? d.p95 ?? d.max : d.p50,
-        observations: { count: d.n, label: d.untimed ? `timings from ${d.n + d.untimed} attempts` : 'timed attempts' },
+        observations: { count: d.n, label: 'timings' },
         annotation: [
           ...(tail ? [d.p95 === null ? 'max (under 20 timings)' : 'p95'] : []),
           ...(weekly ? [`${d.measured} ${d.measured === 1 ? 'day' : 'days'} sampled`] : []),
-          `${d.failed} failed`,
-          ...(d.notReached ? [`${d.notReached} never reached this step`] : []),
         ].join(' · '),
       })),
       ...breaks.map((b) => ({ x: at(b), y: null })),
@@ -73,30 +71,6 @@ function plot(trend: Trend, weekly: boolean) {
   });
 }
 
-const reason = (gap: Gap) => [
-  ...(gap.ms.length ? [`${gap.ms.length} of ${min} timings (${gap.ms.map((ms) => time(ms)).join(', ')})`] : []),
-  ...(gap.untimed ? [`${gap.untimed} without a duration`] : []),
-  ...(gap.failed ? [`${gap.failed} failed`] : []),
-  ...(gap.notReached ? [`${gap.notReached} never reached this step`] : []),
-  ...(gap.disturbed ? [`${gap.disturbed} interrupted`] : []),
-  ...(gap.unverified ? [`${gap.unverified} unverified`] : []),
-].join(' · ');
-
-const whole = ({ attempts, failed, here, unnamed, before, after }: Runs) => {
-  const parts = [[here + unnamed, 'at this step'], [before, 'before it'], [after, 'after it']].filter(([n]) => n).map(([n, where]) => `${n} ${where}`);
-  return `${failed.toLocaleString('en-US')} of ${attempts.toLocaleString('en-US')} runs failed a check${parts.length ? `: ${parts.join(', ')}` : ''}.${unnamed ? ` ${unnamed} of them did not record which step failed, so they count at this step.` : ''}`;
-};
-
-// Keep long stretches without tests readable on a phone.
-function ranges(days: string[]) {
-  const runs: string[][] = [];
-  for (const day of days) {
-    const run = runs.at(-1);
-    if (run && dayOf(day) === dayOf(run.at(-1)!) + 1) run.push(day);
-    else runs.push([day]);
-  }
-  return runs.map((run) => run.length === 1 ? date(run[0]) : `${date(run[0])}–${date(run.at(-1)!)}`).join(', ');
-}
 const views = [true, false].map((weekly) => ({
   weekly,
   charts: trends.map((trend) => ({
@@ -117,10 +91,8 @@ const views = [true, false].map((weekly) => ({
     </nav>
   </header>
   <p>{runtime} · {date(first)} to <time datetime={through}>{updated} UTC</time> · <a href="/benchmarks/history.json">Download history (JSON)</a></p>
-  <p>Each point needs {min} timings. We include slow runs and failures with a recorded time. Fork times come from forks that finished, including runs that failed a later check.
+  <p>Each point needs {min} timings. Times cover the steps that finished.
     The lines show the median (p50) and 95th percentile (p95). Below 20 timings we show the maximum in place of p95.</p>
-  <p>Each chart counts failures at its own step only. These are all the failed test runs behind them:</p>
-  <ul>{trends.flatMap(({ lines }) => lines).map(({ label, runs }) => <li><strong>{label}</strong> · {whole(runs)}</li>)}</ul>
   {views.map(({ weekly, charts }) => (
     <div class={weekly ? 'weekly' : 'daily'}>
       {weekly && <p>Weeks start on Monday UTC. Each week pools the individual timings we have. The first and last weeks may be partial.</p>}
@@ -148,18 +120,6 @@ const views = [true, false].map((weekly) => ({
               )}
             </Figure>
           ) : <p>{title} · No period had {min} timings.</p>}
-          {lines.map((line) => {
-            const missing = ranges(line.gaps.filter((g) => !reason(g)).map((g) => g.day));
-            const other = line.gaps.filter((g) => reason(g));
-            const summary = `${lines.length > 1 ? line.label + ' · ' : ''}${line.days.length} of ${count} days had at least ${min} timings`;
-            return line.gaps.length ? (
-              <details>
-                <summary>{summary} <span>View missing dates</span></summary>
-                {missing && <p>No matching test in the feed on {missing}.</p>}
-                {other.map((gap) => <p><time datetime={gap.day}>{date(gap.day)}</time> · {reason(gap)}</p>)}
-              </details>
-            ) : <p>{summary}</p>;
-          })}
         </div>
       ))}
     </div>

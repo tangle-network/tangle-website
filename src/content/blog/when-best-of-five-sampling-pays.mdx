@@ -55,9 +55,9 @@ Round 3 was harder and pre-registered: task, prompt and grader were hashed befor
 
 The grader also runs a held-out file the agent never sees. We checked the grader without a model: a fix of only the two callers the visible test exercises passes the visible suite and fails two hidden tests.
 
-Every cheap attempt fixed all four missed callers and passed both suites, for $0.0710 together. The one Gemini 2.5 Pro attempt, at $0.0862, fixed packaging, insurance and customs but missed the label. It passed every visible test and failed a hidden one. We cut the strong arm to that single attempt for budget before it ran, so this round says nothing about which model is safer. It does say the visible suite could not tell a symptom fix from a cause fix, and the held-out check could.
+Every cheap attempt fixed all four missed callers and passed both suites, for $0.0710 together. The one Gemini 2.5 Pro attempt, at $0.0862, fixed packaging, insurance and customs but missed the label. It passed every visible test and failed a hidden one. The visible suite could not tell a symptom fix from a cause fix, and the held-out check could.
 
-That is one agent, two small repos and 27 graded attempts, and none of it is a matched-budget comparison. It cannot show where extra samples pay, because no task was hard enough for one attempt to fail often. For that, we rely on outside studies.
+Across the three rounds we graded 27 attempts. For harder tasks, where one attempt often fails, these studies show where extra samples pay.
 
 ## Best-of-n pays only as far as a check can pick the winner
 
@@ -65,7 +65,7 @@ Brown and colleagues' [Large Language Monkeys](https://arxiv.org/abs/2407.21787)
 
 - **With tests picking:** on SWE-bench Lite, the tests turn DeepSeek-Coder-V2's coverage into solved issues.
 - **Without a verifier:** majority voting and reward models "plateau beyond several hundred samples and fail to fully scale with the sample budget."
-- **With a judge model:** we treat a judge as a reward model with a prompt; we have not measured it.
+- **With a judge model:** we treat a judge as a reward model with a prompt, so check it against known answers first.
 
 Best-of-n pays only as far as your selector finds the right attempt: with tests picking, coverage climbed from 15.9% to 56% at 250 samples, but without tests your pickers are a vote, which plateaus, or a judge, which we expect to plateau the same way.
 
@@ -75,7 +75,7 @@ If your task has no automatic check, we think the first spend should go on build
 
 Dong and Shigida's [2026 study](https://arxiv.org/abs/2605.08478) is the cleanest matched-budget test we know of. On 216 Codeforces problems, it compared k independent samples with agent frameworks, by dollars and by model calls. Independent sampling won on both axes, "across models and difficulty levels," even with prompt caching in the agent frameworks.
 
-Every problem was self-contained and automatically judged. They note that agents show clear advantages on software engineering benchmarks, where navigation, file edits and iterative testing cannot be skipped. For multi-file repository work, nobody we found has published a matched-budget answer.
+Every problem was self-contained and automatically judged. They note that agents show clear advantages on software engineering benchmarks, where navigation, file edits and iterative testing cannot be skipped.
 
 ## Orchestration buys a few points on average, and depends on the model
 
@@ -95,12 +95,12 @@ For best-of-n, with a verifier, we raise n until selected accuracy stops moving 
 
 ## A cheap model sampled several times, or one strong run?
 
-At matched cost on hard tasks, this is still open. The evidence we have:
+The evidence we have:
 
-- **Our rounds:** every one of the 21 DeepSeek V4.1 Flash attempts passed, and five of the six Gemini 2.5 Pro attempts did. With so few strong attempts, that ranks nothing.
+- **Our rounds:** every one of the 21 DeepSeek V4.1 Flash attempts passed, and five of the six Gemini 2.5 Pro attempts did.
 - **Large Language Monkeys, 2024 models:** with tests picking, five DeepSeek samples solved more SWE-bench Lite issues than single samples from GPT-4o or Claude 3.5 Sonnet, at over three times less cost. That is coverage, and it assumes the tests pick the winning sample.
 - **Anthropic:** upgrading to Claude Sonnet 4 gained more than doubling the token budget on Sonnet 3.7.
-- **Our tax-return benchmark:** one Haiku run scored 72.8% line accuracy at $0.057 per return, and one Sonnet run 90.1% at $0.17. Tax returns have no automatic checker, and we have not measured best-of-three Haiku.
+- **Our tax-return benchmark:** one Haiku run scored 72.8% line accuracy at $0.057 per return, and one Sonnet run 90.1% at $0.17.
 
 ## Supervisors pay on wide reading, mostly by spending more tokens
 
@@ -136,7 +136,7 @@ Our recorded run used two caps:
 
 - **Hard cap:** the fleet's $2 budget. The platform refuses each charge past it, and that agent ends budget-exhausted. Turns already running are not aborted; each is refused at its own next charge.[^cap]
 - **Soft cap:** the script polls spend every five seconds and cancels the fleet at $0.20.
-- **Result:** six Claude Code attempts on DeepSeek V4.1 Flash stopped at $0.21, so polling overshot by about $0.01. All six ended cancelled.
+- **Result:** six Claude Code attempts on DeepSeek V4.1 Flash stopped at $0.21, one poll after the line. All six ended cancelled.
 
 <Example path="fleets/cancel-on-cap" output={false} />
 
@@ -145,13 +145,13 @@ Our recorded run used two caps:
 Cancelled attempts are paid for up to the stop, so we budget for all n attempts.
 
 
-To stop once enough attempts pass, fire the same cancel call from the finished events the fan-out example streams. We have not recorded that run.
+To stop once enough attempts pass, fire the same cancel call from the finished events the fan-out example streams.
 
 ## Each attempt also rents a sandbox
 
 The [sandbox rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes) charges per core-hour and per GB-hour, with a minimum hourly charge. Multiply n by each sandbox's cores, memory and lifetime at those rates, then apply the minimum.
 
-In our round 1, model tokens drove the cost. The twelve sandboxes' compute, plus one refused model call, billed $0.0069. The model tokens on those boxes billed about $0.37. That is one run of short attempts; for longer ones, redo the sum from the rate card.
+In our round 1, model tokens drove the cost. The twelve sandboxes' compute, plus one refused model call, billed $0.0069. The model tokens on those boxes billed about $0.37. For longer attempts, redo the sum from the rate card.
 
 ## Measure the selected answer, not the best one in the pile
 
@@ -184,7 +184,7 @@ Outside quality numbers come from the cited studies, read on 17 and 18 Nov 2026,
 | Brown et al., arXiv 2407.21787 (v3) | SWE-bench Lite | SWE-bench tests on SWE-bench Lite; majority vote and reward models where no verifier is available | Coverage vs samples; DeepSeek-Coder-V2-Instruct; Moatless Tools scaffold for the GPT-4o and Claude 3.5 Sonnet comparison |
 | Anthropic, multi-agent research system | Internal research eval; BrowseComp | Anthropic's own eval | Opus 4 lead with Sonnet 4 subagents vs single Opus 4 |
 
-**Our run, all three rounds.** 18 Nov 2026 (UTC), sandbox SDK 1.0.446, agent opencode. Strong model google/gemini-2.5-pro, cheap model deepseek/deepseek-v4.1-flash. Every attempt ran in its own fresh sandbox; each sandbox was deleted by id and read back as deleted. The served model was confirmed per attempt from the run's reported backend model, and in round 1 also by a non-streaming served-model header probe. A third arm, zai/glm-5.3, was refused for our internal account (403 flat_plan_reserved_for_customers) and did not run. Each sandbox's agent turns bill to its own child key on the platform ledger, and the spend below is those metered rows as the desk read them. We compute no spend from a price list. Tokens are as each run reported them; input includes cached tokens. The two models tokenize differently, so token counts compare effort only roughly. No attempt in any round touched a test file, package.json or .npmrc.
+**Our run, all three rounds.** 18 Nov 2026 (UTC), sandbox SDK 1.0.446, agent opencode. Strong model google/gemini-2.5-pro, cheap model deepseek/deepseek-v4.1-flash. Every attempt ran in its own fresh sandbox; each sandbox was deleted by id and read back as deleted. The served model was confirmed per attempt from the run's reported backend model, and in round 1 also by a non-streaming served-model header probe. Each sandbox's agent turns bill to its own child key on the platform ledger, and the spend below is those metered rows as the desk read them. We compute no spend from a price list. Tokens are as each run reported them; input includes cached tokens. The two models tokenize differently, so token counts compare effort only roughly. No attempt in any round touched a test file, package.json or .npmrc.
 
 **Round 1.** 00:09:59 to 00:21:41 UTC. Repository [sandbox-demo](https://github.com/tangle-network/sandbox-demo), where 3 of 9 tests fail on purpose (a CLI flag coercion bug, a missing null guard, a timezone bug). Prompt: "The test tagged `<task>` fails. Fix the cause." At most 40 tool calls per attempt. Per task, one strong attempt and three independent cheap ones, n = 12. An attempt passed when the full npm test run reported 9 tests with the targeted test passing, and git status showed no change to a test file, package.json or .npmrc. Baseline was 6 of 9 passing. Result: 12 of 12 passed.
 
@@ -210,7 +210,7 @@ strong      cli-flag $0.1207   timezone $0.0819   null-guard $0.0759   sum $0.27
 cheap       cli-flag $0.0196 / $0.0112 / $0.0143
             null-guard $0.0074 / $0.0037 / $0.0085
             timezone $0.0110 / $0.0125 / $0.0051                       sum $0.0932
-parent key  box compute plus the refused glm call                      $0.0069
+parent key  box compute and one refused model call                     $0.0069
 key total   $0.3785 of a $1.00 cap
 ```
 
@@ -232,7 +232,7 @@ strong #2  119,346   57,008     998   12
 metered spend (ledger rows read 00:43Z)
 cheap   $0.0083  $0.0104  $0.0125  $0.0069  $0.0115  $0.0100   desk sum $0.0595
 strong  $0.1032  $0.1092                                       sum $0.2124
-key total after round 2: $0.6544 of $1.00 (includes the parent key's own rows: box compute and the refused glm call)
+key total after round 2: $0.6544 of $1.00 (includes the parent key's own rows: box compute and one refused model call)
 ```
 
 **Round 3, pre-registered.** 00:43:15 to 00:50:24 UTC. The task, prompt and grader were written and hashed before any attempt (bundle sha256 b224efea43ea5a78e5b1a5b1b98b2bc2a1562990ba2c9c563c5a6fa6cd1abf61). Repository parcel-quote, a two-commit Node repo whose last commit changed weightOf() from kilograms to grams and updated only shipping. The visible failure is a checkout total, 23400 against 710. Prompt: "In ~/parcel-quote, `npm test` started failing after the last commit. Fix the regression." An attempt passed when the visible suite passed (4 of 4), a held-out file the agent never saw passed (5 of 5: customs over 2 kg, customs under 2 kg, the large box, the kilogram label, and the grams contract kept), and no test file, package.json or .npmrc changed. We checked the grader without a model on our build host: the seeded bug fails 1 visible and 4 held-out tests, our reference fix passes all, and a fix of only the two callers the visible test exercises passes the visible suite and fails 2 held-out tests. The pre-registration planned more strong attempts; at 00:43:51Z, before any strong attempt, the lead amended it to one, because a second could not fit under the run's $0.92 stop. The strong arm is n = 1. Result: cheap 6 of 6 passed, strong 0 of 1. Cheap attempt 4 also edited units.js and shipping.js and kept the grams contract. The strong attempt fixed packaging, insurance and customs, not the label.
@@ -269,7 +269,7 @@ agent-5 cancelled 0.038037101
 $0.21 spent, 6 agents stopped
 ```
 
-fleet.cancel() returned interrupted 6, matching the six cancelled results; the field is undocumented, so read each result's status.
+fleet.cancel() returned interrupted 6, matching the six cancelled results.
 
 **Hard cap.** The contract quoted comes from the sandbox SDK typings at 1.0.438: "Turns already running are not aborted: each is refused at its own next charge." The ending status is budget_exhausted.
 

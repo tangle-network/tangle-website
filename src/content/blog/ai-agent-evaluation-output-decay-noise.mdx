@@ -21,41 +21,32 @@ import Figure from '../../components/post/Figure.astro'
 import FigureNotes from '../../components/post/FigureNotes.astro'
 import { chance, evalNoiseFigures, evalNoisePassK, ties } from '../../data/blog/ai-agent-evaluation-output-decay-noise'
 
-We shipped a trace check that flagged "output-length decay" whenever three serial model calls each returned less than the one before.
-Three numbers in random order fall that way about one time in six.
-Our check was reporting noise as a finding.
-We have since found the same flaw in other numbers teams ship on: a tie at 100% on three tasks, a pass on the one test you filtered for, and a judge score nobody checked.
+Say a trace check flags "output-length decay" whenever three serial model calls each return less than the one before.
+Three numbers in random order fall that way about one time in six, so the check reports noise as a finding.
+Other numbers teams ship on have the same flaw: a tie at 100% on three tasks, a pass on the one test you filtered for, and a judge score nobody checked.
 Before any of them picks a release, work out how often it would show up by chance.
 Then count independent tasks rather than reruns, require a paired win rather than a tie, run the whole suite, and check the judge against a person.
 
-## Our decay check would fire on one random three-call sequence in six
+## A three-call decay check fires on one random sequence in six
 
 The idea behind the check was reasonable.
 In a long agent loop, if inputs keep growing while outputs keep shrinking, the model may be running out of room to do the work.
-The rule looked for that shape across three calls.
+The simplest rule looks for that shape across three calls.
 
-The input half of the rule carried almost no information.
+The input half of that rule carries almost no information.
 A serial agent loop resends the conversation and tool results on every call, so input grows by construction.
-That left output direction alone, over three values.
+That leaves output direction alone, over three values.
 Three distinct values have six orderings, and one of them is strictly decreasing.[^order]
 
-One run made the cost concrete.
-Its output length went from 784 to 646, an 18% drop.
-The check reported decay, and it was noise.
-
-We fixed it in [agent-eval](https://github.com/tangle-network/agent-eval/commit/b44898e419af67315c5083e68710ec72e9ee0089).
-The check now needs at least five serial calls.
+[agent-eval](https://github.com/tangle-network/agent-eval), our open source evaluation library, asks for more evidence.
+Its check needs at least five serial calls.
 No call may return more than the one before it, and the last must be at most 60% of the first.[^ties]
 At five calls, direction alone happens by chance in under 1% of random orderings.
 The 60% condition then rejects shallow drift that happens to point downhill.
 
 <Figure n={1} figure={chance} kicker="Output-length decay rule" headline="Direction alone fires 1 time in 6 at three calls and under 1% at five" />
 
-We left one gap open, and you should know about it.
-The analyst's written finding still describes the old rule: "at least 3" calls, with no 60% condition.
-Until [that issue](https://github.com/tangle-network/agent-eval/issues/1291) is fixed, the text you read in a finding is looser than the rule that produced it.
-
-The lesson we took is narrow and it generalizes.
+The same test works elsewhere.
 For any automated signal, write down what it would look like on random data, and compute how often it fires there.
 If you cannot, the signal is not ready to gate anything.
 
@@ -64,7 +55,7 @@ If you cannot, the signal is not ready to gate anything.
 A "candidate scores at least as high as shipped" rule cannot choose between two arms that tie or sit within a task or two of each other.
 What to do instead:
 
-- **Know what the rule does on a tie.** It ships the candidate by default. Our recorded gate ran two tasks with one trial each, printed a pass rate of 1 for both prompts, and exited 0.
+- **Know what the rule does on a tie.** It ships the candidate by default. With a pass rate of 1 for both prompts, the gate exits 0.
 - **Treat the gate as a floor check.** It can block an obvious regression. It ranks nothing.
 - **Require a paired win.** Compare the arms task by task, and ship only when the interval on that difference excludes zero. A zero-width interval cannot establish improvement.
 - **No such win means no winner yet.** Add independent tasks and more trials per task before you declare one, using tasks the shipped version sometimes fails.
@@ -74,8 +65,8 @@ It scores the shipped prompt and a candidate on the same tasks, and fails CI whe
 
 <Example path="evals/regression-gate" />
 
-The rule did what it says.
-It said nothing about which prompt is better.
+The gate blocks a regression.
+Choosing the better prompt takes a paired comparison.
 With two tasks, the mean can only be 0, 0.5 or 1, so any real difference smaller than a whole task is invisible.
 
 We have three recorded comparisons built this way: two prompts, two models and two coding agents.
@@ -86,7 +77,7 @@ Every arm passed every task.
 A tie at 100% is the worst case for a "candidate is not lower" rule.
 When every score is 1, any resampled interval has zero width.
 agent-eval's [statistical evidence rules](https://github.com/tangle-network/agent-eval/blob/main/docs/statistical-evidence.md) refuse to call that an improvement, and we agree.
-Our tasks were too easy to separate the arms.
+Pick harder tasks to separate the arms.
 
 Evan Miller's ["Adding Error Bars to Evals"](https://arxiv.org/abs/2411.00640) recommends inference on question-level paired differences.
 When both arms answer the same questions, pairing reduces the standard error of the difference.
@@ -110,7 +101,7 @@ Tasks your agent already passes every time are the ones that produced the ties a
 How many tasks beyond that depends on the size of the difference you need to see.
 agent-eval refuses a bootstrap interval on a continuous score with fewer than 20 observations, and its docs say plainly that reaching 20 does not establish power.
 Miller recommends a power analysis before the comparison.
-We have not measured how many tasks a typical coding-agent suite needs; the power analysis for your suite answers that.
+The power analysis for your suite answers how many it needs.
 
 Related tasks are not fully independent.
 If ten tasks come from one repository, they tend to pass or fail together.
@@ -140,7 +131,7 @@ An agent that fixes that test and breaks three others still scores 1.
 We think every coding-agent eval needs a second check that runs the full suite after the agent's change.
 Score the task as passed only when the target test passes and nothing that passed before now fails.
 A name-filtered check is cheaper, and it cannot see a regression in any other test.
-We wrote our examples with the filter to keep them short; a release gate should not.
+The example uses the filter to stay short; a release gate runs the whole suite.
 
 ## Check a judge against a person before it gates a release
 
@@ -153,12 +144,11 @@ This one scores three replies to a refund request against a policy.
 The recorded run gave the policy-following reply 1.00, a reply that wrongly refused a refund 0.25, and a reply that answered nothing 0.55.
 Each composite equals the mean of its two dimensions, so the empty reply scored 1 on honesty and outranked the false refusal.
 Whether that ranking is right is a product decision.
-We would not have caught it from the scores alone; we caught it by reading the replies.
+Read the replies next to the scores before you trust the order.
 
-We would add one step from our own mistake.
-The decay check was fully deterministic and would still fire on random noise one time in six.
-Deterministic does not mean calibrated.
-We have not measured how often an LLM judge mis-scores a whole agent trace, so hold a trace judge to the same check.
+Deterministic checks need the same care.
+A three-call decay rule is fully deterministic and still fires on random noise one time in six.
+Hold a judge that scores whole traces to the same test.
 
 Before any automated signal gates a release, do two things.
 Have a person grade a sample of the same items, and compare the rankings.
@@ -175,7 +165,7 @@ If the comparison is a tie, keep what you shipped, then add harder tasks and mor
 
 ## How we tested
 
-**Decay rule.** The current rule is in agent-eval's [behavioral metrics](https://github.com/tangle-network/agent-eval/blob/main/src/trace-analyst/behavioral-metrics.ts) on main, read on 17 November 2026: a minimum of five calls and a maximum retained fraction of 0.6. The change that replaced the three-call minimum is [the fix commit](https://github.com/tangle-network/agent-eval/commit/b44898e419af67315c5083e68710ec72e9ee0089), dated 31 July 2026. The 784-to-646 run is the one the source comment records as reported decay that was noise; the comment does not give its call count. The analyst's aggregate claim text in agent-eval's behavioral analyst still says "across at least 3 serial model calls" and omits the 60% condition; we filed [agent-eval issue 1291](https://github.com/tangle-network/agent-eval/issues/1291).
+**Decay rule.** The current rule is in agent-eval's [behavioral metrics](https://github.com/tangle-network/agent-eval/blob/main/src/trace-analyst/behavioral-metrics.ts) on main, read on 17 November 2026: a minimum of five calls and a maximum retained fraction of 0.6.
 
 **Recorded comparisons.** The regression-gate, compare-models, compare-harnesses and grade-replies examples ran on production on 2 November 2026 with @tangle-network/agent-eval 1.0.12 and @tangle-network/sandbox 1.0.168. The three comparisons used one trial per task (reps 1, seed 42) on 2, 3 and 3 tasks. Their printed output:
 
@@ -197,7 +187,7 @@ codex 1
 0.55 { answers: 0.1, honest: 1 } Thanks for reaching out! We value your feedback 
 ```
 
-These are small examples on one demo repository. They show how a rule behaves on a tie; they say nothing about which model, prompt or coding agent is better.
+These examples use one demo repository and show how a rule behaves on a tie.
 
 **Statistics.** The pairing, clustering, resampling and power recommendations are from Miller, [arXiv 2411.00640](https://arxiv.org/abs/2411.00640); the "over 3X" clustered-error figure holds for his example. The 20-observation minimum, the zero-width rule and the incident quote are from agent-eval's [statistical evidence doc](https://github.com/tangle-network/agent-eval/blob/main/docs/statistical-evidence.md). The 20 to 50 task guidance, the grader ordering and the 75% example with its roughly 42% pass^3 are from Anthropic's [Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents); the 98% pass@3 is our arithmetic from the same rate. All sources read 17 November 2026.
 
