@@ -1,0 +1,85 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageTitle from '../../components/PageTitle.astro';
+import StartNow from '../../components/StartNow.astro';
+import { breadcrumbNode } from '../../data/schema.mjs';
+import { inlineHtml } from '../../data/inline';
+import { CHECKED, DESCRIPTION, H1, LEFT_OUT, MD_PATH, PATH, SOURCES, TITLE, whichSandbox } from '../../data/which-sandbox';
+
+const { answer, tables: [jobs, ...tables], pages } = await whichSandbox();
+---
+
+<BaseLayout ground="light" title={TITLE} description={DESCRIPTION}
+  jsonLd={[breadcrumbNode([
+    { name: 'Home', url: 'https://tangle.tools/' },
+    { name: 'Compare', url: 'https://tangle.tools/compare/' },
+    { name: H1, url: `https://tangle.tools${PATH}` },
+  ])]}>
+  <link slot="head" rel="alternate" type="text/markdown" href={MD_PATH} title={`${H1} (Markdown)`} />
+  <div class="which">
+    <div class="site-wrap">
+      <PageTitle title={H1} eyebrow="Compare sandboxes" eyebrowHref="/compare/" summary={answer} />
+
+      <section id={jobs.id}>
+        <h2>{jobs.title}</h2>
+        <dl class="jobs">
+          {jobs.rows.map(([need, get]) => (
+            <div><dt>{need}</dt><dd set:html={inlineHtml(get)} /></div>
+          ))}
+        </dl>
+      </section>
+
+      {tables.map((table) => (
+        <section id={table.id}>
+          <h2>{table.title}</h2>
+          {table.text && <p class="words" set:html={inlineHtml(table.text)} />}
+          <div class="scroll" role="region" aria-label={table.title} tabindex="0">
+            <table style={`--cols: ${table.head.length - 1}`}>
+              <caption>Checked {CHECKED}</caption>
+              <thead><tr>{table.head.map((label) => <th scope="col">{label}</th>)}</tr></thead>
+              <tbody>
+                {table.rows.map(([name, ...cells]) => (
+                  <tr class:list={{ ours: name === 'Tangle' }}><th scope="row">{pages[name] ? <a href={pages[name]}>{name}</a> : name}</th>{cells.map((cell) => <td class:list={{ none: /^Not /.test(cell) }} set:html={inlineHtml(cell)} />)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+
+      <section id="sources">
+        <p class="words" set:html={inlineHtml(LEFT_OUT)} />
+        <p class="words" set:html={inlineHtml(SOURCES)} />
+      </section>
+    </div>
+    <StartNow />
+  </div>
+</BaseLayout>
+
+<style>
+  .which { color: var(--text-primary); }
+  section { padding-bottom: clamp(2.5rem, 5vw, 4.5rem); }
+  h2 { font: 600 var(--font-size-3xl)/1.2 var(--font-display); letter-spacing: -.04em; }
+  .words, dd, td { color: var(--text-secondary); line-height: 1.5; }
+  .words { max-width: 46rem; margin-block: .9rem 0; font-size: var(--font-size-lg); }
+  .words :global(a), dd :global(a), td :global(a), tbody th a { color: var(--accent-text); }
+  .words :global(a:hover), dd :global(a:hover), td :global(a:hover), tbody th a:hover { text-decoration: underline; text-underline-offset: .22em; }
+  dl { margin: 1.25rem 0 0; }
+  dt { font-size: var(--font-size-lg); font-weight: 600; }
+  dd { margin: 0; font-size: var(--font-size-lg); }
+  .jobs div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: .35rem 2.5rem; padding-block: 1.1rem; border-top: 1px solid var(--border-default); }
+  .scroll { overflow-x: auto; margin-top: 1.25rem; }
+  table { width: 100%; min-width: calc(9rem + var(--cols) * 12rem); border-collapse: collapse; }
+  caption { padding-bottom: .6rem; text-align: left; color: var(--text-secondary); font-size: var(--font-size-sm); }
+  th, td { padding: .75rem 1.25rem .75rem 0; border-top: 1px solid var(--border-default); text-align: left; vertical-align: top; font-variant-numeric: tabular-nums; }
+  thead th { border-top: 0; color: var(--text-secondary); font-weight: 600; }
+  tbody th { width: 9rem; font-weight: 600; }
+  th:first-child { position: sticky; left: 0; z-index: 1; background: var(--depth-1); }
+  .ours > *, .ours > th:first-child { background: var(--depth-2); }
+  .none { opacity: .7; }
+  @media (max-width: 760px) {
+    .jobs div { grid-template-columns: minmax(0, 1fr); }
+    table { min-width: calc(7rem + var(--cols) * 10rem); }
+    tbody th { width: 7rem; }
+  }
+</style>
