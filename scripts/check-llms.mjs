@@ -37,14 +37,15 @@ export const FILES = [
   { path: '/.well-known/tangle-agent.json', type: 'application/json' },
   { path: '/.well-known/tangle-products.json', type: 'application/json' },
   { path: '/.well-known/tangle-browser-agent.json', type: 'application/json' },
+  { path: '/.well-known/ai-catalog.json', type: 'application/json' },
 ];
 
 /** Endpoints the files name as needing a key: they must answer 401 without one, which proves they exist. */
 const NEEDS_KEY = new Set(['https://router.tangle.tools/v1/models', 'https://id.tangle.tools/v1/hub']);
 /** API base URLs the files name so a client can be pointed at them; they are not pages, and their routes are checked instead. */
 const API_BASES = new Set(['https://router.tangle.tools/v1']);
-/** POST-only routes the files call with curl: a GET must answer 405, which proves the route exists. */
-const POST_ONLY = new Set(['https://router.tangle.tools/v1/chat/completions']);
+/** POST-only routes the files name or call with curl: a GET must answer 405, which proves the route exists. */
+const POST_ONLY = new Set(['https://router.tangle.tools/v1/chat/completions', 'https://disco.tangle.tools/api/research/mcp']);
 
 /**
  * Every http(s) URL in a text, minus placeholders and the POST endpoints the manifests describe.
@@ -52,7 +53,8 @@ const POST_ONLY = new Set(['https://router.tangle.tools/v1/chat/completions']);
  */
 export function extractUrls(text) {
   const urls = new Set();
-  for (const match of text.matchAll(/(POST\s+)?(https?:\/\/[^\s"'`<>()\]\\]+)/g)) {
+  // A "$schema" names a format and need not be a page.
+  for (const match of text.replace(/"\$schema": "[^"]*"/g, '').matchAll(/(POST\s+)?(https?:\/\/[^\s"'`<>()\]\\]+)/g)) {
     if (match[1]) continue;
     const url = match[2].replace(/[.,;:!?]+$/, '');
     if (/[{}$]|example\.com/.test(url)) continue;

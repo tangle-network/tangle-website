@@ -185,7 +185,7 @@ run: `${link(f.plans.payGo.run ? `As long as your budget lasts, ${f.plans.payGo.
   },
   modal: {
     start: link('Under a second', 'https://modal.com/products/sandboxes'),
-    run: link('24 hours', 'https://modal.com/docs/guide/sandboxes'),
+    run: link('24 hours', 'https://modal.com/docs/guide/sandbox-lifecycle'),
     pause: link('Files, for 30 days unless you change it. Memory snapshots are an alpha and last 7', 'https://modal.com/docs/guide/sandbox-snapshots'),
     isolation: link('gVisor containers, or microVMs', 'https://modal.com/docs/guide/sandboxes'),
     network: link('Open, none, or lists of domains and addresses', 'https://modal.com/docs/guide/sandbox-networking'),

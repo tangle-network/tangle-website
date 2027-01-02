@@ -1,4 +1,5 @@
 ---
+import { readFileSync } from 'node:fs';
 import { Button } from '@tangle-network/ui/primitives';
 import McpConfig from '../../components/McpConfig.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -9,14 +10,15 @@ import { formatUsdCents } from '../../data/plans.mjs';
 const [rates, limits] = await Promise.all([fetchRates(), fetchPlanLimits()]);
 const { atOnce } = payGoLimits(limits);
 const topup = formatUsdCents(Math.round(rates.firstTopupMinUsd * 100));
-const packageName = '@tangle-network/agent-provider-tangle';
-const version = '5.0.42';
+// The package and version also go to MCP directories, so the catalog file owns them.
+const catalog = JSON.parse(readFileSync('public/.well-known/ai-catalog.json', 'utf8'));
+const { identifier: packageName, version } = catalog.entries[0].data.packages[0];
 const toolSource = 'https://github.com/tangle-network/agent-sdk/blob/main/packages/agent-provider-tangle/src/mcp-server.ts';
 const title = 'Tangle Sandbox MCP server for code execution';
 const description = 'Connect Claude Code, Cursor or Codex to a Linux sandbox, run shell commands across project files and set a dollar cap for each workspace.';
 const prompt = `Use Tangle MCP. Ask me to approve a dollar limit for one sandbox before spending anything.
 
-Call sandbox_create with that maxSpendUsd and a fresh UUID as requestId. Retry a timeout with the same arguments. Save the sandboxId and use it with the same cap on every call.
+Call sandbox_create with that maxSpendUsd, idleMinutes 30 and a fresh UUID as requestId. Retry a timeout with the same arguments. Save the sandboxId and use it with the same cap on every call.
 
 Use sandbox_write to put this line in /tmp/add.sh:
 echo $(($1 - $2))
@@ -70,6 +72,10 @@ Always call sandbox_delete, even after an error. If deletion times out, retry wi
             <td>Set <code>agent</code> to <code>claude-code</code>, <code>codex</code>, <code>opencode</code> or <code>pi</code> at creation. Send that agent a prompt with <code>sandbox_run_agent</code>.</td>
           </tr>
           <tr>
+            <th scope="row">Leave time between calls</th>
+            <td>A sandbox stops after 5 minutes without work, unless your agent sets <code>idleMinutes</code>, for example <code>idleMinutes: 30</code>. This server can't start a stopped sandbox again. See <a href="https://docs.tangle.tools/sandbox/lifecycle#stop-and-resume">how stopping and resuming work</a>.</td>
+          </tr>
+          <tr>
             <th scope="row">Clean up</th>
             <td>Save your work first. <code>sandbox_delete</code> permanently removes the workspace, even after you reach the cap.</td>
           </tr>
@@ -79,7 +85,7 @@ Always call sandbox_delete, even after an error. If deletion times out, retry wi
           </tr>
           <tr>
             <th scope="row">Run longer jobs</th>
-            <td>The default coding-agent run is one hour. For <a href="https://docs.tangle.tools/sandbox/limits#coding-agent-runs">longer runs</a>, use the SDK to raise <code>ttlMs</code> and stream the turn or use session messages. The MCP tool uses a blocking call with a one-hour wait. Your client can time out sooner. <a href="https://learn.chatgpt.com/docs/extend/mcp?surface=cli">Codex defaults to 60 seconds per tool call</a>. Set sandbox lifetime separately.</td>
+            <td>The default coding-agent run is one hour. For <a href="https://docs.tangle.tools/sandbox/limits#coding-agent-runs">longer runs</a>, use the SDK to raise <code>ttlMs</code> and stream the turn or use session messages. <code>sandbox_run_agent</code> uses a blocking call with a one-hour wait. Your client can time out sooner. <a href="https://learn.chatgpt.com/docs/extend/mcp?surface=cli">Codex defaults to 60 seconds per tool call</a>. Set sandbox lifetime separately.</td>
           </tr>
         </tbody>
       </table>
