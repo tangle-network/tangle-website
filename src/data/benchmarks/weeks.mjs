@@ -31,6 +31,6 @@ export const readWeeks = (root = '.') => JSON.parse(readFileSync(join(root, 'pub
 const number = (n) => n.toLocaleString('en-US');
 
 /** The sentence to quote, with its dates and its number of starts: the page's description and llms.txt carry it. */
-export const quotable = (w) => `Tangle Sandbox took ${number(w.median)} ms at the median from create to a successful command: ${number(w.attempts)} verified starts on Firecracker, ${w.dates}, ${w.year}. ${w.failed ? number(w.failed) : 'None'} failed.`;
+export const quotable = (w) => `Tangle Sandbox took ${number(w.median)} ms at the median from create to a successful command: ${w.failed ? `${number(w.attempts - w.failed)} of ${number(w.attempts)} verified starts on Firecracker succeeded` : `${number(w.attempts)} verified starts on Firecracker`}, ${w.dates}, ${w.year}.${w.failed ? '' : ' None failed.'}`;
 
 export const firstCommandWeek = (root) => quotable(newestFullWeek(readWeeks(root), 'command'));
