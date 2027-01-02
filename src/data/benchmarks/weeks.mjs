@@ -12,14 +12,14 @@ function span(from, to) {
   return a.month === b.month ? `${a.month} ${a.date}–${b.date}` : `${a.month} ${a.date} – ${b.month} ${b.date}`;
 }
 
-/** One operation's weeks, oldest first. A full week had ended before the feed was published and has rows on at least six of its seven days. Any other week goes by the days it has. */
+/** One operation's weeks, oldest first. A full week had ended before the feed was published and has runs of the three operations on at least six of its seven days. Any other week goes by the days it has. */
 export function operationWeeks(record, operation) {
   return record[operation].all.map((row) => {
-    const from = Date.parse(row.from), region = (cell) => record[operation][cell].find((r) => r.from === row.from)?.n ?? 0;
-    const days = record.days[row.from], ended = from + 7 * DAY <= Date.parse(record.published_at);
+    const from = Date.parse(row.from), region = (cell) => record[operation][cell].find((r) => r.from === row.from)?.attempts ?? 0;
+    const days = [...new Set(['create', 'command', 'resume'].flatMap((name) => record[name].all.find((r) => r.from === row.from)?.days ?? []))].sort(), ended = from + 7 * DAY <= Date.parse(record.published_at);
     const full = ended && days.length >= 6;
     const [first, last] = full ? [from, from + 6 * DAY] : [days[0], days.at(-1)].map((d) => Date.parse(d));
-    return { from: row.from, full, running: !ended, days: days.length, dates: span(first, last), year: day(last, { year: 'numeric' }), n: row.n, attempts: row.attempts, failed: row.failed_at + row.failed_before, failedLater: row.failed_after, median: row.p50_ms, slowest: row.max_ms, eu1: region('eu1'), us1: region('us1') };
+    return { from: row.from, full, running: !ended, days: days.length, ownDays: row.days.length, dates: span(first, last), year: day(last, { year: 'numeric' }), n: row.n, attempts: row.attempts, failed: row.failed_at + row.failed_before, failedElsewhere: row.failed_after, unrecorded: row.unrecorded, median: row.p50_ms, slowest: row.max_ms, eu1: region('eu1'), us1: region('us1') };
   });
 }
 

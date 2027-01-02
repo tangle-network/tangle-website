@@ -17,7 +17,7 @@ const weeks = operationWeeks(weekly, 'command');
 const week = newestFullWeek(weekly, 'command');
 const weekOperations = [['Create, mixed scenarios', 'create'], ['Create through first command', 'command'], ['Resume to running', 'resume']]
   .map(([label, operation]) => [label, operationWeeks(weekly, operation).find((w) => w.from === week.from)!] as const);
-const laterFailures = [0, 2].every((i) => weekOperations[i][1].failedLater > 0 && weekOperations[i][1].failed === 0);
+const otherSteps = [0, 2].every((i) => { const w = weekOperations[i][1]; return w.failedElsewhere > 0 && w.failed === 0 && w.unrecorded === 0; });
 const widest = Math.max(...weeks.map((w) => w.median));
 
 const { sandbox_create: create, create_first_command: command, lifecycle_waterfall: resume } = report;
@@ -97,8 +97,8 @@ const description = earlier ? 'Eight of ten verified starts returned a successfu
         <p>We started the clock before asking Tangle to create a sandbox. We stopped it when the client got a successful exit from <code>true</code>. The <a href="https://facts.tangle.tools/sandbox.json">production feed</a> extract has {command.measurements} distinct first-command measurements. Five of them had only unverified records and are not counted.</p>
         <p>The fifth sorted observation gives the website’s nearest-rank median of <strong>{ms(command.p50)}</strong>. Averaging the middle pair gives 727 ms. Nine runs were in Europe and one in the US. The chart shows all ten.</p>
         </Fragment> : <Fragment>
-        <p>We start the clock before asking Tangle to create a sandbox. We stop it when the client gets a successful exit from <code>true</code>. The <a href={weekly.feed}>production feed</a> counts {week.n} verified starts in the week of {week.dates}: {week.eu1} in Europe and {week.us1} in the US.</p>
-        <p>This page always uses the newest full week, both regions and every verified start. A week is full when the feed has measurements on at least six of its seven days; this one has {week.days}. The nearest-rank median is <strong>{ms(week.median)}</strong>, and the slowest start took {ms(week.slowest)}.</p>
+        <p>We start the clock before asking Tangle to create a sandbox. We stop it when the client gets a successful exit from <code>true</code>. The <a href={weekly.feed}>production feed</a> counts {week.n} verified starts in the week of {week.dates}: {week.eu1} in Europe and {week.us1} in the US. They are our own test runs on the production service. The feed leaves out runs that were disturbed or could not be verified.</p>
+        <p>This page uses the newest full week, both regions and every verified start. A week is full when the feed has runs of the tests below on at least six of its seven days. This one has {week.days}; the first-command test ran on {week.ownDays} of them. The nearest-rank median is <strong>{ms(week.median)}</strong>, and the slowest start took {ms(week.slowest)}.</p>
         <p>The <a href={earlierPage}>earlier version</a> covers ten starts on December 15–17, 2026: {ms(command.p50)} at the median, with every timing.</p>
         </Fragment>}
         <p>This measures a working shell. Repository cloning, model time and the correctness of a patch need their own checks.</p>
@@ -120,14 +120,15 @@ const description = earlier ? 'Eight of ten verified starts returned a successfu
       <p class="note">The create-only sample includes two scenarios that failed another check but returned a time. In the ten first-command rows, the create step alone had a median of {ms(command.create_p50)}. Subtracting 540 from 720 would mix samples. Resume stops at running, before the file check.</p>
       </Fragment> : <Fragment>
       <table aria-label="First command by week">
-        <thead><tr><th scope="col">First command, by week</th><th scope="col">Median</th><th scope="col">Slowest</th><th scope="col">Verified starts</th><th scope="col">EU / US</th></tr></thead>
+        <thead><tr><th scope="col">First command, by week</th><th scope="col">Median</th><th scope="col">Slowest</th><th scope="col">Verified starts</th><th scope="col">Failed</th><th scope="col">EU / US</th></tr></thead>
         <tbody>
           {weeks.toReversed().map((w) => (
             <tr>
               <th scope="row">{w.dates}{w.running && ', so far'}</th>
               <td data-label="Median">{ms(w.median)}</td>
               <td data-label="Slowest">{ms(w.slowest)}</td>
-              <td data-label="Verified starts">{w.n}</td>
+              <td data-label="Verified starts">{w.attempts}</td>
+              <td data-label="Failed">{w.failed}</td>
               <td data-label="EU / US">{w.eu1} / {w.us1}</td>
             </tr>
           ))}
@@ -147,7 +148,7 @@ const description = earlier ? 'Eight of ten verified starts returned a successfu
           ))}
         </tbody>
       </table>
-      <p class="note">{laterFailures && 'Some create and resume runs failed a later step of the same test; the step timed here finished in all of them. '}Resume stops at running, before the file check.</p>
+      <p class="note">{otherSteps && 'The create and resume times include runs in which another step of the same test failed; the step timed here finished in every run. '}Resume stops at running, before the file check.</p>
       </Fragment>}
     </section>
 
@@ -190,7 +191,7 @@ const description = earlier ? 'Eight of ten verified starts returned a successfu
         <pre><code>cd bench{'\n'}python3 public.py --deadline-ms 1000</code></pre>
         <nav aria-label="Next steps"><a href="/benchmarks/sandbox/bench/METHOD.md">Get the method and customer harness</a><a href={start}>Start with Tangle ↗</a></nav>
         </Fragment> : <Fragment>
-        <p>The <a href="/benchmarks/sandbox/weeks.json">weekly figures</a> are copied from the feed without changes. The file names the feed's publication time and its SHA-256. The feed counts each measurement once and publishes sums per week.</p>
+        <p>The <a href="/benchmarks/sandbox/weeks.json">weekly figures</a> are the feed's own. The file adds the days with runs, the feed's publication time and its SHA-256. The feed counts each measurement once and publishes sums per week.</p>
         <p>Every timing of the <a href={earlierPage}>ten starts in mid-December</a> is there to download, with a script that recomputes the median offline.</p>
         <p>To measure from your own network, <a href="/benchmarks/first-command.md">time your first command</a>. The check shows the price before it creates a sandbox.</p>
         <nav aria-label="Next steps"><a href="/benchmarks/sandbox/weeks.json" download>Download the weekly figures</a><a href={start}>Start with Tangle ↗</a></nav>
@@ -249,7 +250,7 @@ const description = earlier ? 'Eight of ten verified starts returned a successfu
   ol { padding: 0; list-style: none; margin-block: 1.25rem; }
   li { display: grid; grid-template-columns: minmax(0,1fr) 5.6rem; gap: .5rem; align-items: center; text-align: right; font: 500 var(--font-size-sm)/2 var(--font-mono); }
   .weeks li { grid-template-columns: 10.5rem minmax(0,1fr) 5rem; }
-  .when { text-align: left; }
+  .when { text-align: left; line-height: 1.3; }
   .rail { background: var(--md3-surface-container-high); }
   .rail span { display: block; background: var(--text-muted); height: .5rem; }
   .within { color: var(--text-primary); }
