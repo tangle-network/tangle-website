@@ -12,7 +12,12 @@ function span(from, to) {
   return a.month === b.month ? `${a.month} ${a.date}–${b.date}` : `${a.month} ${a.date} – ${b.month} ${b.date}`;
 }
 
-/** One operation's weeks, oldest first. A full week had ended before the feed was published and has runs of the three operations on at least six of its seven days. Any other week goes by the days it has. */
+/** @typedef {{ from: string, full: boolean, running: boolean, days: number, ownDays: number, dates: string, year: string, month: string, n: number, attempts: number, failed: number, failedElsewhere: number, unrecorded: number, median: number, slowest: number, eu1: number, us1: number }} Week */
+
+/**
+ * One operation's weeks, oldest first. A full week had ended before the feed was published and has runs of the three operations on at least six of its seven days. Any other week goes by the days it has.
+ * @returns {Week[]}
+ */
 export function operationWeeks(record, operation) {
   return record[operation].all.map((row) => {
     const from = Date.parse(row.from), region = (cell) => record[operation][cell].find((r) => r.from === row.from)?.attempts ?? 0;
@@ -23,7 +28,7 @@ export function operationWeeks(record, operation) {
   });
 }
 
-/** The rule, fixed in advance: the newest full week, both regions, every verified run. */
+/** The rule, fixed in advance: the newest full week, both regions, every verified run. @returns {Week} */
 export const newestFullWeek = (record, operation) => operationWeeks(record, operation).filter((w) => w.full).at(-1);
 
 export const readWeeks = (root = '.') => JSON.parse(readFileSync(join(root, 'public/benchmarks/sandbox/weeks.json'), 'utf8'));
