@@ -17,9 +17,15 @@ const weeks = ([journey, field]) => Object.fromEntries(['all', 'eu1', 'us1'].map
   if (series.length !== 1) throw new Error(`${series.length} series for ${journey} ${field} ${region}`);
   return [region, series[0].weeks.filter(([from]) => from >= SINCE).map((row) => Object.fromEntries(steps.columns.map((name, i) => [name, row[i]])))];
 }));
+// The days of each week on which the feed has a row for any of these operations.
+const operations = Object.values(OPERATIONS);
+const dayRows = steps.series.filter((s) => s.image === 'base' && s.runtime === 'firecracker' && s.region === 'all' && operations.some(([journey, field]) => s.journey === journey && s.field === field)).flatMap((s) => s.days.map(([day]) => day));
+const monday = (day) => { const d = new Date(day); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+const days = {};
+for (const day of [...new Set(dayRows)].sort()) if (monday(day) >= SINCE) (days[monday(day)] ??= []).push(day);
 const out = {
   feed: FEED, published_at, feed_sha256: createHash('sha256').update(body).digest('hex'), rows_to: steps.to,
-  image: 'base', runtime: 'firecracker', basis: steps.basis,
+  image: 'base', runtime: 'firecracker', basis: steps.basis, days,
   ...Object.fromEntries(Object.entries(OPERATIONS).map(([name, operation]) => [name, weeks(operation)])),
 };
 writeFileSync(new URL('../public/benchmarks/sandbox/weeks.json', import.meta.url), JSON.stringify(out, null, 1) + '\n');

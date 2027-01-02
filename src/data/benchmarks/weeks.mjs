@@ -8,16 +8,18 @@ const day = (time, options) => new Date(time).toLocaleDateString('en-US', { time
 /** "December 21–27", or "December 28 – January 3" across two months. */
 function span(from, to) {
   const [a, b] = [from, to].map((time) => ({ month: day(time, { month: 'long' }), date: day(time, { day: 'numeric' }) }));
+  if (from === to) return `${a.month} ${a.date}`;
   return a.month === b.month ? `${a.month} ${a.date}–${b.date}` : `${a.month} ${a.date} – ${b.month} ${b.date}`;
 }
 
-/** One operation's weeks, oldest first. A week is full when it had ended before the feed was published. */
+/** One operation's weeks, oldest first. A full week had ended before the feed was published and has rows on at least six of its seven days. Any other week goes by the days it has. */
 export function operationWeeks(record, operation) {
   return record[operation].all.map((row) => {
     const from = Date.parse(row.from), region = (cell) => record[operation][cell].find((r) => r.from === row.from)?.n ?? 0;
-    const full = from + 7 * DAY <= Date.parse(record.published_at);
-    const last = full ? from + 6 * DAY : Date.parse(record.rows_to);
-    return { from: row.from, full, dates: span(from, last), year: day(last, { year: 'numeric' }), n: row.n, attempts: row.attempts, failed: row.failed_at + row.failed_before, median: row.p50_ms, slowest: row.max_ms, eu1: region('eu1'), us1: region('us1') };
+    const days = record.days[row.from], ended = from + 7 * DAY <= Date.parse(record.published_at);
+    const full = ended && days.length >= 6;
+    const [first, last] = full ? [from, from + 6 * DAY] : [days[0], days.at(-1)].map((d) => Date.parse(d));
+    return { from: row.from, full, running: !ended, days: days.length, dates: span(first, last), year: day(last, { year: 'numeric' }), n: row.n, attempts: row.attempts, failed: row.failed_at + row.failed_before, failedLater: row.failed_after, median: row.p50_ms, slowest: row.max_ms, eu1: region('eu1'), us1: region('us1') };
   });
 }
 

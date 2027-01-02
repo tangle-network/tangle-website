@@ -17,6 +17,7 @@ const weeks = operationWeeks(weekly, 'command');
 const week = newestFullWeek(weekly, 'command');
 const weekOperations = [['Create, mixed scenarios', 'create'], ['Create through first command', 'command'], ['Resume to running', 'resume']]
   .map(([label, operation]) => [label, operationWeeks(weekly, operation).find((w) => w.from === week.from)!] as const);
+const laterFailures = [0, 2].every((i) => weekOperations[i][1].failedLater > 0 && weekOperations[i][1].failed === 0);
 const widest = Math.max(...weeks.map((w) => w.median));
 
 const { sandbox_create: create, create_first_command: command, lifecycle_waterfall: resume } = report;
@@ -78,7 +79,7 @@ const description = earlier ? 'Eight of ten verified starts returned a successfu
           <ol class="weeks" aria-label="Median per week in milliseconds, oldest first">
             {weeks.map((w) => (
               <li class:list={{ within: w.from === week.from }}>
-                <span class="when">{w.dates}{!w.full && ', so far'}</span>
+                <span class="when">{w.dates}{w.running && ', so far'}</span>
                 <span class="rail" aria-hidden="true"><span style={`width:${100 * w.median / widest}%`}></span></span>
                 <span>{ms(w.median)}</span>
               </li>
@@ -96,8 +97,8 @@ const description = earlier ? 'Eight of ten verified starts returned a successfu
         <p>We started the clock before asking Tangle to create a sandbox. We stopped it when the client got a successful exit from <code>true</code>. The <a href="https://facts.tangle.tools/sandbox.json">production feed</a> extract has {command.measurements} distinct first-command measurements. Five of them had only unverified records and are not counted.</p>
         <p>The fifth sorted observation gives the website’s nearest-rank median of <strong>{ms(command.p50)}</strong>. Averaging the middle pair gives 727 ms. Nine runs were in Europe and one in the US. The chart shows all ten.</p>
         </Fragment> : <Fragment>
-        <p>We start the clock before asking Tangle to create a sandbox. We stop it when the client gets a successful exit from <code>true</code>. The <a href={weekly.feed}>production feed</a> counts {week.n} verified starts from Monday to Sunday, {week.dates}: {week.eu1} in Europe and {week.us1} in the US.</p>
-        <p>This page always uses the newest full week, both regions and every verified start. The nearest-rank median is <strong>{ms(week.median)}</strong>, and the slowest start took {ms(week.slowest)}.</p>
+        <p>We start the clock before asking Tangle to create a sandbox. We stop it when the client gets a successful exit from <code>true</code>. The <a href={weekly.feed}>production feed</a> counts {week.n} verified starts in the week of {week.dates}: {week.eu1} in Europe and {week.us1} in the US.</p>
+        <p>This page always uses the newest full week, both regions and every verified start. A week is full when the feed has measurements on at least six of its seven days; this one has {week.days}. The nearest-rank median is <strong>{ms(week.median)}</strong>, and the slowest start took {ms(week.slowest)}.</p>
         <p>The <a href={earlierPage}>earlier version</a> covers ten starts on December 15–17, 2026: {ms(command.p50)} at the median, with every timing.</p>
         </Fragment>}
         <p>This measures a working shell. Repository cloning, model time and the correctness of a patch need their own checks.</p>
@@ -123,7 +124,7 @@ const description = earlier ? 'Eight of ten verified starts returned a successfu
         <tbody>
           {weeks.toReversed().map((w) => (
             <tr>
-              <th scope="row">{w.dates}{!w.full && ', so far'}</th>
+              <th scope="row">{w.dates}{w.running && ', so far'}</th>
               <td data-label="Median">{ms(w.median)}</td>
               <td data-label="Slowest">{ms(w.slowest)}</td>
               <td data-label="Verified starts">{w.n}</td>
@@ -146,7 +147,7 @@ const description = earlier ? 'Eight of ten verified starts returned a successfu
           ))}
         </tbody>
       </table>
-      <p class="note">Create and resume count every run that finished that step, including runs that failed a later check. Resume stops at running, before the file check.</p>
+      <p class="note">{laterFailures && 'Some create and resume runs failed a later step of the same test; the step timed here finished in all of them. '}Resume stops at running, before the file check.</p>
       </Fragment>}
     </section>
 
