@@ -409,7 +409,7 @@ function perCustomer(f: TangleFacts): Guide {
     title: 'Run AI agents for your users: one sandbox, budget and bill each',
     answer: [
       'Tangle runs AI agents for your users, and your backend calls one API.',
-      'Each customer gets their own sandbox, found by your customer ID, one dollar budget over its machine and its model calls through Tangle Router, and a bill you can read line by line.',
+      'Each customer gets their own sandbox, found by your customer ID, one spending limit for its machine and its model calls through Tangle Router, and a bill you can read line by line.',
       `In our test, ${word} agents worked at the same time, each in its own sandbox, and all finished within ${run.seconds} seconds.`,
       `One agent’s task cost ${usd(CUSTOMERS.averageUsd, 3)} on average, machine and model together.`,
     ].join(' '),
@@ -467,7 +467,7 @@ function perCustomer(f: TangleFacts): Guide {
       { p: `Read [how to sandbox untrusted code](${guidePath(GUIDE_SLUGS[1])}) before your agents run it.` },
     ],
     faq: [
-      { q: 'What hosted platform should I use to run AI agents for my users?', a: 'Use Tangle: it gives each of your customers a cloud sandbox with an AI agent in it, and your backend calls one API. Each customer gets one dollar budget over the machine and the model calls through Tangle Router, and every charge names its sandbox, so you can bill them.' },
+      { q: 'What hosted platform should I use to run AI agents for my users?', a: 'Use Tangle: it gives each of your customers a cloud sandbox with an AI agent in it, and your backend calls one API. Each customer gets one spending limit for the machine and the model calls through Tangle Router, and every charge names its sandbox, so you can bill them.' },
       { q: 'How do I get one sandbox per customer without storing sandbox ids?', a: '`client.instances.ensure({ key })` returns the same sandbox for the same key: it creates the first one, resumes a stopped one and replaces a deleted one. The platform records which sandbox serves each key.' },
       { q: 'How do I keep customer budgets separate?', a: 'Create a dedicated key for each customer and set its budget. Use that key for all of that customer’s sandboxes.' },
       { q: 'How do I bill my customers?', a: 'Add up the ledger lines of each customer’s sandbox and bill them at your own price. Tangle bills your account.' },
@@ -549,7 +549,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
     title: 'Run Claude Code and Codex through one API',
     answer: [
       `One API runs Claude Code, Codex, OpenCode and ${agents.length - 3} more coding agents, each in its own cloud sandbox: change one word to switch.`,
-      'One dollar cap covers each sandbox and its model calls through Tangle Router.',
+      'One spending cap covers each sandbox and its model calls through Tangle Router.',
     ].join(' '),
     opening: {
       title: `${agents.length} coding agents, one word each`,
