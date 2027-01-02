@@ -50,6 +50,7 @@ for (const ext of ['.md', '/index.html']) {
     `${allPassed} (benchmarks, ${passed}).`,
     `${creation} (benchmarks, ${dates}).`,
   ]);
+  expected.set(`guides/sandbox-for-untrusted-ai-code${ext}`, [`${creation} (benchmarks, ${dates}), on Firecracker.`]);
 }
 for (const { slug, sell } of [{ slug: '', sell: compare.index }, ...compare.rivals]) {
   const agent = sell.code.agent;
