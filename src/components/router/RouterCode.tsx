@@ -19,7 +19,7 @@ export default function RouterCode({ models }: { models: RouterModel[] }) {
   return (
     <ProgramTabs label="SDK" programs={programs.map((p) => ({ ...p, source: p.source.replace(MODEL, model) }))}>
       {() => <ProgramChoice label="Choose the model" value={model} onChange={setModel}
-        options={models.map(({ id, name }) => ({ id, name, mark: <ProductMark name={modelMaker(id)} size={26} decorative /> }))} />}
+        options={models.map(({ id, name, ownKey }) => ({ id, name, note: ownKey && 'with your own key', mark: <ProductMark name={modelMaker(id)} size={26} decorative /> }))} />}
     </ProgramTabs>
   );
 }

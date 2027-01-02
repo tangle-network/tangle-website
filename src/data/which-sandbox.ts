@@ -3,7 +3,7 @@
 // its rates, so a changed rate is one edit. Tangle's figures come from facts.ts, which reads its live price list.
 import { PRICE_LIST, tangleFacts, type TangleFacts } from './facts';
 import { mdCell } from './inline';
-import { hourLabel, hourlyPrice } from './sandbox-hour.mjs';
+import { diskSince, hourLabel, hourlyPrice } from './sandbox-hour.mjs';
 import { startNowMarkdown } from './start-now.mjs';
 
 export const CHECKED = '1 January 2027';
@@ -36,7 +36,7 @@ const providers = (f: TangleFacts): Provider[] => {
     { id: 'upstash', name: 'Upstash Box', cpu: '$0.10 while busy', memory: 'Free', billed: 'Processor time used, or a fixed hourly price for a box kept on', busy: 0.0111, waiting: 0.0111, how: `A small box kept on. Billed by use, before disk, the busy hour is ${usd(cpu * 0.1)} and the waiting hour ${usd(activeCpu * 0.1)}.`, src: 'https://upstash.com/pricing/box' },
     { id: 'boat', name: 'boat.dev', cpu: '$0.018 for 2 vCPU and 4 GB', memory: 'Included', billed: 'Time running', busy: 0.018, waiting: 0.018, how: 'Its small machine, with 51 GB of disk. Plans start at $20 a month.', src: 'https://docs.boat.dev/pricing.md' },
     { id: 'beam', name: 'Beam', cpu: '$0.011 shared, $0.05 Performance', memory: '$0.0055 shared, $0.01 Performance', billed: 'Time running', busy: cpu * 0.011 + gib * 0.0055, waiting: cpu * 0.011 + gib * 0.0055, how: `Shared processors. On Performance, the tier new accounts start on, it is ${usd(cpu * 0.05 + gib * 0.01)}.`, src: 'https://www.beam.cloud/pricing' },
-    { id: 'tangle', name: 'Tangle', cpu: `${f.cpu} shared, $${f.rate.dedicatedCpuCoreHourUsd} dedicated`, memory: f.memory, billed: `Time running, ${f.minimum} an hour at least`, busy: tangle, waiting: tangle, how: `Shared processors. With dedicated ones it is ${usd(hourlyPrice(f.rate, cpu, gib, disk, true))}.`, src: PRICE_LIST },
+    { id: 'tangle', name: 'Tangle', cpu: `${f.cpu} shared, $${f.rate.dedicatedCpuCoreHourUsd} dedicated`, memory: f.memory, billed: `Time running, ${f.minimum} an hour at least`, busy: tangle, waiting: tangle, how: `Shared processors. With dedicated ones it is ${usd(hourlyPrice(f.rate, cpu, gib, disk, true))}. ${diskSince(f.rate.diskGBHourUsd)}`.trim(), src: PRICE_LIST },
     { id: 'northflank', name: 'Northflank', cpu: '$0.01667', memory: '$0.00833', billed: 'Time running', busy: 0.06667, waiting: 0.06667, how: 'Its nf-compute-200 size. Temporary disk is free.', src: 'https://northflank.com/pricing' },
     { id: 'freestyle', name: 'Freestyle', cpu: '$0.04032', memory: '$0.0129', billed: 'Time running', busy: cpu * 0.04032 + gib * 0.0129 + disk * 0.000086, waiting: cpu * 0.04032 + gib * 0.0129 + disk * 0.000086, how: 'After the 200 vCPU-hours and 400 GiB-hours each month includes.', src: 'https://www.freestyle.sh/pricing' },
     { id: 'e2b', name: 'E2B', cpu: usd(HOUR * 0.000014), memory: usd(HOUR * 0.0000045), billed: 'Time running', busy: HOUR * (cpu * 0.000014 + gib * 0.0000045), waiting: HOUR * (cpu * 0.000014 + gib * 0.0000045), how: 'The first 10 GB of disk are free.', src: 'https://e2b.dev/pricing' },
@@ -219,7 +219,7 @@ const jobs = (list: Provider[], dedicated: string): [string, string][] => {
   const hour = (id: string) => list.find((p) => p.id === id)!;
   const us = hour('tangle'), dearer = dearerThanUs(list);
   return [
-    ['Claude Code, Codex or OpenCode in the cloud', 'They [come installed](https://docs.tangle.tools/sandbox/cloud-agents), with five more agents. One call hands over the task and returns the result and the tokens used.'],
+    ['Claude Code, Codex or OpenCode in the cloud', 'They come installed, with eight more agents, and [one word switches between them](/guides/claude-code-codex-one-api/). One call hands over the task and returns the result and the tokens used.'],
     ['One dollar cap for the whole job', 'Each sandbox gets [its own cap](https://docs.tangle.tools/sandbox/cost) over the machine and its model calls through Tangle Router, together. We found no other provider here with a cap like it.'],
     ['Agents that run all day for less', `${usd(us.busy)} an hour for 2 vCPU and 4 GiB on shared processors, ${dedicated} on dedicated ones. On shared processors that undercuts ${dearer} of the other ${list.length - 1}, whether the agent computes or waits. E2B charges ${usd(hour('e2b').busy)}, Daytona ${usd(hour('daytona').busy)}.`],
     ['Code from strangers', '[Name the Firecracker runtime](https://docs.tangle.tools/sandbox/lifecycle) and you get it or an error.'],

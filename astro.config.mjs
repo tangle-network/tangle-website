@@ -42,6 +42,8 @@ const today = new Date().toISOString().slice(0, 10);
 const pageDates = {};
 /** @type {string[]} */
 const changedUrls = [];
+/** The guides' numbers as plain data, each at an address that stays. */
+const DATA_FILES = ['/coding-agents.json', '/parallel-agents.json', '/customer-agents.json', '/sandbox-prices.json'];
 /** @param {string} pathname */
 const builtPage = (pathname) => readFileSync(`./dist/client${pathname.replace(/\/$/, '')}/index.html`, 'utf8');
 
@@ -85,6 +87,12 @@ export default defineConfig({
           : await priorDates(SITE);
       },
       'astro:build:done': () => {
+        // The data files beside the guides are not in the sitemap, so they are dated and announced here.
+        for (const pathname of DATA_FILES) {
+          const { entry, announce } = datePage(prior, pathname, pageHash(readFileSync(`./dist/client${pathname}`, 'utf8')), today);
+          pageDates[pathname] = entry;
+          if (announce) changedUrls.push(SITE + pathname);
+        }
         writeFileSync(`./dist/client/${DATES_FILE}`, JSON.stringify({ version: 1, pages: pageDates }));
         writeFileSync('./dist/indexnow-urls.json', JSON.stringify({ prior: prior.state, urls: changedUrls }));
         console.log(`sitemap-dates: ${Object.keys(pageDates).length} pages, ${changedUrls.length} changed (previous record: ${prior.state})`);

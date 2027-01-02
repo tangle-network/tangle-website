@@ -7,7 +7,6 @@ import { oneEach } from './benchmarks/measures.mjs';
 import { recordDates, timing } from './benchmarks/timing.mjs';
 import bench from './benchmarks/sandbox.json';
 import cap from '../components/home/runs/cap-receipt.json';
-import fleet from '../components/home/runs/fleet-12.json';
 import { sandboxRates, standardHour } from '../components/home/price';
 import { PLANS, planPrice } from './plans.mjs';
 import { rateLabel } from './sandbox-hour.mjs';
@@ -50,8 +49,6 @@ export async function tangleFacts() {
   // A cell may have too few samples for the regional plot and still contribute to the headline.
   const regions = bench.window.cells;
   if (!regions.length) throw new Error('facts: /benchmarks window names no cells');
-  const model = fleet.rows.reduce((s, r) => s + r.modelUsd, 0);
-  const machine = fleet.rows.reduce((s, r) => s + r.machineUsd, 0);
   const pct = (r: { rate: number }) => `${Math.round(r.rate * 100)}%`;
   return {
     rate,
@@ -86,15 +83,6 @@ export async function tangleFacts() {
       stopped: cap.machinesStopped,
       charged: usd(cap.chargedUsd, 6),
       over: usd(cap.overshootUsd, 2),
-    },
-    fleet: {
-      when: date(fleet.recordedAt),
-      customers: fleet.rows.length,
-      machine: usd(machine, 4),
-      model: usd(model, 3),
-      perMachine: usd(machine / fleet.rows.length, 5),
-      perCustomer: usd((machine + model) / fleet.rows.length, 4),
-      ledger: fleet.ledgerSource,
     },
   };
 }

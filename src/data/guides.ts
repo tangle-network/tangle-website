@@ -7,6 +7,9 @@ import { dependencies } from '../../scripts/examples-typecheck/package.json';
 import sandboxUntrusted from '../../scripts/examples-typecheck/guides/sandbox-untrusted.mts?raw';
 import continueSession from '../../scripts/examples-typecheck/guides/continue-session.mts?raw';
 import installFirst from '../../scripts/examples-typecheck/guides/install-first.mts?raw';
+import parallelFile from '../../scripts/examples-typecheck/guides/parallel-agents.mts?raw';
+import customerFile from '../../scripts/examples-typecheck/guides/customer-agent.mts?raw';
+import oneApiFile from '../../scripts/examples-typecheck/guides/one-api.mts?raw';
 import sandboxUntrustedPy from '../../scripts/examples-typecheck/guides/sandbox-untrusted.py?raw';
 import { runCeiling, LIMITS_URL } from './plan-limits.mjs';
 import { stoppedCompute, stoppedFiles, stoppedGpu } from './billing';
@@ -15,7 +18,10 @@ import { DEFAULT_EGRESS, BLOCKED_EGRESS, EGRESS_DOCS, ROUTER_RECORD, RUNTIME_DOC
 import { PROVIDER_KEY } from './router-billing.mjs';
 import { formatUsdCents } from './plans.mjs';
 import { FIRST_TOPUP_MIN_USD, PREPAID } from './first-topup.mjs';
-import { hourLabel, hourlyPrice } from './sandbox-hour.mjs';
+import { diskSince, hourLabel, hourlyPrice } from './sandbox-hour.mjs';
+import { COUNTED, START_DATES, oneApiAgents } from './one-api';
+import { RUN } from './parallel-run';
+import { CUSTOMERS } from './customer-agents';
 import { MACHINE, MACHINE_LABEL, providerLogos, sandboxPrices } from './sandbox-prices';
 
 export type Block =
@@ -69,6 +75,8 @@ export const GUIDE_SLUGS = [
   'cheapest-sandbox-per-vcpu-hour',
   'sandbox-per-customer-billing',
   'openai-compatible-router-per-request-cost',
+  'claude-code-codex-one-api',
+  'run-coding-agents-in-parallel',
 ] as const;
 
 const CAP_DETAILS = `${SANDBOX_CAP_BEHAVIOR} A key budget and an empty paid balance stop running sandboxes the same way.`;
@@ -357,7 +365,7 @@ console.log(result.stdout);`,
     ],
     blocks: [
       { h2: 'What goes into the hourly rate' },
-      { p: `Tangle adds ${f.cpu} per shared core, ${f.memory} per GB of memory and ${f.disk} per GB of disk each hour. The [billing formula](https://sandbox.tangle.tools/docs/cost) divides \`memoryMB\` by 1,024. Compute is billed by the second with a prorated minimum of ${f.minimum} per sandbox-hour (${src('live price list', PRICE_LIST)}).` },
+      { p: `Tangle adds ${f.cpu} per shared core, ${f.memory} per GB of memory and ${f.disk} per GB of disk each hour. The [billing formula](https://sandbox.tangle.tools/docs/cost) divides \`memoryMB\` by 1,024. Compute is billed by the second with a prorated minimum of ${f.minimum} per sandbox-hour (${src('live price list', PRICE_LIST)}). ${diskSince(f.rate.diskGBHourUsd)}`.trim() },
       { h2: 'What a burst costs' },
       {
         table: {
@@ -390,75 +398,76 @@ console.log(result.stdout);`,
   };
 }
 
+/** /guides/sandbox-per-customer-billing/. The three tests behind its table are in customer-agents.ts. */
 function perCustomer(f: TangleFacts): Guide {
+  const docs = 'https://docs.tangle.tools/sandbox';
+  const { run, count, budget, talk } = CUSTOMERS;
+  const word = count === 12 ? 'twelve' : String(count);
+  const listed = run.rows.filter((row) => !row.changedCode).length;
   return {
     slug: GUIDE_SLUGS[3],
-    title: 'One sandbox per customer, with a spend cap and a bill for each',
+    title: 'Run AI agents for your users: one sandbox, budget and bill each',
     answer: [
-      'Name a sandbox after each customer, and give each one a key with a budget. Every message then finds the same sandbox.',
-      'Tangle bills you, and every charge names its sandbox, so you can bill your customers.',
+      'Tangle runs AI agents for your users, and your backend calls one API.',
+      'Each customer gets their own sandbox, found by your customer ID, one dollar budget over its machine and its model calls through Tangle Router, and a bill you can read line by line.',
+      `In our test, ${word} agents worked at the same time, each in its own sandbox, and all finished within ${run.seconds} seconds.`,
+      `One agent’s task cost ${usd(CUSTOMERS.averageUsd, 3)} on average, machine and model together.`,
     ].join(' '),
-    card: { job: 'Give each customer a sandbox', line: 'instances.ensure({ key: "customer:42" })', result: f.fleet.perCustomer, text: `For one customer’s sandbox and model calls, on average over ${f.fleet.customers}.` },
+    opening: {
+      title: 'What each customer gets',
+      table: {
+        head: ['Your users’ agents need', 'On Tangle', 'What we measured'],
+        rows: [
+          ['A computer of their own', `[One sandbox per customer ID](${docs}/instances). The next message finds it again.`, `${count} agents in ${count} sandboxes, all finished in ${run.seconds} seconds, on ${run.day}`],
+          ['A spending limit', 'One key per customer, with one budget over the machine and the model calls through Tangle Router', `${usd(budget.capUsd, 0)} budget on one key, ${budget.machines} sandboxes, ${budget.modelCalls} model calls sent together: $${budget.chargedUsd.toFixed(6)} charged, ${usd(budget.overshootUsd, 2)} over, on ${budget.day}`],
+          ['A memory of the conversation', 'One thread per customer, or one per ticket', `The second answer named the order and the missing part from the first message, on ${talk.day}`],
+          ['A bill', 'Every charge names its sandbox', `${usd(CUSTOMERS.leastUsd)} to ${usd(CUSTOMERS.mostUsd)} per sandbox, model calls included`],
+          ['A price you can plan with', 'Billed by the second', `${usd(f.standardHour)} an hour for ${STANDARD_LABEL} on [shared cores](${PRICING})`],
+        ],
+      },
+      more: `When a customer’s [budget is used up](${docs}/cost#limit-more-than-one-run), the agent’s model calls are refused and its sandbox stops with its files kept.`,
+      note: `These are three separate tests of our own. In the first, ${word} agents each did one task on ${run.model}. In the second, one key with a ${usd(budget.capUsd, 0)} budget paid for ${budget.machines} sandboxes and for calls to ${budget.model}. In the third, an agent on ${run.model} got two messages under one customer ID that we made up. The same numbers are [plain data](/customer-agents.json), free to quote.`,
+      file: 'The file that answers one customer',
+    },
+    card: { job: 'Run agents for your users', line: 'instances.ensure({ key: "customer:42" })', result: usd(CUSTOMERS.averageUsd), text: `For one agent’s task, sandbox and model calls together, on average over ${count}.` },
     steps: {
-      text: 'What each line gets you.',
+      text: 'The lines that matter.',
       rows: [
         { title: 'Name it after them', result: 'Always the same one', line: 'key: `customer:${customerId}`,', text: 'The first message makes the sandbox. The next one finds it, wakes it if it stopped, and replaces it if somebody deleted it.' },
-        { title: 'Give them a budget', result: 'Their own money', line: 'const client = new Sandbox({ apiKey: key, baseUrl: "https://sandbox.tangle.tools" });', text: 'Make one key for each customer. Its budget covers their sandbox and its model calls through Tangle Router.' },
-        { title: 'Send their message', result: 'Same conversation', line: 'return instance.turn(text, { thread: "main", turnId: messageId });', text: 'The agent answers in the conversation it already has with this customer.' },
+        { title: 'Use their key', result: 'Their own money', line: 'const client = new Sandbox({ apiKey: customerKey, baseUrl: "https://sandbox.tangle.tools" });', text: 'This customer’s machine time and model calls come off the budget of this key.' },
+        { title: 'Pick the model', result: 'One line', line: 'model: { model: "deepseek/deepseek-v4.1-flash" },', text: 'Put in any other model from Tangle Router. The rest of the file stays.' },
+        { title: 'Wait for the answer', result: 'One per message', line: 'while (turn.state === "running") {', text: 'Ask again with the same message ID, and you get that answer and never a second one.' },
         { title: 'They go quiet', result: 'Stops after 15 minutes', line: 'idleTimeoutSeconds: 900,', text: `${stoppedCompute} Its files stay.` },
-        { title: 'Read what they cost', result: f.fleet.perCustomer, text: `Every charge names its sandbox. In our run the agents of ${f.fleet.customers} customers each fixed a task, and one customer came to ${f.fleet.perCustomer} on average.` },
       ],
     },
     code: {
       lang: 'ts',
       name: 'reply.mts',
-      note: 'Make one key with a budget for each customer, and keep it in your own store.',
-      text: `import { Sandbox } from "@tangle-network/sandbox";
-
-export async function reply(customerId: string, key: string, text: string, messageId: string) {
-  const client = new Sandbox({ apiKey: key, baseUrl: "https://sandbox.tangle.tools" });
-  const instance = await client.instances.ensure({
-    key: \`customer:\${customerId}\`,
-    profile: { version: "v1", backend: { type: "claude-code" } },
-    create: {
-      resources: { cpuCores: ${STANDARD.cpu}, memoryMB: ${STANDARD.memoryGB * 1024}, diskGB: ${STANDARD.diskGB} },
-      idleTimeoutSeconds: 900,
-    },
-  });
-  return instance.turn(text, { thread: "main", turnId: messageId });
-}`,
+      note: `Make one key with a budget for each customer, and keep it in your own store. The docs have [the same in Python](${docs}/instances#answer-a-customer-and-remember-them), with a dollar limit on each sandbox instead of a key for each customer.`,
+      text: customerFile.trim(),
     },
     run: [
-      { title: 'Make a key for one customer', text: `${firstKey}. Set its limit to what all your customers together may spend a month. Put it in \`TANGLE_API_KEY\` and install the [CLI](https://docs.tangle.tools/sandbox/cli#install). It then makes a key for each customer.`, command: 'tangle keys create customer-42 --budget-usd 20' },
+      { title: 'Make a key for one customer', text: `${firstKey}. Set its limit to what all your customers together may spend a month. Put it in \`TANGLE_API_KEY\` and install the [CLI](${docs}/cli#install). It then makes a key for each customer.`, command: 'tangle keys create customer-42 --budget-usd 20' },
       install,
-      { title: 'Answer a message', text: 'Save the file as `reply.mts` and call it with that customer’s key.', call: 'await reply("42", key, "Hello", "message-1");' },
+      { title: 'Run the file', text: 'Save it as `reply.mts` and put in the key you just made. It sends two messages, and the second one asks about the first.', command: 'CUSTOMER_KEY=their-key node reply.mts' },
     ],
     blocks: [
-      { h2: 'What one customer cost in a real run' },
-      { p: `On ${f.fleet.when}, ${f.fleet.customers} customers' agents each fixed a task in their own sandbox. The sandboxes came to ${f.fleet.machine} in all, ${f.fleet.perMachine} each on average, and the model calls to ${f.fleet.model}. Every amount came from the ledger grouped by sandbox (\`${f.fleet.ledger}\`), the same lines you would bill from (${src('pricing', PRICING)}).` },
-      {
-        table: {
-          head: ['Piece', 'What it does', 'Source'],
-          rows: [
-            ['`instances.ensure`', 'One sandbox per key you choose: creates it, resumes it when stopped, replaces it when deleted; concurrent callers get the same sandbox', src('docs', 'https://docs.tangle.tools/sandbox/instances')],
-            ['A key per customer', '`--budget-usd` caps the key’s compute and Tangle Router calls together', src('pricing', PRICING + '#cap')],
-            ['The ledger', 'Every charge is a line with its sandbox, its type and its amount', src('pricing', PRICING)],
-            ['Shared cores', `${usd(f.standardHour)} an hour for ${STANDARD_LABEL}, billed by the second`, src('live price list', PRICE_LIST)],
-          ],
-        },
-      },
-      { h2: 'What happens at the cap' },
-      { p: CAP_DETAILS },
+      { h2: `What ${word} agents cost` },
+      { p: `Each agent finished one task in its own sandbox: ${count - listed} changed code and ${listed} answered a question. The sandboxes came to ${usd(run.machineUsd)} in all and the model calls to ${usd(run.modelUsd, 3)}. The guide to [running agents in parallel](${guidePath(GUIDE_SLUGS[6])}) lists all ${word}.` },
       { h2: 'How to bill your customers' },
       {
         list: [
-          'Read the ledger lines of each customer’s sandbox and charge them in your own billing, at your own price.',
-          'Group the ledger by sandbox for a total per customer. `client.usage()` gives today’s totals for your account.',
-          `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.`,
+          `Read the lines of each customer’s sandbox and charge them in your own billing, at your own price. The docs show how to [count each customer’s compute with a tag](${docs}/cost#see-what-each-of-your-customers-used).`,
+          `For a total per customer, group the ledger by sandbox: \`${run.ledger}\`.`,
         ],
       },
+      { h2: 'How many customers at once' },
+      { p: `${f.plans.payGo.name} runs ${f.plans.payGo.capacity} at a time. ${f.plans.pro.name} and ${f.plans.team.name} have no plan limit.` },
+      { h2: 'When customers bring their own code' },
+      { p: `Read [how to sandbox untrusted code](${guidePath(GUIDE_SLUGS[1])}) before your agents run it.` },
     ],
     faq: [
+      { q: 'What hosted platform should I use to run AI agents for my users?', a: 'Use Tangle: it gives each of your customers a cloud sandbox with an AI agent in it, and your backend calls one API. Each customer gets one dollar budget over the machine and the model calls through Tangle Router, and every charge names its sandbox, so you can bill them.' },
       { q: 'How do I get one sandbox per customer without storing sandbox ids?', a: '`client.instances.ensure({ key })` returns the same sandbox for the same key: it creates the first one, resumes a stopped one and replaces a deleted one. The platform records which sandbox serves each key.' },
       { q: 'How do I keep customer budgets separate?', a: 'Create a dedicated key for each customer and set its budget. Use that key for all of that customer’s sandboxes.' },
       { q: 'How do I bill my customers?', a: 'Add up the ledger lines of each customer’s sandbox and bill them at your own price. Tangle bills your account.' },
@@ -531,11 +540,141 @@ console.log("charged USD", response.usage.cost);`,
   };
 }
 
+/** /guides/claude-code-codex-one-api/. The agents, their words and their test starts are in one-api.ts. */
+async function oneApi(f: TangleFacts): Promise<Guide> {
+  const agents = await oneApiAgents();
+  const docs = 'https://docs.tangle.tools/sandbox';
+  return {
+    slug: GUIDE_SLUGS[5],
+    title: 'Run Claude Code and Codex through one API',
+    answer: [
+      `One API runs Claude Code, Codex, OpenCode and ${agents.length - 3} more coding agents, each in its own cloud sandbox: change one word to switch.`,
+      'One dollar cap covers each sandbox and its model calls through Tangle Router.',
+    ].join(' '),
+    opening: {
+      title: `${agents.length} coding agents, one word each`,
+      table: {
+        head: ['Coding agent', 'The word to use', 'First reply arrived'],
+        rows: agents.map(({ id, name, starts }) => [name, `\`${id}\``, `${starts} of ${starts}`]),
+      },
+      more: `They come installed. The docs show [how to choose one](${docs}/cloud-agents#choose-the-coding-agent).`,
+      note: `The first reply arrived in all ${COUNTED.starts} counted starts, across ${COUNTED.agents} agents (${START_DATES}), with a test model behind it. The table shows the ${agents.length} that have a recorded run on Tangle. Grok was counted too, and so was Hermes over ACP, a second way to run Hermes. A start counts when the test verified it and nothing disturbed it. The same table is [plain data](/coding-agents.json), free to quote.`,
+      file: 'The file that runs any of them',
+    },
+    card: { job: 'Switch between coding agents', line: 'backend: { type: "codex" }', result: `${agents.length} agents`, text: 'Change one word. The rest of the file stays.' },
+    steps: {
+      text: 'The lines that matter.',
+      rows: [
+        { title: 'Pick the agent', result: 'One word', line: 'backend: { type: "claude-code" }, // or "codex", "opencode"', text: 'Put in `codex`, or any other word from the table. Nothing else in the file changes.' },
+        { title: 'Give it your code', result: 'A copy of its own', line: 'git: { url: "https://github.com/tangle-network/sandbox-demo" },', text: 'The sandbox clones the repository, and the agent works there instead of on your laptop.' },
+        { title: 'Cap the cost', result: '$1 at most', line: 'maxSpendUsd: 1,', text: 'At the cap the sandbox stops and keeps its files.' },
+        { title: 'Send the task', result: 'Same fields back', line: 'const run = await box.prompt(', text: 'Every agent returns the same fields, such as `success`, `response` and `durationMs`.' },
+        { title: 'Check the work', result: 'Your tests decide', line: 'const tests = await box.exec("npm test");', text: 'Your own command runs in the same sandbox when the agent is done.' },
+      ],
+    },
+    code: {
+      lang: 'ts',
+      name: 'one-api.mts',
+      note: `The file prints the sandbox ID. [Resume the sandbox](${docs}/sessions#continue-after-a-stop) with it to go on later. The docs have [the same in Python and for the terminal](${docs}/cloud-agents#give-an-agent-a-task).`,
+      text: oneApiFile.trim(),
+    },
+    run: [
+      getKey,
+      install,
+      { title: 'Run the file', text: 'Save it as `one-api.mts`. It works on our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours.', command: 'node one-api.mts' },
+    ],
+    blocks: [
+      { h2: 'Three ways to send a task' },
+      { table: { head: ['Call', 'What you get'], rows: [
+        ['`box.prompt()`', 'The finished answer, once the agent is done'],
+        ['`box.streamPrompt()`', `Each [piece of text and each tool call](${docs}/streaming) as it happens`],
+        ['`box.dispatchPrompt()`', `An ID right away. [Collect the answer later](${docs}/sessions), from any program`],
+      ] } },
+      { p: 'Pass the same `sessionId` again to go on with a conversation.' },
+      { h2: 'Who pays for the model' },
+      { p: `Name a model with \`backend.model\`, or \`--model\` in the terminal. Without one, every agent starts on a low-cost model. Model calls through Tangle Router come off the same balance as the sandbox. To use Claude models in Claude Code, work in the sandbox’s terminal with [your own Claude plan](${docs}/own-plan#claude-code). Codex can use your [ChatGPT plan](${docs}/cloud-agents-codex). Your plan then pays for the model.` },
+      { h2: 'What the sandbox costs' },
+      { p: `${STANDARD_LABEL} cost ${usd(f.standardHour)} an hour on [shared cores](${PRICING}), billed by the second. ${stoppedCompute}` },
+    ],
+    faq: [
+      { q: 'Can the same code run Claude Code and Codex?', a: 'Yes. Set `backend.type` to `claude-code` or `codex`. You create the sandbox, send the task and read the result the same way.' },
+      { q: 'Which coding agents can I run?', a: `${agents.map(({ name }) => name).join(', ')}.` },
+      { q: 'Where does the agent run?', a: 'In a Tangle cloud sandbox. Your own program only sends the task and reads the answer.' },
+      { q: 'Can I cap what each agent spends?', a: `Yes, with \`maxSpendUsd\` for each sandbox. To cap several at once, [give the key a budget](${guidePath(GUIDE_SLUGS[0])}).` },
+    ],
+  };
+}
+
+/** /guides/run-coding-agents-in-parallel/. The recorded run is in parallel-run.ts. */
+function parallel(f: TangleFacts): Guide {
+  const docs = 'https://docs.tangle.tools/sandbox';
+  const count = RUN.rows.length, word = count === 12 ? 'Twelve' : String(count);
+  const total = usd(RUN.machineUsd + RUN.modelUsd, 2);
+  const atOnce = f.plans.payGo.atOnce;
+  return {
+    slug: GUIDE_SLUGS[6],
+    title: 'Run coding agents in parallel, each in its own sandbox',
+    answer: [
+      `${word} coding agents worked through ${word.toLowerCase()} tasks at once, each in its own sandbox, in ${RUN.seconds} seconds and for ${total}, machines and model calls included.`,
+      `The model was ${RUN.model}, on ${RUN.day}.`,
+    ].join(' '),
+    opening: {
+      title: `${word} tasks, ${RUN.seconds} seconds`,
+      table: {
+        head: ['Task', 'Coding agent', 'Time', 'Tests passing', 'Cost'],
+        rows: RUN.rows.map((row) => [row.task, row.agent, `${row.seconds.toFixed(1)} s`, row.changedCode ? `${RUN.before} before, ${row.passing} after` : 'Answered a question', usd(row.machineUsd + row.modelUsd)]),
+      },
+      more: `The ${count} sandboxes cost ${usd(RUN.machineUsd)} together, and the model calls ${usd(RUN.modelUsd)}.`,
+      note: `A cheap model and short tasks in a [small repository](${RUN.repo}) keep the bill this low. A bigger model or a longer task costs more. The repository starts with ${RUN.before} tests passing and ${RUN.failing} that fail on purpose, and each agent had one job in it. The amounts are from our billing record. The same numbers are [plain data](/parallel-agents.json), free to quote.`,
+      file: 'Start three agents of your own',
+    },
+    card: { job: 'Run many agents at once', line: 'placement: "dedicated"', result: `${count} agents, ${RUN.seconds} seconds`, text: `For ${total}, with ${RUN.model}.` },
+    steps: {
+      text: 'Three agents, one budget for all of them.',
+      rows: [
+        { title: 'One job each', result: 'Any agent', line: '{ agentId: "dates", harness: "codex", task: task("dates") },', text: 'Claude Code, Codex and OpenCode work side by side here. Add a line for each agent you want.' },
+        { title: 'A sandbox each', result: 'No shared files', line: 'placement: "dedicated",', text: 'Every agent has its own copy of the repository, so none overwrites the work of another.' },
+        { title: 'One budget', result: '$3 for all', line: 'budgetUsd: 3,', text: 'It covers the sandboxes and the model calls through Tangle Router. A charge past it is refused.' },
+        { title: 'Results as they come', result: 'First done, first back', line: 'if (event.type !== "agent.finished") continue;', text: 'You get each agent’s result the moment it is done. One that fails doesn’t stop the others.' },
+        { title: 'Keep the changes', result: 'One patch each', line: 'await writeFile(`${agentId}.patch`, diff.stdout);', text: 'Read each patch and run the tests on it before you merge.' },
+      ],
+    },
+    code: {
+      lang: 'ts',
+      name: 'parallel.mts',
+      note: `The docs have [the same for the terminal](${docs}/agents-fleet), and every option of a fleet.`,
+      text: parallelFile.trim(),
+    },
+    run: [
+      getKey,
+      install,
+      { title: 'Run the file', text: 'Save it as `parallel.mts`. It works on our [demo repository](https://github.com/tangle-network/sandbox-demo) until you put in yours.', command: 'node parallel.mts' },
+    ],
+    blocks: [
+      { h2: 'How many at once' },
+      { p: `${f.plans.payGo.name} runs ${atOnce} sandboxes at the same time. The [pricing page](${PRICING}) has the other plans.` },
+      { h2: 'What more agents cost' },
+      { p: `You pay for each sandbox by the second, so ten agents for one minute cost the same as one agent for ten. With ${STANDARD_LABEL}, a sandbox is ${usd(f.standardHour)} an hour on shared cores. The model is usually the bigger part: in the run above it was ${Math.round((RUN.modelUsd / (RUN.machineUsd + RUN.modelUsd)) * 100)}% of the bill.` },
+      { h2: 'Several tries at one task' },
+      { p: `Give every agent the same task and keep the best patch. [Race two agents](${docs}/examples/race-two-agents) shows who passed the tests, how long it took and what it cost.` },
+      { h2: 'Agents that share files' },
+      { p: `Agents that only read can share a sandbox, which saves machine time. [Put several agents in one sandbox](${docs}/agents-multiple).` },
+    ],
+    faq: [
+      { q: 'Can Claude Code and Codex run at the same time?', a: `Yes. Each agent in the list names its own \`harness\`. [Eleven coding agents](${guidePath(GUIDE_SLUGS[5])}) work the same way.` },
+      { q: 'Which model do the agents use?', a: 'Name one with `model` beside the agent. Without it, every agent starts on a low-cost model.' },
+      { q: 'What does each agent cost?', a: 'When every agent is done, the `fleet.finished` event lists each result with `costUsd`: what its own sandbox was charged, model calls included. `fleet.spend()` has the total.' },
+      { q: 'What if the budget runs out?', a: 'An agent that reaches it ends with the status `budget_exhausted`. Set the budget well above what you expect to spend, because each running model call reserves the most it could cost.' },
+      { q: 'How long can they work?', a: `As long as you set. See [the run limits](${LIMITS_URL}).` },
+    ],
+  };
+}
+
 let guides: Promise<Guide[]> | undefined;
 
 export function loadGuides(): Promise<Guide[]> {
-  guides ??= tangleFacts().then((f) => [
-    longJobs(f), untrusted(), machinePrice(f), perCustomer(f), router(f),
+  guides ??= tangleFacts().then(async (f) => [
+    longJobs(f), await oneApi(f), parallel(f), untrusted(), machinePrice(f), perCustomer(f), router(f),
   ]);
   return guides;
 }

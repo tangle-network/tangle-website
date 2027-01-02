@@ -50,7 +50,7 @@ function Within({ service, since, request }: { service: Service; since?: string;
   }, [service, request]);
   if (!since && !rows.length) return null;
   return <dl className="status-within">
-    {since && <div><dt>Its own checks</dt><dd>One has failed since {axisLabel.format(Date.parse(since))}{since.slice(0, 10) === service.failing?.since.slice(0, 10) && ': ' + service.failing!.why}.</dd></div>}
+    {since && <div><dt>Its own checks</dt><dd>{since.slice(0, 10) === service.failing?.since.slice(0, 10) ? `One has been off since ${axisLabel.format(Date.parse(since))}: ${service.failing!.why}.` : `One has failed since ${axisLabel.format(Date.parse(since))}.`}</dd></div>}
     {rows.map(row => <div key={row.id}><dt>{row.label} now</dt><dd>{row.detail}</dd></div>)}
   </dl>;
 }
