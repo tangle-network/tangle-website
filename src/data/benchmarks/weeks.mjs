@@ -19,7 +19,7 @@ export function operationWeeks(record, operation) {
     const days = [...new Set(['create', 'command', 'resume'].flatMap((name) => record[name].all.find((r) => r.from === row.from)?.days ?? []))].sort(), ended = from + 7 * DAY <= Date.parse(record.published_at);
     const full = ended && days.length >= 6;
     const [first, last] = full ? [from, from + 6 * DAY] : [days[0], days.at(-1)].map((d) => Date.parse(d));
-    return { from: row.from, full, running: !ended, days: days.length, ownDays: row.days.length, dates: span(first, last), year: day(last, { year: 'numeric' }), n: row.n, attempts: row.attempts, failed: row.failed_at + row.failed_before, failedElsewhere: row.failed_after, unrecorded: row.unrecorded, median: row.p50_ms, slowest: row.max_ms, eu1: region('eu1'), us1: region('us1') };
+    return { from: row.from, full, running: !ended, days: days.length, ownDays: row.days.length, dates: span(first, last), year: day(last, { year: 'numeric' }), month: day(last, { month: 'short', year: 'numeric' }), n: row.n, attempts: row.attempts, failed: row.failed_at + row.failed_before, failedElsewhere: row.failed_after, unrecorded: row.unrecorded, median: row.p50_ms, slowest: row.max_ms, eu1: region('eu1'), us1: region('us1') };
   });
 }
 
@@ -30,7 +30,7 @@ export const readWeeks = (root = '.') => JSON.parse(readFileSync(join(root, 'pub
 
 const number = (n) => n.toLocaleString('en-US');
 
-/** The sentence to quote, with its dates and its number of starts: the page opens with it and llms.txt carries it. */
-export const quotable = (w) => `In ${number(w.attempts)} verified starts on Firecracker, ${w.dates}, ${w.year}, Tangle Sandbox took ${number(w.median)} ms at the median from create to a successful command. The slowest took ${number(w.slowest)} ms, and ${w.failed ? number(w.failed) : 'none'} failed.`;
+/** The sentence to quote, with its dates and its number of starts: the page's description and llms.txt carry it. */
+export const quotable = (w) => `Tangle Sandbox took ${number(w.median)} ms at the median from create to a successful command: ${number(w.attempts)} verified starts on Firecracker, ${w.dates}, ${w.year}. ${w.failed ? number(w.failed) : 'None'} failed.`;
 
 export const firstCommandWeek = (root) => quotable(newestFullWeek(readWeeks(root), 'command'));
