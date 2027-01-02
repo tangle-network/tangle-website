@@ -176,7 +176,7 @@ function longJobs(f: TangleFacts): Guide {
     faq: [
       { q: 'How long can one agent run?', a: `${unlimited ? 'As long as you set with `ttlMs`, until your dollar cap or your balance stops it. Without `ttlMs` it stops after one hour.' : `Until your dollar cap stops it, with a platform ceiling of ${runLimit}.`} The sandbox lifetime is separate. See the ${src('plan limits', LIMITS_URL)}.` },
       { q: 'Does a spend cap stop a running sandbox?', a: 'Yes. It stops at the cap with its workspace kept, and compute charges stop with it.' },
-      { q: 'Does my budget cover model calls?', a: 'Yes, for calls through Tangle Router. With your own key or subscription, the provider handles model billing.' },
+      { q: 'Does my budget cover model calls?', a: 'Yes, for calls through Tangle Router. With your own key or subscription, the provider handles model billing. See how to [run Claude Code in a cloud sandbox](https://docs.tangle.tools/sandbox/cloud-agents-claude-code) on your own Anthropic key.' },
       { q: 'How do I pay?', a: `${PREPAID}. You pay for what you use.` },
     ],
   };
@@ -615,7 +615,7 @@ async function oneApi(f: TangleFacts): Promise<Guide> {
       ] } },
       { p: 'Pass the same `sessionId` again to go on with a conversation.' },
       { h2: 'Who pays for the model' },
-      { p: `Name a model with \`backend.model\`, or \`--model\` in the terminal. Without one, every agent starts on a low-cost model. Model calls through Tangle Router come off the same balance as the sandbox. To use Claude models in Claude Code, work in the sandbox’s terminal with [your own Claude plan](${docs}/own-plan#claude-code). Codex can use your [ChatGPT plan](${docs}/cloud-agents-codex). Your plan then pays for the model.` },
+      { p: `Name a model with \`backend.model\`, or \`--model\` in the terminal. Without one, every agent starts on a low-cost model. Model calls through Tangle Router come off the same balance as the sandbox. To use Claude models in Claude Code, [give it your own Anthropic key](${docs}/cloud-agents-claude-code), or work in the sandbox’s terminal with [your own Claude plan](${docs}/own-plan#claude-code). Codex can use your [ChatGPT plan](${docs}/cloud-agents-codex). Your key or plan then pays for the model.` },
       { h2: 'What the sandbox costs' },
       { p: `${STANDARD_LABEL} cost ${usd(f.standardHour)} an hour on [shared cores](${PRICING}), billed by the second. ${stoppedCompute}` },
     ],
