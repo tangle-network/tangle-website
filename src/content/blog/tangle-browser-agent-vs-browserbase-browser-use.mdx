@@ -16,7 +16,7 @@ tags:
 
 **Browser Use** is an agent. You give it a task in plain English, and its model writes Python that drives the browser. It also comes as a command your own agent can call.
 
-Both are free, open source and run on your own machine. We read their docs and code on January 2, 2027: agent-browser 0.45.1 and Browser Use 1.0.12.
+Both are free, open source and can run on your own machine. Browser Use's library opens a paid cloud browser unless you ask for a local one. We read their docs and code on January 2, 2027: agent-browser 0.45.1 and Browser Use 1.0.12.
 
 We make a browser agent too. This page is about the two people ask about.
 
@@ -25,11 +25,11 @@ We make a browser agent too. This page is about the two people ask about.
 | | agent-browser | Browser Use |
 |---|---|---|
 | What you install | A [command-line tool](https://github.com/vercel-labs/agent-browser#install) from npm or Homebrew | A [Python library and a command-line tool](https://github.com/browser-use/browser-use#quickstart) from PyPI |
-| Who picks the next step | Your agent | Library: its own agent, on the model you choose. Command line: [your agent](https://docs.browser-use.com/open-source/browser-use-cli) |
+| Who picks the next step | Your agent. Its own [`chat` command](https://agent-browser.dev/commands#chat) lets a model do it | Library: its own agent, on the model you choose. Command line: [your agent](https://docs.browser-use.com/open-source/browser-use-cli) |
 | How a step looks | `agent-browser click @e1` | A few lines of Python |
 | What comes back | The page as [short text](https://agent-browser.dev/snapshots), with a label such as `@e1` for each button and link | What the Python prints, and screenshots |
-| Which browser opens | [Chrome for Testing](https://agent-browser.dev/engines/chrome), on your machine | Library: a [Browser Use Cloud browser](https://github.com/browser-use/browser-use#path-3-python-library) unless you ask for a local one. Command line: your Chrome, or its own Chromium |
-| Keys | None for the browser commands | None for the command line with a local browser. The library needs a model: your key, or one on your machine |
+| Which browser opens | The [Chrome it downloads, or one already installed](https://agent-browser.dev/engines/chrome) | Library: a [Browser Use Cloud browser](https://github.com/browser-use/browser-use#path-3-python-library), or a local one if you ask. Command line: the Chrome you have open, with your logins, when remote debugging is on. Otherwise its own Chromium |
+| Keys | None for the browser commands. `chat` needs `AI_GATEWAY_API_KEY` | None for the command line with a local browser. A cloud browser needs a Browser Use key, which also pays for the library's default model. With a local browser, the library can use your own model key or a model on your machine |
 | As an MCP server | [`agent-browser mcp`](https://agent-browser.dev/commands#mcp-server) | [`browser-use --cli-mcp`](https://docs.browser-use.com/open-source/mcp) |
 | License | Apache-2.0 | MIT |
 
@@ -48,9 +48,9 @@ agent-browser click @e1
 agent-browser close
 ```
 
-On Linux, `agent-browser install --with-deps` also installs the system libraries Chrome needs. After a page changes, take a new snapshot: the old labels no longer count.
+On Linux, `agent-browser install --with-deps` also installs the system libraries Chrome needs. After the page changes or you open another, take a new snapshot.
 
-**Browser Use, driven by your agent.** The command line takes Python:
+**Browser Use, driven by your agent.** The command line takes Python. If remote debugging is on in the Chrome you have open, this uses that Chrome:
 
 ```bash
 uv tool install 'browser-use==1.0.12'
@@ -84,12 +84,12 @@ To stay on the old version, install `'browser-use<1'`.
 
 ## Give the browser a machine of its own
 
-A browser agent reads pages that strangers wrote, next to a shell and your files. Both tools can keep the browser to a list of sites, and both say where that list ends. agent-browser's docs call it ["not an operating-system firewall"](https://agent-browser.dev/security#known-limitations) and tell you to add limits on the machine or its network. Browser Use's README calls it ["not a sandbox"](https://github.com/browser-use/browser-use#faq) and says to run untrusted tasks in a container or VM.
+A browser agent reads pages that strangers wrote, next to a shell and your files. agent-browser and Browser Use's library can keep the browser to a list of sites, and both say where that list ends. agent-browser's docs call it ["not an operating-system firewall"](https://agent-browser.dev/security#known-limitations) and tell you to add limits on the machine or its network. Browser Use's README calls it ["not a sandbox"](https://github.com/browser-use/browser-use#faq) and says to run untrusted tasks in a container or VM.
 
 A Tangle sandbox is that machine. It holds the browser, the agent and its files, away from your laptop:
 
-- **Its network has a list too.** A [network policy](https://docs.tangle.tools/sandbox/egress) decides which sites anything in the sandbox can reach, and it is enforced outside the sandbox. A sandbox with an agent starts with developer sites such as GitHub and npm, so name the sites your task needs.
+- **Its network has a list too.** A [network policy](https://docs.tangle.tools/sandbox/egress) decides which sites anything in the sandbox can reach, and it is enforced outside the sandbox. A sandbox with an agent starts with developer sites such as GitHub and npm, so name the sites your task needs. One without an agent (`agent: false`) can reach any site until you set a policy.
 - **One spending cap.** `maxSpendUsd` covers the machine and the model calls it makes through Tangle Router.
-- **One file to try.** [This program](https://docs.tangle.tools/sandbox/examples/browser) starts a sandbox with a browser, clicks a button, checks that the page changed and saves a screenshot.
+- **One file to try.** [This program](https://docs.tangle.tools/sandbox/examples/browser) uses the browser that comes with the sandbox, not either of these two tools. It clicks a button, checks that the page changed and saves a screenshot.
 
 Next, see how to [run untrusted code in a sandbox](/guides/sandbox-for-untrusted-ai-code/) and how to [check that a browser test really passed](/blog/ai-e2e-testing-browser-agents/).
