@@ -542,7 +542,7 @@ function router(f: TangleFacts): Guide {
       { h2: 'What a refused call says' },
       { p: 'Each of these is an HTTP 402. You get it instead of an answer, and the call costs you nothing.' },
       { table: { head: ['Code', 'What it means', 'What to do'], rows: [
-        ['`key_budget_exhausted`', 'The budget for the key’s whole life is used up, or a call with a low `max_tokens` could still cost more than is left', 'Wait for calls still running, give the key more budget, or use another key'],
+        ['`key_budget_exhausted`', 'The key’s budget is used up, or a call with a low `max_tokens` could still cost more than is left', 'Wait for calls still running, give the key more budget, or use another key'],
         ['`balance_below_useful_answer`', 'The key’s budget or your credit has something left, but too little for a useful answer. You mostly see it when you set no `max_tokens`', 'Set the lower `max_tokens` the message names, or add budget or credit'],
         ['`payment_required`', 'The account has too little credit', `[Add credit](https://id.tangle.tools/app/billing)`],
       ] } },
