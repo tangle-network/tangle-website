@@ -1,0 +1,269 @@
+---
+title: "Your prompt optimizer found a winner. Rerun the loser first"
+slug: rerun-the-loser
+summary: >-
+  An unchanged prompt often beats its own earlier score. A 76-line script, no key needed, shows how much of your optimizer's win luck alone would give, and what to rerun before you ship.
+date: '2027-01-02'
+author: Tangle
+tags:
+  - evals
+  - prompt-optimization
+  - gepa
+  - agents
+hero:
+  motif: trace
+  label: One prompt, run twice
+  steps: [retry, pass]
+  alt: One prompt run twice on the same examples. The first run loops back to be done again, the second gets a green check, although nothing changed.
+---
+
+Here are twelve "prompts", each tested on the same 50 cases. The first is the baseline. The best of the others beats it by **24 points** out of 100.
+
+They are twelve copies of the same coin. Each is right 60% of the time.
+
+```python title="coin.py"
+import csv, random, sys
+rng, out = random.Random(5), csv.writer(sys.stdout)
+out.writerow(["version"] + [f"case {n}" for n in range(50)])
+for i in range(12):  # twelve copies of one "prompt" that is right 60% of the time
+    out.writerow([f"v{i}"] + [int(rng.random() < 0.6) for _ in range(50)])
+```
+
+An optimizer that tries eleven candidates and keeps the best would have shipped one. This piece gives you a script that tells you how big a win luck alone would hand you, on your own scores and without one model call. Then it shows the rerun that puts the win to the test.
+
+## This happens to real prompts
+
+A paper of 26 December, [arXiv 2612.42874](https://arxiv.org/abs/2612.42874), took edits that [GEPA](https://github.com/gepa-ai/gepa), a widely used prompt optimizer, had stored in its public archive, and ran them again. GEPA keeps an edit when its total score on three examples is higher than the parent prompt's. The authors also reran the parent, unchanged.
+
+On IFBench, a test of following instructions, they reran 83 edits, 29 of them accepted, twice each. On the three examples that had decided an accepted edit:
+
+- A new run of the edited prompt beat the parent's recorded score **76%** of the time.
+- A new run of the parent, with nothing changed, beat that same score **52%** of the time.
+
+For comparison, over all 83 edits: one fresh run of a parent scored strictly higher than another fresh run of it in 19% of the cases. So the recorded score of a parent whose edit got accepted was often an unlucky one.
+
+The rule still carries information, and the authors say so: on the failures they were shown, accepted edits scored about 22 points out of 100 above the rerun parent. But compare an edit with the run that failed, as an optimizer does, and much of its gain is not its own. That is another comparison, and the authors made it on four tasks. By their estimate, the unchanged parent got at least 45% of such a gain on each of them, just by running again.
+
+The reason is simple. You look at a prompt again *because* it scored low. Some of that low score was bad luck, and bad luck doesn't carry over to the next run.
+
+## Ask your scores how lucky they are
+
+You need the score of each version on each validation case. Your optimizer probably has them already.
+
+Save this as `luck.py`. It needs Python 3.9 and nothing else.
+
+```python title="luck.py"
+"""How much of your optimizer's win could be luck? Python 3.9+, nothing to install.
+
+  python3 luck.py scores.csv                  one row per version, the baseline first
+  python3 luck.py again.csv --pair            fresh reruns: rows named "baseline" and "winner"
+  python3 luck.py reruns.csv --same-prompt    each row is another run of ONE unchanged prompt
+
+Every file has a header line that starts with "version", and one column per case.
+"""
+import csv, random, sys
+def read(path):
+    rows = [r for r in csv.reader(open(path, newline="")) if r]
+    if rows[0][0].strip().lower() == "version": rows = rows[1:]    # a header line
+    names, table = [r[0] for r in rows], [[float(x) for x in r[1:]] for r in rows]
+    if len(table) < 2 or len({len(r) for r in table}) != 1:
+        sys.exit("Need two rows or more, all with the same cases.")
+    return names, table
+
+def mean(xs): return sum(xs) / len(xs)
+
+def best_gain(table): return max(mean(r) for r in table[1:]) - mean(table[0])
+
+def by_luck(table, rounds=5000, seed=1):
+    """If all versions were equally good on every case, their scores on a case could swap places.
+    Swap them at random, case by case, and see how far ahead the best one gets anyway."""
+    rng, cases = random.Random(seed), [list(c) for c in zip(*table)]
+    gains = []
+    for _ in range(rounds):
+        for c in cases: rng.shuffle(c)
+        totals = [sum(r) for r in zip(*cases)]
+        gains.append((max(totals[1:]) - totals[0]) / len(cases))
+    return sorted(gains)
+
+def passes_unchanged(table, batch=3, rounds=20000, seed=1):
+    """How often does an unchanged prompt beat itself under 'strictly higher total on a few cases'?"""
+    if len(table[0]) < batch: sys.exit(f"Need at least {batch} cases.")
+    rng, wins = random.Random(seed), 0
+    for _ in range(rounds):
+        old, new = rng.sample(table, 2)
+        picked = rng.sample(range(len(old)), batch)
+        wins += sum(new[i] for i in picked) > sum(old[i] for i in picked) + 1e-12
+    return wins / rounds
+
+def pair(names, table, rounds=5000, seed=1):
+    """Winner minus baseline on fresh runs. The interval comes from drawing the cases again."""
+    rng, n = random.Random(seed), len(table[0])
+    if set(names) != {"baseline", "winner"}: sys.exit('Name every row "baseline" or "winner".')
+    avg = lambda who: [mean(c) for c in zip(*[r for m, r in zip(names, table) if m == who])]
+    diff = [w - b for w, b in zip(avg("winner"), avg("baseline"))]
+    draws = sorted(mean(rng.choices(diff, k=n)) for _ in range(rounds))
+    return mean(diff), draws[int(rounds * .025)], draws[int(rounds * .975)]
+
+if __name__ == "__main__":
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(args) != 1: sys.exit(__doc__)
+    names, table = read(args[0])
+    if "--same-prompt" in sys.argv:
+        print(f"{len(table)} runs of one prompt on {len(table[0])} cases")
+        print(f"The unchanged prompt passes 'higher total on 3 cases' {passes_unchanged(table):.0%} of the time.")
+    elif "--pair" in sys.argv:
+        gain, low, high = pair(names, table)
+        print(f"Winner minus baseline on fresh runs: {gain:+.4f}")
+        print(f"95% interval: {low:+.4f} to {high:+.4f}")
+        if low > 0: print("Luck is an unlikely explanation.")
+        else: print("No proof of a win. Keep the baseline, or run more cases.")
+    else:
+        gain, luck, n = best_gain(table), by_luck(table), len(table) - 1
+        ranked = sorted(range(1, n + 1), key=lambda i: -mean(table[i]))
+        print(f"{n} candidates, {len(table[0])} cases")
+        if gain <= 0: sys.exit("No candidate beat the baseline.")
+        typical, rare = luck[len(luck) // 2], luck[int(len(luck) * .95)]
+        share = (1 + sum(g >= gain - 1e-12 for g in luck)) / (1 + len(luck))
+        print(f"Winner: {names[ranked[0]]}, {gain:+.4f} over the baseline")
+        print(f"Luck alone gives the best of {n}: {typical:+.4f} typically, {rare:+.4f} one time in twenty")
+        print(f"A gain this large or larger from luck alone: {share:.1%}")
+        # The winner, the baseline and the runner-up.
+        print("Rerun before you ship:", ", ".join(names[i] for i in [ranked[0], 0, *ranked[1:2]]))
+```
+
+Try it on the coins:
+
+```sh
+python3 coin.py > coin.csv
+python3 luck.py coin.csv
+```
+
+```text
+11 candidates, 50 cases
+Winner: v10, +0.2400 over the baseline
+Luck alone gives the best of 11: +0.1000 typically, +0.2400 one time in twenty
+A gain this large or larger from luck alone: 6.1%
+Rerun before you ship: v10, v0, v4
+```
+
+The idea fits in two sentences. If all versions behaved the same on every case, you could swap their scores on a case, and the new table would be just as likely as yours. So the script swaps them, case by case, 5,000 times, and notes how far ahead the best version gets each time.
+
+Here luck gives the best of eleven ten points, typically. Once in twenty times it gives 24. Without the script, you'd have called it a breakthrough.
+
+## Your own run
+
+With GEPA (we read version 0.1.4), the result object holds the score of each candidate on each case. Candidate 0 is the prompt you started with.
+
+```python title="save_scores.py"
+import csv
+
+def save_scores(result, path="scores.csv"):
+    """Write one row per candidate from the result of gepa.optimize(). Candidate 0 is your starting prompt."""
+    cases = sorted(set.intersection(*(set(s) for s in result.val_subscores)), key=str)
+    with open(path, "w", newline="") as f:
+        out = csv.writer(f)
+        out.writerow(["version", *cases])
+        for i, scores in enumerate(result.val_subscores):
+            out.writerow([f"candidate {i}", *(scores[c] for c in cases)])
+```
+
+```python
+result = gepa.optimize(...)   # your call, as it is
+save_scores(result)           # writes scores.csv
+```
+
+With any other optimizer, write the same file: a header that starts with `version`, one row for each version, one column for each case, the baseline first. All versions need the same cases.
+
+Then read the share the script prints. (It keeps your scale: with scores from 0 to 1, `+0.2400` is 24 points out of 100.)
+
+- **Under 5%:** luck alone rarely gives a win like this. The winner is worth the rerun below.
+- **Over 5%:** your scores can't tell this winner from a lucky copy. That does not mean it is one. Get more cases before you believe it.
+
+The number speaks about luck, not about overfitting. A prompt can be truly better on the cases you tuned it on, and no better on your users' cases. If you gave GEPA no `valset`, it scored every candidate on the training examples, so this can well happen to you. That is one more reason for the rerun on fresh cases.
+
+"Over 5%" is common, and small test sets are why. We tried the script on made-up searches with eleven candidates and 100 cases, where one candidate was really better, except on cases that were already certain:
+
+| The candidate is really better by | The script says "not luck" in |
+|---|---|
+| nothing | 6.5% of searches |
+| up to 10 points | 17.0% of searches |
+| up to 20 points | 62.0% of searches |
+
+The first row is a false alarm: there was no better candidate to find. The rest is what the script can see. So with 100 cases, a real gain of almost ten points usually stays hidden. If each case is right or wrong, three points on 50 cases are one or two cases, and no statistics will rescue that. You need more cases.
+
+*The script for that table is at the end.*
+
+## Rerun the loser
+
+Now spend some calls, on the right thing. Take the winner **and** the baseline. Run both several times on cases the optimizer never saw. Rerunning only the winner isn't enough: its score will probably fall, and you won't know whether the baseline's would have risen.
+
+Put each run in a row, named `baseline` or `winner`:
+
+```text
+version,case 1,case 2,case 3,...
+baseline,1,0,1,...
+winner,1,1,1,...
+baseline,0,0,1,...
+winner,1,1,0,...
+```
+
+```sh
+python3 luck.py again.csv --pair
+```
+
+It averages the runs of each case, compares winner and baseline on the same cases, and gives a 95% range for the average gain on cases like these. If the whole range is above zero, luck is an unlikely explanation. A single case can still get worse. If you already decided what gain is worth shipping, the range should clear that too.
+
+Three things decide whether this is worth your money:
+
+1. **Fresh cases.** On the cases the optimizer used, the winner was picked for doing well. That luck is built in.
+2. **Cases before repeats.** Two runs on 200 cases usually tell you more than eight runs on 50.
+3. **Decide the smallest gain that matters before you look.** One point may be real and still not be worth a longer prompt.
+
+## How noisy is your own rule?
+
+Run your unchanged prompt a few times on the same cases, one row for each run, and ask how often it would "improve" on itself:
+
+```sh
+python3 luck.py reruns.csv --same-prompt
+```
+
+On the coins:
+
+```text
+12 runs of one prompt on 50 cases
+The unchanged prompt passes 'higher total on 3 cases' 35% of the time.
+```
+
+So a do-nothing edit would pass a "higher on three examples" rule about that often. In GEPA it can be more: by default it doesn't try to improve a prompt that just got a perfect score. If your number is high, test each edit on more examples.
+
+## Make it the rule, not a good intention
+
+A check you have to remember is a check you'll skip on the day the number looks great. In [agent-runtime](https://github.com/tangle-network/agent-runtime/blob/main/docs/improve.md), our open-source library for running and improving agents, it is built into `improve()`. You bring the optimizer, GEPA included. `improve()` keeps a final set of cases away from it and scores **your baseline and the winner** on that set, or up to three finalists in a native search. It answers `ship` only if the evaluation's own checks allow it, the low end of the range clears the smallest gain you set, and the cost is known. In a native search, a ceiling inside your budget is enough for the cost. Otherwise it answers `hold`. Either way it never touches your live agent: you get the candidate and the evidence, and you decide.
+
+It works for a prompt, a skill, or the whole agent. The [offline example](https://github.com/tangle-network/agent-runtime/tree/main/examples/improve) needs no key.
+
+Start with `luck.py` on the last winner you shipped. It takes a minute, and you already have the scores.
+
+## The script behind the table
+
+```python title="power.py"
+"""How often is the check right? One baseline, 11 candidates, 100 cases, 200 made-up searches.
+Takes a few minutes."""
+import random
+from luck import best_gain, by_luck
+
+def flagged(real_gain):
+    hits = 0
+    for t in range(200):
+        rng = random.Random(t)
+        cases = [rng.betavariate(1.2, 0.8) for _ in range(100)]   # easy cases and hard ones
+        better = [min(1, p + real_gain) for p in cases]           # version 7 is the good one
+        table = [[int(rng.random() < p) for p in (better if v == 7 else cases)] for v in range(12)]
+        gain, luck = best_gain(table), by_luck(table, 300, t)
+        hits += (1 + sum(g >= gain - 1e-12 for g in luck)) / 301 <= 0.05
+    return hits / 200
+
+for real_gain in (0, 0.1, 0.2):
+    print(f"one candidate better by up to {real_gain:.2f} on each case:", end=" ")
+    print(f"the check says 'not luck' in {flagged(real_gain):.1%}")
+```

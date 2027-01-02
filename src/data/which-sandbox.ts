@@ -10,7 +10,7 @@ export const CHECKED = '1 January 2027';
 export const PATH = '/compare/ai-agent-sandbox-providers/';
 export const MD_PATH = '/compare/ai-agent-sandbox-providers.md';
 export const TITLE = 'Which sandbox for my AI agent? 15 providers compared';
-export const DESCRIPTION = 'Run Claude Code, Codex or OpenCode in a sandbox under one dollar cap. Prices, start times, run limits, isolation and regions at 15 providers, with sources.';
+export const DESCRIPTION = 'Run Claude Code, Codex or OpenCode in a sandbox under one spending cap. Prices, start times, run limits, isolation and regions at 15 providers, with sources.';
 export const H1 = 'Which sandbox for my agent?';
 
 const HOUR = 3600;
@@ -220,7 +220,7 @@ const jobs = (list: Provider[], dedicated: string): [string, string][] => {
   const us = hour('tangle'), dearer = dearerThanUs(list);
   return [
     ['Claude Code, Codex or OpenCode in the cloud', 'They come installed, with eight more agents, and [one word switches between them](/guides/claude-code-codex-one-api/). One call hands over the task and returns the result and the tokens used.'],
-    ['One dollar cap for the whole job', 'Each sandbox gets [its own cap](https://docs.tangle.tools/sandbox/cost) over the machine and its model calls through Tangle Router, together. We found no other provider here with a cap like it.'],
+    ['One spending cap for the whole job', 'Each sandbox gets [its own cap](https://docs.tangle.tools/sandbox/cost) over the machine and its model calls through Tangle Router, together. We found no other provider here with a cap like it.'],
     ['Agents that run all day for less', `${usd(us.busy)} an hour for 2 vCPU and 4 GiB on shared processors, ${dedicated} on dedicated ones. On shared processors that undercuts ${dearer} of the other ${list.length - 1}, whether the agent computes or waits. E2B charges ${usd(hour('e2b').busy)}, Daytona ${usd(hour('daytona').busy)}.`],
     ['Code from strangers', '[Name the Firecracker runtime](https://docs.tangle.tools/sandbox/lifecycle) and you get it or an error.'],
     ['An agent that works for days', 'Set the run as long as you like. There is [no upper limit](https://docs.tangle.tools/sandbox/limits#coding-agent-runs), and your budget has the last word.'],
@@ -268,7 +268,7 @@ export async function whichSandbox() {
   const compared = ['upstash', 'boat', 'beam', 'northflank', 'e2b', 'blaxel', 'daytona', 'cloudflare', 'modal', 'vercel'];
   const pages: Record<string, string> = Object.fromEntries(list.flatMap(({ id, name }) => (compared.includes(id) ? [[name, `/compare/${id}/`]] : id === 'sprites' ? [[name, '/compare/fly/']] : [])));
   const hour = (id: string) => usd(list.find((p) => p.id === id)!.busy);
-  const answer = `For Claude Code, Codex or OpenCode, start with Tangle. They come installed, and each sandbox gets one dollar cap over its machine and its model calls through Tangle Router. We found no other provider here that does both. A busy hour costs ${hour('tangle')} on shared processors, less than at ${dearerThanUs(list)} of the other ${list.length - 1}, and ${dedicated} on dedicated ones. E2B charges ${hour('e2b')}, Modal ${hour('modal')}.`;
+  const answer = `For Claude Code, Codex or OpenCode, start with Tangle. They come installed, and each sandbox gets one spending cap over its machine and its model calls through Tangle Router. We found no other provider here that does both. A busy hour costs ${hour('tangle')} on shared processors, less than at ${dearerThanUs(list)} of the other ${list.length - 1}, and ${dedicated} on dedicated ones. E2B charges ${hour('e2b')}, Modal ${hour('modal')}.`;
   return { answer, tables, pages };
 }
 

@@ -138,7 +138,7 @@ export const cancelOnCap = provenance(
     method:
       'One recorded production run of the fleets/cancel-on-cap example: fleet fleet_db3cca8418444c7cb7b75a49, recorded 2026-11-18, exit 0, ' +
       'sandbox SDK 1.0.443, Claude Code agent on deepseek/deepseek-v4.1-flash, six attempts at "Make bench/parse.js faster with <idea>". ' +
-      'budgetUsd 2 is the platform hard cap; the script polls fleet.spend() every 5 s and calls fleet.cancel() at or above $0.20. ' +
+      'budgetUsd 2 is the platform cap; the script polls fleet.spend() every 5 s and calls fleet.cancel() at or above $0.20. ' +
       'Values are r.costUsd as printed per agent (0.037119, 0.040766, 0.034504, 0.028346, 0.034091, 0.038037), rounded to three decimals; ' +
       'they sum to $0.2129, matching the "$0.21 spent" line. fleet.cancel() reported 6 interrupted, and all six agents ended cancelled.',
   },

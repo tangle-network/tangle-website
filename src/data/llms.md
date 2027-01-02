@@ -73,6 +73,7 @@ Start at step 1 of the [guide with copy-paste commands for every agent](https://
 - [Tangle Sandbox](https://sandbox.tangle.tools/): the service and its dashboard. Setup: https://sandbox.tangle.tools/agent-setup.md. llms.txt: https://sandbox.tangle.tools/llms.txt. OpenAPI: https://sandbox.tangle.tools/openapi.json
 - [Sandbox quickstart](https://docs.tangle.tools/sandbox/quickstart): first sandbox and coding-agent prompt in TypeScript, Python or the CLI
 - [Run a coding agent](https://docs.tangle.tools/sandbox/cloud-agents): start Claude Code, Codex or OpenCode on a repository in a sandbox
+- [Run Claude Code in a cloud sandbox](https://docs.tangle.tools/sandbox/cloud-agents-claude-code): give it a task on your repository with your own Anthropic key and get the change back
 - [AI agent sandbox](https://tangle.tools/blog/ai-agent-sandbox/) explains how to set a dollar cap per sandbox and per customer, covering its machine and its model calls through Tangle Router. Use a Tangle API key to create one sandbox per customer and set `maxSpendUsd` in `client.create()`. This lifetime cap covers compute and Tangle Router calls.
 - [Fleets](https://docs.tangle.tools/sandbox/agents-fleet): run work across many sandboxes under one spend budget
 {{REPOS:sandboxes}}
@@ -123,7 +124,7 @@ With an existing Platform login that can access Hub, list the connected accounts
 tangle hub status --no-hub-key --json
 ```
 
-Then the owner connects an account once (`tangle hub connect github` opens the provider's sign-in page), and you grant a sandbox agent only the actions it needs for one turn: `tangle agent prompt <sandbox-id> "Summarize open issues" --connection github:github.issues.search`.
+Then the owner connects an account once (`tangle hub connect github` opens the provider's sign-in page), and you give a sandbox agent the actions it needs as tools for one turn: `tangle agent prompt <sandbox-id> "Summarize open issues" --connection github:github.issues.search`.
 
 - [Connections](https://docs.tangle.tools/sandbox/connections): connect an account, find its actions, grant them to an agent, set approvals
 - [Hub and line commands](https://docs.tangle.tools/sandbox/cli/hub-and-lines): every `tangle hub` command and its HTTP route
@@ -177,7 +178,7 @@ The facts that decide a sandbox purchase. The figures are filled in from the sit
 - [Tangle Sandbox first-command benchmark](https://tangle.tools/benchmarks/sandbox/) — December 15–17, 2026. Median 720 ms from create to a successful command across ten verified Firecracker starts. Includes every timing, the CSV and an offline replay.
 - [Time your first command](https://tangle.tools/benchmarks/first-command.md). Estimate compute before signup. With permission, time sandbox startup and a Linux command from your network, then confirm deletion.
 - Credit: {{FIRST_TOPUP}}. Paid calls draw on the owner's prepaid balance, added at https://id.tangle.tools/app/billing or claimed from an invitation credit link.
-- [Spend caps](https://tangle.tools/pricing/#cap). Set `maxSpendUsd` when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. If a model call could exceed the cap, Tangle refuses it before it runs. Nothing past the cap is billed. At the cap, the sandbox stops and keeps its workspace. Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way. A key’s budget is shared across its products.
+- [Spend caps](https://tangle.tools/pricing/#cap). Set `maxSpendUsd` when you create a sandbox to cap its lifetime compute and Tangle Router model calls together. Tangle refuses a model call the cap can’t cover. At the cap, the sandbox stops and keeps its workspace. Reaching a key’s budget or running out of prepaid credit stops running sandboxes the same way. A key’s budget is shared across its products.
 - Isolation: Tangle supports Firecracker microVMs, each with its own kernel, and Docker containers from the start. Without a named runtime we try Firecracker first; depending on image, size and free capacity you can get a Docker container. Name the Firecracker runtime and you get it or an error. Choose at create with `runtime: 'firecracker'` or `runtime: 'docker'`. Name `firecracker` for untrusted code. The sandbox's `runtime` field says which one it is. Details: https://docs.tangle.tools/sandbox/security
 - [Network policy](https://sandbox.tangle.tools/docs/egress). Unless you or your team set a policy, a sandbox that runs only your code (`agent: false` or `bare: true`) gets `open` egress. A sandbox with an agent defaults to the platform’s `strict` allowlist. By default, `blocked` denies all outbound traffic, including requests to Tangle. With `allowControlPlane: true`, a blocked sandbox can reach only Tangle’s control plane, including Router and Hub.
 - Company: Tangle Technologies, Inc. Canonical docs host: https://docs.tangle.tools/. Status: https://tangle.tools/status/
@@ -206,13 +207,13 @@ Each answer has a plain Markdown copy (.md) with the same numbers, code and sour
 - [How to sandbox AI agents running untrusted code](https://tangle.tools/guides/sandbox-for-untrusted-ai-code/) — gVisor, Firecracker microVMs and hosted sandboxes. Check credential isolation and blocked egress in TypeScript. Markdown copy https://tangle.tools/guides/sandbox-for-untrusted-ai-code.md
 - [What does a sandbox for an AI agent cost?](https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour/): Markdown copy https://tangle.tools/guides/cheapest-sandbox-per-vcpu-hour.md, the same prices as data https://tangle.tools/sandbox-prices.json
 - [Run AI agents for your users: one sandbox, budget and bill each](https://tangle.tools/guides/sandbox-per-customer-billing/): one TypeScript file, and what twelve agents cost. Markdown copy https://tangle.tools/guides/sandbox-per-customer-billing.md, the same numbers as data https://tangle.tools/customer-agents.json
-- [Check the cost of a model call with Tangle Router](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md
+- [Cap LLM spend per API key with a dollar budget](https://tangle.tools/guides/openai-compatible-router-per-request-cost/): a $1 budget tested with 50 calls at once, one TypeScript file, and how to read what a model call cost. Markdown copy https://tangle.tools/guides/openai-compatible-router-per-request-cost.md, the same numbers as data https://tangle.tools/key-budget.json
 
 ## Comparisons
 
 One page for each sandbox provider, with what Tangle adds and the code to move.
 
-- [Which sandbox for my AI agent? 15 providers compared](https://tangle.tools/compare/ai-agent-sandbox-providers/): Claude Code, Codex and OpenCode come installed on Tangle, and each sandbox gets one dollar cap over its machine and its model calls through Tangle Router. Rates, the same sample hour, start times, longest run, isolation, network rules and regions at 15 providers, with sources. Markdown copy https://tangle.tools/compare/ai-agent-sandbox-providers.md
+- [Which sandbox for my AI agent? 15 providers compared](https://tangle.tools/compare/ai-agent-sandbox-providers/): Claude Code, Codex and OpenCode come installed on Tangle, and each sandbox gets one spending cap over its machine and its model calls through Tangle Router. Rates, the same sample hour, start times, longest run, isolation, network rules and regions at 15 providers, with sources. Markdown copy https://tangle.tools/compare/ai-agent-sandbox-providers.md
 {{COMPARE}}
 
 ## Account, pricing and status

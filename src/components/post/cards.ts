@@ -21,6 +21,18 @@ const lock = (x: number, open: boolean) => {
 };
 
 export const cards: Record<string, Card> = {
+  'rerun-the-loser': {
+    topic: 'Improving agents', said: 'Twelve copies of one coin. The best beats the first by 24 points, and nothing improved.',
+    // The twelve scores that coin.py prints, out of 100.
+    art: [52, 60, 54, 42, 70, 64, 56, 62, 62, 66, 76, 68].map((score, i) => rect(26 + i * 25.4, 186 - score * 2, 19, score * 2, i === 0 ? 'ink' : i === 10 ? 'violet' : 'mid')).join('')
+      + text(26, 208, 20, 'the baseline') + text(238, 26, 20, 'the winner'),
+  },
+  'week-2026-12-31': {
+    topic: 'Running agents', said: 'We killed a real Claude Code process. Less than four seconds later it was back at work.',
+    // One turn: it breaks off, and goes on.
+    art: path('M26 118H132', 'violet', 22) + path('M150 98l40 40m0-40l-40 40', 'wrong', 12) + path('M208 118H302', 'violet', 22) + '<path d="M298 92l34 26-34 26z" class="violet"/>'
+      + text(26, 84, 20, 'agent works') + text(208, 84, 20, 'turn goes on') + text(170, 176, 20, 'process killed', 'mid-text'),
+  },
   'agent-fixed-the-test-not-the-bug': {
     topic: 'Testing agents', said: 'Tests an agent can edit prove nothing. Grade its patch on a second, clean machine it never touched.',
     art: rect(30, 44, 132, 132, 'white') + text(48, 74, 18, 'its machine') + path('M52 124l18 18 36-40', 'wrong', 12) + path('M176 110H200m-9-9l9 9-9 9', 'ink', 4)

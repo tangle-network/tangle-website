@@ -2,7 +2,7 @@
 
 **Production benchmark · Firecracker · December 15–17, 2026 · Tangle team**
 
-Eight of ten verified starts returned a successful shell command within one second. Five more measurements lacked verification and are excluded. Once the shell is ready, a coding agent can run [for as long as you set](https://docs.tangle.tools/sandbox/limits), under a [hard dollar cap](https://docs.tangle.tools/sandbox/cost) on compute and Tangle Router calls together.
+Eight of ten verified starts returned a successful shell command within one second. Five more measurements lacked verification and are excluded. Once the shell is ready, a coding agent can run [for as long as you set](https://docs.tangle.tools/sandbox/limits), under a [spending cap](https://docs.tangle.tools/sandbox/cost) on compute and Tangle Router calls together.
 
 [Run your first Tangle sandbox](https://docs.tangle.tools/sandbox/quickstart) · [Reproduce the measurements](bench/METHOD.md)
 

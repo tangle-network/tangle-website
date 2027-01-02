@@ -22,7 +22,7 @@ export const fleetCap = ((figure: Figure | Refusal) =>
             'one dedicated sandbox each, the fleet created with budgetUsd 5. The script polled fleet.spend() every 5 s and called ' +
             'fleet.cancel() once spentUsd reached the $1 soft cap; it printed "$1.01 spent", with 2 agents completed and 4 cancelled. ' +
             'The run receipt reports $1.0103 for the run. At the stopping poll, fleet.spend() also reported $1.10 in flight and $2.89 remaining. ' +
-            'The hard cap was never reached, so this run says nothing about how far the hard cap overshoots. The soft-cap overshoot ' +
+            'The $5 cap was never reached, so this run says nothing about what happens at that cap. The soft-cap overshoot ' +
             'depends on the poll interval, the number of agents and the model price; this is one sample.',
         },
         sources: [
@@ -34,7 +34,7 @@ export const fleetCap = ((figure: Figure | Refusal) =>
     [
       { id: 'soft', label: 'Soft cap, polled every 5 s', value: 1, detail: 'set by the script' },
       { id: 'spent', label: 'Spent when the fleet stopped', value: 1.0103, detail: '2 completed, 4 cancelled' },
-      { id: 'hard', label: 'Hard cap the Platform enforces', value: 5, detail: 'budgetUsd; never reached' },
+      { id: 'hard', label: 'Cap the Platform enforces', value: 5, detail: 'budgetUsd; never reached' },
     ],
     { measure: 'fleet spend and its caps', unit: '', domain: [0, 5.5], formatValue: usd, width: 720, id: 'runtime-fleet-cap' },
   ),
