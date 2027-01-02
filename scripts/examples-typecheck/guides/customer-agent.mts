@@ -30,5 +30,9 @@ async function reply(customerId: string, customerKey: string, text: string, mess
 }
 
 const key = process.env.CUSTOMER_KEY!;
-console.log(await reply("42", key, "Order 4821, the red Marin bike, arrived without pedals.", randomUUID()));
-console.log(await reply("42", key, "Which order was that, and what was missing?", randomUUID()));
+for (const message of [
+  "Order 4821 came without pedals.",
+  "Which order, and what was missing?",
+]) {
+  console.log(await reply("42", key, message, randomUUID()));
+}

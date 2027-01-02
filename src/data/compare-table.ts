@@ -48,7 +48,7 @@ export function tangleRouterCells(f: TangleFacts): Record<RouterRow, Cell> {
     credit: { v: 'Prepaid, from your Tangle balance', src: PRICING },
     cost: { v: '`usage.cost` in every response whose charge is exact, streamed or not, also in the `X-Tangle-Cost-USD` header on a non-streamed answer', src: ROUTER_RECORD },
     api: { v: 'Yes: `/v1/chat/completions`, plus `/v1/messages` (Anthropic) and `/v1/responses` (OpenAI Responses)', src: 'https://router.tangle.tools/openapi.json' },
-    cap: { v: `Dollar budget per key; each call reserves its worst-case cost first, so calls sent together cannot overshoot; refused with 402 at the cap (${f.cap.over} over in the ${f.cap.when} test)`, src: PRICING },
+    cap: { v: `Dollar budget per key; each call reserves its worst-case cost; refused with 402 at the cap (${f.cap.over} over in the ${f.cap.when} test)`, src: PRICING },
     hosting: { v: `Managed by Tangle, or on your own servers on request: email ${CONTACT_MAIL}`, src: 'https://tangle.tools/llms.txt' },
     data: { v: '`provider.zdr: true` sends a request only to zero-retention providers, and fails when none qualifies', src: ROUTER_RECORD },
   };
