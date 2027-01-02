@@ -175,7 +175,7 @@ function longJobs(f: TangleFacts): Guide {
     ],
     faq: [
       { q: 'How long can one agent run?', a: `${unlimited ? 'As long as you set with `ttlMs`, until your dollar cap or your balance stops it. Without `ttlMs` it stops after one hour.' : `Until your dollar cap stops it, with a platform ceiling of ${runLimit}.`} The sandbox lifetime is separate. See the ${src('plan limits', LIMITS_URL)}.` },
-      { q: 'Does a spend cap stop a running sandbox?', a: 'Yes. It stops at the cap with its workspace kept, and billing stops with it.' },
+      { q: 'Does a spend cap stop a running sandbox?', a: 'Yes. It stops at the cap with its workspace kept, and compute charges stop with it.' },
       { q: 'Does my budget cover model calls?', a: 'Yes, for calls through Tangle Router. With your own key or subscription, the provider handles model billing.' },
       { q: 'How do I pay?', a: `${PREPAID}. You pay for what you use.` },
     ],
