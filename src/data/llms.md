@@ -123,7 +123,7 @@ With an existing Platform login that can access Hub, list the connected accounts
 tangle hub status --no-hub-key --json
 ```
 
-Then the owner connects an account once (`tangle hub connect github` opens the provider's sign-in page), and you grant a sandbox agent only the actions it needs for one turn: `tangle agent prompt <sandbox-id> "Summarize open issues" --connection github:github.issues.search`.
+Then the owner connects an account once (`tangle hub connect github` opens the provider's sign-in page), and you give a sandbox agent the actions it needs as tools for one turn: `tangle agent prompt <sandbox-id> "Summarize open issues" --connection github:github.issues.search`.
 
 - [Connections](https://docs.tangle.tools/sandbox/connections): connect an account, find its actions, grant them to an agent, set approvals
 - [Hub and line commands](https://docs.tangle.tools/sandbox/cli/hub-and-lines): every `tangle hub` command and its HTTP route
