@@ -1,0 +1,71 @@
+---
+title: "Kill the agent. It starts again and carries on"
+slug: week-2026-12-31
+summary: >-
+  The week of 25 to 31 December: Braid restarts a coding agent that crashes mid-turn, a lead agent hears about a finished worker while it is still working, and every page of our docs has a plain-text copy for your agent.
+date: '2027-01-02'
+author: Tangle
+tags:
+  - weekly
+  - coding-agents
+  - braid
+  - agent-runtime
+hero:
+  motif: trace
+  label: One turn, one crash
+  steps: [pass, retry, pass]
+  alt: A coding agent is killed while it runs a command. It starts again in the same conversation and goes on with its work.
+---
+
+Three things that came out between 25 and 31 December. All are released, so you can use them today.
+
+## A crashed agent picks itself up
+
+You give Claude Code or Codex a long task, and halfway through, the process dies. Somebody has to notice and tell it to go on.
+
+[Braid](https://github.com/tangle-network/braid), our terminal for coding agents, now starts the agent again in the same conversation and lets it go on with the turn. It does so only once everything the agent had started has ended, so nothing runs twice. What it had already said stays on the screen. It tries at most three times in one turn, so a broken setup can't loop forever.
+
+Before the release we killed a real Claude Code process beside a running command. **Less than four seconds later it was back at work**, and the first thing it did was check how far it had got. That is [one run](https://github.com/tangle-network/braid/pull/497), not an average.
+
+```bash
+npm install --global @tangle-network/braid
+braid
+```
+
+You need version 0.3.41 or newer, Node 22.19, and macOS or Linux. It works with the Claude Code or Codex you are already signed in to. If OpenCode dies, the turn ends with the reason and you start a new session. Background jobs the agent had started end with it, and the agent is told, so it can start them again. [Release notes](https://github.com/tangle-network/braid/releases/tag/v0.3.41)
+
+## A lead agent hears that its worker is done, while it works
+
+One agent leads, three others work. Worker two finishes after a minute. If the lead is in the middle of its own long turn, it learns that only when the turn is over, and worker two's result waits.
+
+Since [agent-runtime](https://www.npmjs.com/package/@tangle-network/agent-runtime) 17.0.2 the news arrives inside the running turn: who finished, failed or may be stuck, how it ended, and which call reads the result. Several workers that end together share one note.
+
+If you are on agent-runtime 17 already, you change no code. It works when the lead is Claude Code, Codex, OpenCode or Pi, and the place it runs in can pass a message to a running agent. Every other lead is told after its turn, as before.
+
+```bash
+npm install @tangle-network/agent-runtime@17.0.2
+```
+
+## Point your agent at the docs, not at a web page
+
+Put `.md` behind the address of any page on docs.tangle.tools and you get plain text: [limits.md](https://docs.tangle.tools/sandbox/limits.md), for example. Give your coding agent that address and it reads the page without menus and scripts.
+
+The pages got better material too. The [error page](https://docs.tangle.tools/sandbox/errors) has all 232 codes of the TypeScript sandbox package, each with what to do and whether a retry can help. There is a program that [lets an agent work until your tests pass](https://docs.tangle.tools/sandbox/loop) or it reaches your limit, in a sandbox with a spending cap of one dollar.
+
+## What breaks when you upgrade
+
+**agent-eval 4.0.0.** Three things need a hand:
+
+- `runMultishot` and `runMultishotMatrix` now need `driverModel`, the model that plays the user, and `tools`. For no tools, write `tools: []`. Before, leaving `tools` out added two of them without telling you.
+- Choose the models by price. The old default, `openai/gpt-6-luna` at $0.10 and $0.50 per million tokens in and out, needs your own provider key on Tangle Router. `google/gemini-3.8-flash` answers there and costs $0.75 and $3.75.
+- A `claude -p` run that reports an error counts as failed, even when it exits with 0. So don't compare new Claude Code scores with old ones. Measure your agent's old version again, with 4.0.0.
+
+[Changelog](https://github.com/tangle-network/agent-eval/blob/main/CHANGELOG.md)
+
+## The number of the week: 499
+
+We asked a coding agent to choose a sandbox for ten different tasks, twice each, and watched what it read. It opened **499 pages**, about 25 for each choice. One in four was a plain-text copy, and it often decided by limits that were printed on a page.
+
+If you sell to developers, an agent is probably reading your docs right now. Print your limits as numbers, on a page, in text.
+
+*One agent, 20 runs, published on 31 December. [What we changed because of it](https://github.com/tangle-network/docs/pull/338).*

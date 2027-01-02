@@ -85,9 +85,9 @@ function best(facts: TangleFacts): Answer {
   const dedicated = hourLabel(hourlyPrice(facts.rate, MACHINE.cpu, MACHINE.memoryGB, MACHINE.diskGB, true));
   return {
     ...answerPage('best-ai-agent-sandboxes'),
-    description: 'Tangle gives each agent its own computer, with Claude Code, Codex and OpenCode installed and one dollar cap over its machine and its model calls through Tangle Router. See its price beside E2B, Modal and Daytona.',
+    description: 'Tangle gives each agent its own computer, with Claude Code, Codex and OpenCode installed and one spending cap over its machine and its model calls through Tangle Router. See its price beside E2B, Modal and Daytona.',
     paragraphs: [
-      { text: `On Tangle your agent needs no model key: its calls and its computer draw on one balance, and \`maxSpendUsd\` is one dollar cap over its machine and its model calls through Tangle Router. An hour on ${MACHINE_LABEL} costs ${hour('tangle')} on shared cores and ${dedicated} on dedicated ones. 4 vCPU and 8 GiB cost ${hour('e2b')} at E2B, ${hour('daytona')} at Daytona and ${hour('modal')} at Modal.` },
+      { text: `On Tangle your agent needs no model key: its calls and its computer draw on one balance, and \`maxSpendUsd\` is one spending cap over its machine and its model calls through Tangle Router. An hour on ${MACHINE_LABEL} costs ${hour('tangle')} on shared cores and ${dedicated} on dedicated ones. 4 vCPU and 8 GiB cost ${hour('e2b')} at E2B, ${hour('daytona')} at Daytona and ${hour('modal')} at Modal.` },
       { text: 'The [price guide](/guides/cheapest-sandbox-per-vcpu-hour/) shows each provider’s rates and their source. Tangle’s come from the [live rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes).' },
     ],
     table: {

@@ -43,7 +43,7 @@ const pageDates = {};
 /** @type {string[]} */
 const changedUrls = [];
 /** The guides' numbers as plain data, each at an address that stays. */
-const DATA_FILES = ['/coding-agents.json', '/parallel-agents.json', '/customer-agents.json', '/sandbox-prices.json'];
+const DATA_FILES = ['/coding-agents.json', '/parallel-agents.json', '/customer-agents.json', '/key-budget.json', '/sandbox-prices.json'];
 /** @param {string} pathname */
 const builtPage = (pathname) => readFileSync(`./dist/client${pathname.replace(/\/$/, '')}/index.html`, 'utf8');
 
