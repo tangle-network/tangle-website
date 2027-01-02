@@ -499,14 +499,14 @@ function router(f: TangleFacts): Guide {
       table: {
         head: ['What you need', 'On Tangle', 'What we measured'],
         rows: [
-          ['A limit that holds', 'A dollar budget on the key', `${budget} lifetime budget: ${charged} charged, ${usd(test.overshootUsd, 2)} over, on ${test.day}`],
-          ['No overshoot when calls arrive together', 'Each call sets aside its highest cost before you get an answer', `${test.modelCalls} calls sent within ${test.sentWithin} seconds: ${test.answered} answered, ${test.refused} refused`],
+          ['A dollar limit', 'A dollar budget on the key', `${budget} lifetime budget: ${charged} charged, ${usd(test.overshootUsd, 2)} over, on ${test.day}`],
+          ['Many calls at the same moment', 'Each call sets aside its highest cost before you get an answer', `${test.modelCalls} calls sent within ${test.sentWithin} seconds: ${test.answered} answered, ${test.refused} refused`],
           ['A refusal your code can read', 'HTTP 402 with a code, such as `key_budget_exhausted`', `All ${test.refused} refused calls got it, and none was charged`],
           ['One limit for models and machines', 'A key that may use both pays for Tangle Router calls and sandboxes', `${usd(test.byType.inference.usd, 3)} for model calls and ${usd(test.byType.compute.usd, 3)} for ${test.machines} sandboxes`],
           ['The cost of each call', '`usage.cost` in the answer', `$${call.usd} for ${call.inputTokens} tokens in and ${call.outputTokens} out, on ${call.model}`],
         ],
       },
-      more: 'Model calls on your own provider key or your own plan don’t count against the budget, because that provider bills you.',
+      more: 'Model calls on your own provider key or your own plan don’t count against the budget. Your own key pays for the model; Tangle’s web search still counts toward this limit.',
       note: `The budget test was our own, on one key, with calls to ${test.model}. The amounts are from our billing record. The cost of a single call comes from a second test. The same numbers are [plain data](/key-budget.json), free to quote.`,
       file: 'The file that handles the limit',
     },
