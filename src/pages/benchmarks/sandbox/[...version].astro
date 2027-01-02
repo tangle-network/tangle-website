@@ -1,13 +1,24 @@
 ---
 import { Button } from '@tangle-network/ui/primitives';
-import BaseLayout from '../../layouts/BaseLayout.astro';
-import { fetchPlanLimits, payGoLimits, runEnds } from '../../data/plan-limits.mjs';
-import { FIRST_TOPUP_MIN_USD } from '../../data/first-topup.mjs';
-import { formatUsdCents } from '../../data/plans.mjs';
-import record from '../../../public/benchmarks/sandbox/bench/entitlement.json';
-import report from '../../../public/benchmarks/sandbox/bench/reanalysis.json';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { fetchPlanLimits, payGoLimits, runEnds } from '../../../data/plan-limits.mjs';
+import { FIRST_TOPUP_MIN_USD } from '../../../data/first-topup.mjs';
+import { formatUsdCents } from '../../../data/plans.mjs';
+import { newestFullWeek, operationWeeks, readWeeks, startsThatWorked } from '../../../data/benchmarks/weeks.mjs';
+import record from '../../../../public/benchmarks/sandbox/bench/entitlement.json';
+import report from '../../../../public/benchmarks/sandbox/bench/reanalysis.json';
 
-// A dated extract. The rolling dashboard uses a different window on each release.
+// Two pages: the newest full week at /benchmarks/sandbox/, and the earlier version with every single timing.
+export const getStaticPaths = () => [{ params: { version: undefined } }, { params: { version: '2026-12-17' } }];
+const earlier = Astro.params.version === '2026-12-17';
+const earlierPage = '/benchmarks/sandbox/2026-12-17/';
+const weekly = readWeeks();
+const weeks = operationWeeks(weekly, 'command');
+const week = newestFullWeek(weekly, 'command');
+const weekOperations = [['Create, mixed scenarios', 'create'], ['Create through first command', 'command'], ['Resume to running', 'resume']]
+  .map(([label, operation]) => [label, operationWeeks(weekly, operation).find((w) => w.from === week.from)!] as const);
+const widest = Math.max(...weeks.map((w) => w.median));
+
 const { sandbox_create: create, create_first_command: command, lifecycle_waterfall: resume } = report;
 const times = command.times_ms;
 const operations = [
@@ -23,8 +34,9 @@ const cost = 'https://docs.tangle.tools/sandbox/cost';
 const start = 'https://docs.tangle.tools/sandbox/quickstart';
 const bundle = '/benchmarks/sandbox/sandbox-benchmark-2026-12-18.zip';
 const ms = (n: number) => n.toLocaleString('en-US') + ' ms';
-const title = `Tangle Sandbox took ${ms(command.p50)} to run the first command at the median`;
-const description = 'Eight of ten verified starts returned a successful shell command within one second.';
+const title = `Tangle Sandbox took ${ms(earlier ? command.p50 : week.median)} to run the first command at the median${earlier ? ', mid-December 2026' : ''}`;
+const description = earlier ? 'Eight of ten verified starts returned a successful shell command within one second.'
+  : `${startsThatWorked(week)} in the week of ${week.dates}, ${week.year} returned a successful shell command. The slowest took ${ms(week.slowest)}.`;
 ---
 
 <BaseLayout title={title} description={description} ogType="article">
@@ -33,40 +45,64 @@ const description = 'Eight of ten verified starts returned a successful shell co
       <div>
         <a href="/benchmarks/">← Sandbox benchmarks</a>
         <h1>{title}</h1>
-        <p class="byline">Production benchmark · Firecracker · December 15–17, 2026 · Tangle team</p>
+        <p class="byline">Production benchmark · Firecracker · {earlier ? 'December 15–17, 2026' : `${week.dates}, ${week.year}`} · Tangle team</p>
+        {earlier && <p>This is the earlier version. <a href="/benchmarks/sandbox/">See the newest full week →</a></p>}
         <p>{description} Once the shell is ready, you can <a href={limits}>run a coding agent</a> and set a <a href={cost}>spending cap</a> on compute and Tangle Router calls together.</p>
         <nav aria-label="Benchmark tools">
           <a class="primary" href={start}>Run your first Tangle sandbox ↗</a>
-          <a href="#reproduce">Reproduce the measurements ↓</a>
+          <a href="#reproduce">{earlier ? 'Reproduce the measurements' : 'Check the figures'} ↓</a>
         </nav>
       </div>
-      <figure>
-        <figcaption>Time to first command</figcaption>
-        <div class="thresholds" role="group" aria-label="Highlight results within a deadline" hidden>
-          <span>Deadline</span>
-          {[command.p50, command.deadline_ms].map((deadline) =>
-            <Button type="button" data-deadline={deadline} aria-pressed={deadline === command.deadline_ms ? 'true' : 'false'}>{ms(deadline)}</Button>
-          )}
-        </div>
-        <ol aria-label="Verified times in milliseconds, fastest to slowest">
-          {times.map((value) => (
-            <li data-elapsed={value} class:list={{ within: value <= command.deadline_ms }}>
-              <span class="rail" aria-hidden="true"><span style={`width:${100 * value / command.max}%`}></span></span>
-              <span>{ms(value)}</span>
-            </li>
-          ))}
-        </ol>
-        <p class="result" aria-live="polite">{command.within} verified starts within {ms(command.deadline_ms)}</p>
-      </figure>
+      {earlier ? (
+        <figure>
+          <figcaption>Time to first command</figcaption>
+          <div class="thresholds" role="group" aria-label="Highlight results within a deadline" hidden>
+            <span>Deadline</span>
+            {[command.p50, command.deadline_ms].map((deadline) =>
+              <Button type="button" data-deadline={deadline} aria-pressed={deadline === command.deadline_ms ? 'true' : 'false'}>{ms(deadline)}</Button>
+            )}
+          </div>
+          <ol aria-label="Verified times in milliseconds, fastest to slowest">
+            {times.map((value) => (
+              <li data-elapsed={value} class:list={{ within: value <= command.deadline_ms }}>
+                <span class="rail" aria-hidden="true"><span style={`width:${100 * value / command.max}%`}></span></span>
+                <span>{ms(value)}</span>
+              </li>
+            ))}
+          </ol>
+          <p class="result" aria-live="polite">{command.within} verified starts within {ms(command.deadline_ms)}</p>
+        </figure>
+      ) : (
+        <figure>
+          <figcaption>Median time to first command, by week</figcaption>
+          <ol class="weeks" aria-label="Median per week in milliseconds, oldest first">
+            {weeks.map((w) => (
+              <li class:list={{ within: w.from === week.from }}>
+                <span class="when">{w.dates}{!w.full && ', so far'}</span>
+                <span class="rail" aria-hidden="true"><span style={`width:${100 * w.median / widest}%`}></span></span>
+                <span>{ms(w.median)}</span>
+              </li>
+            ))}
+          </ol>
+          <p class="result">{week.dates}: {week.n} verified starts, {week.failed || 'none'} failed</p>
+        </figure>
+      )}
     </div>
 
     <section>
       <h2>From create to exit code zero</h2>
       <div>
+        {earlier ? <Fragment>
         <p>We started the clock before asking Tangle to create a sandbox. We stopped it when the client got a successful exit from <code>true</code>. The <a href="https://facts.tangle.tools/sandbox.json">production feed</a> extract has {command.measurements} distinct first-command measurements. Five of them had only unverified records and are not counted.</p>
         <p>The fifth sorted observation gives the website’s nearest-rank median of <strong>{ms(command.p50)}</strong>. Averaging the middle pair gives 727 ms. Nine runs were in Europe and one in the US. The chart shows all ten.</p>
+        </Fragment> : <Fragment>
+        <p>We start the clock before asking Tangle to create a sandbox. We stop it when the client gets a successful exit from <code>true</code>. The <a href={weekly.feed}>production feed</a> counts {week.n} verified starts from Monday to Sunday, {week.dates}: {week.eu1} in Europe and {week.us1} in the US.</p>
+        <p>This page always uses the newest full week, both regions and every verified start. The nearest-rank median is <strong>{ms(week.median)}</strong>, and the slowest start took {ms(week.slowest)}.</p>
+        <p>The <a href={earlierPage}>earlier version</a> covers ten starts on December 15–17, 2026: {ms(command.p50)} at the median, with every timing.</p>
+        </Fragment>}
         <p>This measures a working shell. Repository cloning, model time and the correctness of a patch need their own checks.</p>
       </div>
+      {earlier ? <Fragment>
       <table aria-label="Production timings by operation">
         <thead><tr><th scope="col">Production operation</th><th scope="col">Median</th><th scope="col">Timed rows</th><th scope="col">EU / US</th></tr></thead>
         <tbody>
@@ -81,8 +117,40 @@ const description = 'Eight of ten verified starts returned a successful shell co
         </tbody>
       </table>
       <p class="note">The create-only sample includes two scenarios that failed another check but returned a time. In the ten first-command rows, the create step alone had a median of {ms(command.create_p50)}. Subtracting 540 from 720 would mix samples. Resume stops at running, before the file check.</p>
+      </Fragment> : <Fragment>
+      <table aria-label="First command by week">
+        <thead><tr><th scope="col">First command, by week</th><th scope="col">Median</th><th scope="col">Slowest</th><th scope="col">Verified starts</th><th scope="col">EU / US</th></tr></thead>
+        <tbody>
+          {weeks.toReversed().map((w) => (
+            <tr>
+              <th scope="row">{w.dates}{!w.full && ', so far'}</th>
+              <td data-label="Median">{ms(w.median)}</td>
+              <td data-label="Slowest">{ms(w.slowest)}</td>
+              <td data-label="Verified starts">{w.n}</td>
+              <td data-label="EU / US">{w.eu1} / {w.us1}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table aria-label={`Production timings by operation, ${week.dates}`}>
+        <thead><tr><th scope="col">Each operation, {week.dates}</th><th scope="col">Median</th><th scope="col">Slowest</th><th scope="col">Timed runs</th><th scope="col">EU / US</th></tr></thead>
+        <tbody>
+          {weekOperations.map(([operation, w]) => (
+            <tr>
+              <th scope="row">{operation}</th>
+              <td data-label="Median">{ms(w.median)}</td>
+              <td data-label="Slowest">{ms(w.slowest)}</td>
+              <td data-label="Timed runs">{w.n}</td>
+              <td data-label="EU / US">{w.eu1} / {w.us1}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="note">Create and resume count every run that finished that step, including runs that failed a later check. Resume stops at running, before the file check.</p>
+      </Fragment>}
     </section>
 
+    {!earlier && <Fragment>
     <section>
       <h2>Keep a two-hour repair in one run</h2>
       <div>
@@ -110,14 +178,22 @@ const description = 'Eight of ten verified starts returned a successful shell co
         <a href="/benchmarks/sandbox/bench/METHOD.md">Read the setup and verification steps →</a>
       </div>
     </section>
+    </Fragment>}
     <section id="reproduce">
-      <h2>Reproduce the result</h2>
+      <h2>{earlier ? 'Reproduce the result' : 'Check the figures'}</h2>
       <div>
+        {earlier ? <Fragment>
         <p>The <a href="/benchmarks/sandbox/bench/collector.json">collector output</a> retained 861 of 1,037 observations across all operations. It excluded 161 unverified records, 12 disturbed observations and three client stalls.</p>
         <p>Our <a href="/benchmarks/sandbox/bench/observations.csv">CSV extract</a> covers only the three operations shown. Filtering and deduplication leave {report.unique_clean} timings. The <a href="/benchmarks/sandbox/bench/public.py">replay script</a> checks the source hashes, recomputes the table and counts results within your deadline.</p>
         <p><a href={bundle} download>Download the measurements and scripts (ZIP) ↓</a></p>
         <pre><code>cd bench{'\n'}python3 public.py --deadline-ms 1000</code></pre>
         <nav aria-label="Next steps"><a href="/benchmarks/sandbox/bench/METHOD.md">Get the method and customer harness</a><a href={start}>Start with Tangle ↗</a></nav>
+        </Fragment> : <Fragment>
+        <p>The <a href="/benchmarks/sandbox/weeks.json">weekly figures</a> are copied from the feed without changes. The file names the feed's publication time and its SHA-256. The feed counts each measurement once and publishes sums per week.</p>
+        <p>Every timing of the <a href={earlierPage}>ten starts in mid-December</a> is there to download, with a script that recomputes the median offline.</p>
+        <p>To measure from your own network, <a href="/benchmarks/first-command.md">time your first command</a>. The check shows the price before it creates a sandbox.</p>
+        <nav aria-label="Next steps"><a href="/benchmarks/sandbox/weeks.json" download>Download the weekly figures</a><a href={start}>Start with Tangle ↗</a></nav>
+        </Fragment>}
       </div>
     </section>
   </article>
@@ -171,6 +247,8 @@ const description = 'Eight of ten verified starts returned a successful shell co
   .thresholds :global(button[aria-pressed="false"]) { background: var(--depth-2); color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--border-default); }
   ol { padding: 0; list-style: none; margin-block: 1.25rem; }
   li { display: grid; grid-template-columns: minmax(0,1fr) 5.6rem; gap: .5rem; align-items: center; text-align: right; font: 500 var(--font-size-sm)/2 var(--font-mono); }
+  .weeks li { grid-template-columns: 10.5rem minmax(0,1fr) 5rem; }
+  .when { text-align: left; }
   .rail { background: var(--md3-surface-container-high); }
   .rail span { display: block; background: var(--text-muted); height: .5rem; }
   .within { color: var(--text-primary); }

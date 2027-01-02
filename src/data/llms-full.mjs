@@ -20,6 +20,7 @@ import { uploadLimitsText } from './sandbox-limits.mjs';
 import { ROUTER_BILLING, PROVIDER_KEY } from './router-billing.mjs';
 import { recordDates, timing } from './benchmarks/timing.mjs';
 import { NEW_SANDBOX, newSandboxMeasures } from './benchmarks/measures.mjs';
+import { firstCommandWeek } from './benchmarks/weeks.mjs';
 import { startNowMarkdown } from './start-now.mjs';
 import { ANSWER_PAGES } from './answer-pages.mjs';
 import { checkedRates } from './rate-check.mjs';
@@ -114,7 +115,7 @@ export function answerLines() {
 /**
  * The served llms.txt: src/data/llms.md with {{FACTS}} replaced by factLines, {{COMPARE}} and {{ANSWERS}} by every
  * comparison and answer page, {{FIRST_TOPUP}} by the rate card's first
- * top-up, {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs, and the repo and app lists ({{REPOS:<pillar>}},
+ * top-up, {{UPLOAD_LIMITS}} by src/data/sandbox-limits.mjs, {{FIRST_COMMAND_WEEK}} by the newest full week, and the repo and app lists ({{REPOS:<pillar>}},
  * {{OPEN_SOURCE}}, {{OTHER_APPS}}) by the product catalog, closed by the tagged Start now block (left off when
  * llms-full.txt embeds it, which closes with its own).
  */
@@ -128,6 +129,7 @@ export function renderLlms({ root = process.cwd(), rates, limits, router, startN
   if (!template.includes('{{FIRST_TOPUP}}')) throw new Error('src/data/llms.md has no {{FIRST_TOPUP}}');
   const benchmarks = JSON.parse(read(root, 'src/data/benchmarks/sandbox.json'));
   if (!template.includes('{{UPLOAD_LIMITS}}')) throw new Error('src/data/llms.md has no {{UPLOAD_LIMITS}}');
+  if (!template.includes('{{FIRST_COMMAND_WEEK}}')) throw new Error('src/data/llms.md has no {{FIRST_COMMAND_WEEK}}');
   const catalog = JSON.parse(read(root, CATALOG_PATH));
   for (const name of ['{{OPEN_SOURCE}}', '{{OTHER_APPS}}', ...catalog.pillars.map((p) => `{{REPOS:${p.id}}}`)]) {
     if (!template.includes(name)) throw new Error(`src/data/llms.md has no ${name}`);
@@ -142,6 +144,7 @@ export function renderLlms({ root = process.cwd(), rates, limits, router, startN
     .replace('{{ANSWERS}}', () => answerLines().join('\n'))
     .replace('{{FIRST_TOPUP}}', firstTopupSentence(rates.firstTopupMinUsd))
     .replace('{{UPLOAD_LIMITS}}', uploadLimitsText())
+    .replace('{{FIRST_COMMAND_WEEK}}', () => firstCommandWeek(root))
     .replace('{{OPEN_SOURCE}}', openSourceLines(catalog).join('\n'))
     .replace('{{OTHER_APPS}}', otherAppsLine(catalog))
     .replace(/\{\{REPOS:([a-z-]+)\}\}/g, (_, pillar) => pillarRepoLine(catalog, pillar));
