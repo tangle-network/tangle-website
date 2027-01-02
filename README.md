@@ -45,9 +45,10 @@ A real recording requires an approved use outside CI. Decide what the work shoul
 Merging to `master` runs `.github/workflows/deploy.yml`.
 Before the deploy it runs `pnpm verify`, then what a visitor does in four browsers (`pnpm check:editor`) beside every page's frame at five widths (`pnpm check:frame`).
 It deploys `dist/client` to the `tangle-website` Pages project, and then `pnpm check:served` waits until the site serves that commit and its homepage and one example work.
-One publish waits at a time, and a newer merge takes its place.
+Publishes run one at a time, in the order they came, and none is dropped. After several quick merges, check that the site serves the newest commit.
 To take a faulty change back, revert its pull request: the site serves the revert about five minutes after its merge.
-Do not run [Put the previous version back](.github/workflows/restore.yml) yet. It waits for a runner forever until the runner group `public-app-production` accepts that workflow. After that it takes about a minute, and the fault still needs a revert on `master`, because the next merge publishes it again.
+[Put the previous version back](.github/workflows/restore.yml) is faster when the revert is not ready: run it by hand from `master`, and the site changes about a minute after it starts. Then merge the revert before anything else, because every other merge publishes the fault again.
+It waits behind a publish that is running or waiting; cancel one that should not finish. Without a commit it takes the publish before the one the site serves when it starts. So name the commit if a publish is running or waiting, or after an earlier undo. “Only say which version” and the [list of deploys](https://github.com/tangle-network/tangle-website/actions/workflows/deploy.yml) help you find it.
 The website maintainers own the [five-minute endpoint sampler](.github/workflows/status-feed.yml).
 It uses the repository’s built-in token and a standard Ubuntu runner, which costs $0 in this public repository.
 A Cloudflare Worker with KV could also fit its [free allowance](https://developers.cloudflare.com/kv/platform/pricing/),

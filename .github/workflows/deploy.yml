@@ -6,9 +6,11 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Temporary, with runs-on below. collect-status.yml holds the queue "production-deploy" while it waits for our runner.
+  # One queue with restore.yml and collect-status.yml, so two never publish at once.
   group: production-deploy-github
   cancel-in-progress: false
+  # Every publish waits its turn: without this, a newcomer silently replaces the one that waits, an undo included.
+  queue: max
 
 jobs:
   deploy:
@@ -17,6 +19,7 @@ jobs:
     # when the runner is back.
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       deployments: write

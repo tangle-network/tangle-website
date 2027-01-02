@@ -1,6 +1,6 @@
 name: Collect status history
 
-# The production runner group admits this workflow and deploy.yml.
+# Temporary: both jobs run on GitHub's machine, while the runner group public-app-production has no runner online.
 # Collect status every six hours and crawl the public sites on Mondays.
 on:
   schedule:
@@ -9,39 +9,37 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: collect (status history) or crawl (public sites)
+        description: collect (status history) or crawl (public sites; findings go to the log, no issue)
         type: choice
         options: [collect, crawl]
         default: collect
 
 jobs:
   collect:
-    # Production credentials stay on the isolated runner group and trusted master workflows.
+    # Only master runs this, and only the deploy step reads the Cloudflare credentials.
     if: github.ref == 'refs/heads/master' && (github.event.schedule == '17 */6 * * *' || (github.event_name == 'workflow_dispatch' && inputs.job == 'collect'))
-    # One queue with deploy.yml, so the two never publish at once.
+    # One queue with deploy.yml and restore.yml, so two never publish at once.
     concurrency:
-      group: production-deploy
+      group: production-deploy-github
       cancel-in-progress: false
-    runs-on:
-      group: public-app-production
-      labels: [self-hosted, ci-deploy]
+      queue: max
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      actions: write
       contents: write
       deployments: write
       pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           ref: master
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -78,18 +76,11 @@ jobs:
 
       # A merge performed with GITHUB_TOKEN does not trigger the push workflow, so this job publishes its own build.
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist/client --project-name=tangle-website --branch=production
-
-      # GitHub keeps one waiting run per queue, so this job joining it cancels a deploy that waited there.
-      - name: Start a deploy that this job pushed out of the queue
-        if: always()
-        run: |
-          last="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --branch master --limit 1 --json conclusion --jq '.[0].conclusion')"
-          if [[ "$last" == cancelled ]]; then gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref master; fi
 
   # Weekly crawl of tangle.tools, docs.tangle.tools and the Router, Sandbox and Intelligence landing pages.
   # One issue, "Public surfaces drift", is created or rewritten when a link, a claim or a copy rule drifts,
@@ -99,9 +90,7 @@ jobs:
     concurrency:
       group: public-crawl
       cancel-in-progress: false
-    runs-on:
-      group: public-app-production
-      labels: [self-hosted, ci-deploy]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
@@ -109,22 +98,27 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
       - name: Crawl the public sites
         run: node scripts/check-public.mjs live --out public-crawl.json --md public-crawl.md
 
+      # A run by hand only writes its findings here. The Monday run opens, updates or closes the issue.
+      - name: Print the findings
+        run: cat public-crawl.md
+
       - name: Keep the crawl report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: public-crawl
           path: public-crawl.json
 
       - name: Open, update or close the drift issue
+        if: github.event_name == 'schedule'
         run: |
           title='Public surfaces drift'
           drift=$(sed -n 's/^<!-- drift:\([0-9]*\) -->$/\1/p' public-crawl.md)
