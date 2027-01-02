@@ -27,6 +27,12 @@ export const cards: Record<string, Card> = {
     art: [52, 60, 54, 42, 70, 64, 56, 62, 62, 66, 76, 68].map((score, i) => rect(26 + i * 25.4, 186 - score * 2, 19, score * 2, i === 0 ? 'ink' : i === 10 ? 'violet' : 'mid')).join('')
       + text(26, 208, 20, 'the baseline') + text(238, 26, 20, 'the winner'),
   },
+  'tangle-browser-agent-vs-browserbase-browser-use': {
+    topic: 'Running agents', said: 'One gives your agent a browser to drive. The other is an agent that drives it.',
+    // The same page twice: one command on the left, a few lines of Python on the right.
+    art: range(2, (i) => rect(26 + i * 158, 34, 140, 96, 'white') + rect(26 + i * 158, 34, 140, 18, 'ink') + rect(44 + i * 158, 70, 72, 9, 'mid') + rect(44 + i * 158, 92, 54, 22, 'violet'))
+      + text(26, 160, 19, 'click @e1', 'strong') + text(184, 160, 19, 'Python', 'strong') + text(26, 186, 18, 'your agent') + text(184, 186, 18, 'its own, or yours'),
+  },
   'week-2026-12-31': {
     topic: 'Running agents', said: 'We killed a real Claude Code process. Less than four seconds later it was back at work.',
     // One turn: it breaks off, and goes on.
