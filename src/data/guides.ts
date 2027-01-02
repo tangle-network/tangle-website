@@ -421,7 +421,7 @@ function perCustomer(f: TangleFacts): Guide {
         head: ['Your users’ agents need', 'On Tangle', 'What we measured'],
         rows: [
           ['A computer of their own', `[One sandbox per customer ID](${docs}/instances). The next message finds it again.`, `${count} agents in ${count} sandboxes, all finished in ${run.seconds} seconds, on ${run.day}`],
-          ['A spending limit', 'One key per customer, with one budget over the machine and the model calls through Tangle Router', `${usd(budget.capUsd, 0)} budget on one key, ${budget.machines} sandboxes, ${budget.modelCalls} model calls sent together: $${budget.chargedUsd.toFixed(6)} charged, ${usd(budget.overshootUsd, 2)} over, on ${budget.day}`],
+          ['A spending limit', 'One key per customer, with one budget over the machine and the model calls through Tangle Router', `${usd(budget.capUsd, 0)} lifetime budget on one key, ${budget.machines} sandboxes, ${budget.modelCalls} model calls sent together: $${budget.chargedUsd.toFixed(6)} charged, ${usd(budget.overshootUsd, 2)} over, on ${budget.day}`],
           ['A memory of the conversation', 'One thread per customer, or one per ticket', `The second answer named the order and the missing part from the first message, on ${talk.day}`],
           ['A bill', 'Every charge names its sandbox', `${usd(CUSTOMERS.leastUsd)} to ${usd(CUSTOMERS.mostUsd)} per sandbox, model calls included`],
           ['A price you can plan with', 'Billed by the second', `${usd(f.standardHour)} an hour for ${STANDARD_LABEL} on [shared cores](${PRICING})`],
@@ -491,7 +491,7 @@ function router(f: TangleFacts): Guide {
     answer: [
       'Give the key a dollar budget.',
       'For each call, Tangle Router sets aside the most it could cost, and refuses the call if the budget can’t cover it.',
-      `In our test, one key with a ${budget} budget paid for ${machines} sandboxes and got ${test.modelCalls} model calls at the same moment: ${test.answered} were answered, ${test.refused} were refused, and ${charged} was charged in all.`,
+      `In our test on ${test.day}, one key with a ${budget} lifetime budget paid for ${machines} sandboxes and got ${test.modelCalls} model calls at the same moment: ${test.answered} were answered, ${test.refused} were refused, and ${charged} was charged in all.`,
       `An answered call also [tells you what it cost](${page}#what-the-cost-looks-like).`,
     ].join(' '),
     opening: {
@@ -499,7 +499,7 @@ function router(f: TangleFacts): Guide {
       table: {
         head: ['What you need', 'On Tangle', 'What we measured'],
         rows: [
-          ['A limit that holds', 'A dollar budget on the key', `${budget} budget: ${charged} charged, ${usd(test.overshootUsd, 2)} over, on ${test.day}`],
+          ['A limit that holds', 'A dollar budget on the key', `${budget} lifetime budget: ${charged} charged, ${usd(test.overshootUsd, 2)} over, on ${test.day}`],
           ['No overshoot when calls arrive together', 'Each call sets aside its highest cost before you get an answer', `${test.modelCalls} calls sent within ${test.sentWithin} seconds: ${test.answered} answered, ${test.refused} refused`],
           ['A refusal your code can read', 'HTTP 402 with a code, such as `key_budget_exhausted`', `All ${test.refused} refused calls got it, and none was charged`],
           ['One limit for models and machines', 'A key that may use both pays for Tangle Router calls and sandboxes', `${usd(test.byType.inference.usd, 3)} for model calls and ${usd(test.byType.compute.usd, 3)} for ${test.machines} sandboxes`],
@@ -510,7 +510,7 @@ function router(f: TangleFacts): Guide {
       note: `The budget test was our own, on one key, with calls to ${test.model}. The amounts are from our billing record. The cost of a single call comes from a second test. The same numbers are [plain data](/key-budget.json), free to quote.`,
       file: 'The file that handles the limit',
     },
-    card: { job: 'Cap an API key and see what each call cost', line: '--budget-usd 25', result: `${usd(test.overshootUsd, 2)} over`, text: `One key with a ${budget} budget got ${test.modelCalls} calls at once.` },
+    card: { job: 'Cap an API key and see what each call cost', line: '--budget-usd 25', result: `${usd(test.overshootUsd, 2)} over`, text: `In our test, one key with a ${budget} lifetime budget got ${test.modelCalls} calls at once.` },
     steps: {
       text: 'The lines that matter.',
       rows: [
@@ -537,13 +537,12 @@ function router(f: TangleFacts): Guide {
         ['On the keys page', '“Most in its whole life”', '“Most it may spend” a month'],
         ['With a command', `\`tangle keys create my-app --budget-usd 25\`, [in the terminal](${docs}/sandbox/authentication#limit-what-a-key-can-do)`, `\`"monthlyBudgetUsd": 25\`, [through the API](${docs}/sandbox/authentication#create-a-key-from-your-own-code)`],
         ['When it starts again', 'Never', 'On the first of the month, UTC'],
-        ['What a used-up key gets', 'HTTP 402, `key_budget_exhausted`', 'HTTP 402, `key_budget_exhausted`'],
       ] } },
-      { p: 'Our test used a budget for the key’s whole life. A key that was made with another key also counts against the budget of that one.' },
+      { p: 'A used-up key gets HTTP 402 from the Router. Our test used a budget for the key’s whole life. A key that was made with another key also counts against the budget of that one.' },
       { h2: 'What a refused call says' },
       { p: 'Each of these is an HTTP 402. You get it instead of an answer, and the call costs you nothing.' },
       { table: { head: ['Code', 'What it means', 'What to do'], rows: [
-        ['`key_budget_exhausted`', 'The budget is used up, or a call with a low `max_tokens` could still cost more than is left', 'Wait for calls still running, give the key more budget, or use another key'],
+        ['`key_budget_exhausted`', 'The budget for the key’s whole life is used up, or a call with a low `max_tokens` could still cost more than is left', 'Wait for calls still running, give the key more budget, or use another key'],
         ['`balance_below_useful_answer`', 'The key’s budget or your credit has something left, but too little for a useful answer. You mostly see it when you set no `max_tokens`', 'Set the lower `max_tokens` the message names, or add budget or credit'],
         ['`payment_required`', 'The account has too little credit', `[Add credit](https://id.tangle.tools/app/billing)`],
       ] } },
@@ -553,7 +552,7 @@ function router(f: TangleFacts): Guide {
       { table: { head: ['Tangle Router', 'What it does', 'Source'], rows: ROUTER_ROWS.map(([id, label]) => [label, cells[id].v, cells[id].src ? src(where(cells[id].src), cells[id].src) : '']) } },
     ],
     faq: [
-      { q: 'How do I cap LLM spend per API key?', a: `With Tangle Router, give the key a dollar budget: the highest possible cost of each call is set aside, and the call is refused with HTTP 402 if the budget can’t cover it. In our test, a key with a ${budget} budget got ${test.modelCalls} calls at the same moment, was charged ${charged} and never went over.` },
+      { q: 'How do I cap LLM spend per API key?', a: `With Tangle Router, give the key a dollar budget: the highest possible cost of each call is set aside, and the call is refused with HTTP 402 if the budget can’t cover it. In our test on ${test.day}, a key with a ${budget} lifetime budget got ${test.modelCalls} calls at the same moment and was charged ${charged}.` },
       { q: 'Can each of my users have a limit?', a: `Yes, with a key for each user. The guide to [running agents for your users](${guidePath(GUIDE_SLUGS[3])}) shows it.` },
       { q: 'Can one limit cover sandboxes too?', a: 'Yes, when the key may use both. Its one budget then pays for the sandboxes and for calls through Tangle Router.' },
       { q: 'How do I see what one request cost?', a: 'Read `usage.cost` in the response: in the body of a non-streamed answer, or in the last usage chunk of a stream. It is there on chat completions, the Responses API and Messages alike. A non-streamed answer also sends the same amount in the `X-Tangle-Cost-USD` header.' },
