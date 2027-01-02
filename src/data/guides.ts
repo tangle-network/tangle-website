@@ -487,7 +487,7 @@ function router(f: TangleFacts): Guide {
   const page = guidePath(GUIDE_SLUGS[4]);
   return {
     slug: GUIDE_SLUGS[4],
-    title: 'Cap LLM spend per API key: a hard dollar limit that holds',
+    title: 'Cap LLM spend per API key with a dollar budget',
     answer: [
       'Give the key a dollar budget.',
       'For each call, Tangle Router sets aside the most it could cost, and refuses the call if the budget can’t cover it.',
