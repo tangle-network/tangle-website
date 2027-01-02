@@ -59,7 +59,7 @@ export interface Guide {
   /** The answer, first. Inline marks allowed. */
   answer: string;
   /** For a question a table answers: the table under the answer, a sentence on how to read it, and the heading its file then gets. */
-  opening?: { title: string; /** One line right below the table. */ more: string; table: { head: string[]; rows: string[][]; logos?: (string | undefined)[] }; note: string; file: string };
+  opening?: { title: string; /** One line right below the table. */ more: string; table: { head: string[]; rows: string[][]; logos?: (string | undefined)[]; /** Models a cell names: each gets its maker’s logo. */ models?: { name: string; id: string }[] }; note: string; file: string };
   /** `python` is the same task in the Python SDK; the page offers it beside the TypeScript. */
   code: { lang: 'ts' | 'bash'; name: string; text: string; note: string; python?: { name: string; text: string; setup: string; printed: string[]; note: string } };
   /** The list beside the file, after a sentence that says how to read it. */
@@ -483,7 +483,7 @@ function router(f: TangleFacts): Guide {
   const docs = 'https://docs.tangle.tools';
   const cells = tangleRouterCells(f);
   const test = KEY_BUDGET, call = ONE_CALL;
-  const budget = usd(test.capUsd, 0), charged = usd(test.chargedUsd, 6), machines = test.machines === 10 ? 'ten' : String(test.machines);
+  const budget = usd(test.capUsd, 0), charged = usd(test.chargedUsd, 6);
   const page = guidePath(GUIDE_SLUGS[4]);
   return {
     slug: GUIDE_SLUGS[4],
@@ -491,7 +491,7 @@ function router(f: TangleFacts): Guide {
     answer: [
       'Give the key a dollar budget.',
       'For each call, Tangle Router sets aside the most it could cost, and refuses the call if the budget can’t cover it.',
-      `In our test on ${test.day}, one key with a ${budget} lifetime budget paid for ${machines} sandboxes and got ${test.modelCalls} model calls at the same moment: ${test.answered} were answered, ${test.refused} were refused, and ${charged} was charged in all.`,
+      'The table shows what one budget did in our test, when many calls came at the same moment.',
       `An answered call also [tells you what it cost](${page}#what-the-cost-looks-like).`,
     ].join(' '),
     opening: {
@@ -505,6 +505,7 @@ function router(f: TangleFacts): Guide {
           ['One limit for models and machines', 'A key that may use both pays for Tangle Router calls and sandboxes', `${usd(test.byType.inference.usd, 3)} for model calls and ${usd(test.byType.compute.usd, 3)} for ${test.machines} sandboxes`],
           ['The cost of each call', '`usage.cost` in the answer', `$${call.usd} for ${call.inputTokens} tokens in and ${call.outputTokens} out, on ${call.model}`],
         ],
+        models: [{ name: call.model, id: call.modelId }],
       },
       more: 'Model calls on your own provider key or your own plan don’t count against the budget. Your own key pays for the model; Tangle’s web search still counts toward this limit.',
       note: `The budget test was our own, on one key, with calls to ${test.model}. The amounts are from our billing record. The cost of a single call comes from a second test. The same numbers are [plain data](/key-budget.json), free to quote.`,
@@ -552,7 +553,7 @@ function router(f: TangleFacts): Guide {
       { table: { head: ['Tangle Router', 'What it does', 'Source'], rows: ROUTER_ROWS.map(([id, label]) => [label, cells[id].v, cells[id].src ? src(where(cells[id].src), cells[id].src) : '']) } },
     ],
     faq: [
-      { q: 'How do I cap LLM spend per API key?', a: `With Tangle Router, give the key a dollar budget: the highest possible cost of each call is set aside, and the call is refused with HTTP 402 if the budget can’t cover it. In our test on ${test.day}, a key with a ${budget} lifetime budget got ${test.modelCalls} calls at the same moment and was charged ${charged}.` },
+      { q: 'How do I cap LLM spend per API key?', a: `With Tangle Router, give the key a dollar budget: the highest possible cost of each call is set aside, and the call is refused with HTTP 402 if the budget can’t cover it.` },
       { q: 'Can each of my users have a limit?', a: `Yes, with a key for each user. The guide to [running agents for your users](${guidePath(GUIDE_SLUGS[3])}) shows it.` },
       { q: 'Can one limit cover sandboxes too?', a: 'Yes, when the key may use both. Its one budget then pays for the sandboxes and for calls through Tangle Router.' },
       { q: 'How do I see what one request cost?', a: 'Read `usage.cost` in the response: in the body of a non-streamed answer, or in the last usage chunk of a stream. It is there on chat completions, the Responses API and Messages alike. A non-streamed answer also sends the same amount in the `X-Tangle-Cost-USD` header.' },
