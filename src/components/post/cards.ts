@@ -21,6 +21,12 @@ const lock = (x: number, open: boolean) => {
 };
 
 export const cards: Record<string, Card> = {
+  'rerun-the-loser': {
+    topic: 'Improving agents', said: 'Twelve copies of one coin. The best beats the first by 24 points, and nothing improved.',
+    // The twelve scores that coin.py prints, out of 100.
+    art: [52, 60, 54, 42, 70, 64, 56, 62, 62, 66, 76, 68].map((score, i) => rect(26 + i * 25.4, 186 - score * 2, 19, score * 2, i === 0 ? 'ink' : i === 10 ? 'violet' : 'mid')).join('')
+      + text(26, 208, 20, 'the baseline') + text(238, 26, 20, 'the winner'),
+  },
   'agent-fixed-the-test-not-the-bug': {
     topic: 'Testing agents', said: 'Tests an agent can edit prove nothing. Grade its patch on a second, clean machine it never touched.',
     art: rect(30, 44, 132, 132, 'white') + text(48, 74, 18, 'its machine') + path('M52 124l18 18 36-40', 'wrong', 12) + path('M176 110H200m-9-9l9 9-9 9', 'ink', 4)
