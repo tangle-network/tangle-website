@@ -186,7 +186,7 @@ function untrusted(): Guide {
   const isolation = 'https://docs.tangle.tools/sandbox/security#isolated-sandboxes';
   return {
     slug: GUIDE_SLUGS[1],
-    title: 'How to sandbox AI agents running untrusted code',
+    title: 'How to run untrusted AI code in a microVM sandbox',
     answer: 'Run each task in a fresh Firecracker microVM on Tangle. Keep the agent and its keys outside, block outbound connections and verify the output on the host.',
     card: { job: 'Run code you don’t trust', line: 'egressPolicy: { mode: "blocked" }', result: '403', text: 'It called out and was refused.' },
     code: {
@@ -289,6 +289,7 @@ function untrusted(): Guide {
       { q: 'Is gVisor a microVM?', a: 'gVisor provides a user-space application kernel. Even when it uses KVM, the Sentry handles application system calls. A Firecracker microVM boots a separate guest kernel.' },
       { q: 'Can I put the agent in the sandbox too?', a: 'A fully blocked sandbox cannot call Router. The [control plane exception](https://docs.tangle.tools/sandbox/egress) requires a client that supports `allowControlPlane`. Use a separate blocked sandbox for untrusted execution when an agent needs those services.' },
       { q: 'What does an empty network log tell me?', a: 'Check `complete` in `box.egress.activity()`. An empty list with `complete: true` is evidence of no outbound requests in that window. An incomplete record is inconclusive.' },
+      { q: 'How long does a microVM take to start?', a: 'In our tests of 15 to 17 December 2026 a new sandbox on Firecracker was ready in 540 ms at the median. Time it with [your own image and a short script](/blog/ai-agent-sandbox/#time-it-with-your-own-image), or see [start times at 15 providers](/compare/ai-agent-sandbox-providers/).' },
       { q: 'How do I pay?', a: `${PREPAID}. You pay for what you use.` },
     ],
   };
