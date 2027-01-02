@@ -30,11 +30,7 @@ export const readWeeks = (root = '.') => JSON.parse(readFileSync(join(root, 'pub
 
 const number = (n) => n.toLocaleString('en-US');
 
-/** "All 31 verified starts", or "30 of 31 verified starts" when one failed. */
-export const startsThatWorked = (w) => `${w.n === w.attempts ? `All ${number(w.n)}` : `${number(w.n)} of ${number(w.attempts)}`} verified starts`;
+/** The sentence to quote, with its dates and its number of starts: the page opens with it and llms.txt carries it. */
+export const quotable = (w) => `In ${number(w.attempts)} verified starts on Firecracker, ${w.dates}, ${w.year}, Tangle Sandbox took ${number(w.median)} ms at the median from create to a successful command. The slowest took ${number(w.slowest)} ms, and ${w.failed ? number(w.failed) : 'none'} failed.`;
 
-/** The sentence llms.txt carries. */
-export function firstCommandWeek(root) {
-  const w = newestFullWeek(readWeeks(root), 'command');
-  return `${w.dates}, ${w.year}. Median ${number(w.median)} ms from create to a successful command, slowest ${number(w.slowest)} ms. ${startsThatWorked(w)} on Firecracker returned a successful command.`;
-}
+export const firstCommandWeek = (root) => quotable(newestFullWeek(readWeeks(root), 'command'));
